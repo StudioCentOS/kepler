@@ -205,7 +205,6 @@ These packages ship in the Mac app. The first table is every production dependen
 | depd | 2.0.0 | MIT | <https://github.com/dougwilson/nodejs-depd> |
 | dunder-proto | 1.0.1 | MIT | <https://github.com/es-shims/dunder-proto> |
 | ee-first | 1.1.1 | MIT | <https://github.com/jonathanong/ee-first> |
-| electron-updater | 6.8.11 | MIT | <https://github.com/electron-userland/electron-builder> |
 | encodeurl | 2.0.3 | MIT | <https://github.com/pillarjs/encodeurl> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property> |
 | es-errors | 1.3.0 | MIT | <https://github.com/ljharb/es-errors> |

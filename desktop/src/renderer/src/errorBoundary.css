@@ -1,0 +1,40 @@
+.crash {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 12px;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 24px;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--sans);
+}
+.crash__title { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.crash__text { margin: 0; color: var(--text-2); line-height: 1.5; }
+.crash__detail {
+  margin: 0;
+  padding: 8px 10px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+}
+.crash__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.crash__button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.crash__button--primary { background: var(--text); color: var(--bg); border-color: transparent; }
+.crash__button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

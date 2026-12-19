@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the Kepler desktop client from the latest main and point it at the central control plane.
-# Run after every Kepler release on a client machine (studioloq is a client; soliso is the server).
+# Run after every Kepler release on a client machine; the control plane runs on a server.
 # No secrets are stored here: the desktop signs in with the user's own account.
 set -euo pipefail
 
