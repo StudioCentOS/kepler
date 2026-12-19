@@ -17,7 +17,8 @@ help:
 		'  make smoke          Run the API smoke test against a live server'
 
 api:
-	cargo run -p kepler-control-plane --bin kepler-api
+	# A development instance may lose its sealed secrets; a real one sets KEPLER_ENCRYPTION_KEY or KEPLER_VAULT_KEY_FILE.
+	KEPLER_ALLOW_EPHEMERAL_VAULT=1 cargo run -p kepler-control-plane --bin kepler-api
 
 web:
 	cd desktop && pnpm dev:web
