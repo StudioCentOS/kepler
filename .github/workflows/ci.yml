@@ -1,9 +1,7 @@
 # Checks every push to main and every pull request on StudioCentOS/kepler.
 #
-# The jobs run on GitHub-hosted runners of the Autuori-Holding organization (the repository moved
-# here from the personal account, whose hosted runners sat behind a billing lock). Hosted runners
-# run in parallel, one clean VM per job, so the queue drains in minutes instead of serializing on
-# the single soliso runner. Builds are cold, so the Rust jobs get the runner's four cores.
+# The jobs run on GitHub-hosted runners: one clean VM per job, in parallel, so the queue drains in
+# minutes. Builds are cold, so the Rust jobs get the runner's four cores.
 #
 # Every job still runs only for pushes and for pull requests opened from a branch inside this
 # repository, so a fork never gets a run.
@@ -24,9 +22,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_BUILD_JOBS: '4'
-  # soliso's ~/.cargo/config.toml sets rustc-wrapper = sccache for every build of that user. When
-  # its cache server stalled the job waited 10 minutes and failed with "failed to send data to or
-  # receive data from server", which is not a verdict on the code. A cache must never decide a gate.
+  # A build cache must never decide a gate: a stalled sccache server once failed a job with "failed to
+  # send data to or receive data from server", which is not a verdict on the code.
   RUSTC_WRAPPER: ''
 
 jobs:
@@ -176,7 +173,7 @@ jobs:
           echo "DATABASE_URL=postgres://kepler:kepler@127.0.0.1:${port}/kepler" >> "$GITHUB_ENV"
           echo "KEPLER_TEST_DATABASE_URL=postgres://kepler:kepler@127.0.0.1:${port}/kepler" >> "$GITHUB_ENV"
 
-      # The M3 gate scans the machine for real agent CLIs (it found three on soliso). A hosted
+      # The M3 gate scans the machine for real agent CLIs (it finds the real ones on a developer machine). A hosted
       # runner carries none, so install the three the scan knows — binaries only: no sign-in is
       # probed and no model is called.
       - name: Install the agent CLIs the gate scans for

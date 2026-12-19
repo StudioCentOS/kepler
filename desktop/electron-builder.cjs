@@ -8,7 +8,7 @@ const { appId } = require('./scripts/buildConfig.cjs');
 
 // Only release builds set KEPLER_RELEASE=1: the release workflow (.github/workflows/release.yml), and scripts/release-mac.sh
 // when it packages the signed Mac app. It gives electron-builder a GitHub
-// Releases target, so the app carries app-update.yml and auto-updates (src/main/updates.ts), and dist/ gets the
+// Releases target, so the app carries app-update.yml and auto-updates (src/main/verifiedAppImageUpdate.ts on Linux), and dist/ gets the
 // latest-mac.yml feed. Every other build has neither and never updates.
 // The Windows and Linux previews ship unsigned with auto-update off: they have no publish target, because nothing would
 // check who made an update (the feed's sha512 comes from the same release), so they carry no app-update.yml and never

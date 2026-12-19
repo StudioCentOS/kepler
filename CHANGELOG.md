@@ -1,0 +1,43 @@
+# Changelog
+
+Notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/). Move the `Unreleased` entries under a new
+heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
+
+## Unreleased
+
+### Added
+
+- Task cards form a tree of any depth (`parent_id`, `position`), with Board, Tree and Focus views, drag and drop,
+  filters and a move endpoint (`POST /api/v1/tasks/{id}/move`).
+- Project goals, linked to cards, with progress.
+- `/ready` and `/api/v1/ready`: readiness that checks the database.
+- `scripts/backup-db.sh` and `scripts/restore-db.sh`, with [docs/backup.md](docs/backup.md) and a CI step that
+  restores a dump into a fresh database.
+- Dependency vulnerability gate in CI (`scripts/osv-scan.mjs`, accepted risks in `.osv-accepted.json`).
+- Releases carry `SHA256SUMS`, an SPDX software bill of materials and build provenance attestations.
+- The Market lists what is really installed, with the real workspace-gate names (audit:
+  [docs/audit/MARKET-AUDIT-2026-12-19.md](docs/audit/MARKET-AUDIT-2026-12-19.md)).
+
+### Changed
+
+- The server drains in-flight requests on SIGTERM as well as Ctrl-C.
+- Every response carries `X-Content-Type-Options`, `Referrer-Policy` and `Cross-Origin-Opener-Policy`; HSTS is
+  added when the proxy reports HTTPS.
+- **The server refuses to start without a vault key** (`KEPLER_ENCRYPTION_KEY` or `KEPLER_VAULT_KEY_FILE`).
+  Set `KEPLER_ALLOW_EPHEMERAL_VAULT=1` for a throwaway instance whose sealed secrets may be lost.
+- The container image runs as a non-root user with its vault key in the `kepler_state` volume, and compose
+  requires `POSTGRES_PASSWORD`.
+- The push sender no longer follows redirects.
+- CI runs every PostgreSQL-backed test file, not only three.
+- Vite 7.3.8 and patched `semver` and `cross-spawn`; the unused `electron-updater` dependency is removed.
+- The release guide and `SECURITY.md` describe the system as it is.
+
+### Migrations
+
+- `0076` to `0078` (additive): card keys per project, project goals, the task tree.
+
+## 0.2.0
+
+First version with the Rust control plane, the Command Center web client and the Electron desktop app in one
+repository. See [ROADMAP.md](ROADMAP.md) for what each milestone proved.
