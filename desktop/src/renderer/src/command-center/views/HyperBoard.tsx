@@ -361,7 +361,9 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
 
   // A column with nothing in it folds into a strip, so the ones that hold cards get the room.
   // It stays a drop target and keeps its + button.
-  const filled = BOARD_COLUMNS.map((column) => scope.some((node) => node.task.status === column.status) || adding === column.status);
+  const used = BOARD_COLUMNS.map((column) => scope.some((node) => node.task.status === column.status) || adding === column.status);
+  // A board with no cards at all keeps every column open: folding all six would look broken.
+  const filled = used.some(Boolean) ? used : used.map(() => true);
   const columnStyle = {
     '--cols': filled.map((on) => (on ? 'minmax(260px, 1fr)' : '96px')).join(' '),
     '--cols-narrow': filled.map((on) => (on ? '280px' : '96px')).join(' '),
