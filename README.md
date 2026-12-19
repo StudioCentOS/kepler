@@ -50,7 +50,7 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
 | Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
-| CLI | `apps/cli` | `kepler agents discover`, `kepler agents run` |
+| CLI | `apps/cli` | `kepler agents discover`, `kepler agents run`, and a client for a running control plane ([docs/agent-cli.md](docs/agent-cli.md)) |
 
 ## Measurements
 

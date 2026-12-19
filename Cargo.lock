@@ -1053,7 +1053,9 @@ dependencies = [
  "kepler-agent-adapters",
  "kepler-agent-discovery",
  "kepler-agent-runtime",
+ "kepler-mcp",
  "kepler-terminal-engine",
+ "reqwest",
  "serde_json",
  "tokio",
 ]
