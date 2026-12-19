@@ -237,6 +237,19 @@ jobs:
       - name: Backup and restore
         run: |
           set -euo pipefail
+          # pg_dump must not be newer than the server: a dump from a newer client sets parameters the older
+          # server rejects on restore ("unrecognized configuration parameter"). The database container is 16.
+          if [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+            export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          else
+            shims="${RUNNER_TEMP}/pg16"; mkdir -p "$shims"
+            for tool in pg_dump pg_restore psql; do
+              printf '#!/bin/sh\nexec docker run --rm -i -e PGPASSWORD --user "$(id -u):$(id -g)" --network host -v "%s:%s" -w "$PWD" postgres:16-alpine %s "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$tool" > "$shims/$tool"
+              chmod +x "$shims/$tool"
+            done
+            export PATH="$shims:$PATH"
+          fi
+          pg_dump --version
           port="${DATABASE_URL##*@127.0.0.1:}"; port="${port%%/*}"
           dir="${RUNNER_TEMP}/backup"
           dump="$(scripts/backup-db.sh "$dir" 2>/dev/null | tail -n 1)"
