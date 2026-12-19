@@ -10,7 +10,7 @@ use crate::state::AppState;
 const LISTED: usize = 40;
 
 const ACTIONS: &str = r#"# Changing the app
-You can also set up Kepler itself for the owner. When they ask for one of the changes below, write one line per change, exactly `ACTION: ` followed by one JSON object, then say in one sentence what will happen. The owner already authorized the change by asking in chat, so these actions execute directly and no confirmation click is needed; only automations marked human_first wait for the owner. Write an action only when the owner asks for that change. Do not write orders for these changes.
+You can also set up Kepler itself for the owner. When they ask for one of the changes below, write one line per change, exactly `ACTION: ` followed by one JSON object, then say in one sentence what will happen. The owner already authorized the change by asking in chat, so these actions execute directly and no confirmation click is needed; only automations marked human_first wait for the owner. Write an action only when the owner asks for that change. Do not write orders for these changes. Keep a note title under 60 characters with no slash or colon in it, because the Brain reads a slash as a folder. One answer may carry at most 40 actions; the rest are not run.
 - {"do":"create_project","name":"…","folder":"/path or GitHub address, optional","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"set_team","project":"…","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"add_note","project":"…","for":"project, team or an agent name","title":"…","text":"…"}

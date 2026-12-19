@@ -55,7 +55,7 @@ import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
 import { splitChoices } from '../choices';
-import { splitActions } from '../appActions';
+import { isFreshTurn, splitActions } from '../appActions';
 import { AppActionCard } from './AppActionCard';
 import './choices.css';
 
@@ -1596,6 +1596,8 @@ export function AntigravityThreadView({
                   <AppActionCard
                     turnId={turn.id}
                     actions={splitActions(turn.content).actions}
+                    skipped={splitActions(turn.content).skipped}
+                    autoRun={isFreshTurn(turn.createdAt)}
                     projects={projects}
                     verticals={verticals}
                     onDone={(touched) => onAppChanged?.(touched)}
