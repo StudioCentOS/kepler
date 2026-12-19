@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.3.0 - 2026-12-19
+
 ### Added
 
 - Task cards form a tree of any depth (`parent_id`, `position`), with Board, Tree and Focus views, drag and drop,
@@ -38,7 +42,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - `0076` to `0078` (additive): card keys per project, project goals, the task tree.
 
-## 0.2.0
+## 0.2.0 (tagged, never published)
 
 First version with the Rust control plane, the Command Center web client and the Electron desktop app in one
 repository. See [ROADMAP.md](ROADMAP.md) for what each milestone proved.

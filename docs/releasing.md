@@ -20,7 +20,7 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 ## Cutting a release
 
 1. Merge everything on `main` and wait for CI to be green on that commit. CI includes the dependency vulnerability gate (`scripts/osv-scan.mjs`); a risk accepted on purpose is listed with its reason in `.osv-accepted.json`.
-2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0`, and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree.
+2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0` followed by `cargo update -w --offline` (so `Cargo.lock` carries the number too), and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree.
 3. Move the `Unreleased` entries of `CHANGELOG.md` under the new version and date.
 4. Tag the merge commit and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
 5. `.github/workflows/release.yml` builds the Linux packages on a GitHub-hosted runner, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`), attests the build provenance of the packages, the checksums and the SBOM, and puts them all in a draft release named after the tag.

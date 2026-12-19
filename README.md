@@ -154,6 +154,17 @@ a test push, remove devices and choose which events (run finished, run failed, d
 routine daily limit) notify you. A push payload carries only a notification id and a fixed short
 title; details stay in Kepler and no repository content is sent.
 
+### Running it for real
+
+- A vault key is required: set `KEPLER_ENCRYPTION_KEY` or `KEPLER_VAULT_KEY_FILE`. The server refuses to
+  start without one, because provider keys and cloud credentials are sealed under it
+  (`KEPLER_ALLOW_EPHEMERAL_VAULT=1` is for throwaway instances; `make api` sets it).
+- Probe `GET /ready` (it checks the database), not only `/health`.
+- Back up the database and the key together, and test the restore: [docs/backup.md](docs/backup.md).
+- The container image runs as a non-root user; `docker-compose.yml` needs `POSTGRES_PASSWORD`.
+- What is stored and what leaves the machine: [PRIVACY.md](PRIVACY.md). Hardening and known limits:
+  [SECURITY.md](SECURITY.md).
+
 ## Checks
 
 ```bash
@@ -184,7 +195,11 @@ eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEP
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
 | [docs/decisions](docs/decisions/README.md) | Settled questions |
 | [docs/provider-registry.md](docs/provider-registry.md) | External API provider manifest, commercial-use guard and periodic terms check |
-| [docs/osv-scanning.md](docs/osv-scanning.md) | Optional OSV vulnerability report for Cargo.lock and pnpm-lock.yaml |
+| [docs/osv-scanning.md](docs/osv-scanning.md) | The OSV vulnerability gate for Cargo.lock and pnpm-lock.yaml |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [docs/releasing.md](docs/releasing.md) | Cutting a release, upgrading and rolling back |
+| [docs/backup.md](docs/backup.md) | Backing up and restoring the database and the vault key |
+| [PRIVACY.md](PRIVACY.md) | What Kepler stores and sends |
 | [ROADMAP.md](ROADMAP.md) | Milestones |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Open-source attributions |
