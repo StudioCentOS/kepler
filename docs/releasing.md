@@ -25,13 +25,7 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 4. Tag the merge commit and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
 5. `.github/workflows/release.yml` builds the Linux packages on a GitHub-hosted runner, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`), attests the build provenance of the packages, the checksums and the SBOM, and puts them all in a draft release named after the tag.
 6. Build Mac and Windows by hand on the maintainer's machines and attach them to that draft. The commands are the ones in the workflow, with the same verify steps, from a checkout of the tag.
-7. Download the AppImage from the draft and prove it answers on a machine with a display before publishing:
-
-   ```bash
-   GEMINI_API_KEY=... ./scripts/prove-appimage.mjs ~/Downloads/Kepler-0.2.0-linux-x86_64.AppImage
-   ```
-
-   The script starts a virtual display, runs the downloaded AppImage on it, clicks the composer, types a turn and presses Ctrl+Enter, then reads the answer the app stored in its own SQLite file. It exits 0 only when an `assistant` turn with text follows our `user` turn; `Not Found`, a missing provider, a blank window or a timeout are failures. It writes three screenshots to the profile directory (or to `KEPLER_PROOF_SHOTS`). The debugger is not used: a packaged build refuses `--remote-debugging-port` on purpose (`guard.ts`), because the console would reach the bridge as a signed-in user.
+7. Download the AppImage and check that it starts. On a machine with a display, run it and confirm the window opens and the Command Center loads against your control plane. `scripts/prove-appimage.mjs` was written for the standalone app and does not pass any more: the packaged app needs a configured control plane and the script has none to give it (it times out waiting for a local database). Bringing it up to date is an open item. A packaged build refuses `--remote-debugging-port` on purpose (`guard.ts`), so the proof has to use mouse and keyboard on a display.
 
 8. Check the attestation of what you downloaded: `gh attestation verify <file> --repo StudioCentOS/kepler`.
 9. Read the draft, publish it. Publishing is the maintainer's decision, not the workflow's.
