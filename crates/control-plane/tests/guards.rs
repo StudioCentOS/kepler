@@ -7377,7 +7377,7 @@ async fn store_plugin_action_gate_blocks_then_allows() {
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(
         refused["error"],
-        "Enable the ESLint Guard plugin in IDE Store first."
+        "Enable the ESLint & Code Quality Guard plugin in the Market first."
     );
 
     for id in &lint_ids {

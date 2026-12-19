@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -39,6 +39,7 @@ import { brandTile } from '../components/brandTile';
 import { PluginDetailSheet } from '../components/PluginDetailSheet';
 import { PLUGIN_STAGE_LABELS, pluginStage } from '../../../../shared/pluginPresentation';
 import { api } from '../apiClient';
+import { installedSkillSlugs as installedSkillSlugsOf } from '../marketState';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import type { AutCirThemeId } from '../themes';
 import { RepoStudyKnowledgeHub } from '../components/RepoStudyKnowledgeHub';
@@ -244,9 +245,19 @@ export function CustomizationsView({
     () => new Set(runtime.storeMcpServers.map((m) => m.slug.toLowerCase())),
     [runtime.storeMcpServers],
   );
+  const [registrySkills, setRegistrySkills] = useState<Array<{ slug: string }>>([]);
+  const loadRegistrySkills = useCallback(() => {
+    void api
+      .getRegistrySkills()
+      .then(setRegistrySkills)
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadRegistrySkills();
+  }, [loadRegistrySkills]);
   const installedSkillSlugs = useMemo(
-    () => new Set(runtime.governorSkills.map((s) => s.slug.toLowerCase())),
-    [runtime.governorSkills],
+    () => installedSkillSlugsOf(runtime.governorSkills, registrySkills),
+    [runtime.governorSkills, registrySkills],
   );
 
   const cards = useMemo<UnifiedPluginCard[]>(() => {
@@ -518,6 +529,7 @@ export function CustomizationsView({
           markdownBody: item.markdownBody,
         });
         await runtime.onRefreshMission();
+        loadRegistrySkills();
         onToast(`Installed SKILL.md "${res.skill.name}"${res.fetchedLive ? ' (live from GitHub)' : ''}`);
       } else {
         await api.installStorePlugin({
