@@ -1654,6 +1654,8 @@ export const api = {
       items: LiveMarketplaceItem[];
     }>(`/store/marketplace/search?${qs.toString()}`);
   },
+  /** Skills in the organization registry: where a Market install lands, unlike the Governor's ingested documents. */
+  getRegistrySkills: () => request<Array<{ id: string; slug: string; reviewStatus: string; enabled: boolean }>>('/skills'),
   installMarketplaceSkill: (body: {
     slug: string;
     name: string;

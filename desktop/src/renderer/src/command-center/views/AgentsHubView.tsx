@@ -973,7 +973,7 @@ export function AgentsHubView({
                 <div>
                   <h2 className="cc-panel-title">Herdr Multi-CLI Execution Fabric</h2>
                   <span className="cc-panel-sub">
-                    13 coding CLI runtimes cleanly decoupled from Central Brain, Governor, and EROS Policy Engine
+                    {runtime.herdrRuntime.totalCatalogClis ?? 'The'} coding CLI runtimes cleanly decoupled from Central Brain, Governor, and EROS Policy Engine
                   </span>
                 </div>
                 <StepStateBadge

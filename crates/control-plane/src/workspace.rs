@@ -1681,29 +1681,29 @@ pub async fn plugin_action(
         let (gate_slugs, gate_categories, gate_message): (&[&str], &[&str], &str) =
             match action.as_str() {
                 "typecheck_workspace" => (
-                    &["typescript-strict-lsp"],
+                    &["typescript-language-pack"],
                     &["language"],
-                    "Enable the TypeScript Strict LSP plugin in IDE Store first.",
+                    "Enable the TypeScript & React Language Pack plugin in the Market first.",
                 ),
                 "run_file_tests" => (
-                    &["vitest-runner-bridge"],
+                    &["vitest-runner"],
                     &["testing"],
-                    "Enable the Vitest Runner Bridge plugin in IDE Store first.",
+                    "Enable the Vitest Focused Test Runner plugin in the Market first.",
                 ),
                 "lint_file" => (
-                    &["eslint-autofix-guard"],
+                    &["eslint-strict-guard"],
                     &["lint"],
-                    "Enable the ESLint Guard plugin in IDE Store first.",
+                    "Enable the ESLint & Code Quality Guard plugin in the Market first.",
                 ),
                 "git_blame_file" => (
-                    &["gitlens-diff-inspector"],
+                    &["git-lens-provenance"],
                     &["git"],
-                    "Enable the GitLens Diff Inspector plugin in IDE Store first.",
+                    "Enable the Git Blame & Commit Provenance plugin in the Market first.",
                 ),
                 _ => (
-                    &["security-sast-scanner"],
+                    &["owasp-secret-scanner"],
                     &["security"],
-                    "Enable the Security SAST Scanner plugin in IDE Store first.",
+                    "Enable the OWASP & Secret Leak Scanner plugin in the Market first.",
                 ),
             };
         if let Err(error) =
