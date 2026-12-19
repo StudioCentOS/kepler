@@ -11,6 +11,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Task cards form a tree of any depth (`parent_id`, `position`), with Board, Tree and Focus views, drag and drop,
   filters and a move endpoint (`POST /api/v1/tasks/{id}/move`).
 - Project goals, linked to cards, with progress.
+- `GET /api/v1/account/export`: the signed-in person's own data as JSON, without secrets.
 - `/ready` and `/api/v1/ready`: readiness that checks the database.
 - `scripts/backup-db.sh` and `scripts/restore-db.sh`, with [docs/backup.md](docs/backup.md) and a CI step that
   restores a dump into a fresh database.

@@ -141,6 +141,7 @@ use crate::{
         project_cards::create_card,
         project_cards::delete_card,
         project_cards::move_card,
+        crate::account_export::export_account,
         project_goals::list_goals,
         project_goals::create_goal,
         project_goals::patch_goal,
@@ -925,7 +926,8 @@ use crate::{
         (name = "orchestrator", description = "Run orchestration"),
         (name = "webhooks", description = "Signed inbound webhook receivers"),
         (name = "github", description = "GitHub inbound request connector"),
-        (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks")
+        (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks"),
+        (name = "account", description = "The signed-in person's own data")
     )
 )]
 pub struct ApiDoc;

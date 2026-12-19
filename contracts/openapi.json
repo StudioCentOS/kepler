@@ -10,6 +10,34 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/account/export": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "export_account",
+        "responses": {
+          "200": {
+            "description": "Everything held about the signed-in account",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agent-catalog": {
       "get": {
         "tags": [
@@ -44046,6 +44074,10 @@
     {
       "name": "store",
       "description": "IDE store: installed MCP servers, plugins and JSON hooks"
+    },
+    {
+      "name": "account",
+      "description": "The signed-in person's own data"
     }
   ]
 }
