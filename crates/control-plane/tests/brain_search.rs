@@ -390,12 +390,16 @@ async fn organization_brain_search_finds_active_scoped_entries_by_title_and_body
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
-    let found: Vec<String> = value["scoped_entries"]
+    let mut found: Vec<String> = value["scoped_entries"]
         .as_array()
         .expect("scoped_entries array")
         .iter()
         .map(|entry| text(&entry["id"]))
         .collect();
+    // The order is the full-text rank, and how a random hex marker tokenizes decides which of the two
+    // matches ranks first. The test is about which entries come back, not their order.
+    found.sort();
+    active_ids.sort();
     assert_eq!(
         found, active_ids,
         "active title and body matches are returned, drafts are not: {value}"
