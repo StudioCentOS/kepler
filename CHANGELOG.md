@@ -8,7 +8,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
-- `kepler` can now drive a running control plane from a shell: `whoami`, `projects`, `team`, `brain`, `ask`, `tools`, `call`, and any `/api/v1` path, with the session rules and redaction of `kepler-mcp`. A `login` command writes a session token to a private file. See [docs/agent-cli.md](docs/agent-cli.md).
+- `kepler` can now drive a running control plane from a shell: `whoami`, `projects`, `team`, `brain`, `ask`, `tools`, `call`, and any `/api/v1` path, with the session rules and redaction of `kepler-mcp`. `kepler login` signs in once and keeps the session in a private file; `kepler logout` forgets it. See [docs/agent-cli.md](docs/agent-cli.md).
 
 ## 0.3.0 - 2026-12-19
 
