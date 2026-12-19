@@ -25543,6 +25543,36 @@
           }
         }
       }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "operationId": "ready",
+        "responses": {
+          "200": {
+            "description": "The service can reach its database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database does not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

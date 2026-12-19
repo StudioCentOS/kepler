@@ -16,6 +16,7 @@ use crate::{
     ),
     paths(
         api::health::health,
+        api::health::ready,
         cloud::ovh_status,
         cloud::ovh_config,
         cloud::list_resources,

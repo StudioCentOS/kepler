@@ -223,6 +223,39 @@ jobs:
       - name: Registration closes after the first owner
         run: cargo test -p kepler-control-plane --test signup_default
 
+      # Every integration test file runs against the real database, not only the three above. Without a
+      # database URL those tests return early and pass, so a missing URL fails the step instead.
+      - name: Every database-backed test
+        env:
+          KEPLER_ALLOW_SIGNUP: 'true'
+        run: |
+          test -n "${KEPLER_TEST_DATABASE_URL:-}" || { echo "::error::KEPLER_TEST_DATABASE_URL is not set, the database tests would be skipped."; exit 1; }
+          cargo test -p kepler-control-plane --tests
+
+      # A backup nobody has restored is a hope. This takes a dump of the migrated database and restores it
+      # into a fresh one with the same scripts an operator uses.
+      - name: Backup and restore
+        run: |
+          set -euo pipefail
+          # pg_dump must not be newer than the server: a dump from a newer client sets parameters the older
+          # server rejects on restore ("unrecognized configuration parameter"). The database container is 16.
+          if [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+            export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          else
+            shims="${RUNNER_TEMP}/pg16"; mkdir -p "$shims"
+            for tool in pg_dump pg_restore psql; do
+              printf '#!/bin/sh\nexec docker run --rm -i -e PGPASSWORD --user "$(id -u):$(id -g)" --network host -v "%s:%s" -w "$PWD" postgres:16-alpine %s "$@"\n' "$RUNNER_TEMP" "$RUNNER_TEMP" "$tool" > "$shims/$tool"
+              chmod +x "$shims/$tool"
+            done
+            export PATH="$shims:$PATH"
+          fi
+          pg_dump --version
+          port="${DATABASE_URL##*@127.0.0.1:}"; port="${port%%/*}"
+          dir="${RUNNER_TEMP}/backup"
+          dump="$(scripts/backup-db.sh "$dir" 2>/dev/null | tail -n 1)"
+          PGPASSWORD=kepler psql "postgres://kepler:kepler@127.0.0.1:${port}/postgres" -c 'drop database if exists kepler_restore' -c 'create database kepler_restore'
+          TARGET_DATABASE_URL="postgres://kepler:kepler@127.0.0.1:${port}/kepler_restore" scripts/restore-db.sh "$dump"
+
       - name: Smoke test
         env:
           KEPLER_HOST: 127.0.0.1
@@ -233,6 +266,8 @@ jobs:
           KEPLER_MODEL_BASE_URL: http://127.0.0.1:18083/v1
           KEPLER_MODEL: kepler-smoke-model
           KEPLER_SMOKE_FAKE_MODEL: '1'
+          # A throwaway instance: its sealed secrets may be lost, so it needs no vault key.
+          KEPLER_ALLOW_EPHEMERAL_VAULT: '1'
         run: |
           set -euo pipefail
           python3 ./scripts/fake-model-server.py --port 18083 > "${RUNNER_TEMP}/fake-model.log" 2>&1 &

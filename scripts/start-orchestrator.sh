@@ -76,6 +76,7 @@ if ! curl -fsS "http://127.0.0.1:$api_port/health" >/dev/null 2>&1; then
     --setenv="KEPLER_DESKTOP_CREDENTIAL=$KEPLER_DESKTOP_CREDENTIAL" \
     --setenv="KEPLER_MODEL_BASE_URL=$model_base" \
     --setenv="KEPLER_MODEL=$model" \
+    --setenv="KEPLER_ALLOW_EPHEMERAL_VAULT=1" \
     "$binary" >/dev/null
 fi
 

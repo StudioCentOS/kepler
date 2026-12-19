@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: kepler
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kepler}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting}
       POSTGRES_DB: kepler
     ports:
       - "127.0.0.1:${KEPLER_DB_PORT:-5433}:5432"
@@ -20,15 +20,18 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgres://kepler:${POSTGRES_PASSWORD:-kepler}@db:5432/kepler
+      DATABASE_URL: postgres://kepler:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting}@db:5432/kepler
       KEPLER_HOST: 0.0.0.0
       KEPLER_PORT: 8080
       KEPLER_CORS_ORIGIN: ${KEPLER_CORS_ORIGIN:-http://localhost:3000}
     ports:
       - "127.0.0.1:${KEPLER_API_PORT:-8080}:8080"
+    volumes:
+      - kepler_state:/var/lib/kepler
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   kepler_db:
+  kepler_state:

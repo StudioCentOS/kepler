@@ -22,6 +22,18 @@ async fn main() {
         }
     };
 
+    // Sealed secrets (provider keys, cloud credentials) need a key that survives a restart. Starting
+    // without one would store them under a key nobody keeps. A throwaway instance (tests, a laptop) says so.
+    if !kepler_control_plane::store_core::secrets::key_is_configured()
+        && std::env::var("KEPLER_ALLOW_EPHEMERAL_VAULT").map_or(true, |value| value != "1")
+    {
+        tracing::error!(
+            "no vault key: set KEPLER_ENCRYPTION_KEY or KEPLER_VAULT_KEY_FILE, \
+             or KEPLER_ALLOW_EPHEMERAL_VAULT=1 for a throwaway instance whose sealed secrets may be lost"
+        );
+        std::process::exit(2);
+    }
+
     let state = AppState::new(&database_url)
         .await
         .expect("failed to initialize application state");
@@ -123,7 +135,27 @@ async fn main() {
     .expect("kepler control plane server error");
 }
 
+/// Ctrl-C from a terminal, SIGTERM from systemd, Docker and Kubernetes: both let in-flight requests finish.
 async fn shutdown_signal() {
-    let _ = tokio::signal::ctrl_c().await;
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not listen for SIGTERM, only Ctrl-C will stop the server cleanly");
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
     tracing::info!("shutdown signal received");
 }

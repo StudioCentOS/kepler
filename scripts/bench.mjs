@@ -89,7 +89,7 @@ try {
   console.log(`kepler-api binary: ${(statSync(api).size / 2 ** 20).toFixed(1)} MiB`);
   console.log('| Process | Ready | Memory after 2 s |\n|---|---|---|');
   await median('Control plane (`kepler-api`, release)', () =>
-    once(api, [], { env: { ...process.env, KEPLER_HOST: '127.0.0.1', KEPLER_PORT: String(API_PORT) } }, `http://127.0.0.1:${API_PORT}/health`),
+    once(api, [], { env: { ...process.env, KEPLER_HOST: '127.0.0.1', KEPLER_PORT: String(API_PORT), KEPLER_ALLOW_EPHEMERAL_VAULT: '1' } }, `http://127.0.0.1:${API_PORT}/health`),
   );
   await median('Interface server (Node, development mode)', () =>
     once(

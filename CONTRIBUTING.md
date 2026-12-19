@@ -13,7 +13,7 @@ checks agree. English is the project language: code, comments, commits, document
 
 ```bash
 cp .env.example .env
-docker compose up -d db
+docker compose up -d db   # the password comes from POSTGRES_PASSWORD in .env
 export DATABASE_URL=postgres://kepler:kepler@127.0.0.1:5433/kepler
 make api     # terminal 1
 make web     # terminal 2
