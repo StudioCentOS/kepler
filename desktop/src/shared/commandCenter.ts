@@ -296,6 +296,23 @@ export interface HandoffMessage {
   readAt?: string;
 }
 
+export type GoalStatus = 'open' | 'done' | 'dropped';
+
+/** An outcome a project works toward; cards link to it with `goalId`. */
+export interface Goal {
+  id: string;
+  projectId: string;
+  title: string;
+  description: string;
+  status: GoalStatus;
+  dueDate?: string;
+  /** Counted by the server; the board recounts from its own cards so it is never stale. */
+  cardCount: number;
+  doneCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   key: string;
@@ -305,6 +322,8 @@ export interface Task {
   repositoryId?: string;
   verticalId?: string;
   planId?: string;
+  /** The goal of the same project this card works toward. */
+  goalId?: string;
   status: TaskStatus;
   priority: TaskPriority;
   assigneeUserId?: string;

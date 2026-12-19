@@ -1,5 +1,5 @@
 /** The board as data: columns by status, one swimlane per agent, project or priority. */
-import type { Agent, Project, Task, TaskPriority, TaskStatus } from '../../../shared/commandCenter';
+import type { Agent, Goal, Project, Task, TaskPriority, TaskStatus } from '../../../shared/commandCenter';
 
 export const BOARD_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }> = [
   { status: 'backlog', label: 'Backlog' },
@@ -10,11 +10,13 @@ export const BOARD_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }>
   { status: 'done', label: 'Done' },
 ];
 
-export type LaneBy = 'none' | 'agent' | 'project' | 'priority';
+export type LaneBy = 'none' | 'agent' | 'project' | 'priority' | 'goal';
 
 export interface BoardFilter {
   projectId?: string;
   agentId?: string;
+  /** A goal id keeps that goal's cards; `NO_GOAL` keeps the cards that have none. */
+  goalId?: string;
   query?: string;
 }
 
@@ -33,6 +35,8 @@ const PRIORITIES: ReadonlyArray<{ id: TaskPriority; label: string }> = [
   { id: 'low', label: 'Low' },
 ];
 const UNASSIGNED = 'unassigned';
+/** The lane and the filter value for cards that belong to no goal. */
+export const NO_GOAL = 'no-goal';
 const ALL = 'all';
 const WORKER = 'worker:';
 const rank = (priority: TaskPriority): number => PRIORITIES.findIndex((p) => p.id === priority);
@@ -43,6 +47,7 @@ export function filterBoard(tasks: readonly Task[], filter: BoardFilter): Task[]
     (task) =>
       (!filter.projectId || task.projectId === filter.projectId) &&
       (!filter.agentId || task.assigneeAgentId === filter.agentId) &&
+      (!filter.goalId || (task.goalId ?? NO_GOAL) === filter.goalId) &&
       (!query || task.title.toLowerCase().includes(query) || task.key.toLowerCase().includes(query)),
   );
 }
@@ -50,14 +55,16 @@ export function filterBoard(tasks: readonly Task[], filter: BoardFilter): Task[]
 export function buildLanes(
   tasks: readonly Task[],
   laneBy: LaneBy,
-  names: { agents: readonly Agent[]; projects: readonly Project[] },
+  names: { agents: readonly Agent[]; projects: readonly Project[]; goals?: readonly Goal[] },
 ): Lane[] {
   const laneId = (task: Task): string =>
-    laneBy === 'none' ? ALL : laneBy === 'agent' ? (task.assigneeAgentId ?? (task.workerName ? `${WORKER}${task.workerName}` : UNASSIGNED)) : laneBy === 'project' ? task.projectId : task.priority;
+    laneBy === 'none' ? ALL : laneBy === 'agent' ? (task.assigneeAgentId ?? (task.workerName ? `${WORKER}${task.workerName}` : UNASSIGNED)) : laneBy === 'project' ? task.projectId : laneBy === 'goal' ? (task.goalId ?? NO_GOAL) : task.priority;
   const label = (id: string): string => {
     if (laneBy === 'none') return 'Cards';
     if (laneBy === 'priority') return PRIORITIES.find((p) => p.id === id)?.label ?? id;
     if (id === UNASSIGNED) return 'Unassigned';
+    if (id === NO_GOAL) return 'No goal';
+    if (laneBy === 'goal') return names.goals?.find((goal) => goal.id === id)?.title ?? id;
     if (id.startsWith(WORKER)) return id.slice(WORKER.length);
     const list: ReadonlyArray<{ id: string; name: string }> = laneBy === 'agent' ? names.agents : names.projects;
     return list.find((item) => item.id === id)?.name ?? id;
@@ -85,8 +92,8 @@ export function buildLanes(
 
   return [...lanes.values()].sort((a, b) => {
     if (laneBy === 'priority') return rank(a.id as TaskPriority) - rank(b.id as TaskPriority);
-    if (a.id === UNASSIGNED) return 1;
-    if (b.id === UNASSIGNED) return -1;
+    if (a.id === UNASSIGNED || a.id === NO_GOAL) return 1;
+    if (b.id === UNASSIGNED || b.id === NO_GOAL) return -1;
     return a.label.localeCompare(b.label);
   });
 }
@@ -117,4 +124,24 @@ export function liveGroups(tasks: readonly Task[]): { working: Task[]; waiting: 
     working: tasks.filter((t) => t.status === 'in_progress').sort(byAge),
     waiting: tasks.filter((t) => t.status === 'blocked' || t.status === 'in_review').sort(byAge),
   };
+}
+
+export interface GoalProgress {
+  total: number;
+  done: number;
+  /** Whole percent, 0 when the goal has no card yet. */
+  percent: number;
+}
+
+/** Progress of a goal from the cards the board holds, so it moves the moment a card does. */
+export function goalProgress(goalId: string, tasks: readonly Task[]): GoalProgress {
+  const own = tasks.filter((task) => task.goalId === goalId);
+  const done = own.filter((task) => task.status === 'done').length;
+  return { total: own.length, done, percent: own.length ? Math.round((done / own.length) * 100) : 0 };
+}
+
+/** Open goals first (oldest first), then finished and dropped ones. */
+export function orderGoals(goals: readonly Goal[]): Goal[] {
+  const weight = (goal: Goal): number => (goal.status === 'open' ? 0 : goal.status === 'done' ? 1 : 2);
+  return [...goals].sort((a, b) => weight(a) - weight(b) || a.createdAt.localeCompare(b.createdAt));
 }

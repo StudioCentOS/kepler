@@ -1,7 +1,7 @@
 // One card of the board: everything about it is edited, split into sub-cards or deleted here.
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { Trash2, Unlink, X } from 'lucide-react';
-import type { Agent, HerdrSession, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
+import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { BOARD_COLUMNS } from '../hyperBoard';
 import { TaskStatusBadge } from './AttentionBadge';
 import { TaskWorkspaceAction } from './TaskWorkspaceAction';
@@ -21,13 +21,18 @@ export type CardPatch = Partial<
     | 'blockedBy'
     | 'dependencyTaskIds'
   >
->;
+> & {
+  /** The goal to link, or '' to take the card out of its goal. */
+  goalId?: string;
+};
 
 const PRIORITIES: readonly TaskPriority[] = ['low', 'medium', 'high', 'critical'];
 
 interface Props {
   task: Task;
   tasks: Task[];
+  /** Goals of the card's project, for the goal field. */
+  goals?: Goal[];
   agents: Agent[];
   members: UserPublic[];
   projects?: Project[];
@@ -47,6 +52,7 @@ interface Props {
 export function CardDrawer({
   task,
   tasks,
+  goals = [],
   agents,
   members,
   projects = [],
@@ -203,6 +209,17 @@ export function CardDrawer({
             ))}
           </select>
         </label>
+        {goals.length > 0 && (
+          <label>
+            Goal
+            <select className="cc-input" aria-label="Goal" value={task.goalId ?? ''} onChange={(e) => save({ goalId: e.target.value })}>
+              <option value="">No goal</option>
+              {goals.map((goal) => (
+                <option key={goal.id} value={goal.id}>{goal.title}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Human
           <select className="cc-input" aria-label="Human assignee" value={task.assigneeUserId ?? ''} onChange={(e) => save({ assigneeUserId: e.target.value })}>

@@ -23,45 +23,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import type {
-  Agent,
-  AgentRun,
-  AgentSkill,
-  Approval,
-  AuditEvent,
-  AutonomousMandate,
-  BrainSession,
-  BudgetLimit,
-  CapabilityActivationSnapshot,
-  CapabilityRegistryEntry,
-  ClosedLoopWorkflow,
-  DaemonRuntimeState,
-  EngineeringVertical,
-  GovernancePolicy,
-  HerdrCliProfile,
-  HerdrControlKey,
-  HerdrDiffSummary,
-  HerdrMachine,
-  HerdrRoutingRecommendation,
-  HerdrRuntimeStatus,
-  HerdrSession,
-  Incident,
-  IntegrationPublic,
-  KnowledgeDocument,
-  MemoryEntry,
-  ModelComparisonReport,
-  ModelRole,
-  ModelRoute,
-  OrchestrationPlan,
-  OrchestrationStep,
-  PortfolioReadinessReport,
-  PortfolioSignal,
-  Project,
-  Repository,
-  Task,
-  TeamNotification,
-  UserPublic,
-} from '../../../../shared/commandCenter';
+import type { Agent, AgentRun, AgentSkill, Approval, AuditEvent, AutonomousMandate, BrainSession, BudgetLimit, CapabilityActivationSnapshot, CapabilityRegistryEntry, ClosedLoopWorkflow, DaemonRuntimeState, EngineeringVertical, Goal, GovernancePolicy, HerdrCliProfile, HerdrControlKey, HerdrDiffSummary, HerdrMachine, HerdrRoutingRecommendation, HerdrRuntimeStatus, HerdrSession, Incident, IntegrationPublic, KnowledgeDocument, MemoryEntry, ModelComparisonReport, ModelRole, ModelRoute, OrchestrationPlan, OrchestrationStep, PortfolioReadinessReport, PortfolioSignal, Project, Repository, Task, TeamNotification, UserPublic } from '../../../../shared/commandCenter';
 import {
   api,
   connectRealtimeStream,
@@ -308,6 +270,7 @@ export function MissionControlView({
   const [modelRoutes, setModelRoutes] = useState<Array<ModelRoute & { hasSecret?: boolean; secretSource?: string }>>([]);
   const [modelComparisons, setModelComparisons] = useState<ModelComparisonReport[]>([]);
   const [mandates, setMandates] = useState<AutonomousMandate[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [signals, setSignals] = useState<PortfolioSignal[]>([]);
   const [workflows, setWorkflows] = useState<ClosedLoopWorkflow[]>([]);
   const [daemonState, setDaemonState] = useState<(DaemonRuntimeState & { processedIdempotencyKeysCount: number }) | null>(null);
@@ -2494,6 +2457,23 @@ export function MissionControlView({
       ? layoutPrefs.focusedProjectId
       : null;
   const effectiveFocusedProjectId = focusedProjectId ?? persistedFocusedProjectId;
+  // The board opens on the first project when none is focused, and its goals follow the same project.
+  const boardProjectId = effectiveFocusedProjectId ?? activeProjects[0]?.id ?? projects[0]?.id;
+  const loadGoals = useCallback(async (): Promise<void> => {
+    if (!boardProjectId) {
+      setGoals([]);
+      return;
+    }
+    try {
+      setGoals((await api.getGoals(boardProjectId)).goals);
+    } catch {
+      // An older server has no goals: the board simply shows none.
+      setGoals([]);
+    }
+  }, [boardProjectId]);
+  useEffect(() => {
+    void loadGoals();
+  }, [loadGoals]);
   const contextProjects = useMemo(() => {
     if (effectiveFocusedProjectId && !activeProjects.some((project) => project.id === effectiveFocusedProjectId)) {
       const focused = projects.find((project) => project.id === effectiveFocusedProjectId);
@@ -2965,7 +2945,20 @@ export function MissionControlView({
                   agents={agents}
                   members={members}
                   repositories={repositories}
-                  projectId={effectiveFocusedProjectId ?? activeProjects[0]?.id}
+                  projectId={boardProjectId}
+                  goals={goals}
+                  onCreateGoal={async (projectId, title) => {
+                    await api.createGoal({ projectId, title });
+                    await loadGoals();
+                  }}
+                  onUpdateGoal={async (goalId, patch) => {
+                    await api.updateGoal(goalId, patch);
+                    await loadGoals();
+                  }}
+                  onDeleteGoal={async (goalId) => {
+                    await api.deleteGoal(goalId);
+                    await Promise.all([loadGoals(), onRefresh()]);
+                  }}
                   onToast={onToast}
                   onNewProject={() => setNewProjectOpen(true)}
                   onWorkspaceCreated={async () => {
@@ -2977,8 +2970,8 @@ export function MissionControlView({
                     await loadData();
                     await onRefresh();
                   }}
-                  onCreate={async (projectId, title, parentId, status = 'todo') => {
-                    const { task } = await api.createTask({ projectId, title, parentId, status });
+                  onCreate={async (projectId, title, parentId, status = 'todo', goalId) => {
+                    const { task } = await api.createTask({ projectId, title, parentId, status, goalId });
                     await onRefresh();
                     return task.id;
                   }}

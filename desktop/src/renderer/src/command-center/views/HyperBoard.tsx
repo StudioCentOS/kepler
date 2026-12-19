@@ -2,10 +2,11 @@ import { BorderBeam } from 'border-beam';
 import { ChevronLeft, ChevronRight, Flag, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
-import type { Agent, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
+import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
+import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
 
@@ -21,9 +22,14 @@ interface HyperBoardProps {
   projectId?: string;
   onMove: (taskId: string, status: TaskStatus) => Promise<void>;
   /** Resolves to the new card's id, so it opens ready to be filled in. */
-  onCreate: (projectId: string, title: string, parentId?: string, status?: TaskStatus) => Promise<string>;
+  onCreate: (projectId: string, title: string, parentId?: string, status?: TaskStatus, goalId?: string) => Promise<string>;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
+  /** The project's goals; the strip and the goal controls show only when the goal handlers are given. */
+  goals?: Goal[];
+  onCreateGoal?: (projectId: string, title: string) => Promise<void>;
+  onUpdateGoal?: (goalId: string, patch: GoalPatch) => Promise<void>;
+  onDeleteGoal?: (goalId: string) => Promise<void>;
   onOpenSession?: (session: HerdrSession) => void;
   onWorkspaceCreated?: () => void | Promise<void>;
   onToast?: (msg: string) => void;
@@ -35,6 +41,7 @@ const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
   { id: 'none', label: 'Group: none' },
   { id: 'agent', label: 'Group: agent' },
   { id: 'priority', label: 'Group: priority' },
+  { id: 'goal', label: 'Group: goal' },
 ];
 
 export function elapsed(from: string, now: number): string {
@@ -57,7 +64,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
+export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>('none');
   const [query, setQuery] = useState('');
@@ -68,12 +75,16 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const [adding, setAdding] = useState<TaskStatus | null>(null);
   const [quick, setQuick] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [goalId, setGoalId] = useState('');
 
   // The board is the header project's, like the Brain: no second project picker here.
   const project = projectId && projects.some((p) => p.id === projectId) ? projectId : (projects[0]?.id ?? '');
 
-  const shown = useMemo(() => filterBoard(tasks, { projectId: project, query }), [tasks, project, query]);
-  const built = useMemo(() => buildLanes(shown, laneBy, { agents, projects }), [shown, laneBy, agents, projects]);
+  const projectGoals = useMemo(() => goals.filter((goal) => goal.projectId === project), [goals, project]);
+  // A goal that is gone (deleted, or another project's) no longer narrows the board.
+  const activeGoal = projectGoals.find((goal) => goal.id === goalId);
+  const shown = useMemo(() => filterBoard(tasks, { projectId: project, query, goalId: activeGoal?.id }), [tasks, project, query, activeGoal?.id]);
+  const built = useMemo(() => buildLanes(shown, laneBy, { agents, projects, goals: projectGoals }), [shown, laneBy, agents, projects, projectGoals]);
   const lanes = built.length > 0 ? built : [emptyLane()];
   const { working: running, waiting } = useMemo(() => liveGroups(shown), [shown]);
   const now = useNow(running.length > 0);
@@ -91,14 +102,14 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     const title = draft.trim();
     if (!title || !project) return;
     setDraft('');
-    attempt(onCreate(project, title).then(setOpenId));
+    attempt((activeGoal ? onCreate(project, title, undefined, undefined, activeGoal.id) : onCreate(project, title)).then(setOpenId));
   };
   /** A card typed into a column starts in that column, and the field stays for the next one. */
   const createIn = (status: TaskStatus): void => {
     const title = quick.trim();
     if (!title || !project) return;
     setQuick('');
-    attempt(onCreate(project, title, undefined, status).then(() => undefined));
+    attempt((activeGoal ? onCreate(project, title, undefined, status, activeGoal.id) : onCreate(project, title, undefined, status)).then(() => undefined));
   };
 
   const card = (task: Task): ReactElement => {
@@ -220,7 +231,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
               <input
                 className="cc-input"
                 aria-label="New task title"
-                placeholder={project ? 'New card, then Enter' : 'Add a project to create a task'}
+                placeholder={!project ? 'Add a project to create a task' : activeGoal ? `New card for “${activeGoal.title}”` : 'New card, then Enter'}
                 value={draft}
                 disabled={!project}
                 onChange={(e) => setDraft(e.target.value)}
@@ -234,6 +245,19 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
       </header>
 
       {error && <p className="kp-hb-error" role="alert">{error}</p>}
+
+      {view === 'board' && project && onCreateGoal && onUpdateGoal && onDeleteGoal && (
+        <GoalsStrip
+          goals={projectGoals}
+          tasks={tasks}
+          selectedId={activeGoal?.id ?? ''}
+          onSelect={setGoalId}
+          onCreate={(title) => onCreateGoal(project, title)}
+          onUpdate={onUpdateGoal}
+          onDelete={onDeleteGoal}
+          onError={setError}
+        />
+      )}
 
       {view === 'whiteboard' ? (
         project ? (
@@ -360,6 +384,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
         <CardDrawer
           task={open}
           tasks={tasks}
+          goals={goals.filter((goal) => goal.projectId === open.projectId)}
           agents={agents}
           members={members}
           projects={projects}
