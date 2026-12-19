@@ -37,8 +37,12 @@ Data stays until an owner deletes it: a project, a conversation or a task can be
 deleting a project removes its tasks, goals and runs. Backups made with `scripts/backup-db.sh` keep what the
 database held at that time; delete old dumps on your own schedule.
 
-There is no self-service export or account-deletion endpoint yet. Until there is, an operator exports or
-removes a person's rows directly in the database. This is a known release gap.
+A signed-in person can download their own data as one JSON document: `GET /api/v1/account/export`. It
+leaves out password and token hashes and push keys.
+
+There is no account-deletion endpoint yet. Several records point at the account without a delete rule, so
+deleting a person needs a decision on what happens to shared project content. Until then an operator removes
+a person's rows directly in the database. This is a known release gap.
 
 ## Reporting
 
