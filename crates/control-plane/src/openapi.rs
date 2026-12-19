@@ -3,9 +3,9 @@ use utoipa::OpenApi;
 use crate::{
     agents, api, audit, auth, automations, autonomous, billing, brain, cloud, creative, documents,
     domain, error, github_app, github_connector, google_auth, governance, herdr, inbox,
-    integrations, knowledge, orchestrator, production, project_cards, project_messages, push,
-    questions, realtime, repositories, research, routines, skills, store_core, swarm, swarm_boards,
-    teams, visual_workflows, webhooks, workflow, workspace,
+    integrations, knowledge, orchestrator, production, project_cards, project_goals,
+    project_messages, push, questions, realtime, repositories, research, routines, skills,
+    store_core, swarm, swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -139,6 +139,10 @@ use crate::{
         project_cards::list_cards,
         project_cards::create_card,
         project_cards::delete_card,
+        project_goals::list_goals,
+        project_goals::create_goal,
+        project_goals::patch_goal,
+        project_goals::delete_goal,
         project_messages::list_messages,
         project_messages::create_message,
         project_messages::mark_read,
@@ -448,6 +452,9 @@ use crate::{
         project_cards::CardEventRecord,
         project_cards::CardListResponse,
         project_cards::CardResponse,
+        project_goals::GoalRecord,
+        project_goals::GoalListResponse,
+        project_goals::GoalResponse,
         project_messages::ProjectMessage,
         project_messages::ProjectMessageResponse,
         project_messages::ProjectMessageListResponse,

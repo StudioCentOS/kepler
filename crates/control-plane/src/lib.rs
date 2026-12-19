@@ -31,6 +31,7 @@ pub mod openapi;
 pub mod orchestrator;
 pub mod production;
 pub mod project_cards;
+pub mod project_goals;
 pub mod project_messages;
 pub mod push;
 pub mod questions;
