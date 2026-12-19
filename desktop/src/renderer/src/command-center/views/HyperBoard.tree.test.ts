@@ -137,6 +137,21 @@ describe('board as a tree', () => {
   });
 });
 
+describe('columns', () => {
+  const widths = (): string => (host.querySelector('.kp-hb-head') as HTMLElement).style.getPropertyValue('--cols');
+
+  it('folds the columns that hold nothing', () => {
+    render();
+    // Only a to-do card and an in-progress card sit at the top level.
+    expect(widths()).toBe('96px minmax(260px, 1fr) minmax(260px, 1fr) 96px 96px 96px');
+  });
+
+  it('keeps all six open on a board with no cards', () => {
+    render({ tasks: [] });
+    expect(widths()).toBe(Array(6).fill('minmax(260px, 1fr)').join(' '));
+  });
+});
+
 describe('tree view', () => {
   const tree = (): void => click([...host.querySelectorAll('.kp-hb-seg button')].find((b) => b.textContent === 'Tree') as HTMLElement);
 

@@ -380,3 +380,5 @@
   .kp-hb-bar .kp-hb-group { flex: 1 1 120px; }
   .kp-hb-bar .kp-hb-group select { width: 100%; max-width: none; }
 }
+
+.kp-hb-colname { white-space: nowrap; }
