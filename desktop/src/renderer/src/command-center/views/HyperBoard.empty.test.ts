@@ -54,7 +54,7 @@ describe('empty board', () => {
 
   it('keeps the short hint when a project exists but has no cards', () => {
     render([{ id: 'p1', name: 'Alpha' }], vi.fn());
-    expect(host.textContent).toContain('No cards yet');
+    expect(host.textContent).toContain('A fresh board');
     expect(host.textContent).not.toContain('Create a project');
   });
 });
@@ -87,7 +87,8 @@ describe('board of one project', () => {
     renderWith(async () => 't1');
     const heads = [...host.querySelectorAll('.kp-hb-colname')].map((el) => el.textContent ?? '');
     for (const name of columns) expect(heads.some((text) => text.includes(name))).toBe(true);
-    expect(host.querySelector('select')).toBeNull();
+    // The only select is the grouping one: there is no second project picker.
+    expect([...host.querySelectorAll('select')].every((select) => select.closest('.kp-hb-group'))).toBe(true);
     expect(host.textContent).toContain('Alpha');
   });
 
