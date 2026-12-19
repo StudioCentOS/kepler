@@ -40,6 +40,9 @@ jobs:
     # this job to the release and no artifact is created at all.
     permissions:
       contents: write
+      # Build provenance: the attestation is signed with this job's identity and published with the release.
+      id-token: write
+      attestations: write
     steps:
       - name: Check the ref
         run: |
@@ -111,6 +114,25 @@ jobs:
 
           ls -l "$appimage" "$deb"
 
+      # Checksums and a software bill of materials ship beside the packages, and all four files carry a
+      # signed build provenance, so a download can be checked against this workflow and this commit.
+      - name: Checksums and SBOM
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum Kepler-*-linux-x86_64.AppImage kepler_*_amd64.deb > SHA256SUMS && cat SHA256SUMS)
+          (cd .. && node scripts/sbom.mjs) > dist/kepler-sbom.spdx.json
+          ls -l dist/SHA256SUMS dist/kepler-sbom.spdx.json
+
+      - name: Attest the build
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            desktop/dist/Kepler-*-linux-x86_64.AppImage
+            desktop/dist/kepler_*_amd64.deb
+            desktop/dist/SHA256SUMS
+            desktop/dist/kepler-sbom.spdx.json
+
       # A re-run keeps the draft it already made instead of failing on the duplicate tag, and an
       # asset with the same name is replaced rather than duplicated.
       - name: Stage the draft release
@@ -130,7 +152,7 @@ jobs:
             release=$(curl -fsS -X POST "$api/releases" -H "$auth" -H "Accept: application/vnd.github+json" -d "$body")
           fi
           upload=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).upload_url.replace(/\{.*\}$/, ""))' "$release")
-          for file in dist/Kepler-*-linux-x86_64.AppImage dist/kepler_*_amd64.deb; do
+          for file in dist/Kepler-*-linux-x86_64.AppImage dist/kepler_*_amd64.deb dist/SHA256SUMS dist/kepler-sbom.spdx.json; do
             name=$(basename "$file")
             existing=$(node -e 'const r=JSON.parse(process.argv[1]);const a=r.assets.find(x=>x.name===process.argv[2]);process.stdout.write(a?String(a.id):"")' "$release" "$name")
             if [ -n "$existing" ]; then

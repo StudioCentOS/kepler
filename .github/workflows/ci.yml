@@ -42,8 +42,11 @@ jobs:
         run: node scripts/provider-registry.mjs validate
       - name: External provider registry tests
         run: node --test scripts/provider-registry.test.mjs
-      - name: OSV scanner tests
-        run: node --test scripts/osv-scan.test.mjs
+      - name: OSV scanner and SBOM tests
+        run: node --test scripts/osv-scan.test.mjs scripts/sbom.test.mjs
+      # A known vulnerability in a lockfile fails the build, unless .osv-accepted.json waives it with a reason.
+      - name: Dependency vulnerabilities
+        run: node scripts/osv-scan.mjs --accepted .osv-accepted.json --fail-on-vulns
 
   rust:
     name: Rust control plane

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseCargoLock, parsePnpmLock, queryOsv, scanLockfiles } from './osv-scan.mjs';
+import { applyAcceptedRisks, parseCargoLock, parsePnpmLock, queryOsv, scanLockfiles } from './osv-scan.mjs';
 
 const CARGO = `version = 4
 [[package]]
@@ -116,4 +116,24 @@ test('batch requests stay within 500 queries', async () => {
   assert.equal(requests.length, 2);
   assert.equal(requests[0].queries.length, 500);
   assert.equal(requests[1].queries.length, 1);
+});
+
+test('an accepted risk is waived by id or alias, and only for the package it names', () => {
+  const finding = (id, name, aliases = []) => ({ id, aliases, package: { ecosystem: 'crates.io', name, version: '1.0.0' } });
+  const found = [finding('RUSTSEC-1', 'rsa', ['GHSA-1']), finding('RUSTSEC-1', 'other'), finding('RUSTSEC-2', 'chrono')];
+  const { open, waived } = applyAcceptedRisks(found, [{ id: 'GHSA-1', package: 'rsa', reason: 'Not compiled.' }]);
+  assert.deepEqual(waived.map((item) => item.package.name), ['rsa']);
+  assert.deepEqual(open.map((item) => item.package.name), ['other', 'chrono']);
+});
+
+test('an accepted risk without a reason is refused', () => {
+  assert.throws(() => applyAcceptedRisks([], [{ id: 'RUSTSEC-1', reason: ' ' }]), /needs an id and a reason/);
+});
+
+test('a wildcard entry waives every advisory of one named package and nothing else', () => {
+  const finding = (id, name) => ({ id, aliases: [], package: { ecosystem: 'npm', name, version: '1.0.0' } });
+  const { open, waived } = applyAcceptedRisks([finding('A', 'tar'), finding('B', 'tar'), finding('C', 'vite')], [{ id: '*', package: 'tar', reason: 'Build tool.' }]);
+  assert.equal(waived.length, 2);
+  assert.deepEqual(open.map((item) => item.package.name), ['vite']);
+  assert.equal(applyAcceptedRisks([finding('A', 'tar')], [{ id: '*', reason: 'No package named.' }]).waived.length, 0);
 });
