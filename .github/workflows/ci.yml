@@ -223,6 +223,15 @@ jobs:
       - name: Registration closes after the first owner
         run: cargo test -p kepler-control-plane --test signup_default
 
+      # Every integration test file runs against the real database, not only the three above. Without a
+      # database URL those tests return early and pass, so a missing URL fails the step instead.
+      - name: Every database-backed test
+        env:
+          KEPLER_ALLOW_SIGNUP: 'true'
+        run: |
+          test -n "${KEPLER_TEST_DATABASE_URL:-}" || { echo "::error::KEPLER_TEST_DATABASE_URL is not set, the database tests would be skipped."; exit 1; }
+          cargo test -p kepler-control-plane --tests
+
       # A backup nobody has restored is a hope. This takes a dump of the migrated database and restores it
       # into a fresh one with the same scripts an operator uses.
       - name: Backup and restore
