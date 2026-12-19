@@ -775,6 +775,31 @@ pub async fn run_command(
     }
 }
 
+/// `git merge --no-ff` with a committer identity. A server host often has none configured (a container, a
+/// fresh runner), and git then refuses to create the merge commit. A configured identity always wins; only a
+/// missing name or email is filled in, for this one command.
+pub async fn git_merge_no_ff(
+    root: &Path,
+    branch: &str,
+    message: &str,
+    timeout_secs: u64,
+) -> Result<String, String> {
+    let mut args: Vec<String> = Vec::new();
+    for (key, fallback) in [("user.name", "Kepler"), ("user.email", "kepler@localhost")] {
+        let configured = git_output(root, &["config", "--get", key], 3)
+            .await
+            .map(|value| !value.trim().is_empty())
+            .unwrap_or(false);
+        if !configured {
+            args.push("-c".to_string());
+            args.push(format!("{key}={fallback}"));
+        }
+    }
+    args.extend(["merge", "--no-ff", branch, "-m", message].map(String::from));
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    git_output(root, &refs, timeout_secs).await
+}
+
 pub async fn git_output(root: &Path, args: &[&str], timeout_secs: u64) -> Result<String, String> {
     let mut full_args: Vec<&str> = vec![
         "-c",
@@ -3427,13 +3452,7 @@ async fn merge_isolated_worktree(
         );
     }
     let merge_message = format!("Merge isolated worktree branch {branch}");
-    match git_output(
-        root,
-        &["merge", "--no-ff", &branch, "-m", &merge_message],
-        8,
-    )
-    .await
-    {
+    match git_merge_no_ff(root, &branch, &merge_message, 8).await {
         Ok(output) => Ok(MergeOutcome {
             ok: true,
             merged_branch: branch.clone(),
