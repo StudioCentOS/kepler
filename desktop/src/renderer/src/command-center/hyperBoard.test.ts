@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../../shared/commandCenter';
-import { buildLanes, filterBoard, nextStatus } from './hyperBoard';
+import { buildLanes, filterBoard, nextStatus, cardNote, liveGroups } from './hyperBoard';
 
 const task = (over: Partial<Task>): Task => ({
   id: 't',
@@ -66,4 +66,28 @@ it('stops at both ends of the board', () => {
   expect(nextStatus('backlog', -1)).toBeNull();
   expect(nextStatus('done', 1)).toBeNull();
   expect(nextStatus('in_progress', 1)).toBe('in_review');
+});
+
+describe('what a card says and what the Live view lists', () => {
+  const event = (summary: string) => ({ id: summary, timestamp: '', actor: 'x', summary });
+  const base = { blockedReason: undefined, events: [] as ReturnType<typeof event>[] };
+
+  it('says nothing about its own creation, and says why it is blocked', () => {
+    expect(cardNote({ ...base, status: 'todo', events: [event('Created task ZZ-1')] })).toBeUndefined();
+    expect(cardNote({ ...base, status: 'todo', events: [event('Created task ZZ-1'), event('Moved to In review')] })).toBe('Moved to In review');
+    expect(cardNote({ ...base, status: 'blocked', blockedReason: 'Waiting for the API key', events: [event('Moved to Blocked')] })).toBe('Waiting for the API key');
+  });
+
+  it('lists the work in progress apart from what waits for a person', () => {
+    const task = (id: string, status: Task['status'], updatedAt: string) => ({ id, status, updatedAt }) as unknown as Task;
+    const { working, waiting } = liveGroups([
+      task('a', 'in_progress', '2026-12-19T10:00:00Z'),
+      task('b', 'blocked', '2026-12-19T09:00:00Z'),
+      task('c', 'in_review', '2026-12-19T11:00:00Z'),
+      task('d', 'done', '2026-12-19T12:00:00Z'),
+      task('e', 'in_progress', '2026-12-19T10:30:00Z'),
+    ]);
+    expect(working.map((t) => t.id)).toEqual(['e', 'a']);
+    expect(waiting.map((t) => t.id)).toEqual(['c', 'b']);
+  });
 });

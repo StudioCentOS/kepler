@@ -28,6 +28,7 @@ import {
   AlignVerticalSpaceBetween,
   BringToFront,
   Circle,
+  Columns3,
   Copy,
   Diamond,
   Download,
@@ -50,10 +51,12 @@ import {
 } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './whiteboard.css';
+import type { Task } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { BOARD_COLORS, EMPTY_TABLE, FIRST_PAGE, SIZES, nextId, onPage, pagesOf, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
 import { align, distribute, duplicate, fromJson, nudge, reorder, toJson, type AlignMode } from '../boardEdit';
 import { exportPage, shrink } from '../boardFiles';
+import { placeCards } from '../boardCards';
 import { useBoard } from '../useBoard';
 import { usePresence } from '../usePresence';
 import { EditingContext, NODE_TYPES, type BoardNode, type Editing } from '../components/BoardNodes';
@@ -92,7 +95,7 @@ function sides(a: BoardElement, b: BoardElement): { sourceHandle: Position; targ
   return dy > 0 ? { sourceHandle: Position.Bottom, targetHandle: Position.Top } : { sourceHandle: Position.Top, targetHandle: Position.Bottom };
 }
 
-function Canvas({ projectId }: { projectId: string }): ReactElement {
+function Canvas({ projectId, tasks }: { projectId: string; tasks: readonly Task[] }): ReactElement {
   const { elements, setElements, ready, error, remember, undo, redo, catchUp } = useBoard(projectId);
   const [tag] = useState(() => Math.random().toString(36).slice(2, 7));
   const [openPage, setOpenPage] = useState(FIRST_PAGE);
@@ -261,6 +264,11 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
   const edit = (change_: (all: BoardElement[]) => BoardElement[]): void => {
     remember();
     setElements(change_);
+  };
+  /** The project's cards as notes under one section per status; a second run only refreshes them. */
+  const bringInCards = (): void => {
+    edit((all) => placeCards(all, tasks, page));
+    requestAnimationFrame(() => void flow.fitView({ padding: { top: '64px', left: '56px', right: '24px', bottom: '88px' }, maxZoom: 1 }));
   };
   const duplicateSelected = (): void => {
     if (!movableSelected.length) return;
@@ -540,6 +548,9 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           <button type="button" aria-label="Snap to grid" title="Snap to grid" aria-pressed={snap} onClick={() => setSnap((on) => !on)}>
             <Grid3x3 size={16} aria-hidden="true" />
           </button>
+          <button type="button" aria-label="Bring in the cards" title="Bring in this project's cards, one section per status" disabled={!tasks.length} onClick={bringInCards}>
+            <Columns3 size={16} aria-hidden="true" />
+          </button>
           <button type="button" aria-label="Map" title="Show the map" aria-pressed={overview} onClick={() => setOverview((on) => !on)}>
             <MapIcon size={16} aria-hidden="true" />
           </button>
@@ -566,6 +577,17 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
           </button>
         </div>
 
+        {ready && !here.length && !error && (
+          <div className="kp-wb-empty">
+            <p>An empty page. Draw with the tools below{tasks.length ? ', or lay out the cards of this project.' : '.'}</p>
+            {tasks.length > 0 && (
+              <button type="button" className="kp-hb-btn" onClick={bringInCards}>
+                <Columns3 size={14} aria-hidden="true" /> Bring in the cards
+              </button>
+            )}
+          </div>
+        )}
+
         {(!ready || error || problem) && (
           <p className="kp-wb-state" role={error || problem ? 'alert' : 'status'}>
             {error || problem || 'Opening the whiteboard…'}
@@ -576,11 +598,11 @@ function Canvas({ projectId }: { projectId: string }): ReactElement {
   );
 }
 
-export function Whiteboard({ projectId }: { projectId: string }): ReactElement {
+export function Whiteboard({ projectId, tasks = [] }: { projectId: string; tasks?: readonly Task[] }): ReactElement {
   // A new project is a new drawing, with its own history and view.
   return (
     <ReactFlowProvider key={projectId}>
-      <Canvas projectId={projectId} />
+      <Canvas projectId={projectId} tasks={tasks} />
     </ReactFlowProvider>
   );
 }

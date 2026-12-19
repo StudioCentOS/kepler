@@ -17,7 +17,7 @@
 .kp-wb .react-flow__node:hover .react-flow__handle { opacity: 1; }
 .kp-wb-pen { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .kp-wb-bar { position: absolute; bottom: 12px; left: 50%; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 24px); padding: 4px; transform: translateX(-50%); border: 1px solid var(--cc-border); border-radius: 12px; background: var(--cc-surface); }
-.kp-wb-bar button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
+.kp-wb-bar button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
 .kp-wb-bar button:hover, .kp-wb-bar button[aria-pressed='true'] { background: color-mix(in srgb, var(--cc-text) 12%, transparent); color: var(--cc-text); }
 .kp-wb-bar button:disabled { opacity: 0.4; }
 .kp-wb-colors { display: flex; margin: 0 6px; }
@@ -58,3 +58,19 @@
 .kp-wb-align { bottom: 64px; }
 .kp-wb { --xy-minimap-background-color: var(--cc-surface); --xy-minimap-mask-background-color: color-mix(in srgb, var(--cc-bg) 70%, transparent); --xy-minimap-node-background-color: var(--cc-text-3); }
 @media (max-width: 640px) { .kp-wb .react-flow__minimap { display: none; } }
+
+.kp-wb-empty {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 34ch;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--cc-text-2);
+}
+.kp-wb-empty p { margin: 0; }
