@@ -14,8 +14,10 @@ export type AppAction =
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
 
-const MAX_ACTIONS = 8;
+// A team set-up is one team change plus a note for the project and one per agent: a dozen or more.
+const MAX_ACTIONS = 40;
 const MAX_SHAPES = 60;
+const DEFAULT_BUDGET_CENTS = 5000;
 const SHAPE_KINDS: ReadonlyArray<BoardShape['kind']> = ['box', 'ellipse', 'diamond', 'note', 'section', 'text', 'arrow', 'table'];
 
 function shapes(value: unknown): BoardShape[] {
@@ -76,18 +78,46 @@ export function readAction(json: string): AppAction | null {
 }
 
 /** Takes the action lines out of an answer. Lines inside a code fence are only text. */
-export function splitActions(answer: string): { body: string; actions: AppAction[] } {
+export function splitActions(answer: string): { body: string; actions: AppAction[]; skipped: number } {
   const actions: AppAction[] = [];
   const body: string[] = [];
+  let skipped = 0;
   let fenced = false;
   for (const line of answer.split('\n')) {
     if (line.trimStart().startsWith('```')) fenced = !fenced;
     const match = fenced ? null : /^\s*(?:[-*]\s+)?`?ACTION:\s*(\{.*\})`?\s*$/.exec(line);
-    const action = match && actions.length < MAX_ACTIONS ? readAction(match[1]!) : null;
-    if (action) actions.push(action);
+    const action = match ? readAction(match[1]!) : null;
+    if (action && actions.length < MAX_ACTIONS) actions.push(action);
+    // A valid action past the limit is counted, never left in the answer as raw JSON.
+    else if (action) skipped += 1;
     else body.push(line);
   }
-  return { body: body.join('\n').trimEnd(), actions };
+  return { body: body.join('\n').trimEnd(), actions, skipped };
+}
+
+/** One short line for a list of changes: what happens, without the long text a note or an automation carries. */
+export function summarizeAction(action: AppAction): string {
+  switch (action.do) {
+    case 'add_note':
+      return `Note for ${action.for} in ${action.project}: “${action.title}”`;
+    case 'add_automation':
+      return `Automation ${action.name} in ${action.project}`;
+    default:
+      return describeAction(action);
+  }
+}
+
+/** The long text behind a short line, when there is any. */
+export function actionDetail(action: AppAction): string {
+  if (action.do === 'add_note') return action.text;
+  if (action.do === 'add_automation') return action.prompt;
+  return '';
+}
+
+/** An answer that just arrived runs its changes; one opened later, here or on another device, waits for a click so nothing is made twice. */
+export function isFreshTurn(createdAt: string, now: number = Date.now()): boolean {
+  const at = Date.parse(createdAt);
+  return Number.isFinite(at) && now - at < 5 * 60 * 1000;
 }
 
 /** What the owner reads before confirming: every name and the folder, nothing hidden. */
@@ -119,7 +149,7 @@ export function needsConfirmation(action: AppAction): boolean {
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
-  await api.getProjectTeam(projectId); // Creates the project on the control plane the first time.
+  const current = await api.getProjectTeam(projectId); // Creates the project on the control plane the first time.
   const all: TeamAssignableAgent[] = (await api.getOrganisationAgents()).agents.filter((agent) => agent.enabled);
   const id = (name: string): string => {
     const found = all.find((agent) => same(agent.name, name));
@@ -127,7 +157,13 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
     return found.id;
   };
   const choice = { leadId: id('Orchestrator'), workerIds: agents.map(id), reviewerId: reviewer ? id(reviewer) : '' };
-  await api.updateProjectTeam(projectId, { members: teamMembers(choice, all, verticals), note: 'Asked to the Orchestrator' });
+  // An agent that stays in the team keeps its budget; a new one starts with the same default the first team got.
+  const budgetOf = new Map(current.members.map((member) => [member.agent_id, member.budget_limit_cents]));
+  const members = teamMembers(choice, all, verticals).map((member) => ({
+    ...member,
+    budget_limit_cents: budgetOf.has(member.agent_id) ? (budgetOf.get(member.agent_id) ?? null) : member.role === 'coordinator' ? null : DEFAULT_BUDGET_CENTS,
+  }));
+  await api.updateProjectTeam(projectId, { members, note: 'Asked to the Orchestrator' });
 }
 
 /** Runs one owner-authorized action. Returns the project it touched. */
@@ -159,7 +195,12 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;
     if (scope === 'agent' && !agent) throw new Error(`${action.for} is not in the team of ${project.name}.`);
-    await api.createBrainNote(project.id, { scope, agentId: agent?.id, kind: 'context', title: action.title, content: action.text });
+    // The same answer opened twice must not write the same note twice.
+    const held = await api.getBrainNotes(project.id);
+    const already = held.notes.some(
+      (note) => same(note.title, action.title) && note.scope === scope && (scope !== 'agent' || note.scopeId === agent?.id),
+    );
+    if (!already) await api.createBrainNote(project.id, { scope, agentId: agent?.id, kind: 'context', title: action.title, content: action.text });
   } else {
     const [hour, minute] = (action.daily ?? '').split(':').map(Number);
     const trigger = action.daily

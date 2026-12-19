@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { describeAction, needsConfirmation, readAction, splitActions } from './appActions';
+import { actionDetail, describeAction, isFreshTurn, needsConfirmation, readAction, splitActions, summarizeAction } from './appActions';
 
 test('action lines leave the answer and fenced or unknown ones stay text', () => {
   const answer = [
@@ -42,4 +42,35 @@ test('only a human-first automation asks the owner for a click', () => {
   expect(needsConfirmation(readAction('{"do":"draw","project":"shop","shapes":[{"kind":"box","text":"A"}]}')!)).toBe(false);
   expect(describeAction(normal!)).toContain('runs through the Orchestrator');
   expect(describeAction(human!)).toContain('human-first');
+});
+
+const note = (n: number): string => `ACTION: {"do":"add_note","project":"shop","for":"project","title":"Note ${n}","text":"Long text ${n}"}`;
+
+test('a team set-up of a dozen actions runs whole, not only the first eight', () => {
+  const answer = ['Team ready.', 'ACTION: {"do":"set_team","project":"shop","agents":["QA"]}', ...Array.from({ length: 11 }, (_, i) => note(i))].join('\n');
+  const { body, actions, skipped } = splitActions(answer);
+  expect(actions).toHaveLength(12);
+  expect(skipped).toBe(0);
+  expect(body).toBe('Team ready.');
+});
+
+test('actions past the limit are counted and never left in the answer as raw JSON', () => {
+  const { body, actions, skipped } = splitActions(Array.from({ length: 45 }, (_, i) => note(i)).join('\n'));
+  expect(actions).toHaveLength(40);
+  expect(skipped).toBe(5);
+  expect(body).not.toContain('ACTION');
+});
+
+test('a list of changes shows one short line per note and keeps the text apart', () => {
+  const action = readAction('{"do":"add_note","project":"shop","for":"Security Engineering","title":"Open question","text":"A very long paragraph about the proxy."}')!;
+  expect(summarizeAction(action)).toBe('Note for Security Engineering in shop: “Open question”');
+  expect(summarizeAction(action)).not.toContain('paragraph');
+  expect(actionDetail(action)).toBe('A very long paragraph about the proxy.');
+});
+
+test('only a fresh answer runs its changes by itself', () => {
+  const now = Date.parse('2026-12-19T23:30:00Z');
+  expect(isFreshTurn('2026-12-19T23:28:00Z', now)).toBe(true);
+  expect(isFreshTurn('2026-12-19T22:00:00Z', now)).toBe(false);
+  expect(isFreshTurn('not a date', now)).toBe(false);
 });

@@ -75,4 +75,46 @@ describe('AppActionCard', () => {
     expect(onDone).toHaveBeenCalledWith('p1');
     expect(host.querySelector('button')).toBeNull();
   });
+
+  it('waits for a click when the answer is not new, then runs everything', async () => {
+    act(() =>
+      root.render(
+        createElement(AppActionCard, {
+          turnId: 'old',
+          autoRun: false,
+          actions: [{ do: 'add_note', project: 'shop', for: 'project', title: 'A', text: 'text of A' }],
+          projects: [],
+          verticals: [],
+          onDone: vi.fn(),
+        }),
+      ),
+    );
+    await settle();
+    expect(runAction).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('1 change to make');
+    expect(host.textContent).not.toContain('text of A is not shown');
+    const button = host.querySelector('button') as HTMLButtonElement;
+    expect(button.textContent).toContain('Make these changes');
+    act(() => button.click());
+    await settle();
+    expect(runAction).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('1 change made');
+  });
+
+  it('says how many changes were left out by the limit', async () => {
+    act(() =>
+      root.render(
+        createElement(AppActionCard, {
+          turnId: 'big',
+          autoRun: false,
+          skipped: 3,
+          actions: [{ do: 'add_note', project: 'shop', for: 'project', title: 'A', text: 't' }],
+          projects: [],
+          verticals: [],
+          onDone: vi.fn(),
+        }),
+      ),
+    );
+    expect(host.textContent).toContain('3 more changes were left out');
+  });
 });

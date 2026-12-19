@@ -6810,11 +6810,9 @@ button.kp-list-row:hover {
   line-height: 1.45;
 }
 
-/* On a wide window the conversation title gives way, so project, team and agent stay readable. */
-@media (min-width: 1280px) {
-  .kp-topbar-left > .kp-context {
-    flex-shrink: 0;
-  }
+/* At every width the conversation title gives way, so project, team and agent stay readable. */
+.kp-topbar-left > .kp-context {
+  flex-shrink: 0;
 }
 
 
