@@ -3819,37 +3819,8 @@
   border-color: var(--cc-accent);
 }
 
-/* ==========================================================================
-   OMARCHY & DESIGN.MD THEME STUDIO VIEW
-   ========================================================================== */
-.ag-themes-inner {
-  max-width: 980px;
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
 
-.ag-themes-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 
-.ag-themes-active-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 9px;
-  border: 1px solid var(--cc-border-strong);
-  background: var(--cc-surface);
-  font-size: 12px;
-  color: var(--cc-text-2);
-}
 
 .ag-swatch-dot {
   width: 9px;
@@ -3858,13 +3829,6 @@
   flex-shrink: 0;
 }
 
-.ag-themes-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 
 .ag-segmented {
   display: inline-flex;
@@ -3897,68 +3861,13 @@
   font-weight: 600;
 }
 
-.ag-themes-search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--cc-surface);
-  border: 1px solid var(--cc-border);
-  border-radius: 8px;
-  padding: 5px 10px;
-  min-width: 240px;
-}
 
-.ag-themes-search {
-  border: none;
-  background: transparent;
-  color: var(--cc-text);
-  font-family: inherit;
-  font-size: 12px;
-  width: 100%;
-}
 
-.ag-themes-search:focus {
-  outline: none;
-}
 
-.ag-themes-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
-}
 
-.ag-theme-card {
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface);
-  border-radius: 13px;
-  padding: 11px;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-family: inherit;
-  color: var(--cc-text);
-  transition: border-color 0.15s ease, transform 0.14s ease, background 0.14s ease;
-}
 
-.ag-theme-card:hover {
-  border-color: var(--cc-border-strong);
-  transform: translateY(-1px);
-}
 
-.ag-theme-card.active {
-  border-color: var(--cc-accent);
-  box-shadow: 0 0 0 1px var(--cc-accent);
-}
 
-.ag-theme-preview {
-  height: 92px;
-  border-radius: 8px;
-  border: 1px solid rgba(128, 128, 128, 0.22);
-  overflow: hidden;
-  display: flex;
-}
 
 .ag-tp-sidebar {
   width: 28%;
@@ -4028,39 +3937,10 @@
   display: block;
 }
 
-.ag-theme-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
-.ag-theme-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 
-.ag-theme-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cc-text);
-}
 
-.ag-theme-tagline {
-  font-size: 11.5px;
-  color: var(--cc-text-2);
-  line-height: 1.4;
-  min-height: 32px;
-}
 
-.ag-theme-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-}
 
 .ag-swatch-row {
   display: inline-flex;
@@ -5929,121 +5809,19 @@
   color: var(--cc-text-2);
 }
 
-/* Live-token theme preview card */
-.kp-theme-active-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--cc-space-2);
-  flex-wrap: wrap;
-}
 
-.kp-theme-card-heading {
-  min-width: 0;
-  text-align: left;
-}
 
-.kp-theme-active-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--cc-fs-xs);
-  font-weight: 600;
-  color: var(--cc-accent);
-  flex-shrink: 0;
-}
 
-.kp-theme-apply-badge {
-  font-size: var(--cc-fs-xs);
-  color: var(--cc-text-2);
-  flex-shrink: 0;
-}
 
-.kp-theme-live-preview {
-  background: var(--cc-bg);
-  color: var(--cc-text);
-  border: 1px solid var(--cc-border-strong);
-  border-radius: var(--cc-radius-md);
-  padding: var(--cc-space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--cc-space-2);
-  font-family: var(--cc-font-sans);
-  text-align: left;
-  width: 100%;
-}
 
-.kp-theme-live-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--cc-surface);
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-sm);
-  padding: 5px 8px;
-  font-size: var(--cc-fs-xs);
-}
 
-.kp-theme-live-title {
-  color: var(--cc-text);
-  font-weight: 600;
-}
 
-.kp-theme-live-accent-pill {
-  background: var(--cc-accent-solid);
-  color: var(--cc-primary-fg);
-  padding: 1px 6px;
-  border-radius: var(--cc-radius-xs);
-  font-size: 10px;
-  font-weight: 600;
-}
 
-.kp-theme-live-surface {
-  background: var(--cc-surface);
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-sm);
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 
-.kp-theme-live-body {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--cc-text);
-}
 
-.kp-theme-live-sub {
-  font-size: 10.5px;
-  color: var(--cc-text-2);
-}
 
-.kp-theme-live-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
-.kp-theme-swatch-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
-  border-radius: var(--cc-radius-xs);
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface-2);
-  color: var(--cc-text-2);
-  font-family: var(--cc-font-mono);
-  font-size: 11px;
-}
 
-.kp-theme-swatch-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid var(--cc-border-strong);
-  flex-shrink: 0;
-}
 
 /* ============================================================================
  * RESPONSIVE BREAKPOINTS: 1920, 1440, 1180, 1024, 1020, 820, 768, 600, 390 px
@@ -6185,8 +5963,7 @@
     padding: var(--cc-space-4) var(--cc-space-3) var(--cc-space-8);
   }
 
-  .kp-market-search,
-  .ag-theme-studio .ag-theme-search {
+  .kp-market-search {
     min-width: 0;
     width: 100%;
     flex: 1 1 100%;
@@ -6719,8 +6496,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .kp-market-grid,
-  .ag-theme-grid {
+  .kp-market-grid {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   }
 
@@ -6761,8 +6537,7 @@
   }
 
   .cc-kpi-grid,
-  .kp-market-grid,
-  .ag-theme-grid {
+  .kp-market-grid {
     grid-template-columns: 1fr;
   }
 

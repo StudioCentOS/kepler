@@ -4649,130 +4649,19 @@ button.kp-list-row:hover {
   gap: 8px;
 }
 
-/* Embedded IDE Theme Store Multi-Column Grid */
-.ag-theme-studio-embedded {
-  padding: 0 !important;
-  max-width: none !important;
-  width: 100%;
-}
 
-.ag-theme-studio .ag-theme-grid {
-  display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
-  gap: 14px !important;
-  width: 100%;
-}
 
-.ag-theme-studio .ag-theme-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 
-.ag-theme-studio .ag-theme-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--cc-touch-min);
-  min-width: 240px;
-  flex: 1 1 300px;
-  max-width: 460px;
-  padding: 0 11px;
-  border-radius: 8px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface);
-  color: var(--cc-text-3);
-}
 
-.ag-theme-studio .ag-theme-search:focus-within {
-  border-color: var(--cc-accent);
-}
 
-.ag-theme-studio .ag-theme-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--cc-text);
-  font-size: var(--cc-fs-xs);
-  outline: none;
-}
 
-.ag-theme-studio .ag-theme-filter-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 
-.ag-theme-studio .ag-theme-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--cc-touch-min);
-  padding: 0 12px;
-  border-radius: 7px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface);
-  color: var(--cc-text-2);
-  font-size: var(--cc-fs-xs);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--cc-dur-fast) ease, border-color var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease;
-}
 
-.ag-theme-studio .ag-theme-filter-btn:hover {
-  background: var(--cc-surface-hover);
-  color: var(--cc-text);
-}
 
-.ag-theme-studio .ag-theme-filter-btn.active {
-  background: var(--cc-accent-subtle);
-  border-color: var(--cc-accent);
-  color: var(--cc-text);
-  font-weight: 600;
-}
 
-.ag-theme-studio .ag-theme-token-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-surface);
-}
 
-.ag-theme-studio .ag-theme-token-swatches {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.ag-theme-studio .ag-theme-token-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--cc-border);
-  background: var(--cc-bg);
-  font-size: 11px;
-  color: var(--cc-text-2);
-}
 
-.ag-theme-studio .ag-theme-swatch-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  border: 1px solid var(--cc-border-strong);
-  flex-shrink: 0;
-}
 
 /* Composer Model & Stack Readability */
 
@@ -7231,4 +7120,182 @@ button.kp-list-row:hover {
 .kp-sp-board em {
   font-style: normal;
   color: var(--cc-warn);
+}
+
+/* Settings > Appearance: a quiet picker. One miniature per theme, drawn from its own palette. */
+.kp-themes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cc-space-3);
+  min-width: 0;
+}
+
+.kp-themes-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cc-space-2) var(--cc-space-3);
+}
+
+.kp-themes-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
+  color: var(--cc-text-3);
+}
+
+.kp-themes-search:focus-within {
+  border-color: var(--cc-accent);
+  box-shadow: var(--cc-focus-ring);
+}
+
+.kp-themes-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: var(--cc-fs-xs);
+  outline: none;
+}
+
+.kp-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: var(--cc-space-3);
+}
+
+.kp-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-lg);
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--cc-dur-fast) ease, background var(--cc-dur-fast) ease;
+}
+
+.kp-theme:hover {
+  border-color: var(--cc-border-strong);
+  background: var(--cc-surface-hover);
+}
+
+.kp-theme:focus-visible {
+  outline: none;
+  box-shadow: var(--cc-focus-ring);
+  border-color: var(--cc-accent);
+}
+
+.kp-theme[aria-pressed='true'] {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-subtle);
+}
+
+.kp-theme-mini {
+  display: flex;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--t-text) 14%, transparent);
+  background: var(--t-bg);
+}
+
+.kp-theme-mini-side {
+  flex: 0 0 24%;
+  background: var(--t-surface);
+  border-right: 1px solid color-mix(in srgb, var(--t-text) 10%, transparent);
+}
+
+.kp-theme-mini-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 12%;
+}
+
+.kp-theme-mini-line {
+  display: block;
+  height: 5px;
+  width: 55%;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--t-text) 38%, transparent);
+}
+
+.kp-theme-mini-line.is-long {
+  width: 85%;
+  background: var(--t-text);
+}
+
+.kp-theme-mini-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.kp-theme-mini-pill {
+  width: 30%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--t-accent);
+}
+
+.kp-theme-mini-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.kp-theme-mini-dot.is-ok { background: var(--t-ok); }
+.kp-theme-mini-dot.is-warn { background: var(--t-warn); }
+.kp-theme-mini-dot.is-danger { background: var(--t-danger); }
+
+.kp-theme-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 2px 2px;
+}
+
+.kp-theme-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.kp-theme-name {
+  overflow-wrap: anywhere;
+  font-size: var(--cc-fs-sm);
+  font-weight: 600;
+}
+
+.kp-theme-mode {
+  color: var(--cc-text-3);
+  font-size: var(--cc-fs-xs);
+}
+
+.kp-theme-check {
+  align-self: center;
+  flex: none;
+  color: var(--cc-accent);
 }

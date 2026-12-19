@@ -824,7 +824,6 @@ export function SkillsMarketplaceView({
         <ThemeStudioView
           activeThemeId={activeThemeId}
           onSelectTheme={onSelectTheme}
-          embedded
         />
       )}
 

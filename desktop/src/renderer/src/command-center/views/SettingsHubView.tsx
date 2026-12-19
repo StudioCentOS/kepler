@@ -124,7 +124,7 @@ export function SettingsHubView({
             </div>
           </section>
 
-          <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} embedded />
+          <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
 
           <WorkspaceToolsView desktop={desktop} section="updates" hideHeader />
         </div>
