@@ -93,6 +93,9 @@ pub struct CardRecord {
     pub vertical_id: Option<String>,
     #[serde(rename = "planId", skip_serializing_if = "Option::is_none")]
     pub plan_id: Option<Uuid>,
+    /// The goal of the same project this card works toward.
+    #[serde(rename = "goalId", skip_serializing_if = "Option::is_none")]
+    pub goal_id: Option<Uuid>,
     pub evidence: Vec<String>,
     /// Evidence taxonomy: the plan exists and has not started running.
     #[serde(rename = "planNotRun")]
@@ -139,6 +142,7 @@ struct CardRow {
     routine_id: Option<Uuid>,
     vertical_id: Option<String>,
     plan_id: Option<Uuid>,
+    goal_id: Option<Uuid>,
     evidence: Vec<String>,
     created_by: Uuid,
     created_at: DateTime<Utc>,
@@ -150,7 +154,7 @@ const CARD_COLUMNS: &str =
     priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason, \
     blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref, \
     linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id, plan_id, \
-    evidence, created_by, created_at, updated_at";
+    goal_id, evidence, created_by, created_at, updated_at";
 
 impl CardRow {
     fn into_record(self, events: Vec<CardEventRecord>, stages: EvidenceStages) -> CardRecord {
@@ -180,6 +184,7 @@ impl CardRow {
             routine_id: self.routine_id,
             vertical_id: self.vertical_id,
             plan_id: self.plan_id,
+            goal_id: self.goal_id,
             evidence: self.evidence,
             plan_not_run: stages.plan_not_run,
             code_reported_done: stages.code_reported_done,
@@ -332,14 +337,14 @@ pub(crate) async fn load_card_by_control_plane_task(
 }
 
 /// Node's `str(value, max)`: non-strings become "", then trim and slice to max chars.
-fn str_port(value: Option<&Value>, max_chars: usize) -> String {
+pub(crate) fn str_port(value: Option<&Value>, max_chars: usize) -> String {
     match value.and_then(|v| v.as_str()) {
         Some(text) => text.trim().chars().take(max_chars).collect(),
         None => String::new(),
     }
 }
 
-fn opt_str_port(value: Option<&Value>, max_chars: usize) -> Option<String> {
+pub(crate) fn opt_str_port(value: Option<&Value>, max_chars: usize) -> Option<String> {
     let text = str_port(value, max_chars);
     if text.is_empty() {
         None
@@ -408,13 +413,19 @@ pub(crate) async fn actor_name(state: &AppState, user_id: Uuid, email_fallback: 
     }
 }
 
-async fn auth_context(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, Response> {
+pub(crate) async fn auth_context(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, Response> {
     crate::api::auth::require_auth(state, headers)
         .await
         .map_err(|_| node_error(StatusCode::UNAUTHORIZED, "Authentication required"))
 }
 
-fn require_writer_node(role: crate::auth::Role, permission: &str) -> Result<(), Response> {
+pub(crate) fn require_writer_node(
+    role: crate::auth::Role,
+    permission: &str,
+) -> Result<(), Response> {
     if role.can_create_project() {
         Ok(())
     } else {
@@ -541,6 +552,28 @@ pub async fn create_card(
         parse_existing_repository(&state, context.organization.id, body.get("repositoryId")).await;
     let assignee_user_id = parse_existing_user(&state, body.get("assigneeUserId")).await;
     let assignee_agent_id = opt_str_port(body.get("assigneeAgentId"), 64);
+    let goal_id = match body.get("goalId").and_then(|v| v.as_str()) {
+        Some(raw) if !raw.trim().is_empty() => {
+            match crate::project_goals::goal_of_project(
+                &state.db,
+                context.organization.id,
+                project_id,
+                raw,
+            )
+            .await
+            {
+                Ok(Some(id)) => Some(id),
+                Ok(None) => {
+                    return node_error(
+                        StatusCode::BAD_REQUEST,
+                        "goalId is not a goal of this project",
+                    )
+                }
+                Err(error) => return ApiError::internal(error).into_response(),
+            }
+        }
+        _ => None,
+    };
     let dependency_task_ids = parse_uuid_list(body.get("dependencyTaskIds"), 20);
     let (blocked_reason, blocked_by) = if status == "blocked" {
         (
@@ -578,13 +611,13 @@ pub async fn create_card(
         INSERT INTO project_task_cards
             (id, organization_id, project_id, key, title, description, repository_id, status,
              priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
-             blocked_by, due_date, linked_pr_url, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+             blocked_by, due_date, linked_pr_url, created_by, goal_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                   assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                   blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
                   linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
-                  plan_id, evidence, created_by, created_at, updated_at
+                  plan_id, goal_id, evidence, created_by, created_at, updated_at
         "#,
     )
     .bind(card_id)
@@ -604,6 +637,7 @@ pub async fn create_card(
     .bind(due_date.as_deref())
     .bind(linked_pr_url.as_deref())
     .bind(context.user.id)
+    .bind(goal_id)
     .fetch_one(&mut *tx)
     .await;
     let row = match inserted {
@@ -837,6 +871,35 @@ pub(crate) async fn patch_card_response(
     } else {
         current.assignee_agent_id.clone()
     };
+    let mut goal_id = current.goal_id;
+    if presence("goalId") {
+        let raw = body.get("goalId").and_then(|v| v.as_str()).unwrap_or("");
+        let next = if raw.trim().is_empty() {
+            None
+        } else {
+            match crate::project_goals::goal_of_project(
+                &state.db,
+                context.organization.id,
+                current.project_id,
+                raw,
+            )
+            .await
+            {
+                Ok(Some(id)) => Some(id),
+                Ok(None) => {
+                    return node_error(
+                        StatusCode::BAD_REQUEST,
+                        "goalId is not a goal of this project",
+                    )
+                }
+                Err(error) => return ApiError::internal(error).into_response(),
+            }
+        };
+        if next != goal_id {
+            changes.push("goal".to_string());
+            goal_id = next;
+        }
+    }
     let blocked_reason = if presence("blockedReason") {
         opt_str_port(body.get("blockedReason"), 400)
     } else {
@@ -903,7 +966,7 @@ pub(crate) async fn patch_card_response(
         "UPDATE project_task_cards SET title = $2, description = $3, status = $4, priority = $5, \
          assignee_user_id = $6, assignee_agent_id = $7, dependency_task_ids = $8, \
          blocked_reason = $9, blocked_by = $10, due_date = $11, linked_pr_url = $12, \
-         evidence = $13, updated_at = now() \
+         evidence = $13, goal_id = $15, updated_at = now() \
          WHERE id = $1 AND organization_id = $14",
     )
     .bind(current.id)
@@ -920,6 +983,7 @@ pub(crate) async fn patch_card_response(
     .bind(linked_pr_url.as_deref())
     .bind(&evidence)
     .bind(context.organization.id)
+    .bind(goal_id)
     .execute(&mut *tx)
     .await
     {
@@ -1109,7 +1173,7 @@ pub(crate) async fn record_launched_cards(
                       assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                       blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
                       linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
-                      plan_id, evidence, created_by, created_at, updated_at
+                      plan_id, goal_id, evidence, created_by, created_at, updated_at
             "#,
         )
         .bind(card_id)

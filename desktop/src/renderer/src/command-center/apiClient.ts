@@ -97,6 +97,7 @@ import type {
   RiskLevel,
   Role,
   SchedulerConfig,
+  Goal,
   Task,
   TaskPriority,
   Team,
@@ -649,6 +650,14 @@ export const api = {
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTask: (id: string) =>
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getGoals: (projectId: string) =>
+    request<{ goals: Goal[] }>(`/goals?projectId=${encodeURIComponent(projectId)}`),
+  createGoal: (body: { projectId: string; title: string; description?: string; dueDate?: string }) =>
+    request<{ goal: Goal }>('/goals', { method: 'POST', body: JSON.stringify(body) }),
+  updateGoal: (id: string, body: Partial<Pick<Goal, 'title' | 'description' | 'status' | 'dueDate'>>) =>
+    request<{ goal: Goal }>(`/goals/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteGoal: (id: string) =>
+    request<{ ok: boolean }>(`/goals/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getProjectMessages: (projectId: string) =>
     request<{ messages: HandoffMessage[]; unreadCount: number }>(`/projects/${encodeURIComponent(projectId)}/messages`),
   createProjectMessage: (projectId: string, body: Record<string, unknown>) =>
