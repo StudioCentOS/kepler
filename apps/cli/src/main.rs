@@ -1,3 +1,5 @@
+mod remote;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -13,6 +15,7 @@ use kepler_terminal_engine::TerminalMode;
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd, ..] if remote::is_remote(cmd) => remote::run(&args).await,
         [cmd, sub, rest @ ..] if cmd == "agents" && sub == "discover" => run_discover(rest).await,
         [cmd, sub, rest @ ..] if cmd == "agents" && sub == "run" => run_agent(rest).await,
         _ => {
@@ -27,7 +30,8 @@ fn print_usage() {
         "kepler CLI\n\n\
          Usage:\n\
          \tkepler agents discover [--json] [--extra <bin>...]\n\
-         \tkepler agents run --runtime <id> --command <bin> --prompt <text> [--cwd <dir>] [--pty]\n"
+         \tkepler agents run --runtime <id> --command <bin> --prompt <text> [--cwd <dir>] [--pty]\n\n{}",
+        remote::USAGE
     );
 }
 

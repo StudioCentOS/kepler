@@ -41,7 +41,11 @@ stop_api() {
 }
 
 echo "=== 1. Building binaries ==="
-CARGO_BUILD_JOBS=2 cargo build -q -p kepler-control-plane --bin kepler-api -p kepler-cli --bin kepler
+# Two builds, the API last. Built together, the packages share one feature set; `cargo run -p
+# kepler-control-plane` in start_api resolves its own, and a mismatch rebuilds the API inside the 60 s
+# start-up window.
+CARGO_BUILD_JOBS=2 cargo build -q -p kepler-cli --bin kepler
+CARGO_BUILD_JOBS=2 cargo build -q -p kepler-control-plane --bin kepler-api
 
 echo "=== 2. Starting kepler-api against PostgreSQL ==="
 start_api

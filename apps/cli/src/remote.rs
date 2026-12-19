@@ -1,0 +1,481 @@
+//! `kepler` against a running control plane: the same API, the same session rules and the same
+//! redaction as `kepler-mcp`, from a shell. An agent that can run a command can use Kepler, and
+//! every check can be scripted without a browser or a screen.
+//!
+//! Output is JSON on stdout unless a command says otherwise. Logs and errors go to stderr, and a
+//! failed call exits with 1. A credential is never printed.
+
+use std::io::{Read, Write};
+use std::time::Duration;
+
+use anyhow::{anyhow, bail, Context, Result};
+use kepler_mcp::catalog::Tool;
+use kepler_mcp::client::{check_base_url, Call, DEFAULT_URL};
+use kepler_mcp::{Client, Config, Server};
+use serde_json::{json, Map, Value};
+
+pub const USAGE: &str = "\
+Against a running control plane (KEPLER_API_URL, and KEPLER_API_TOKEN or KEPLER_EMAIL and KEPLER_PASSWORD):
+\tkepler whoami
+\tkepler projects [--json]
+\tkepler team <project>
+\tkepler brain <project>
+\tkepler ask <project> <message...> [--model <id>] [--json]    the Orchestrator answers; a plan is shown, never started
+\tkepler tools [filter]                          one tool per operation of the contract
+\tkepler call <tool> [<json>|-]                  run a tool with JSON arguments
+\tkepler get|post|put|patch|delete <path> [<json>|-]    any /api/v1 path
+\tkepler login --email <address> --token-file <path>    password on stdin; writes a 0600 session token file
+
+<project> is a name or an id. Put the token in the environment from a secret store; never on a command line.
+";
+
+/// Which `kepler` words belong here and not to the local agent commands.
+pub fn is_remote(word: &str) -> bool {
+    matches!(
+        word,
+        "whoami"
+            | "projects"
+            | "team"
+            | "brain"
+            | "ask"
+            | "tools"
+            | "call"
+            | "get"
+            | "post"
+            | "put"
+            | "patch"
+            | "delete"
+            | "login"
+    )
+}
+
+pub async fn run(args: &[String]) -> Result<()> {
+    let Some((command, rest)) = args.split_first() else {
+        print!("{USAGE}");
+        return Ok(());
+    };
+    if command == "login" {
+        return login(rest).await;
+    }
+    let config = Config::from_env()?;
+    let server = Server::new(Client::new(config.clone())?)?;
+    match command.as_str() {
+        "whoami" => print_value(&request(&server, "GET", "/api/v1/auth/me", None).await?),
+        "projects" => {
+            let projects = request(&server, "GET", "/api/v1/projects", None).await?;
+            if rest.iter().any(|a| a == "--json") {
+                return print_value(&projects);
+            }
+            for project in list(&projects) {
+                println!(
+                    "{}\t{}\t{}",
+                    text(project, "name"),
+                    text(project, "id"),
+                    text(project, "status")
+                );
+            }
+            Ok(())
+        }
+        "team" | "brain" => {
+            let project = project_id(&server, rest.first().map(String::as_str)).await?;
+            let leaf = if command == "team" {
+                "team"
+            } else {
+                "brain-notes"
+            };
+            print_value(
+                &request(
+                    &server,
+                    "GET",
+                    &format!("/api/v1/projects/{project}/{leaf}"),
+                    None,
+                )
+                .await?,
+            )
+        }
+        "ask" => ask(&server, Client::new(config)?, rest).await,
+        "tools" => {
+            let filter = rest.first().map(|f| f.to_lowercase());
+            for tool in server.tools() {
+                if filter
+                    .as_ref()
+                    .is_none_or(|f| tool.name.to_lowercase().contains(f))
+                {
+                    println!("{}\t{}", tool.name, first_line(&tool.description));
+                }
+            }
+            Ok(())
+        }
+        "call" => {
+            let name = rest
+                .first()
+                .ok_or_else(|| anyhow!("call needs a tool name; see `kepler tools`"))?;
+            let tool = find_tool(&server, name)?;
+            let args = match json_argument(rest.get(1))? {
+                Some(Value::Object(map)) => map,
+                Some(_) => bail!("the arguments must be a JSON object"),
+                None => Map::new(),
+            };
+            print_result(server.call(tool, &args).await)
+        }
+        "get" | "post" | "put" | "patch" | "delete" => {
+            let path = rest
+                .first()
+                .ok_or_else(|| anyhow!("{command} needs a path such as /api/v1/projects"))?;
+            let body = json_argument(rest.get(1))?;
+            print_value(&request(&server, &command.to_uppercase(), path, body).await?)
+        }
+        other => bail!("unknown command {other}"),
+    }
+}
+
+/// One `kepler_request`, returned as the parsed JSON the API answered.
+async fn request(server: &Server, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
+    let tool = find_tool(server, "kepler_request")?;
+    let mut args = Map::new();
+    args.insert("method".into(), json!(method));
+    args.insert("path".into(), json!(path));
+    if let Some(body) = body {
+        args.insert("body".into(), body);
+    }
+    let answer = result_text(server.call(tool, &args).await)?;
+    Ok(serde_json::from_str(&answer).unwrap_or(Value::String(answer)))
+}
+
+fn find_tool<'a>(server: &'a Server, name: &str) -> Result<&'a Tool> {
+    let wanted = name.strip_prefix("kepler_").unwrap_or(name);
+    server
+        .tools()
+        .iter()
+        .find(|tool| tool.name.strip_prefix("kepler_").unwrap_or(&tool.name) == wanted)
+        .ok_or_else(|| anyhow!("no tool called {name}; see `kepler tools`"))
+}
+
+/// The text of an MCP tool result, or an error carrying it when the call failed.
+fn result_text(result: Value) -> Result<String> {
+    let text = result
+        .pointer("/content/0/text")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if result
+        .get("isError")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        bail!("{text}");
+    }
+    Ok(text)
+}
+
+fn print_result(result: Value) -> Result<()> {
+    let text = result_text(result)?;
+    match serde_json::from_str::<Value>(&text) {
+        Ok(value) => print_value(&value),
+        Err(_) => {
+            println!("{text}");
+            Ok(())
+        }
+    }
+}
+
+fn print_value(value: &Value) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(value)?);
+    Ok(())
+}
+
+/// `-` reads the JSON from stdin, so a long body never sits on a command line.
+fn json_argument(raw: Option<&String>) -> Result<Option<Value>> {
+    let Some(raw) = raw else { return Ok(None) };
+    let text = if raw == "-" {
+        let mut buffer = String::new();
+        std::io::stdin().read_to_string(&mut buffer)?;
+        buffer
+    } else {
+        raw.clone()
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .context("the arguments are not valid JSON")
+}
+
+fn list(value: &Value) -> Vec<&Value> {
+    value
+        .as_array()
+        .or_else(|| {
+            ["items", "agents", "projects"]
+                .iter()
+                .find_map(|key| value.get(*key).and_then(Value::as_array))
+        })
+        .map(|items| items.iter().collect())
+        .unwrap_or_default()
+}
+
+fn text<'a>(value: &'a Value, key: &str) -> &'a str {
+    value.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or("")
+}
+
+/// A project given by id, or by name when no id matches.
+pub fn pick_project<'a>(projects: &[&'a Value], wanted: &str) -> Result<&'a Value> {
+    if let Some(found) = projects.iter().find(|p| text(p, "id") == wanted) {
+        return Ok(found);
+    }
+    let matches: Vec<_> = projects
+        .iter()
+        .filter(|p| text(p, "name").eq_ignore_ascii_case(wanted))
+        .collect();
+    match matches.as_slice() {
+        [one] => Ok(one),
+        [] => bail!("no project called {wanted}; `kepler projects` lists them"),
+        _ => bail!("more than one project is called {wanted}; use its id"),
+    }
+}
+
+async fn project_id(server: &Server, wanted: Option<&str>) -> Result<String> {
+    let wanted = wanted.ok_or_else(|| anyhow!("name a project (a name or an id)"))?;
+    let projects = request(server, "GET", "/api/v1/projects", None).await?;
+    let all = list(&projects);
+    Ok(text(pick_project(&all, wanted)?, "id").to_string())
+}
+
+/// The events of an SSE body: `(kind, data)` in order.
+pub fn parse_sse(body: &str) -> Vec<(String, Value)> {
+    body.replace("\r\n", "\n")
+        .split("\n\n")
+        .filter_map(|block| {
+            let mut kind = String::from("message");
+            let mut data = Vec::new();
+            for line in block.lines() {
+                if let Some(rest) = line.strip_prefix("event:") {
+                    kind = rest.trim().to_string();
+                } else if let Some(rest) = line.strip_prefix("data:") {
+                    data.push(rest.strip_prefix(' ').unwrap_or(rest));
+                }
+            }
+            (!data.is_empty()).then(|| {
+                let joined = data.join("\n");
+                (
+                    kind,
+                    serde_json::from_str(&joined).unwrap_or(Value::String(joined)),
+                )
+            })
+        })
+        .collect()
+}
+
+async fn ask(server: &Server, client: Client, args: &[String]) -> Result<()> {
+    let as_json = args.iter().any(|a| a == "--json");
+    let model = args
+        .iter()
+        .position(|a| a == "--model")
+        .and_then(|at| args.get(at + 1));
+    let mut skip = false;
+    let words: Vec<&String> = args
+        .iter()
+        .filter(|a| {
+            if std::mem::take(&mut skip) {
+                return false;
+            }
+            skip = *a == "--model";
+            *a != "--json" && *a != "--model"
+        })
+        .collect();
+    let (project, message) = match words.split_first() {
+        Some((project, message)) if !message.is_empty() => (project.as_str(), message),
+        _ => bail!("usage: kepler ask <project> <message...>"),
+    };
+    let project = project_id(server, Some(project)).await?;
+    let agents = request(server, "GET", "/api/v1/agents", None).await?;
+    let orchestrator = list(&agents)
+        .into_iter()
+        .find(|a| text(a, "name").eq_ignore_ascii_case("Orchestrator"))
+        .map(|a| text(a, "id").to_string())
+        .ok_or_else(|| anyhow!("this organization has no agent called Orchestrator"))?;
+    let mut body = json!({"content": message.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(" "), "project_id": project});
+    if let Some(model) = model {
+        body["model"] = json!(model);
+    }
+    let reply = client
+        .call(&Call {
+            method: reqwest::Method::POST,
+            segments: ["api", "v1", "agents", orchestrator.as_str(), "messages"]
+                .map(String::from)
+                .to_vec(),
+            query: Vec::new(),
+            body: Some(&body),
+            stream_for: Some(client.config().timeout.max(Duration::from_secs(180))),
+            last_event_id: None,
+        })
+        .await?;
+    if !reply.ok {
+        bail!(
+            "HTTP {}: {}",
+            reply.status,
+            kepler_mcp::client::clip(&reply.body, 600)
+        );
+    }
+    let events = parse_sse(&reply.body);
+    if as_json {
+        return print_value(&Value::Array(
+            events
+                .iter()
+                .map(|(kind, data)| json!({"event": kind, "data": data}))
+                .collect(),
+        ));
+    }
+    let mut answer = String::new();
+    for (kind, data) in &events {
+        match kind.as_str() {
+            "token" => answer.push_str(text(data, "text")),
+            "error" => bail!("the Orchestrator failed: {}", text(data, "message")),
+            _ => {}
+        }
+    }
+    println!("{}", answer.trim());
+    for (kind, data) in events
+        .iter()
+        .filter(|(kind, _)| kind == "plan" || kind == "dispatch")
+    {
+        println!("\n[{kind}] {data}");
+    }
+    if !events.iter().any(|(kind, _)| kind == "done") {
+        eprintln!("kepler: the stream ended without a done event; the answer may be cut");
+    }
+    Ok(())
+}
+
+/// Signs in with the password on stdin and writes only the session token to a new file readable by
+/// its owner alone. (A service token would not do: those are for runners.)
+async fn login(args: &[String]) -> Result<()> {
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|at| args.get(at + 1))
+            .cloned()
+    };
+    let email = flag("--email").ok_or_else(|| anyhow!("--email is required"))?;
+    let path = flag("--token-file").ok_or_else(|| anyhow!("--token-file is required"))?;
+    let base =
+        check_base_url(&std::env::var("KEPLER_API_URL").unwrap_or_else(|_| DEFAULT_URL.into()))?;
+    let mut password = String::new();
+    std::io::stdin().read_line(&mut password)?;
+    let password = password.trim_end_matches(['\r', '\n']);
+    if password.is_empty() {
+        bail!("the password is read from stdin: `read -rs P; printf %s \"$P\" | kepler login ...`");
+    }
+
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(30))
+        .build()?;
+    let url = |path: &str| base.join(path).map_err(|e| anyhow!("{e}"));
+    let signed_in = http
+        .post(url("api/v1/auth/login")?)
+        .json(&json!({"email": email, "password": password}))
+        .send()
+        .await?;
+    if !signed_in.status().is_success() {
+        bail!("sign-in refused: HTTP {}", signed_in.status().as_u16());
+    }
+    let session = signed_in.json::<Value>().await?;
+    let token = session
+        .get("token")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("sign-in answered without a token"))?;
+    write_new_private(&path, token)?;
+    let expires = session
+        .get("expires_at")
+        .and_then(Value::as_str)
+        .unwrap_or("a few days");
+    eprintln!("kepler: session token written to {path} (mode 600, valid until {expires}). Move it into a secret store, then delete the file.");
+    Ok(())
+}
+
+fn write_new_private(path: &str, content: &str) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .with_context(|| format!("cannot create {path}: it must not exist yet"))?;
+    file.write_all(content.as_bytes())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_is_found_by_id_or_by_name() {
+        let a = json!({"id": "1", "name": "OpenVidia"});
+        let b = json!({"id": "2", "name": "Kepler"});
+        let all = [&a, &b];
+        assert_eq!(text(pick_project(&all, "2").unwrap(), "name"), "Kepler");
+        assert_eq!(text(pick_project(&all, "openvidia").unwrap(), "id"), "1");
+        assert!(pick_project(&all, "nope")
+            .unwrap_err()
+            .to_string()
+            .contains("no project"));
+    }
+
+    #[test]
+    fn a_list_may_be_bare_or_wrapped_in_a_key() {
+        assert_eq!(list(&json!([1, 2])).len(), 2);
+        assert_eq!(list(&json!({"agents": [1, 2, 3]})).len(), 3);
+        assert_eq!(list(&json!({"items": [1]})).len(), 1);
+        assert!(list(&json!({"other": [1]})).is_empty());
+    }
+
+    #[test]
+    fn two_projects_with_one_name_ask_for_an_id() {
+        let a = json!({"id": "1", "name": "Same"});
+        let b = json!({"id": "2", "name": "same"});
+        assert!(pick_project(&[&a, &b], "Same")
+            .unwrap_err()
+            .to_string()
+            .contains("more than one"));
+    }
+
+    #[test]
+    fn a_stream_is_read_event_by_event() {
+        let body = "event: token\ndata: {\"text\":\"Hi \"}\n\nevent: token\ndata: {\"text\":\"there\"}\n\n: keep-alive\n\nevent: done\ndata: {\"turn_id\":\"t\"}\n\n";
+        let events = parse_sse(body);
+        let kinds: Vec<_> = events.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(kinds, ["token", "token", "done"]);
+        assert_eq!(events[1].1["text"], "there");
+    }
+
+    #[test]
+    fn a_failed_tool_result_becomes_an_error() {
+        let failed = json!({"content": [{"type": "text", "text": "HTTP 403"}], "isError": true});
+        assert_eq!(result_text(failed).unwrap_err().to_string(), "HTTP 403");
+        let fine = json!({"content": [{"type": "text", "text": "{}"}]});
+        assert_eq!(result_text(fine).unwrap(), "{}");
+    }
+
+    #[test]
+    fn only_the_remote_words_are_routed_here() {
+        assert!(is_remote("ask") && is_remote("get") && is_remote("login"));
+        assert!(!is_remote("agents"));
+    }
+
+    #[test]
+    fn a_token_file_is_new_and_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("kepler-cli-test-{}", std::process::id()));
+        let path_text = path.to_str().unwrap();
+        write_new_private(path_text, "secret").unwrap();
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert!(write_new_private(path_text, "again").is_err());
+        std::fs::remove_file(&path).unwrap();
+    }
+}
