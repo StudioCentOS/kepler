@@ -1,0 +1,37 @@
+[
+  {
+    "id": "*",
+    "package": "rsa",
+    "reason": "Listed in Cargo.lock by sqlx's optional MySQL driver, which Kepler does not enable. The crate is not compiled (cargo tree shows nothing). Revisit when sqlx moves to rsa 0.10."
+  },
+  {
+    "id": "*",
+    "package": "libsqlite3-sys",
+    "reason": "Listed in Cargo.lock by sqlx's optional SQLite driver, which Kepler does not enable. Not compiled."
+  },
+  {
+    "id": "RUSTSEC-2026-0543",
+    "package": "chrono",
+    "reason": "Maintenance notice, no vulnerability and no fixed version. Dates and times in the control plane use it throughout, and it still receives fixes."
+  },
+  {
+    "id": "RUSTSEC-2024-0449",
+    "package": "unsafe-libyaml",
+    "reason": "Maintenance notice for serde_yaml, which only reads YAML the project and its operators write (runner and swarm configuration), never input from a tenant."
+  },
+  {
+    "id": "*",
+    "package": "tar",
+    "reason": "Packaging tool pulled in by electron-builder and node-gyp. It unpacks archives the build itself fetches, on the maintainer's build machine, and is not part of the shipped app. The fix is tar 8, a major version that electron-builder does not yet allow."
+  },
+  {
+    "id": "*",
+    "package": "glob",
+    "reason": "Same build tooling chain as tar. Not part of the shipped app."
+  },
+  {
+    "id": "*",
+    "package": "minimatch",
+    "reason": "Same build tooling chain as tar. Not part of the shipped app."
+  }
+]

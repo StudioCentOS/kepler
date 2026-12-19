@@ -179,6 +179,31 @@ export async function scanLockfiles(options = {}) {
   };
 }
 
+/**
+ * Splits findings into those still to fix and those the project accepted on purpose. An accepted entry
+ * is `{ id, package?, reason }`: it names the advisory (or an alias; `*` with a package waives every advisory of
+ * that package), may narrow it to one package, and must say why, so a scan that fails always means something new.
+ */
+export function applyAcceptedRisks(vulnerabilities, accepted = []) {
+  for (const entry of accepted) {
+    if (!entry || typeof entry.id !== 'string' || typeof entry.reason !== 'string' || entry.reason.trim() === '') {
+      throw new Error(`Accepted risk needs an id and a reason: ${JSON.stringify(entry)}`);
+    }
+  }
+  const open = [];
+  const waived = [];
+  for (const item of vulnerabilities) {
+    const hit = accepted.find(
+      (entry) =>
+        (entry.id === '*' ? Boolean(entry.package) : entry.id === item.id || item.aliases.includes(entry.id)) &&
+        (!entry.package || entry.package === item.package.name),
+    );
+    if (hit) waived.push({ ...item, reason: hit.reason });
+    else open.push(item);
+  }
+  return { open, waived };
+}
+
 function parseArgs(argv) {
   const options = {};
   const positional = [];
@@ -189,6 +214,7 @@ function parseArgs(argv) {
     else if (arg === '--osv-url') options.osvUrl = argv[++i];
     else if (arg === '--out') options.out = argv[++i];
     else if (arg === '--json') options.json = true;
+    else if (arg === '--accepted') options.acceptedPath = argv[++i];
     else if (arg === '--fail-on-vulns') options.failOnVulns = true;
     else if (arg === '--help' || arg === '-h') options.help = true;
     else positional.push(arg);
@@ -198,7 +224,7 @@ function parseArgs(argv) {
 
 function usage() {
   return [
-    'Usage: node scripts/osv-scan.mjs [--cargo FILE] [--pnpm FILE] [--json] [--out FILE] [--osv-url URL] [--fail-on-vulns]',
+    'Usage: node scripts/osv-scan.mjs [--cargo FILE] [--pnpm FILE] [--json] [--out FILE] [--osv-url URL] [--accepted FILE] [--fail-on-vulns]',
     'Default inputs: Cargo.lock and desktop/pnpm-lock.yaml (OSV batch API, no key required).',
   ].join('\n');
 }
@@ -214,6 +240,12 @@ export async function main(argv = process.argv.slice(2)) {
     pnpmPath: options.pnpmPath,
     osvUrl: options.osvUrl,
   });
+  const accepted = options.acceptedPath ? JSON.parse(readFileSync(options.acceptedPath, 'utf8')) : [];
+  const { open, waived } = applyAcceptedRisks(report.vulnerabilities, accepted);
+  report.vulnerabilities = open;
+  report.accepted = waived;
+  report.summary.vulnerabilities = open.length;
+  report.summary.vulnerablePackages = new Set(open.map((item) => `${item.package.ecosystem}/${item.package.name}@${item.package.version}`)).size;
   if (options.out) writeFileSync(options.out, `${JSON.stringify(report, null, 2)}\n`);
   if (options.json) {
     console.log(JSON.stringify(report, null, 2));
@@ -222,6 +254,7 @@ export async function main(argv = process.argv.slice(2)) {
       console.log(`${source.lockfile}\t${source.packages} packages (${source.path})`);
     }
     console.log(`Total: ${report.totalPackages} packages (crates ${report.ecosystems.crates}, npm ${report.ecosystems.npm}); vulnerabilities: ${report.summary.vulnerabilities} in ${report.summary.vulnerablePackages} package(s)`);
+    if (waived.length > 0) console.log(`Accepted on purpose: ${waived.length} (${options.acceptedPath})`);
     for (const item of report.vulnerabilities) {
       console.log(`${item.package.ecosystem}/${item.package.name}@${item.package.version}\t${item.id}\t${item.severity}\t${item.advisoryUrl}`);
     }
