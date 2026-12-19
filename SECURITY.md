@@ -41,22 +41,32 @@ Out of scope for the day-zero release:
 
 - Argon2id password hashing.
 - Random 256-bit session tokens, stored as SHA-256 hashes.
-- Bearer authentication on every product endpoint.
+- Browser sessions in an HttpOnly, `SameSite=Strict`, `__Host-` cookie over HTTPS, with a CSRF check (a custom
+  request header plus `Sec-Fetch-Site` or an Origin match). The web client keeps no token in storage; API clients
+  use bearer tokens. See `docs/decisions/0003-session-transport.md`.
+- Authentication on every product endpoint.
+- Failed sign-ins are counted per account and per address and refused after a limit; every sign-in outcome is
+  written to a hash-chained audit log.
+- The server refuses to start without a vault key (`KEPLER_ENCRYPTION_KEY` or `KEPLER_VAULT_KEY_FILE`), so sealed
+  provider keys and cloud credentials survive a restart.
+- `X-Content-Type-Options`, `Referrer-Policy` and `Cross-Origin-Opener-Policy` on every response, and HSTS when
+  the request came in over HTTPS.
 - Organization-scoped project and run access checks.
 - Role checks for project creation and membership management.
 - Typed request bodies and one JSON error shape.
 - CORS allowlist through `KEPLER_CORS_ORIGIN`.
 - SQLx parameterised queries; no string-built SQL with user input.
-- Security headers and a same-origin API proxy in the nginx image.
 - Docker services published on `127.0.0.1` by default.
 
 ## Known limitations
 
-- The web client stores the bearer token in `sessionStorage`. A cross-site scripting defect in the
-  client could read it. The planned fix is an HttpOnly, Secure, SameSite cookie with CSRF
-  protection, while API clients keep bearer tokens. See `docs/decisions/0003-session-transport.md`.
-- There is no login rate limiting yet.
-- There is no audit log for authentication events yet.
+- Rate limiting covers sign-in only. Other routes, expensive agent routes and webhooks are not limited by the
+  server; put a limit at the proxy.
+- The failed-sign-in counters live in memory, so they reset when the server restarts.
+- The web client has no Content-Security-Policy yet, only `frame-ancestors`. The desktop app does ship one.
+- Plugins and MCP servers from the Market are configuration. An MCP command runs on the server host when an
+  owner or admin probes it, with the server's privileges. Only install what you trust. See
+  `docs/audit/MARKET-AUDIT-2026-12-19.md`.
 - The control plane trusts the operator's network for database access.
 
 ## Operator guidance
@@ -64,6 +74,10 @@ Out of scope for the day-zero release:
 - Change `POSTGRES_PASSWORD` and keep `.env` out of version control.
 - Put Kepler behind TLS when it is reachable beyond localhost.
 - Set `KEPLER_CORS_ORIGIN` to the exact web origin; do not use `*`.
-- Run the API as a non-root user and keep the database port closed to the network.
-- Back up the PostgreSQL volume before upgrading.
+- The container image runs as a non-root user. Keep the database port closed to the network.
+- Back up the database before every upgrade and test the restore: `scripts/backup-db.sh` and `scripts/restore-db.sh`
+  (see `docs/backup.md`). Migrations only move forward and run when the server starts.
+- Keep the vault key (`KEPLER_VAULT_KEY_FILE`, the `kepler_state` volume) in the same backup plan as the database:
+  secrets sealed under a lost key cannot be read.
+- Probe readiness at `/ready`, which checks the database, not only `/health`.
 - Rotate any token that may have appeared in a log or screenshot.

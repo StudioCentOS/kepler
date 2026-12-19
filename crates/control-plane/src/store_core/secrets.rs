@@ -74,6 +74,20 @@ fn env_key_raw() -> Option<String> {
     None
 }
 
+/// Whether a vault key is configured, by environment or key file. A server that stores provider keys and
+/// cloud credentials must not start without one: with the ephemeral key every sealed secret is lost at the
+/// next restart.
+pub fn key_is_configured() -> bool {
+    configured_from(
+        env_key_raw().is_some(),
+        std::env::var("KEPLER_VAULT_KEY_FILE").ok().as_deref(),
+    )
+}
+
+fn configured_from(env_key: bool, key_file: Option<&str>) -> bool {
+    env_key || key_file.is_some_and(|path| !path.trim().is_empty())
+}
+
 fn key_from_env() -> Option<[u8; 32]> {
     env_key_raw().map(|raw| key_from_raw(&raw))
 }
@@ -379,5 +393,22 @@ mod tests {
         std::fs::write(&path, "sealed:whatever\n").expect("write sealed");
         assert_eq!(load_or_create_vault_key(&path), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod configured_tests {
+    use super::configured_from;
+
+    #[test]
+    fn a_key_in_the_environment_or_a_key_file_counts() {
+        assert!(configured_from(true, None));
+        assert!(configured_from(false, Some("/run/kepler/vault.key")));
+    }
+
+    #[test]
+    fn nothing_or_a_blank_path_does_not() {
+        assert!(!configured_from(false, None));
+        assert!(!configured_from(false, Some("  ")));
     }
 }

@@ -40,6 +40,8 @@ if command -v autcir-secrets >/dev/null 2>&1; then
 fi
 if [[ -z "${KEPLER_ENCRYPTION_KEY:-}" ]]; then
   echo "start-local: KEPLER_ENCRYPTION_KEY is not set; sealed secrets will not survive a restart" >&2
+  # The server refuses to start without a vault key unless the instance says it is a throwaway.
+  export KEPLER_ALLOW_EPHEMERAL_VAULT=1
 fi
 if [[ -z "${KEPLER_VAPID_PRIVATE_KEY:-}" ]]; then
   echo "start-local: KEPLER_VAPID_PRIVATE_KEY is not set; Web Push subscriptions will not survive a restart" >&2

@@ -16,7 +16,7 @@ trap cleanup EXIT
 
 start_api() {
   DATABASE_URL="${DB_URL}" KEPLER_HOST="127.0.0.1" KEPLER_PORT="${API_PORT}" \
-    KEPLER_CORS_ORIGIN="http://localhost:3000" KEPLER_ALLOW_SIGNUP=true \
+    KEPLER_CORS_ORIGIN="http://localhost:3000" KEPLER_ALLOW_SIGNUP=true KEPLER_ALLOW_EPHEMERAL_VAULT=1 \
     cargo run -q -p kepler-control-plane --bin kepler-api >/tmp/kepler-verify-api.log 2>&1 &
   API_PID=$!
   # 60s of readiness: first boot runs every migration, which takes longer

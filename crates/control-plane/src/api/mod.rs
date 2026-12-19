@@ -43,6 +43,37 @@ async fn cors(request: Request<Body>, next: Next) -> Response {
     with_cors(next.run(request).await)
 }
 
+/// Headers every response should carry whatever the route. The static web client sets its own first, so
+/// nothing already present is replaced. HSTS is sent only when the request came in over HTTPS (the proxy
+/// says so in `x-forwarded-proto`), never on plain HTTP where a browser would ignore it anyway.
+async fn security_headers(request: Request<Body>, next: Next) -> Response {
+    let https = request
+        .headers()
+        .get("x-forwarded-proto")
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"https"));
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-opener-policy", "same-origin"),
+    ] {
+        if !headers.contains_key(name) {
+            headers.insert(
+                axum::http::HeaderName::from_static(name),
+                HeaderValue::from_static(value),
+            );
+        }
+    }
+    if https && !headers.contains_key("strict-transport-security") {
+        headers.insert(
+            axum::http::HeaderName::from_static("strict-transport-security"),
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
+    response
+}
+
 fn with_cors(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, cors_origin().clone());
@@ -142,6 +173,8 @@ pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health))
         .route("/api/v1/health", get(health::health))
+        .route("/ready", get(health::ready))
+        .route("/api/v1/ready", get(health::ready))
         // Pre-auth webhook receivers sit with the health routes, ahead of
         // every authenticated merge; their HMAC check is their auth.
         .merge(crate::webhooks::router())
@@ -228,4 +261,5 @@ pub fn router(state: AppState) -> Router<AppState> {
             sign_in_guard::sign_in_guard,
         ))
         .layer(middleware::from_fn(cors))
+        .layer(middleware::from_fn(security_headers))
 }

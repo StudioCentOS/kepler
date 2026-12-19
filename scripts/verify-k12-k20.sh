@@ -45,7 +45,7 @@ KEPLER_TEST_DATABASE_URL="${DB_URL}" CARGO_BUILD_JOBS=2 \
 
 echo "=== 2. Starting kepler-api against PostgreSQL ==="
 DATABASE_URL="${DB_URL}" KEPLER_HOST="127.0.0.1" KEPLER_PORT="${API_PORT}" \
-  KEPLER_CORS_ORIGIN="http://localhost:3000" KEPLER_ALLOW_SIGNUP=true \
+  KEPLER_CORS_ORIGIN="http://localhost:3000" KEPLER_ALLOW_SIGNUP=true KEPLER_ALLOW_EPHEMERAL_VAULT=1 \
   ./target/debug/kepler-api >"${WORK}/api.log" 2>&1 &
 API_PID=$!
 for _ in $(seq 1 240); do

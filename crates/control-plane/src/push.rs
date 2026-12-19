@@ -217,8 +217,11 @@ impl PushService {
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(250);
+        // A push endpoint is a fixed URL the browser gave us; following a redirect would let it send the
+        // server's request somewhere else.
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
             .build()?;
         Ok(Self {
             inner: Arc::new(PushInner {

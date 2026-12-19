@@ -80,8 +80,8 @@ use crate::{
     herdr::catalog::{find_cli, CliDefinition},
     state::AppState,
     workspace::{
-        confined_worktree, create_isolated_worktree, git_output, remove_isolated_worktree,
-        run_command, sanitize_output, sanitized_env,
+        confined_worktree, create_isolated_worktree, git_merge_no_ff, git_output,
+        remove_isolated_worktree, run_command, sanitize_output, sanitized_env,
     },
 };
 
@@ -4148,13 +4148,7 @@ async fn apply_mission_branch(
             .map_err(|error| git_err_text(&error))?;
     }
     let merge_message = format!("Merge mission branch {branch_name}");
-    match git_output(
-        &repo_root,
-        &["merge", "--no-ff", branch_name, "-m", &merge_message],
-        20,
-    )
-    .await
-    {
+    match git_merge_no_ff(&repo_root, branch_name, &merge_message, 20).await {
         Ok(_) => git_trimmed(&repo_root, &["rev-parse", "HEAD"], 10).await,
         Err(error) => {
             let _ = git_output(&repo_root, &["merge", "--abort"], 10).await;
