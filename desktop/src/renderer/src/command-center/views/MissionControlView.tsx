@@ -2983,6 +2983,10 @@ export function MissionControlView({
                     await api.deleteTask(taskId);
                     await onRefresh();
                   }}
+                  onMoveTask={async (taskId, place) => {
+                    await api.moveTask(taskId, place);
+                    await onRefresh();
+                  }}
                 />
               </div>
             )}

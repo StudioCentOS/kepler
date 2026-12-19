@@ -1,13 +1,18 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronLeft, ChevronRight, Flag, Plus } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, Plus } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
+import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
 import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
+import {
+  ancestorsOf, buildForest, canMoveUnder, deleteTaskPrompt, descendants, isFiltering, matchesTreeFilter, placementFor, progressOf, visibleIds,
+  type DropZone, type Placement, type TreeFilter, type TreeNode,
+} from '../taskHierarchy';
 import './hyperBoard.css';
 
 const Whiteboard = lazy(() => import('./Whiteboard').then((m) => ({ default: m.Whiteboard })));
@@ -25,6 +30,8 @@ interface HyperBoardProps {
   onCreate: (projectId: string, title: string, parentId?: string, status?: TaskStatus, goalId?: string) => Promise<string>;
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
+  /** Puts a card under another (any depth) or back at the top level, before a sibling. Without it the tree cannot be rearranged. */
+  onMoveTask?: (taskId: string, place: Placement) => Promise<void>;
   /** The project's goals; the strip and the goal controls show only when the goal handlers are given. */
   goals?: Goal[];
   onCreateGoal?: (projectId: string, title: string) => Promise<void>;
@@ -64,8 +71,37 @@ function useNow(running: boolean): number {
   return now;
 }
 
-export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
-  const [view, setView] = useState<'board' | 'live' | 'whiteboard'>('board');
+const EXPANDED_KEY = 'kepler.board.expanded';
+function readExpanded(): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+function writeExpanded(ids: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(EXPANDED_KEY, JSON.stringify([...ids].slice(-500)));
+  } catch {
+    // A private window may refuse storage: the branches simply open closed next time.
+  }
+}
+
+/** The ids of every card that has children, for "Expand all". */
+function descendantsWithKids(roots: readonly TreeNode[]): string[] {
+  return roots.flatMap((node) => (node.children.length > 0 ? [node.task.id, ...descendantsWithKids(node.children)] : []));
+}
+
+const FILTERS: ReadonlyArray<{ id: TreeFilter['kind']; label: string }> = [
+  { id: 'all', label: 'All tasks' },
+  { id: 'open', label: 'Open only' },
+  { id: 'blocked', label: 'Blocked only' },
+  { id: 'late', label: 'Late only' },
+];
+
+export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onMoveTask, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
+  const [view, setView] = useState<'board' | 'tree' | 'live' | 'whiteboard'>('board');
   const [laneBy, setLaneBy] = useState<LaneBy>('none');
   const [query, setQuery] = useState('');
   const [dragged, setDragged] = useState<string | null>(null);
@@ -76,6 +112,13 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const [quick, setQuick] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [goalId, setGoalId] = useState('');
+  const [filter, setFilter] = useState<TreeFilter>({ kind: 'all' });
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
+  const [treeDrag, setTreeDrag] = useState<string | null>(null);
+  const [hint, setHint] = useState<{ id: string; zone: DropZone } | null>(null);
+  useEffect(() => writeExpanded(expanded), [expanded]);
 
   // The board is the header project's, like the Brain: no second project picker here.
   const project = projectId && projects.some((p) => p.id === projectId) ? projectId : (projects[0]?.id ?? '');
@@ -84,7 +127,21 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   // A goal that is gone (deleted, or another project's) no longer narrows the board.
   const activeGoal = projectGoals.find((goal) => goal.id === goalId);
   const shown = useMemo(() => filterBoard(tasks, { projectId: project, query, goalId: activeGoal?.id }), [tasks, project, query, activeGoal?.id]);
-  const built = useMemo(() => buildLanes(shown, laneBy, { agents, projects, goals: projectGoals }), [shown, laneBy, agents, projects, projectGoals]);
+  const today = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
+  const forest = useMemo(() => buildForest(tasks.filter((t) => t.projectId === project)), [tasks, project]);
+  const narrowing = isFiltering(filter) || query.trim() !== '' || Boolean(activeGoal);
+  // The tasks that match, and the branches leading to them: a filter never flattens the hierarchy.
+  const visible = useMemo(() => {
+    if (!narrowing) return null;
+    const matching = new Set(shown.filter((t) => matchesTreeFilter(t, filter, today)).map((t) => t.id));
+    return visibleIds(forest, (t) => matching.has(t.id));
+  }, [narrowing, shown, filter, today, forest]);
+  const focusNode = focusId ? forest.byId.get(focusId) : undefined;
+  const scope = useMemo(
+    () => (focusNode ? focusNode.children : forest.roots).filter((node) => !visible || visible.has(node.task.id)),
+    [focusNode, forest, visible],
+  );
+  const built = useMemo(() => buildLanes(scope.map((node) => node.task), laneBy, { agents, projects, goals: projectGoals }), [scope, laneBy, agents, projects, projectGoals]);
   const lanes = built.length > 0 ? built : [emptyLane()];
   const { working: running, waiting } = useMemo(() => liveGroups(shown), [shown]);
   const now = useNow(running.length > 0);
@@ -98,21 +155,93 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const move = (id: string, status: TaskStatus | null): void => {
     if (status && tasks.find((t) => t.id === id)?.status !== status) attempt(onMove(id, status));
   };
+  /** A new card goes under the focused branch when there is one, into the chosen goal when there is one. */
+  const make = (title: string, status?: TaskStatus): Promise<string> => {
+    const parentId = focusNode?.task.id;
+    if (activeGoal) return onCreate(project, title, parentId, status, activeGoal.id);
+    if (parentId) return status ? onCreate(project, title, parentId, status) : onCreate(project, title, parentId);
+    return status ? onCreate(project, title, undefined, status) : onCreate(project, title);
+  };
   const create = (): void => {
     const title = draft.trim();
     if (!title || !project) return;
     setDraft('');
-    attempt((activeGoal ? onCreate(project, title, undefined, undefined, activeGoal.id) : onCreate(project, title)).then(setOpenId));
+    attempt(make(title).then(setOpenId));
   };
   /** A card typed into a column starts in that column, and the field stays for the next one. */
   const createIn = (status: TaskStatus): void => {
     const title = quick.trim();
     if (!title || !project) return;
     setQuick('');
-    attempt((activeGoal ? onCreate(project, title, undefined, status, activeGoal.id) : onCreate(project, title, undefined, status)).then(() => undefined));
+    attempt(make(title, status).then(() => undefined));
   };
 
+  const toggle = (id: string): void =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const addChild = (parentId: string, title: string): void => {
+    const parent = tasks.find((t) => t.id === parentId);
+    setExpanded((current) => new Set(current).add(parentId));
+    attempt((parent?.goalId ? onCreate(project, title, parentId, undefined, parent.goalId) : onCreate(project, title, parentId)).then(() => undefined));
+  };
+  const place = (id: string, where: Placement): void => {
+    if (onMoveTask) attempt(onMoveTask(id, where));
+  };
+  const branchCtx = (mode: 'card' | 'tree'): BranchCtx => ({
+    mode,
+    open: expanded,
+    toggle,
+    visible,
+    agents,
+    today,
+    openTask: setOpenId,
+    setStatus: (id, status) => move(id, status),
+    addChild,
+    addingId,
+    setAddingId,
+    focus: setFocusId,
+    ...(mode === 'tree'
+      ? {
+          rename: (id: string, title: string) => attempt(onUpdate(id, { title })),
+          remove: (node: TreeNode) => {
+            if (window.confirm(deleteTaskPrompt(node.task, descendants(node).length))) attempt(onDelete(node.task.id));
+          },
+          dnd: onMoveTask
+            ? {
+                dragId: treeDrag,
+                hint,
+                start: setTreeDrag,
+                over: (node: TreeNode, zone: DropZone) => {
+                  const where = placementFor(forest, node, zone);
+                  const ok = treeDrag !== null && treeDrag !== node.task.id && canMoveUnder(forest, treeDrag, where.parentId);
+                  setHint(ok ? { id: node.task.id, zone } : null);
+                },
+                drop: (node: TreeNode, zone: DropZone) => {
+                  const where = placementFor(forest, node, zone);
+                  if (treeDrag && treeDrag !== node.task.id && canMoveUnder(forest, treeDrag, where.parentId)) place(treeDrag, where);
+                  setTreeDrag(null);
+                  setHint(null);
+                },
+                end: () => {
+                  setTreeDrag(null);
+                  setHint(null);
+                },
+              }
+            : undefined,
+        }
+      : {}),
+  });
+  const filterValue = filter.agentId ? `agent:${filter.agentId}` : filter.kind;
+
   const card = (task: Task): ReactElement => {
+    const node = forest.byId.get(task.id);
+    const kids = node?.children ?? [];
+    const kidsOpen = kids.length > 0 && (visible !== null || expanded.has(task.id));
+    const progress = node ? progressOf(node) : null;
+    const cardCtx = branchCtx('card');
     const agent = agents.find((a) => a.id === task.assigneeAgentId);
     const note = cardNote(task);
     const working = task.status === 'in_progress' && Boolean(task.controlPlaneTaskId);
@@ -141,11 +270,27 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
         }}
       >
         <header>
+          {kids.length > 0 && (kidsOpen ? <FolderOpen size={14} className="kp-hb-folder" aria-hidden="true" /> : <Folder size={14} className="kp-hb-folder" aria-hidden="true" />)}
           <span className="kp-hb-key">{task.key}</span>
           <span className="kp-hb-age">{elapsed(task.updatedAt, now)}</span>
         </header>
-        <p className="kp-hb-title">{task.title}</p>
+        <p className={`kp-hb-title${kids.length > 0 ? ' is-parent' : ''}`}>{task.title}</p>
         {note && <p className={`kp-hb-note${task.status === 'blocked' ? ' is-bad' : ''}`}>{note}</p>}
+        {(kids.length > 0 || addingId === task.id) && (
+          // Rows inside the card act on themselves: a click here must not open the card.
+          <div className="kp-hb-kids" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} role="presentation">
+            {kids.length > 0 && progress && (
+              <button type="button" className="kp-hb-kidstoggle" aria-expanded={kidsOpen} disabled={visible !== null} onClick={() => toggle(task.id)}>
+                {kidsOpen ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                <span>{node ? descendants(node).length : 0} sub-task{node && descendants(node).length === 1 ? '' : 's'}</span>
+                <span className="kp-tn-pill">{progress.done}/{progress.total}</span>
+                <span className="kp-tn-bar" aria-hidden="true"><i style={{ width: `${progress.percent}%` }} /></span>
+              </button>
+            )}
+            {kidsOpen && <TaskBranch nodes={kids} ctx={cardCtx} depth={0} />}
+            {addingId === task.id && <ChildForm parent={task} ctx={cardCtx} />}
+          </div>
+        )}
         <footer>
           {urgent && (
             <span className={`kp-hb-prio is-${task.priority}`}>
@@ -160,6 +305,16 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
               <span className="kp-hb-who">{agent.name}</span>
             </>
           )}
+          <span className="kp-hb-tools">
+            <button type="button" aria-label={`Add a sub-task to ${task.key}`} title="Add a sub-task" onClick={(e) => { e.stopPropagation(); setAddingId(addingId === task.id ? null : task.id); if (kids.length > 0) setExpanded((c) => new Set(c).add(task.id)); }}>
+              <Plus size={13} aria-hidden="true" />
+            </button>
+            {kids.length > 0 && (
+              <button type="button" aria-label={`Open ${task.key} as its own board`} title="Open as its own board" onClick={(e) => { e.stopPropagation(); setFocusId(task.id); }}>
+                <Focus size={13} aria-hidden="true" />
+              </button>
+            )}
+          </span>
           <span className="kp-hb-moves">
             <button type="button" aria-label={`Move ${task.key} back`} disabled={!nextStatus(task.status, -1)} onClick={(e) => { e.stopPropagation(); move(task.id, nextStatus(task.status, -1)); }}>
               <ChevronLeft size={13} aria-hidden="true" />
@@ -204,17 +359,69 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     );
   };
 
+  // A column with nothing in it folds into a strip, so the ones that hold cards get the room.
+  // It stays a drop target and keeps its + button.
+  const filled = BOARD_COLUMNS.map((column) => scope.some((node) => node.task.status === column.status) || adding === column.status);
+  const columnStyle = {
+    '--cols': filled.map((on) => (on ? 'minmax(260px, 1fr)' : '96px')).join(' '),
+    '--cols-narrow': filled.map((on) => (on ? '280px' : '96px')).join(' '),
+  } as CSSProperties;
+
+  const crumbs = focusNode ? (
+    <nav className="kp-hb-crumbs" aria-label="Branch">
+      <button type="button" onClick={() => setFocusId(null)}>{projectName(project)}</button>
+      {ancestorsOf(forest, focusNode.task.id).map((ancestor) => (
+        <span key={ancestor.task.id}>
+          <i aria-hidden="true">›</i>
+          <button type="button" onClick={() => setFocusId(ancestor.task.id)}>{ancestor.task.title}</button>
+        </span>
+      ))}
+      <i aria-hidden="true">›</i>
+      <strong>{focusNode.task.title}</strong>
+      {(() => {
+        const progress = progressOf(focusNode);
+        return progress ? <small>{progress.done}/{progress.total} done</small> : null;
+      })()}
+    </nav>
+  ) : null;
+
   return (
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
         <div className="kp-hb-seg" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
+          <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Tree</button>
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
             Live{running.length + waiting.length > 0 ? ` · ${running.length + waiting.length}` : ''}
           </button>
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
         {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
+        {(view === 'board' || view === 'tree') && (
+          <label className="kp-hb-group">
+            <select
+              className="cc-input"
+              aria-label="Show"
+              title="Show only some tasks. Their branches stay."
+              value={filterValue}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFilter(value.startsWith('agent:') ? { kind: 'all', agentId: value.slice(6) } : { kind: value as TreeFilter['kind'] });
+              }}
+            >
+              {FILTERS.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+              {agents.length > 0 && (
+                <optgroup label="Assigned to">
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={`agent:${agent.id}`}>{agent.name}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+        )}
         {view === 'board' && (
           <label className="kp-hb-group">
             <select className="cc-input" aria-label="Group cards" title="Group cards" value={laneBy} onChange={(e) => setLaneBy(e.target.value as LaneBy)}>
@@ -285,6 +492,34 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             </section>
           )}
         </div>
+      ) : view === 'tree' && projects.length > 0 ? (
+        <div className="kp-hb-scroll kp-tn-explorer">
+          {crumbs}
+          <div className="kp-tn-tools">
+            <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set(descendantsWithKids(forest.roots)))}>Expand all</button>
+            <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set())}>Collapse all</button>
+            <span>{forest.byId.size} task{forest.byId.size === 1 ? '' : 's'}{onMoveTask ? ' · drag a row onto another to nest it, or between rows to reorder' : ''}</span>
+          </div>
+          {forest.roots.length === 0 ? (
+            <p className="kp-hb-hint" role="status">Nothing here yet. Add a task above, then use + on a row to break it down, as far as it needs.</p>
+          ) : (
+            <TaskBranch nodes={focusNode ? [focusNode] : forest.roots} ctx={branchCtx('tree')} />
+          )}
+          {onMoveTask && treeDrag && (
+            <div
+              className="kp-tn-rootdrop"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                place(treeDrag, {});
+                setTreeDrag(null);
+                setHint(null);
+              }}
+            >
+              Drop here to move it to the top level
+            </div>
+          )}
+        </div>
       ) : projects.length === 0 ? (
         <div className="kp-hb-empty" role="status">
           <p>Cards live in a project. Create your first project, then add, edit and delete cards here.</p>
@@ -296,19 +531,22 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
         </div>
       ) : (
         <div className="kp-hb-scroll">
-          {shown.length === 0 && (
+          {crumbs}
+          {scope.length === 0 && (
             <p className="kp-hb-hint" role="status">
-              {query
-                ? `No card in ${projectName(project)} matches this search.`
-                : `A fresh board. Add a card with the + of any column, or ask the Orchestrator for a plan and its cards land here. Open a card to edit or delete it.`}
+              {narrowing
+                ? `Nothing in ${focusNode ? focusNode.task.title : projectName(project)} matches.`
+                : focusNode
+                  ? 'This task has no sub-tasks yet. Add one with the + of a column, and it lands here.'
+                  : `A fresh board. Add a card with the + of any column, or ask the Orchestrator for a plan and its cards land here. Open a card to edit or delete it.`}
             </p>
           )}
-          <div className="kp-hb-head">
-            {BOARD_COLUMNS.map((column) => (
-              <span key={column.status}>
+          <div className="kp-hb-head" style={columnStyle}>
+            {BOARD_COLUMNS.map((column, index) => (
+              <span key={column.status} className={filled[index] ? undefined : 'is-folded'}>
                 <span className="kp-hb-colname" data-status={column.status}>
                   <i aria-hidden="true" />
-                  {column.label} <b>{shown.filter((t) => t.status === column.status).length}</b>
+                  {column.label} <b>{scope.filter((n) => n.task.status === column.status).length}</b>
                   <button
                     type="button"
                     className="kp-hb-colplus"
@@ -350,13 +588,13 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
                   <small>{lane.done}/{lane.total}</small>
                 </h3>
               )}
-              <div className="kp-hb-cells">
-                {BOARD_COLUMNS.map((column) => {
+              <div className="kp-hb-cells" style={columnStyle}>
+                {BOARD_COLUMNS.map((column, index) => {
                   const cell = `${lane.id}:${column.status}`;
                   return (
                     <div
                       key={column.status}
-                      className={`kp-hb-cell${over === cell ? ' is-over' : ''}${dragged ? ' is-dragging' : ''}`}
+                      className={`kp-hb-cell${over === cell ? ' is-over' : ''}${dragged ? ' is-dragging' : ''}${filled[index] ? '' : ' is-folded'}`}
                       data-label={column.label}
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -394,6 +632,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           onUpdate={onUpdate}
           onDelete={onDelete}
           onSplit={async (parent, title) => void (await onCreate(parent.projectId, title, parent.id))}
+          onReparent={onMoveTask ? (id, parentId) => onMoveTask(id, parentId ? { parentId } : {}) : undefined}
           onOpen={setOpenId}
           onOpenSession={onOpenSession}
           onWorkspaceCreated={onWorkspaceCreated}
