@@ -101,3 +101,20 @@ export function nextStatus(status: TaskStatus, direction: -1 | 1): TaskStatus | 
   const index = BOARD_COLUMNS.findIndex((c) => c.status === status);
   return BOARD_COLUMNS[index + direction]?.status ?? null;
 }
+
+/** The line a card shows under its title: why it is blocked, or the last thing that happened that is news. */
+export function cardNote(task: Pick<Task, 'status' | 'blockedReason' | 'events'>): string | undefined {
+  if (task.status === 'blocked' && task.blockedReason) return task.blockedReason;
+  const last = task.events.at(-1);
+  if (!last || /^Created task\b/i.test(last.summary)) return undefined;
+  return last.summary;
+}
+
+/** The Live view: what is being worked on, and what waits for a person. */
+export function liveGroups(tasks: readonly Task[]): { working: Task[]; waiting: Task[] } {
+  const byAge = (a: Task, b: Task): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+  return {
+    working: tasks.filter((t) => t.status === 'in_progress').sort(byAge),
+    waiting: tasks.filter((t) => t.status === 'blocked' || t.status === 'in_review').sort(byAge),
+  };
+}

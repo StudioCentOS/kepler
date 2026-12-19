@@ -1,13 +1,12 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flag, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
-import { taskAttention, taskStatusLabel } from '../agentStatus';
+import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
-import { AttentionBadge } from '../components/AttentionBadge';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
-import { BOARD_COLUMNS, buildLanes, emptyLane, filterBoard, nextStatus, type LaneBy } from '../hyperBoard';
+import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
 import './hyperBoard.css';
 
 const Whiteboard = lazy(() => import('./Whiteboard').then((m) => ({ default: m.Whiteboard })));
@@ -33,9 +32,9 @@ interface HyperBoardProps {
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
-  { id: 'none', label: 'All cards' },
-  { id: 'agent', label: 'By agent' },
-  { id: 'priority', label: 'By priority' },
+  { id: 'none', label: 'Group: none' },
+  { id: 'agent', label: 'Group: agent' },
+  { id: 'priority', label: 'Group: priority' },
 ];
 
 export function elapsed(from: string, now: number): string {
@@ -76,7 +75,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const shown = useMemo(() => filterBoard(tasks, { projectId: project, query }), [tasks, project, query]);
   const built = useMemo(() => buildLanes(shown, laneBy, { agents, projects }), [shown, laneBy, agents, projects]);
   const lanes = built.length > 0 ? built : [emptyLane()];
-  const running = shown.filter((t) => t.status === 'in_progress');
+  const { working: running, waiting } = useMemo(() => liveGroups(shown), [shown]);
   const now = useNow(running.length > 0);
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? id;
   const open = openId ? tasks.find((t) => t.id === openId) : undefined;
@@ -104,14 +103,15 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
 
   const card = (task: Task): ReactElement => {
     const agent = agents.find((a) => a.id === task.assigneeAgentId);
-    const last = task.events.slice(-1)[0]?.summary;
+    const note = cardNote(task);
     const working = task.status === 'in_progress' && Boolean(task.controlPlaneTaskId);
+    const urgent = task.priority === 'critical' || task.priority === 'high';
     const body = (
       <article
         className={`kp-hb-card is-${task.priority}${openId === task.id ? ' is-open' : ''}`}
         draggable
         tabIndex={0}
-        aria-label={`${task.key} ${task.title}, ${task.status.replace('_', ' ')}. Arrow keys move it, Enter opens it.`}
+        aria-label={`${task.key} ${task.title}, ${taskStatusLabel(task.status)}${urgent ? `, ${task.priority} priority` : ''}. Arrow keys move it, Enter opens it.`}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', task.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -131,16 +131,24 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
       >
         <header>
           <span className="kp-hb-key">{task.key}</span>
-          <AttentionBadge state={taskAttention(task.status)} label={taskStatusLabel(task.status)} className="kp-hb-status" />
           <span className="kp-hb-age">{elapsed(task.updatedAt, now)}</span>
         </header>
         <p className="kp-hb-title">{task.title}</p>
-        {(task.blockedReason || last) && (
-          <p className={`kp-hb-note${task.status === 'blocked' ? ' is-bad' : ''}`}>{task.status === 'blocked' ? (task.blockedReason ?? last) : last}</p>
-        )}
+        {note && <p className={`kp-hb-note${task.status === 'blocked' ? ' is-bad' : ''}`}>{note}</p>}
         <footer>
+          {urgent && (
+            <span className={`kp-hb-prio is-${task.priority}`}>
+              <Flag size={11} aria-hidden="true" />
+              {task.priority === 'critical' ? 'Critical' : 'High'}
+            </span>
+          )}
           {working && <ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" />}
-          {agent && <AgentFace id={agent.id} name={agent.name} status={working ? 'running' : 'idle'} size={22} paused={!working} />}
+          {agent && (
+            <>
+              <AgentFace id={agent.id} name={agent.name} status={working ? 'running' : 'idle'} size={20} paused={!working} />
+              <span className="kp-hb-who">{agent.name}</span>
+            </>
+          )}
           <span className="kp-hb-moves">
             <button type="button" aria-label={`Move ${task.key} back`} disabled={!nextStatus(task.status, -1)} onClick={(e) => { e.stopPropagation(); move(task.id, nextStatus(task.status, -1)); }}>
               <ChevronLeft size={13} aria-hidden="true" />
@@ -161,23 +169,49 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     );
   };
 
+  /** One row of the Live view: who has it, what it is, how long, and why it waits. */
+  const liveRow = (task: Task, waitingOnYou: boolean): ReactElement => {
+    const agent = agents.find((a) => a.id === task.assigneeAgentId);
+    const automatic = Boolean(task.controlPlaneTaskId);
+    const who = agent?.name ?? task.workerName ?? (automatic ? 'Worker' : 'Unassigned');
+    const why = waitingOnYou ? (task.status === 'blocked' ? (task.blockedReason ?? 'Blocked') : 'Ready for your review') : cardNote(task);
+    return (
+      <li key={task.id}>
+        <button type="button" className="kp-hb-row" onClick={() => setOpenId(task.id)}>
+          <AgentFace id={agent?.id ?? task.id} name={who} status={automatic && !waitingOnYou ? 'running' : 'idle'} size={34} paused={!automatic || waitingOnYou} />
+          <span className="kp-hb-row-main">
+            <span className="kp-hb-row-title">{task.title}</span>
+            <span className="kp-hb-row-meta">
+              <span className="cc-mono">{task.key}</span> · {who}
+              {why && <> · <span className={task.status === 'blocked' ? 'is-bad' : undefined}>{why}</span></>}
+            </span>
+          </span>
+          {automatic && !waitingOnYou && <ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" />}
+          <span className="kp-hb-row-time">{elapsed(waitingOnYou ? task.updatedAt : task.createdAt, now)}</span>
+        </button>
+      </li>
+    );
+  };
+
   return (
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
         <div className="kp-hb-seg" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
-            Live{running.length > 0 ? ` · ${running.length}` : ''}
+            Live{running.length + waiting.length > 0 ? ` · ${running.length + waiting.length}` : ''}
           </button>
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
         {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
         {view === 'board' && (
-          <div className="kp-hb-seg" role="group" aria-label="Swimlanes">
-            {LANES.map((lane) => (
-              <button key={lane.id} type="button" aria-pressed={laneBy === lane.id} onClick={() => setLaneBy(lane.id)}>{lane.label}</button>
-            ))}
-          </div>
+          <label className="kp-hb-group">
+            <select className="cc-input" aria-label="Group cards" title="Group cards" value={laneBy} onChange={(e) => setLaneBy(e.target.value as LaneBy)}>
+              {LANES.map((lane) => (
+                <option key={lane.id} value={lane.id}>{lane.label}</option>
+              ))}
+            </select>
+          </label>
         )}
         {view !== 'whiteboard' && (
           <>
@@ -186,12 +220,12 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
               <input
                 className="cc-input"
                 aria-label="New task title"
-                placeholder={project ? `New task in ${projectName(project)}` : 'Add a project to create a task'}
+                placeholder={project ? 'New card, then Enter' : 'Add a project to create a task'}
                 value={draft}
                 disabled={!project}
                 onChange={(e) => setDraft(e.target.value)}
               />
-              <button type="submit" className="kp-hb-btn" disabled={!project || !draft.trim()}>
+              <button type="submit" className="kp-hb-btn is-primary" disabled={!project || !draft.trim()}>
                 <Plus size={14} aria-hidden="true" /> Add
               </button>
             </form>
@@ -204,42 +238,28 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
       {view === 'whiteboard' ? (
         project ? (
           <Suspense fallback={<p className="kp-hb-empty">Opening the whiteboard…</p>}>
-            <Whiteboard projectId={project} />
+            <Whiteboard projectId={project} tasks={filterBoard(tasks, { projectId: project })} />
           </Suspense>
         ) : (
           <p className="kp-hb-empty">Add a project to draw on its whiteboard.</p>
         )
       ) : view === 'live' ? (
         <div className="kp-hb-station">
-          {running.length === 0 && (
-            <p className="kp-hb-empty">Nobody is working right now. Launch a plan from the Orchestrator or run a routine, and each worker takes a desk here.</p>
+          {running.length + waiting.length === 0 && (
+            <p className="kp-hb-empty">Nothing is running and nothing waits for you. Launch a plan from the Orchestrator or move a card to In progress, and it shows here.</p>
           )}
-          {[...new Set(running.map((t) => t.projectId))].map((id) => (
-            <section key={id} className="kp-hb-room" aria-label={`${projectName(id)} desks`}>
-              <h3>{projectName(id)}</h3>
-              <ul>
-                {running.filter((t) => t.projectId === id).map((task) => {
-                  const agent = agents.find((a) => a.id === task.assigneeAgentId);
-                  const automatic = Boolean(task.controlPlaneTaskId);
-                  return (
-                    <li key={task.id}>
-                      <BorderBeam size="sm" colorVariant="ocean" theme="auto" borderRadius={10} active={automatic}>
-                        <button type="button" className="kp-hb-desk" onClick={() => setOpenId(task.id)}>
-                          <AgentFace id={agent?.id ?? task.id} name={agent?.name ?? task.workerName ?? 'Worker'} status={automatic ? 'running' : 'idle'} size={56} />
-                          <span className="kp-hb-desk-who">{agent?.name ?? task.workerName ?? (automatic ? 'Worker' : 'No agent')}</span>
-                          <span className="kp-hb-desk-what">{task.title}</span>
-                          <span className="kp-hb-desk-time">
-                            {automatic && <ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" />}
-                            {task.key} · {elapsed(task.createdAt, now)}
-                          </span>
-                        </button>
-                      </BorderBeam>
-                    </li>
-                  );
-                })}
-              </ul>
+          {running.length > 0 && (
+            <section className="kp-hb-room" aria-label="Working now">
+              <h3>Working now <b>{running.length}</b></h3>
+              <ul>{running.map((task) => liveRow(task, false))}</ul>
             </section>
-          ))}
+          )}
+          {waiting.length > 0 && (
+            <section className="kp-hb-room" aria-label="Waiting for you">
+              <h3>Waiting for you <b>{waiting.length}</b></h3>
+              <ul>{waiting.map((task) => liveRow(task, true))}</ul>
+            </section>
+          )}
         </div>
       ) : projects.length === 0 ? (
         <div className="kp-hb-empty" role="status">
@@ -254,13 +274,16 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
         <div className="kp-hb-scroll">
           {shown.length === 0 && (
             <p className="kp-hb-hint" role="status">
-              No cards {query ? 'match this search' : 'yet'} in {projectName(project)}. Type a title above to add one. Open a card to edit or delete it.
+              {query
+                ? `No card in ${projectName(project)} matches this search.`
+                : `A fresh board. Add a card with the + of any column, or ask the Orchestrator for a plan and its cards land here. Open a card to edit or delete it.`}
             </p>
           )}
           <div className="kp-hb-head">
             {BOARD_COLUMNS.map((column) => (
               <span key={column.status}>
-                <span className="kp-hb-colname">
+                <span className="kp-hb-colname" data-status={column.status}>
+                  <i aria-hidden="true" />
                   {column.label} <b>{shown.filter((t) => t.status === column.status).length}</b>
                   <button
                     type="button"
