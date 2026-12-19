@@ -20486,6 +20486,86 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/move": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Where a card goes in the tree: under `parentId` (absent or empty for a root), before the sibling\n`beforeId` (absent or empty for the end).",
+        "operationId": "move_card",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Task identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Card moved; its siblings are renumbered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parent or sibling is not valid, or the move would put a card under itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Card not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/questions": {
       "get": {
         "tags": [
@@ -27740,6 +27820,7 @@
           "priority",
           "dependencyTaskIds",
           "linkedRunIds",
+          "position",
           "evidence",
           "planNotRun",
           "codeReportedDone",
@@ -27850,6 +27931,14 @@
               "format": "uuid"
             }
           },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The card this one sits under; absent for a root. Any depth."
+          },
           "planId": {
             "type": [
               "string",
@@ -27860,6 +27949,11 @@
           "planNotRun": {
             "type": "boolean",
             "description": "Evidence taxonomy: the plan exists and has not started running."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Order among the cards that share a parent, ascending."
           },
           "priority": {
             "type": "string"

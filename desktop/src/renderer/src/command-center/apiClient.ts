@@ -650,6 +650,9 @@ export const api = {
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTask: (id: string) =>
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Puts a card under `parentId` (none for the top level), before `beforeId` (none for the end). */
+  moveTask: (id: string, place: { parentId?: string; beforeId?: string }) =>
+    request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: JSON.stringify(place) }),
   getGoals: (projectId: string) =>
     request<{ goals: Goal[] }>(`/goals?projectId=${encodeURIComponent(projectId)}`),
   createGoal: (body: { projectId: string; title: string; description?: string; dueDate?: string }) =>

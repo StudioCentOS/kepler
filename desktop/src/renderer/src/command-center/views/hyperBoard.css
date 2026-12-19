@@ -13,11 +13,11 @@
 
 .kp-hb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kp-hb-bar .cc-input { width: auto; min-height: var(--cc-control-md); }
-.kp-hb-bar .kp-hb-search { flex: 1 1 130px; min-width: 110px; max-width: 200px; margin-left: auto; }
-.kp-hb-add { display: flex; gap: 6px; flex: 0 1 250px; }
+.kp-hb-bar .kp-hb-search { flex: 1 1 100px; min-width: 90px; max-width: 150px; margin-left: auto; }
+.kp-hb-add { display: flex; gap: 6px; flex: 0 1 210px; }
 .kp-hb-bar .kp-hb-add input { flex: 1; min-width: 0; }
 .kp-hb-group { display: inline-flex; align-items: center; gap: 6px; color: var(--cc-text-3); font-size: 12px; }
-.kp-hb-bar .kp-hb-group select { min-width: 0; padding-right: 24px; color: var(--cc-text); }
+.kp-hb-bar .kp-hb-group select { min-width: 0; max-width: 136px; padding-right: 24px; color: var(--cc-text); }
 
 .kp-hb-seg { display: inline-flex; padding: 2px; border: 1px solid var(--cc-border); border-radius: 8px; }
 .kp-hb-seg button,
@@ -48,10 +48,10 @@
    when it is too narrow for them they keep a readable width and the board scrolls sideways. */
 .kp-hb-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; container-type: inline-size; }
 .kp-hb-head,
-.kp-hb-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.kp-hb-cells { display: grid; grid-template-columns: var(--cols, repeat(6, minmax(0, 1fr))); gap: 8px; }
 @container (max-width: 940px) {
   .kp-hb-head,
-  .kp-hb-cells { grid-template-columns: repeat(6, 190px); }
+  .kp-hb-cells { grid-template-columns: var(--cols-narrow, repeat(6, 190px)); }
 }
 .kp-hb-head {
   position: sticky;
@@ -266,4 +266,117 @@
 @media (prefers-reduced-motion: reduce) {
   .kp-goal,
   .kp-goal-bar i { transition: none; }
+}
+
+/* The task tree: rows inside a board card, and the explorer. Indentation is one step per level. */
+.kp-hb-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: 13px; color: var(--cc-text-3); }
+.kp-hb-crumbs button { padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--cc-text-2); font: inherit; cursor: pointer; }
+.kp-hb-crumbs button:hover { background: color-mix(in srgb, var(--cc-text) 8%, transparent); color: var(--cc-text); }
+.kp-hb-crumbs strong { color: var(--cc-text); font-weight: 600; }
+.kp-hb-crumbs small { margin-left: 6px; color: var(--cc-text-3); }
+.kp-hb-crumbs i { font-style: normal; }
+.kp-hb-tools { display: inline-flex; gap: 2px; opacity: 0; transition: opacity var(--cc-dur-fast); }
+.kp-hb-card:hover .kp-hb-tools,
+.kp-hb-card:focus-within .kp-hb-tools { opacity: 1; }
+.kp-hb-tools button { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--cc-text-3); cursor: pointer; }
+.kp-hb-tools button:hover { color: var(--cc-text); }
+@media (hover: none) {
+  .kp-hb-tools,
+  .kp-hb-moves { opacity: 1; }
+}
+
+.kp-hb-kids { margin: 6px 0 2px; }
+.kp-hb-kidstoggle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 4px; align-items: center; width: 100%; padding: 3px 0; border: 0; background: none; color: var(--cc-text-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.kp-hb-kidstoggle:disabled { cursor: default; }
+.kp-hb-kidstoggle > .kp-tn-bar { grid-column: 1 / -1; max-width: none; }
+.kp-tn-count { font-variant-numeric: tabular-nums; color: var(--cc-text-3); }
+.kp-tn-bar { display: inline-block; flex: 1; min-width: 28px; max-width: 64px; height: 4px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--cc-text) 10%, transparent); }
+.kp-tn-bar i { display: block; height: 100%; border-radius: inherit; background: var(--cc-ok); }
+
+.kp-tn-list { margin: 0; padding: 0; list-style: none; }
+.kp-tn-list .kp-tn-list { margin-left: 12px; padding-left: 8px; border-left: 1px solid var(--cc-border); }
+.kp-tn-list.is-tree .kp-tn-list { margin-left: 15px; }
+.kp-tn-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 1px 4px; border-radius: 6px; }
+.kp-tn-list.is-tree > .kp-tn-item > .kp-tn-row,
+.kp-tn-list.is-tree .kp-tn-row { min-height: 34px; padding: 2px 6px; }
+.kp-tn-row:hover { background: color-mix(in srgb, var(--cc-text) 6%, transparent); }
+.kp-tn-row.is-dragged { opacity: 0.45; }
+.kp-tn-row.is-drop-inside { background: var(--cc-accent-subtle); outline: 1px solid var(--cc-accent); }
+.kp-tn-row.is-drop-before::before,
+.kp-tn-row.is-drop-after::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 2px; background: var(--cc-accent); }
+.kp-tn-row.is-drop-before::before { top: -1px; }
+.kp-tn-row.is-drop-after::after { bottom: -1px; }
+.kp-tn-chevron,
+.kp-tn-gap { flex: none; width: 18px; height: 18px; }
+.kp-tn-chevron { display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--cc-text-3); cursor: pointer; }
+.kp-tn-chevron:hover:not(:disabled) { color: var(--cc-text); }
+.kp-tn-chevron:disabled { cursor: default; opacity: 0.5; }
+.kp-tn-status { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.kp-tn-status i { width: 9px; height: 9px; border-radius: 50%; background: var(--cc-text-3); pointer-events: none; }
+.kp-tn-status[data-status='todo'] i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-text-2); }
+.kp-tn-status[data-status='in_progress'] i { background: var(--cc-warn); }
+.kp-tn-status[data-status='in_review'] i { background: var(--cc-accent); }
+.kp-tn-status[data-status='blocked'] i { background: var(--cc-danger); }
+.kp-tn-status[data-status='done'] i { background: var(--cc-ok); }
+.kp-tn-status select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.kp-tn-status:focus-within { outline: 2px solid var(--cc-accent); border-radius: 50%; }
+.kp-tn-key { flex: none; font-family: var(--cc-font-mono); font-size: 11px; color: var(--cc-text-3); }
+.kp-tn-title { flex: 1; min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.kp-tn-list.is-card .kp-tn-title { font-size: 12.5px; }
+.kp-tn-title.is-done { color: var(--cc-text-3); text-decoration: line-through; }
+.kp-tn-edit { flex: 1; min-height: 26px; padding-block: 2px; }
+.kp-tn-late { flex: none; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--cc-danger) 16%, transparent); color: var(--cc-danger); font-size: 11px; font-weight: 600; }
+.kp-tn-progress { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--cc-text-3); font-variant-numeric: tabular-nums; }
+.kp-tn-actions { flex: none; display: inline-flex; gap: 2px; opacity: 0; transition: opacity var(--cc-dur-fast); }
+.kp-tn-row:hover .kp-tn-actions,
+.kp-tn-row:focus-within .kp-tn-actions { opacity: 1; }
+.kp-tn-actions button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 5px; background: none; color: var(--cc-text-3); cursor: pointer; }
+.kp-tn-actions button:hover { background: color-mix(in srgb, var(--cc-text) 10%, transparent); color: var(--cc-text); }
+@media (hover: none) { .kp-tn-actions { opacity: 1; } }
+.kp-tn-add { margin: 2px 0 4px 28px; }
+.kp-tn-add .cc-input { min-height: 28px; padding-block: 3px; }
+
+.kp-tn-explorer { max-width: 920px; }
+.kp-tn-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--cc-text-3); }
+.kp-tn-rootdrop { position: sticky; bottom: 0; margin-top: 10px; padding: 12px; border: 1px dashed var(--cc-border-strong); border-radius: 8px; background: var(--cc-surface); color: var(--cc-text-2); text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kp-tn-actions,
+  .kp-hb-tools { transition: none; }
+}
+
+/* A parent card reads as a folder: icon, a larger title, a count pill and the branch inside. */
+.kp-hb-card header { align-items: center; }
+.kp-hb-folder { flex: none; color: var(--cc-accent); }
+.kp-hb-title.is-parent { font-size: 14.5px; font-weight: 600; }
+.kp-tn-pill { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--cc-text) 10%, transparent); color: var(--cc-text); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kp-hb-kidstoggle { grid-template-columns: auto minmax(0, 1fr) auto; }
+.kp-hb-kids { margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--cc-border); }
+
+/* Rows inside a card: roomy enough to read, one short step per level, a thin guide line. */
+.kp-tn-list.is-card { margin-top: 4px; }
+.kp-tn-list.is-card .kp-tn-row { gap: 6px; min-height: 30px; padding: 2px 4px; }
+.kp-tn-list.is-card .kp-tn-title { min-width: 0; padding-right: 24px; overflow: hidden; font-size: 13px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.kp-tn-list.is-card .kp-tn-bar { display: none; }
+.kp-tn-list.is-card .kp-tn-progress { font-size: 11px; }
+.kp-tn-list.is-card .kp-tn-actions { position: absolute; top: 3px; right: 2px; background: var(--cc-surface); }
+.kp-tn-list.is-card .kp-tn-list { margin-left: 9px; padding-left: 5px; }
+.kp-tn-list.is-card .kp-tn-add { margin-left: 18px; }
+/* From the fourth level down the card stops indenting. Focus opens the branch on a board of its own. */
+.kp-tn-list.is-card .kp-tn-list.is-deep { margin-left: 0; padding-left: 0; border-left: 0; }
+
+/* A column with no cards folds into a strip: name and count stay, the cards' room goes to the others. */
+.kp-hb-head > .is-folded .kp-hb-colname { gap: 5px; font-size: 12px; }
+.kp-hb-head > .is-folded .kp-hb-colname b { display: none; }
+.kp-hb-cell.is-folded { min-height: 0; }
+
+/* The project chip only repeats the sidebar, so it gives way when the bar is tight. */
+.kp-hb-bar { container-type: inline-size; }
+@container (max-width: 1010px) {
+  .kp-hb-scope { display: none; }
+}
+
+@media (max-width: 700px) {
+  .kp-hb-bar .kp-hb-group { flex: 1 1 120px; }
+  .kp-hb-bar .kp-hb-group select { width: 100%; max-width: none; }
 }

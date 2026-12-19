@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactElement } from '
 import { Trash2, Unlink, X } from 'lucide-react';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskPriority, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { BOARD_COLUMNS } from '../hyperBoard';
+import { buildForest, canMoveUnder, descendants, progressOf } from '../taskHierarchy';
 import { TaskStatusBadge } from './AttentionBadge';
 import { TaskWorkspaceAction } from './TaskWorkspaceAction';
 
@@ -42,6 +43,8 @@ interface Props {
   onUpdate: (taskId: string, patch: CardPatch) => Promise<void>;
   onDelete: (taskId: string) => Promise<void>;
   onSplit: (parent: Task, title: string) => Promise<void>;
+  /** Moves the card under another one (or to the top level with undefined). Without it the Parent field is hidden. */
+  onReparent?: (taskId: string, parentId: string | undefined) => Promise<void>;
   onOpen: (taskId: string) => void;
   onOpenSession?: (session: HerdrSession) => void;
   onWorkspaceCreated?: () => void | Promise<void>;
@@ -62,6 +65,7 @@ export function CardDrawer({
   onUpdate,
   onDelete,
   onSplit,
+  onReparent,
   onOpen,
   onOpenSession,
   onWorkspaceCreated,
@@ -135,7 +139,14 @@ export function CardDrawer({
     const next = blockedBy.trim();
     if (next !== (task.blockedBy ?? '')) save({ blockedBy: next });
   };
-  const children = task.dependencyTaskIds.flatMap((id) => tasks.find((t) => t.id === id) ?? []);
+  const forest = buildForest(tasks.filter((t) => t.projectId === task.projectId));
+  const node = forest.byId.get(task.id);
+  const children = (node?.children ?? []).map((child) => child.task);
+  const below = node ? descendants(node).length : 0;
+  const progress = node ? progressOf(node) : null;
+  const parentChoices = tasks
+    .filter((t) => t.projectId === task.projectId && t.id !== task.id && canMoveUnder(forest, task.id, t.id))
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   const split = (e: FormEvent): void => {
     e.preventDefault();
     if (sub.trim().length < 2) return;
@@ -209,6 +220,17 @@ export function CardDrawer({
             ))}
           </select>
         </label>
+        {onReparent && (
+          <label>
+            Parent
+            <select className="cc-input" aria-label="Parent" value={task.parentId ?? ''} onChange={(e) => attempt(onReparent(task.id, e.target.value || undefined))}>
+              <option value="">None (top level)</option>
+              {parentChoices.map((choice) => (
+                <option key={choice.id} value={choice.id}>{choice.key} {choice.title}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {goals.length > 0 && (
           <label>
             Goal
@@ -285,7 +307,7 @@ export function CardDrawer({
         </div>
       )}
 
-      <h4>Sub-cards {children.length > 0 && `${children.filter((c) => c.status === 'done').length}/${children.length}`}</h4>
+      <h4>Sub-cards {progress && `${progress.done}/${progress.total}`}</h4>
       <ul className="kp-hb-subs">
         {children.map((child) => (
           <li key={child.id} className={child.status === 'done' ? 'is-done' : ''}>
@@ -295,8 +317,9 @@ export function CardDrawer({
             <button
               type="button"
               aria-label={`Unlink ${child.key}`}
-              title="Unlink"
-              onClick={() => save({ dependencyTaskIds: task.dependencyTaskIds.filter((id) => id !== child.id) })}
+              title="Take out of this card (moves it to the top level)"
+              disabled={!onReparent}
+              onClick={() => onReparent && attempt(onReparent(child.id, undefined))}
             >
               <Unlink size={13} aria-hidden="true" />
             </button>
@@ -322,7 +345,7 @@ export function CardDrawer({
         onClick={() => (sure ? attempt(onDelete(task.id).then(onClose)) : setSure(true))}
         onBlur={() => setSure(false)}
       >
-        <Trash2 size={14} aria-hidden="true" /> {sure ? `Delete ${task.key} for good?` : 'Delete card'}
+        <Trash2 size={14} aria-hidden="true" /> {sure ? `Delete ${task.key}${below > 0 ? ` and its ${below} sub-card${below === 1 ? '' : 's'}` : ''} for good?` : 'Delete card'}
       </button>
     </aside>
   );

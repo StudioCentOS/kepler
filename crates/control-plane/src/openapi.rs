@@ -139,6 +139,7 @@ use crate::{
         project_cards::list_cards,
         project_cards::create_card,
         project_cards::delete_card,
+        project_cards::move_card,
         project_goals::list_goals,
         project_goals::create_goal,
         project_goals::patch_goal,

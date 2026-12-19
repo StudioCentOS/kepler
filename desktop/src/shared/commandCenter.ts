@@ -324,6 +324,10 @@ export interface Task {
   planId?: string;
   /** The goal of the same project this card works toward. */
   goalId?: string;
+  /** The card this one sits under; absent for a root. Any depth. */
+  parentId?: string;
+  /** Order among the cards that share a parent, ascending. */
+  position?: number;
   status: TaskStatus;
   priority: TaskPriority;
   assigneeUserId?: string;

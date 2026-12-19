@@ -10,7 +10,7 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get},
+    routing::{delete, get, post},
     Json, Router,
 };
 use chrono::{DateTime, Utc};
@@ -33,6 +33,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/tasks", get(list_cards).post(create_card))
         .route("/api/v1/tasks/{task_id}", delete(delete_card))
+        .route("/api/v1/tasks/{task_id}/move", post(move_card))
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -96,6 +97,11 @@ pub struct CardRecord {
     /// The goal of the same project this card works toward.
     #[serde(rename = "goalId", skip_serializing_if = "Option::is_none")]
     pub goal_id: Option<Uuid>,
+    /// The card this one sits under; absent for a root. Any depth.
+    #[serde(rename = "parentId", skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<Uuid>,
+    /// Order among the cards that share a parent, ascending.
+    pub position: i64,
     pub evidence: Vec<String>,
     /// Evidence taxonomy: the plan exists and has not started running.
     #[serde(rename = "planNotRun")]
@@ -143,6 +149,8 @@ struct CardRow {
     vertical_id: Option<String>,
     plan_id: Option<Uuid>,
     goal_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+    position: i64,
     evidence: Vec<String>,
     created_by: Uuid,
     created_at: DateTime<Utc>,
@@ -154,7 +162,7 @@ const CARD_COLUMNS: &str =
     priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason, \
     blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref, \
     linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id, plan_id, \
-    goal_id, evidence, created_by, created_at, updated_at";
+    goal_id, parent_id, position, evidence, created_by, created_at, updated_at";
 
 impl CardRow {
     fn into_record(self, events: Vec<CardEventRecord>, stages: EvidenceStages) -> CardRecord {
@@ -185,6 +193,8 @@ impl CardRow {
             vertical_id: self.vertical_id,
             plan_id: self.plan_id,
             goal_id: self.goal_id,
+            parent_id: self.parent_id,
+            position: self.position,
             evidence: self.evidence,
             plan_not_run: stages.plan_not_run,
             code_reported_done: stages.code_reported_done,
@@ -605,19 +615,54 @@ pub async fn create_card(
         Ok(key) => key,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    // A parent is a card of this same project; the new card goes last among its siblings.
+    let parent_id: Option<Uuid> = match parent_uuid {
+        None => None,
+        Some(None) => {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                "parentId is not a card of this project",
+            )
+        }
+        Some(Some(parent)) => {
+            let found: Option<Uuid> = match sqlx::query_scalar(
+                "SELECT id FROM project_task_cards WHERE id = $1 AND project_id = $2 AND organization_id = $3",
+            )
+            .bind(parent)
+            .bind(project_id)
+            .bind(context.organization.id)
+            .fetch_optional(&mut *tx)
+            .await
+            {
+                Ok(found) => found,
+                Err(error) => return ApiError::internal(error).into_response(),
+            };
+            match found {
+                Some(id) => Some(id),
+                None => {
+                    return node_error(
+                        StatusCode::BAD_REQUEST,
+                        "parentId is not a card of this project",
+                    )
+                }
+            }
+        }
+    };
     let card_id = Uuid::new_v4();
     let inserted = sqlx::query_as::<_, CardRow>(
         r#"
         INSERT INTO project_task_cards
             (id, organization_id, project_id, key, title, description, repository_id, status,
              priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
-             blocked_by, due_date, linked_pr_url, created_by, goal_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+             blocked_by, due_date, linked_pr_url, created_by, goal_id, parent_id, position)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+                COALESCE((SELECT MAX(position) FROM project_task_cards
+                           WHERE project_id = $3 AND parent_id IS NOT DISTINCT FROM $19), 0) + 1024)
         RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
                   assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                   blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
                   linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
-                  plan_id, goal_id, evidence, created_by, created_at, updated_at
+                  plan_id, goal_id, parent_id, position, evidence, created_by, created_at, updated_at
         "#,
     )
     .bind(card_id)
@@ -638,6 +683,7 @@ pub async fn create_card(
     .bind(linked_pr_url.as_deref())
     .bind(context.user.id)
     .bind(goal_id)
+    .bind(parent_id)
     .fetch_one(&mut *tx)
     .await;
     let row = match inserted {
@@ -653,48 +699,6 @@ pub async fn create_card(
             .await
     {
         return ApiError::internal(error).into_response();
-    }
-    if let Some(parent) = parent_uuid {
-        let parent_row: Option<(Vec<Uuid>,)> =
-            match sqlx::query_as("SELECT dependency_task_ids FROM project_task_cards WHERE id = $1 AND project_id = $2 FOR UPDATE")
-                .bind(parent)
-                .bind(project_id)
-                .fetch_optional(&mut *tx)
-                .await
-            {
-                Ok(row) => row,
-                Err(error) => return ApiError::internal(error).into_response(),
-            };
-        let Some((mut deps,)) = parent_row else {
-            return node_error(
-                StatusCode::BAD_REQUEST,
-                "parentId is not a card of this project",
-            );
-        };
-        deps.push(card_id);
-        if deps.len() > 20 {
-            deps.drain(0..deps.len() - 20);
-        }
-        if let Err(error) = sqlx::query(
-            "UPDATE project_task_cards SET dependency_task_ids = $2, updated_at = now() WHERE id = $1",
-        )
-        .bind(parent)
-        .bind(&deps)
-        .execute(&mut *tx)
-        .await
-        {
-            return ApiError::internal(error).into_response();
-        }
-    } else if body.get("parentId").is_some()
-        && body
-            .get("parentId")
-            .and_then(|v| v.as_str())
-            .is_some_and(|s| !s.trim().is_empty())
-    {
-        return node_error(
-            StatusCode::BAD_REQUEST,
-            "parentId is not a card of this project",
-        );
     }
     if let Err(error) = tx.commit().await {
         return ApiError::internal(error).into_response();
@@ -1013,6 +1017,188 @@ pub(crate) async fn patch_card_response(
     }
 }
 
+/// Where a card goes in the tree: under `parentId` (absent or empty for a root), before the sibling
+/// `beforeId` (absent or empty for the end).
+#[utoipa::path(
+    post,
+    path = "/api/v1/tasks/{task_id}/move",
+    tag = "tasks",
+    params(("task_id" = String, Path, description = "Task identifier")),
+    request_body = serde_json::Value,
+    responses(
+        (status = 200, description = "Card moved; its siblings are renumbered", body = CardResponse),
+        (status = 400, description = "Parent or sibling is not valid, or the move would put a card under itself", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Card not found", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn move_card(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(task_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    let context = match auth_context(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "tasks:write") {
+        return response;
+    }
+    let Ok(card_id) = task_id.parse::<Uuid>() else {
+        return node_error(StatusCode::NOT_FOUND, "Task not found");
+    };
+    let optional_id = |key: &str| -> Result<Option<Uuid>, ()> {
+        let raw = str_port(body.get(key), 64);
+        if raw.is_empty() {
+            Ok(None)
+        } else {
+            raw.parse::<Uuid>().map(Some).map_err(|_| ())
+        }
+    };
+    let (Ok(parent_id), Ok(before_id)) = (optional_id("parentId"), optional_id("beforeId")) else {
+        return node_error(StatusCode::BAD_REQUEST, "parentId or beforeId is not valid");
+    };
+    let mut tx = match state.db.begin().await {
+        Ok(tx) => tx,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let current: Option<(Uuid, String, Option<Uuid>)> = match sqlx::query_as(
+        "SELECT project_id, key, parent_id FROM project_task_cards \
+         WHERE id = $1 AND organization_id = $2 FOR UPDATE",
+    )
+    .bind(card_id)
+    .bind(context.organization.id)
+    .fetch_optional(&mut *tx)
+    .await
+    {
+        Ok(row) => row,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let Some((project_id, key, _old_parent)) = current else {
+        return node_error(StatusCode::NOT_FOUND, "Task not found");
+    };
+    // Moves of one project are serialised, so two moves cannot each look valid and together make a loop.
+    if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("card-tree:{project_id}"))
+        .execute(&mut *tx)
+        .await
+    {
+        return ApiError::internal(error).into_response();
+    }
+    let mut parent_label: Option<String> = None;
+    if let Some(parent) = parent_id {
+        let found: Option<String> = match sqlx::query_scalar(
+            "SELECT key FROM project_task_cards WHERE id = $1 AND project_id = $2",
+        )
+        .bind(parent)
+        .bind(project_id)
+        .fetch_optional(&mut *tx)
+        .await
+        {
+            Ok(found) => found,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        let Some(parent_key) = found else {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                "parentId is not a card of this project",
+            );
+        };
+        parent_label = Some(parent_key);
+        // Not under itself, and not under anything that hangs below it.
+        let loops: bool = match sqlx::query_scalar(
+            "WITH RECURSIVE below(id) AS ( \
+                 SELECT $1::uuid \
+                 UNION \
+                 SELECT c.id FROM project_task_cards c JOIN below b ON c.parent_id = b.id \
+             ) SELECT EXISTS (SELECT 1 FROM below WHERE id = $2)",
+        )
+        .bind(card_id)
+        .bind(parent)
+        .fetch_one(&mut *tx)
+        .await
+        {
+            Ok(loops) => loops,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        if loops {
+            return node_error(
+                StatusCode::BAD_REQUEST,
+                "A card cannot move under itself or under one of its own sub-cards",
+            );
+        }
+    }
+    let siblings: Vec<Uuid> = match sqlx::query_scalar(
+        "SELECT id FROM project_task_cards \
+         WHERE project_id = $1 AND parent_id IS NOT DISTINCT FROM $2 AND id <> $3 \
+         ORDER BY position, seq",
+    )
+    .bind(project_id)
+    .bind(parent_id)
+    .bind(card_id)
+    .fetch_all(&mut *tx)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    let index = match before_id {
+        None => siblings.len(),
+        Some(before) => match siblings.iter().position(|id| *id == before) {
+            Some(index) => index,
+            None => {
+                return node_error(
+                    StatusCode::BAD_REQUEST,
+                    "beforeId is not a card under that parent",
+                )
+            }
+        },
+    };
+    let mut ordered = siblings;
+    ordered.insert(index, card_id);
+    let positions: Vec<i64> = (1..=ordered.len() as i64).map(|n| n * 1024).collect();
+    if let Err(error) = sqlx::query(
+        "UPDATE project_task_cards c SET position = o.position, \
+             parent_id = CASE WHEN c.id = $3 THEN $4 ELSE c.parent_id END, \
+             updated_at = CASE WHEN c.id = $3 THEN now() ELSE c.updated_at END \
+         FROM unnest($1::uuid[], $2::bigint[]) AS o(id, position) WHERE c.id = o.id",
+    )
+    .bind(&ordered)
+    .bind(&positions)
+    .bind(card_id)
+    .bind(parent_id)
+    .execute(&mut *tx)
+    .await
+    {
+        return ApiError::internal(error).into_response();
+    }
+    let actor = actor_name(&state, context.user.id, &context.user.email).await;
+    let summary = match parent_label {
+        Some(parent_key) => format!("moved under {parent_key}"),
+        None => "moved to the top level".to_string(),
+    };
+    if let Err(error) =
+        sqlx::query("INSERT INTO project_card_events (card_id, actor, summary) VALUES ($1, $2, $3)")
+            .bind(card_id)
+            .bind(&actor)
+            .bind(format!("{key}: {summary}"))
+            .execute(&mut *tx)
+            .await
+    {
+        return ApiError::internal(error).into_response();
+    }
+    if let Err(error) = tx.commit().await {
+        return ApiError::internal(error).into_response();
+    }
+    match load_card(&state, context.organization.id, card_id).await {
+        Ok(Some(record)) => Json(CardResponse { task: record }).into_response(),
+        Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
 #[utoipa::path(
     delete,
     path = "/api/v1/tasks/{task_id}",
@@ -1173,7 +1359,7 @@ pub(crate) async fn record_launched_cards(
                       assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
                       blocked_by, due_date, linked_pr_url, source_provider, source_url, source_ref,
                       linked_run_ids, control_plane_task_id, worker_name, routine_id, vertical_id,
-                      plan_id, goal_id, evidence, created_by, created_at, updated_at
+                      plan_id, goal_id, parent_id, position, evidence, created_by, created_at, updated_at
             "#,
         )
         .bind(card_id)
