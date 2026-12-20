@@ -18,6 +18,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - The top bar shows a "Needs you" counter when a card or agent waits for you, and no longer has a theme button (the theme stays in Settings). Brain opens on a note, with the folder import behind one button and the note's properties closed until asked for. The "add project" row shows only when there is no project at all.
 - The Orchestrator can now move a card to another column, delete a card (after your click) and stop the workers of a project from the chat, by the exact card title. Two cards with the same title are never touched by guess.
 - Launching workers with an order the dispatcher would refuse (for example `kind: review`, which the Orchestrator prompt used to offer) now answers 422 with the reason and leaves no run waiting in the queue; before, it answered a 502 that a proxy turned into an empty error, and the run stayed queued for ever. A launch that fails after the run exists marks it as failed.
+- A new order kind, `report`, for work that changes nothing: running tests, audits, reading code. The worker runs read-only, the order succeeds when its `verify:` command passes, no reviewer is needed, and what the worker wrote is kept as the evidence. Before, such an order always ended `failed` with "worker produced no changes".
 
 ## 0.3.0 - 2026-12-19
 

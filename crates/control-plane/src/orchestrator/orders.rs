@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// The kinds of work an order can ask for.
-pub const ORDER_KINDS: [&str; 4] = ["file", "agent", "review", "3d"];
+pub const ORDER_KINDS: [&str; 5] = ["file", "agent", "review", "3d", "report"];
 
 /// Phrases that leave a decision to the worker instead of deciding it here.
 pub const CHOICE_WORDS: [&str; 5] = [
@@ -292,13 +292,13 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
     if order.kind.trim().is_empty() {
         violations.push(OrderViolation::new(
             "kind",
-            "The order does not name its kind: file, agent or 3d.",
+            "The order does not name its kind: file, agent, report or 3d.",
         ));
     } else if order.kind.trim() == "review" {
         // The dispatcher refuses it, so a plan that carries one must not look valid.
         violations.push(OrderViolation::new(
             "kind",
-            "A review order is not needed: every order is reviewed after its worker. Use file, agent or 3d.",
+            "A review order is not needed: every order is reviewed after its worker. Use file, agent, report or 3d.",
         ));
     } else if !ORDER_KINDS.contains(&order.kind.trim()) {
         violations.push(OrderViolation::new(
@@ -651,6 +651,12 @@ CHECK:
 
         let text = VALID.replace("model: opencode/nemotron-3-nano", "model:");
         assert!(rules(&validate_order(&text).expect_err("model")).contains(&"model"));
+    }
+
+    #[test]
+    fn a_report_order_is_valid() {
+        let text = VALID.replace("kind: file", "kind: report");
+        validate_order(&text).expect("a report order passes the rules");
     }
 
     #[test]
