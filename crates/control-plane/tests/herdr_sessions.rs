@@ -231,9 +231,25 @@ async fn fake_response(state: &Arc<FakeState>, request: &Value) -> String {
     let pane_id = params
         .get("pane_id")
         .or_else(|| params.get("target"))
+        .or_else(|| params.get("target_pane_id"))
         .and_then(Value::as_str)
         .unwrap_or("w0001:p1")
         .to_string();
+    // Herdr 0.9 refuses the field names of the older API. The fake does the same, so a client that
+    // sends the old ones fails here and not on somebody's machine.
+    let required: &[&str] = match method {
+        "agent.prompt" | "agent.get" | "agent.wait" | "agent.read" => &["target"],
+        "pane.send_keys" => &["pane_id", "keys"],
+        "pane.split" => &["direction"],
+        _ => &[],
+    };
+    if let Some(missing) = required.iter().find(|field| params.get(**field).is_none()) {
+        return json!({
+            "id": id,
+            "error": { "code": "invalid_request", "message": format!("invalid request: missing field `{missing}`") }
+        })
+        .to_string();
+    }
     let result: Value = match method {
         "pane.list" => {
             json!({ "panes": [{ "pane_id": "w0001:p1", "cwd": "/tmp", "title": "fake" }] })
@@ -243,9 +259,13 @@ async fn fake_response(state: &Arc<FakeState>, request: &Value) -> String {
             "root_pane": { "pane_id": "w0001:p1", "workspace_id": "w0001", "tab_id": "w0001:t1" }
         }),
         "agent.start" => json!({
-            "pane_id": pane_id,
-            "agent": params.get("kind"),
-            "agent_status": "idle"
+            "type": "agent_started",
+            "agent": {
+                "name": params.get("name"),
+                "pane_id": pane_id,
+                "agent_status": "idle"
+            },
+            "argv": [params.get("kind")]
         }),
         "agent.read" => {
             let text = if params.get("source").and_then(Value::as_str) == Some("visible") {
@@ -254,22 +274,28 @@ async fn fake_response(state: &Arc<FakeState>, request: &Value) -> String {
                 state.recent_text.lock().await.clone()
             };
             json!({
+              "type": "pane_read",
+              "read": {
                 "pane_id": pane_id,
                 "workspace_id": "w0001",
                 "tab_id": "w0001:t1",
                 "text": text,
                 "truncated": false,
                 "revision": 1
+              }
             })
         }
         "agent.get" => json!({
-            "pane_id": pane_id,
-            "workspace_id": "w0001",
-            "tab_id": "w0001:t1",
-            "agent": params.get("pane_id"),
-            "agent_status": state.agent_status.lock().await.clone(),
-            "focused": false,
-            "revision": 1
+            "type": "agent_info",
+            "agent": {
+                "pane_id": pane_id,
+                "workspace_id": "w0001",
+                "tab_id": "w0001:t1",
+                "agent": "fake",
+                "agent_status": state.agent_status.lock().await.clone(),
+                "focused": false,
+                "revision": 1
+            }
         }),
         "pane.split" => json!({ "pane": { "pane_id": "w0001:p2" } }),
         "agent.prompt" | "pane.send_keys" | "pane.close" => json!({ "ok": true }),
@@ -541,7 +567,10 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         keys["detail"], "Sent key \"enter\" to Herdr pane w0001:p1",
         "{keys}"
     );
-    assert_eq!(fake.last_params("pane.send_keys").await["key"], "enter");
+    assert_eq!(
+        fake.last_params("pane.send_keys").await["keys"],
+        json!(["enter"])
+    );
 
     // Split records the new pane id.
     let (status, split) = server
@@ -577,7 +606,10 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         .await;
     assert_eq!(status, StatusCode::OK, "{approved}");
     assert_eq!(approved["ok"], true, "{approved}");
-    assert_eq!(fake.last_params("pane.send_keys").await["key"], "enter");
+    assert_eq!(
+        fake.last_params("pane.send_keys").await["keys"],
+        json!(["enter"])
+    );
     *fake.state.visible_text.lock().await = "a plain terminal".to_string();
     let (status, value) = server
         .post(

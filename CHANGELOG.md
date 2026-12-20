@@ -6,6 +6,22 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-20
+
+### Added
+
+- `main` and `dev` are the only branches ([decision 0027](docs/decisions/0027-main-and-dev.md)): work merges into `dev`, `main` holds releases. Both are protected, secret scanning with push protection is on, and a weekly Dependabot pull request per ecosystem opens against `dev`.
+- The Orchestrator drives coding CLIs from the chat: `session_start` opens one of the CLIs the owner already has a subscription for (Claude Code, Codex, OpenCode, Gemini and the rest of the catalog) in a terminal that stays alive, `session_send` types into it, `session_read` says whether it is working, waiting for the owner or done and shows its last lines, `session_key` answers a prompt that asks for a key, `session_stop` closes it. A session can be named by id, title, project or "latest". Proved on real CLIs: OpenCode on a free model fixed a bug in its own worktree and its state survived a server restart; Claude Code stopped at its trust question, was reported as waiting for the owner, and was answered from the chat.
+
+### Fixed
+
+- The Herdr client was written for an older Herdr and failed against 0.9: `agent.start` and `agent.get` answers are now read in their nested form, `agent.prompt`, `agent.get`, `agent.wait`, `pane.send_keys` and `pane.split` send the field names the current API asks for, a first prompt waits for a freshly started CLI to be ready, and a read falls back to the visible screen while the CLI is still starting. Before this, opening a session reported the socket as unreachable and its state never updated.
+- Reading a CLI screen that holds a box drawing character next to a token count no longer panics the server.
+
+### Removed
+
+- Dated audit reports and screenshots under `docs/audit` (the market audit that `SECURITY.md` cites stays), `docs/outcomes`, `docs/research`, the six-vertical `config/roles` and `config/verticals` files that the twelve verticals in `agents/models.rs` replaced, `scripts/start-orchestrator.sh`, and two client modules nothing imported (`modelChoices`, `backgroundTasks`). `docs/audit/RUST-ONLY-PLAN.md` now says where the Rust-only work really stands: the Node server is already gone.
+
 ### Added
 
 - The Orchestrator can now stop workers, merge or discard a result branch, and approve or reject a request on its own, from the chat. The server runs these, so they work for any client, with or without a window (a voice client, a script). Stopping runs at once. Merge, discard, approve and reject wait for you: the answer shows a card with Confirm and Cancel, and nothing runs until your own session confirms it (a confirmation is good once, for ten minutes, and text the model read cannot give it). Migration 0079 widens the allowed event kinds of the chat turn; it only adds two values.

@@ -11,7 +11,7 @@ Three ways to lose work or leak it:
 
 - The repository is public: no credentials, personal data, host names, addresses, client names or
   internal notes in code, commits, pull requests or documents. Name a secret by its variable only.
-- Never touch another session's worktree (`git worktree list`), and never push to `main`.
+- Never touch another session's worktree (`git worktree list`), and never push to `main` or `dev`: both change only by pull request. Work branches target `dev`; `main` holds released code ([decision 0027](docs/decisions/0027-main-and-dev.md)).
 - Never stop or restart a running instance, and never run a migration against one, without being
   asked. A migration follows [decision 0019](docs/decisions/0019-migrations-gate.md).
 

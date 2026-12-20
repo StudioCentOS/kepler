@@ -1174,7 +1174,11 @@ fn extract_telemetry(lines: &[String]) -> Option<HerdrUsageTelemetry> {
             .last()
             .map(|(pos, _)| pos)
             .unwrap_or(0)..start];
-        let after_end = (end + 40).min(lower.len());
+        let mut after_end = (end + 40).min(lower.len());
+        // A screen is full of box drawing characters: never cut inside one.
+        while !lower.is_char_boundary(after_end) {
+            after_end -= 1;
+        }
         let after = &lower[end..after_end];
         if keyword_before(before, &["total tokens", "total token", "tokens used"]) {
             total_tokens = parse_token_number(raw);
@@ -4579,6 +4583,14 @@ pub(crate) async fn reconcile_persisted_sessions(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_screen_with_box_drawing_next_to_a_token_count_is_read_without_panicking() {
+        let lines = vec![format!("total tokens 42k {}", "│ ".repeat(30))];
+        let _ = extract_telemetry(&lines);
+        let near_the_cut = vec![format!("tokens 7k{}│", "x".repeat(38))];
+        let _ = extract_telemetry(&near_the_cut);
+    }
     use super::*;
 
     fn profile(cli_id: &str) -> &'static CliDefinition {

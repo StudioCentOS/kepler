@@ -310,5 +310,5 @@
 .kp-action-card[data-state='pending'] { border-color: var(--cc-accent); }
 .kp-action-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kp-action-head b { min-width: 0; flex: 1; overflow-wrap: anywhere; font-size: 13.5px; font-weight: 600; }
-.kp-action-message { margin: 6px 0 0; font-size: 13px; color: var(--cc-text-2); overflow-wrap: anywhere; }
+.kp-action-message { margin: 6px 0 0; font-size: 13px; color: var(--cc-text-2); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 240px; overflow-y: auto; }
 .kp-action-buttons { display: flex; gap: 8px; margin-top: 10px; }
