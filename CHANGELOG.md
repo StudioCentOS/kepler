@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Removed
+
+- Dated audit reports and screenshots under `docs/audit` (the market audit that `SECURITY.md` cites stays), `docs/outcomes`, `docs/research`, the six-vertical `config/roles` and `config/verticals` files that the twelve verticals in `agents/models.rs` replaced, `scripts/start-orchestrator.sh`, and two client modules nothing imported (`modelChoices`, `backgroundTasks`). `docs/audit/RUST-ONLY-PLAN.md` now says where the Rust-only work really stands: the Node server is already gone.
+
 ### Added
 
 - A plan in the chat now has a second button, "Compare 2 models": it runs the same plan with two free models at once and shows the results side by side, each with See changes, Merge and Discard, so you keep the one you prefer.

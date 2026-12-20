@@ -32,8 +32,8 @@ The pieces that exist, verified by reading them:
 - `crates/control-plane/src/brain`: decisions, lessons, organization entries, search.
 - `crates/control-plane/src/swarm`: runs, tasks (with `depends_on`, `priority`, `acceptance_criteria`),
   evidence (`commit_sha`, `commands`, `exit_codes`, `passed`), memory, SSE event stream.
-- `config/roles/*.md`: role prompts (rust-backend, typescript-web, docs, qa-e2e, security-review,
-  contract-owner). `config/lessons/checks.yaml`: machine checks derived from lessons.
+- `config/lessons/checks.yaml`: machine checks derived from lessons. The role prompts of the twelve
+  verticals live in `crates/control-plane/src/agents/models.rs`.
 - `crates/runner`: the Herdr transport (worktree list/create, agent start, pane read, agent wait,
   kill switch) used by the desktop app.
 
@@ -57,7 +57,7 @@ Status values: `EXISTS` (a symbol does it today), `PARTIAL` (part of it exists, 
 | Validator refuses an order with no numbered step, no CHECK, or with choice-leaving words ("consider", "if you want", "choose", "eventually", "evaluate") | Nothing parses an order, so nothing validates one. | `GAP` | `validate_order` in the same module, returning one error per rule; route `POST /api/v1/runs/{id}/orders/validate` (D2). |
 | One step = one action = one file | No steps exist. | `GAP` | Validator rule: each numbered step must name exactly one path from `files`; a step naming none or two is refused. |
 | Every name already exists or is given in the order | Nothing. | `GAP` | Validator collects identifiers that look like paths/symbols in the steps and refuses those that are neither in `files`, nor in `read`, nor already in the repository (the run's project has `repositories.localPath`). |
-| The system adds fixed rules, project rules and lessons by itself | `config/lessons/checks.yaml` lists checks, `config/roles/*.md` holds role prompts, `brain` stores decisions and lessons. Nothing assembles them into a mandate. `SwarmEngine::build_prompt` appends only the perimeter and the previous rejection. | `PARTIAL` | `render_mandate(order, rules, lessons, file_contents)` in `orders`; feed it from `config/lessons`, `config/roles` and `GET /api/v1/lessons`. |
+| The system adds fixed rules, project rules and lessons by itself | `config/lessons/checks.yaml` lists checks, the vertical prompts live in `agents/models.rs`, `brain` stores decisions and lessons. Nothing assembles them into a mandate. `SwarmEngine::build_prompt` appends only the perimeter and the previous rejection. | `PARTIAL` | `render_mandate(order, rules, lessons, file_contents)` in `orders`; feed it from `config/lessons` and `GET /api/v1/lessons`. |
 | The current content of the worker's files is added | Nothing reads the target files before dispatch. | `GAP` | `Up to 300 lines per read file`, appended by `render_mandate`; the `read:` list is the input. |
 
 ### 2.2 Isolation
@@ -101,7 +101,7 @@ Status values: `EXISTS` (a symbol does it today), `PARTIAL` (part of it exists, 
 
 | Rule | Today | Status | Smallest change |
 |---|---|---|---|
-| One short rules-and-lessons file every agent loads at start | `config/lessons/checks.yaml` is machine checks, not prompt text; `config/roles/*.md` are per-role prompts; `brain` lessons are per organization. No single short file is loaded by every worker. | `PARTIAL` | `config/lessons/RULES.md` (the short file), rendered into every mandate by `render_mandate`; a test asserts the mandate contains it. |
+| One short rules-and-lessons file every agent loads at start | `config/lessons/checks.yaml` is machine checks, not prompt text; the vertical prompts are per-role; `brain` lessons are per organization. No single short file is loaded by every worker. | `PARTIAL` | `config/lessons/RULES.md` (the short file), rendered into every mandate by `render_mandate`; a test asserts the mandate contains it. |
 | Whoever makes or sees a mistake adds one line with the date | A process convention (`AGENTS.md`, house rules). Not enforced. | `PARTIAL` | Reviewer step (2.4) appends a lesson via `POST /api/v1/lessons` when it fails a task, with the date in the title. |
 | Decisions and handoffs live in the project repo, never `/tmp` | A documented convention; `docs/` holds handoffs. | `EXISTS` | Documented only; no code check, and that is acceptable. |
 | What the owner approved is written once and never asked again | `brain` decisions API and `docs/decisions/NNNN-*`. | `EXISTS` | None. |
