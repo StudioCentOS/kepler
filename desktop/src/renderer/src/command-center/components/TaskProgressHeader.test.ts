@@ -41,6 +41,14 @@ describe('TaskProgressHeader', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('draws nothing for a comparison, whose columns already list the same tasks', () => {
+    render([
+      { taskId: 't1', title: 'notes', status: 'done', model: 'a-free' },
+      { taskId: 't2', title: 'notes', status: 'running', model: 'b-free' },
+    ]);
+    expect(container.querySelector('.kp-task-progress')).toBeNull();
+  });
+
   it('shows the done/total count and each task with its status', () => {
     render(TASKS);
     expect(container.textContent).toContain('Task progress');
