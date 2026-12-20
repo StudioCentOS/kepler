@@ -29,3 +29,35 @@ describe('top bar search button', () => {
     expect(html).not.toMatch(/>⌘K</);
   });
 });
+
+describe('top bar needs-you counter', () => {
+  const render = (needsYou: number): string =>
+    renderToStaticMarkup(
+      createElement(KeplerTopBar, {
+        leftOpen: true,
+        rightOpen: false,
+        terminalOpen: false,
+        browserOpen: false,
+        centerMode: 'agent_thread',
+        activePtyCount: 0,
+        needsYou,
+        onOpenNeedsYou: () => undefined,
+        onExpandLeft: () => undefined,
+        onToggleRight: () => undefined,
+        onToggleTerminal: () => undefined,
+        onToggleBrowser: () => undefined,
+        onOpenPalette: () => undefined,
+        onSetCenterMode: () => undefined,
+      }),
+    );
+
+  it('names itself with the count, so the words can give way on a phone', () => {
+    const html = render(3);
+    expect(html).toContain('aria-label="Needs you: 3"');
+    expect(html).toContain('class="kp-topbar-needs-label">Needs you</span>');
+  });
+
+  it('is absent when nobody is waiting', () => {
+    expect(render(0)).not.toContain('kp-topbar-needs');
+  });
+});
