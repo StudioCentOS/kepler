@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- The Orchestrator can now stop workers, merge or discard a result branch, and approve or reject a request on its own, from the chat. The server runs these, so they work for any client, with or without a window (a voice client, a script). Stopping runs at once. Merge, discard, approve and reject wait for you: the answer shows a card with Confirm and Cancel, and nothing runs until your own session confirms it (a confirmation is good once, for ten minutes, and text the model read cannot give it). Migration 0079 widens the allowed event kinds of the chat turn; it only adds two values.
 - A plan in the chat now has a second button, "Compare 2 models": it runs the same plan with two free models at once and shows the results side by side, each with See changes, Merge and Discard, so you keep the one you prefer.
 - The project list on the left says what is happening in each project ("2 working", "1 needs you").
 - `kepler` can now drive a running control plane from a shell: `whoami`, `projects`, `team`, `brain`, `ask`, `tools`, `call`, and any `/api/v1` path, with the session rules and redaction of `kepler-mcp`. `kepler login` signs in once and keeps the session in a private file; `kepler logout` forgets it. See [docs/agent-cli.md](docs/agent-cli.md).

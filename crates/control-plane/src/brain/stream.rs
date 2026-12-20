@@ -436,6 +436,66 @@ struct StoredEvent {
 /// One plan artifact from a `plan` event payload, with the turn's `dispatch`
 /// event folded in when present. The id is deterministic per turn so re-reads
 /// of the thread do not churn artifact identities.
+/// The changes the Orchestrator made on the server, or proposed and is waiting on, one card each.
+/// A pending one the owner can still confirm shows its buttons; one that ran, failed, was dropped or
+/// is too old to confirm only reports.
+fn action_artifacts(turn_id: Uuid, events: &[StoredEvent]) -> Vec<Value> {
+    let index_of = |event: &StoredEvent| event.payload.get("index").and_then(Value::as_u64);
+    let mut indexes: Vec<u64> = events
+        .iter()
+        .filter(|event| event.kind == "action_pending" || event.kind == "action_done")
+        .filter_map(index_of)
+        .collect();
+    indexes.sort_unstable();
+    indexes.dedup();
+    indexes
+        .into_iter()
+        .map(|index| {
+            let pending = events
+                .iter()
+                .find(|e| e.kind == "action_pending" && index_of(e) == Some(index));
+            let done = events
+                .iter()
+                .rev()
+                .find(|e| e.kind == "action_done" && index_of(e) == Some(index));
+            let text = |event: Option<&StoredEvent>, key: &str| {
+                event
+                    .and_then(|event| event.payload.get(key))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            let (state, summary) = match (pending, done) {
+                (_, Some(done)) if done.payload.get("cancelled") == Some(&json!(true)) => {
+                    ("dropped", text(Some(done), "message"))
+                }
+                (_, Some(done)) if done.payload.get("ok") == Some(&json!(true)) => {
+                    ("done", text(Some(done), "message"))
+                }
+                (_, Some(done)) => ("failed", text(Some(done), "message")),
+                (Some(pending), None)
+                    if (chrono::Utc::now() - pending.created_at).num_seconds() > 600 =>
+                {
+                    ("expired", String::new())
+                }
+                _ => ("pending", String::new()),
+            };
+            let title = match pending {
+                Some(_) => text(pending, "description"),
+                None => text(done, "action"),
+            };
+            json!({
+                "id": format!("act-{turn_id}-{index}"),
+                "kind": "action",
+                "title": title,
+                "summary": summary,
+                "actionIndex": index,
+                "actionState": state,
+            })
+        })
+        .collect()
+}
+
 fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&Value>) -> Value {
     let orders = plan_payload
         .get("orders")
@@ -760,6 +820,7 @@ pub async fn list_stream_turns(
                     _ => {}
                 }
             }
+            artifacts.extend(action_artifacts(row.id, events));
             if row.role == "assistant" {
                 let last_at = events.iter().map(|e| e.created_at).max();
                 let duration_ms = last_at
@@ -1873,6 +1934,23 @@ pub async fn stream_turn(
                         send("artifact", &artifact).await;
                     }
                 }
+                "action_pending" | "action_done" => {
+                    if let Some(turn_uuid) = turn_id_text
+                        .as_deref()
+                        .and_then(|raw| raw.parse::<Uuid>().ok())
+                    {
+                        let event = StoredEvent {
+                            kind: kind.clone(),
+                            payload: payload.clone(),
+                            created_at: Utc::now(),
+                        };
+                        for artifact in action_artifacts(turn_uuid, &[event]) {
+                            artifacts.retain(|known| known.get("id") != artifact.get("id"));
+                            artifacts.push(artifact.clone());
+                            send("artifact", &artifact).await;
+                        }
+                    }
+                }
                 "dispatch" => {
                     let tasks = payload
                         .get("tasks")
@@ -1998,6 +2076,72 @@ pub async fn stream_turn(
 
 #[cfg(test)]
 mod tests {
+    fn event(kind: &str, payload: Value, age_seconds: i64) -> StoredEvent {
+        StoredEvent {
+            kind: kind.into(),
+            payload,
+            created_at: chrono::Utc::now() - chrono::Duration::seconds(age_seconds),
+        }
+    }
+
+    #[test]
+    fn a_server_action_is_a_card_that_says_where_it_stands() {
+        let turn = Uuid::new_v4();
+        let events = vec![
+            event(
+                "action_done",
+                json!({"index": 0, "action": "Stop every worker running in A", "ok": true, "message": "Stopped 1 run(s) in A."}),
+                5,
+            ),
+            event(
+                "action_pending",
+                json!({"index": 1, "description": "Merge the branch b of A into the main branch"}),
+                5,
+            ),
+            event(
+                "action_pending",
+                json!({"index": 2, "description": "Discard the branch c of A and remove its workspace"}),
+                5,
+            ),
+            event(
+                "action_done",
+                json!({"index": 2, "ok": true, "cancelled": true, "message": "Dropped."}),
+                1,
+            ),
+            event(
+                "action_pending",
+                json!({"index": 3, "description": "Approve the request “Deploy”"}),
+                5,
+            ),
+            event(
+                "action_done",
+                json!({"index": 3, "ok": false, "message": "No pending request is called “Deploy”."}),
+                1,
+            ),
+            event(
+                "action_pending",
+                json!({"index": 4, "description": "Reject the request “Old”"}),
+                3600,
+            ),
+        ];
+        let cards = action_artifacts(turn, &events);
+        let states: Vec<&str> = cards
+            .iter()
+            .map(|c| c["actionState"].as_str().unwrap())
+            .collect();
+        assert_eq!(states, ["done", "pending", "dropped", "failed", "expired"]);
+        assert_eq!(cards[0]["title"], "Stop every worker running in A");
+        assert_eq!(
+            cards[1]["title"],
+            "Merge the branch b of A into the main branch"
+        );
+        assert_eq!(
+            cards[3]["summary"],
+            "No pending request is called “Deploy”."
+        );
+        assert!(cards.iter().all(|c| c["kind"] == "action"));
+    }
+
     use super::*;
 
     #[test]

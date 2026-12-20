@@ -51,6 +51,7 @@ import {
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
 import { PlanDecisionCard } from './PlanDecisionCard';
 import { PlanCompare } from './PlanCompare';
+import { ServerActionCard } from './ServerActionCard';
 import { ResultActions } from './ResultActions';
 import { TaskProgressHeader } from './TaskProgressHeader';
 import { withoutOrderBlocks } from '../planOrders';
@@ -762,6 +763,8 @@ function ArtifactCard({
       setSavingRule(false);
     }
   }
+
+  if (artifact.kind === 'action') return <ServerActionCard artifact={artifact} turnId={turnId} onToast={onToast} />;
 
   if (artifact.kind === 'plan' && artifact.orders?.length) {
     const comparing = launched.some((task) => task.model);

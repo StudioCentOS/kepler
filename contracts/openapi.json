@@ -13316,6 +13316,98 @@
         }
       }
     },
+    "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "confirm_action",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "description": "The turn that proposed the action",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The position of the action in the answer, from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The action ran, or was dropped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOutcome"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such pending action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already answered, or too old to confirm",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The decision is neither confirm nor cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organization-brain/{entry_id}": {
       "get": {
         "tags": [
@@ -25605,6 +25697,35 @@
   },
   "components": {
     "schemas": {
+      "ActionDecision": {
+        "type": "object",
+        "description": "What the owner's client sends to answer a pending action.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`confirm` runs the action; `cancel` drops it."
+          }
+        }
+      },
+      "ActionOutcome": {
+        "type": "object",
+        "description": "The outcome of an answer to a pending action.",
+        "required": [
+          "ok",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "AdaptedSkillDto": {
         "type": "object",
         "required": [
