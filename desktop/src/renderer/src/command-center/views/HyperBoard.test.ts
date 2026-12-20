@@ -69,13 +69,14 @@ describe('HyperBoard add form', () => {
     expect(host.querySelector('[aria-label="Filter by project"]')).toBeNull();
     expect(host.querySelector('[aria-label="New task project"]')).toBeNull();
 
-    act(() => setValue(host.querySelector<HTMLInputElement>('[aria-label="New task title"]')!, 'Write the release note'));
-    await settle();
-    const add = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Add')!;
-    expect(add.disabled).toBe(false);
-    act(() => add.click());
+    // The column's + is the one way to add on the board; no second field sits above it.
+    expect(host.querySelector('[aria-label="New task title"]')).toBeNull();
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Add a card to Backlog"]')!.click());
+    const input = host.querySelector<HTMLInputElement>('[aria-label="New card in Backlog"]')!;
+    act(() => setValue(input, 'Write the release note'));
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     await settle();
 
-    expect(onCreate).toHaveBeenCalledWith('p2', 'Write the release note');
+    expect(onCreate).toHaveBeenCalledWith('p2', 'Write the release note', undefined, 'backlog');
   });
 });

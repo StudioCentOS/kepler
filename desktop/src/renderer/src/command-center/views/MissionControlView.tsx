@@ -94,7 +94,7 @@ import { LiveWebTerminal } from '../components/LiveWebTerminal';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
-import { AgentManagerInspector, type InspectorTab } from './AgentManagerInspector';
+import { AgentManagerInspector } from './AgentManagerInspector';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 import { SwarmBoardView } from './SwarmBoardView';
 import { HyperBoard } from './HyperBoard';
@@ -102,6 +102,7 @@ import { AntigravityComposer, type ComposerAutonomy, type ComposerMode } from '.
 import { AutomationsView, type AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
+import { useOpenOnNewWork } from '../useOpenOnNewWork';
 import { OPEN_SESSION_EVENT } from '../useLiveSessions';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
@@ -263,20 +264,13 @@ export function MissionControlView({
   const [busy, setBusy] = useState(false);
 
   // Core Phase 11 + Herdr state
-  const [latestCapabilities, setLatestCapabilities] = useState<CapabilityActivationSnapshot | null>(null);
-  const [otlpConfig, setOtlpConfig] = useState<{ endpointUrl: string; credentialSource: 'vault' | 'env' | 'none' }>({
-    endpointUrl: '',
-    credentialSource: 'none',
-  });
   const [modelRoutes, setModelRoutes] = useState<Array<ModelRoute & { hasSecret?: boolean; secretSource?: string }>>([]);
-  const [modelComparisons, setModelComparisons] = useState<ModelComparisonReport[]>([]);
   const [mandates, setMandates] = useState<AutonomousMandate[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [signals, setSignals] = useState<PortfolioSignal[]>([]);
   const [workflows, setWorkflows] = useState<ClosedLoopWorkflow[]>([]);
   const [daemonState, setDaemonState] = useState<(DaemonRuntimeState & { processedIdempotencyKeysCount: number }) | null>(null);
   const [readiness, setReadiness] = useState<PortfolioReadinessReport | null>(null);
-  const [defaultMandatePrompt, setDefaultMandatePrompt] = useState('');
 
   // Herdr Execution Fabric state
   const [herdrRuntime, setHerdrRuntime] = useState<HerdrRuntimeStatus | null>(null);
@@ -486,10 +480,20 @@ export function MissionControlView({
     try { return JSON.parse(localStorage.getItem(missionSelectionKey) ?? '{}') ?? {}; }
     catch { return {}; }
   });
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('artifacts');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserUrl, setBrowserUrl] = useState<string | undefined>(undefined);
   const [browserUrlSeq, setBrowserUrlSeq] = useState(0);
+  const showWhoIsWorking = useCallback(() => {
+    setBrowserOpen(false);
+    setRequestedPanelView('home');
+    setPanelViewRevision((v) => v + 1);
+    setRightOpen(true);
+  }, [setRightOpen]);
+  const needsYouCount = agentStates.filter((row) => row.state === 'needs_you').length;
+  const workingCount = agentStates.filter((row) => row.state === 'working').length;
+  useOpenOnNewWork(needsYouCount + workingCount, !loading, () => {
+    if (!browserOpen && !rightIsOverlay()) showWhoIsWorking();
+  });
   const setInspectorOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setBrowserOpen(false);
     setLayoutPrefs((prev) => {
@@ -609,17 +613,13 @@ export function MissionControlView({
   const [credRouteId, setCredRouteId] = useState<string>('mrt-chief-inkling-2-mini');
   const [credEndpoint, setCredEndpoint] = useState<string>('');
   const [credApiKey, setCredApiKey] = useState<string>('');
-  const [otlpEndpointInput, setOtlpEndpointInput] = useState<string>('');
   const [otlpHeaderInput, setOtlpHeaderInput] = useState<string>('');
   const [compareRole, setCompareRole] = useState<ModelRole>('chief_intelligence');
-  const [showAddCandidate, setShowAddCandidate] = useState(false);
   const [candName, setCandName] = useState('');
   const [candModelId, setCandModelId] = useState('');
   const [candEndpoint, setCandEndpoint] = useState('');
-  const [showMandateForm, setShowMandateForm] = useState(false);
   const [mandateRepoId, setMandateRepoId] = useState('');
   const [mandateTitle, setMandateTitle] = useState('');
-  const [mandatePrompt, setMandatePrompt] = useState('');
   const [mandateInterval, setMandateInterval] = useState('300');
   const [mandateBudget, setMandateBudget] = useState('25');
   const [pendingApply, setPendingApply] = useState<{
@@ -659,18 +659,12 @@ export function MissionControlView({
         api.getStorePlugins().catch(() => null),
         api.getRepoStudyReports().catch(() => null),
       ]);
-      setLatestCapabilities(autoRes.latestCapabilities);
-      setOtlpConfig(autoRes.otlpConfig);
-      setOtlpEndpointInput(autoRes.otlpConfig.endpointUrl || '');
       setModelRoutes(autoRes.modelRoutes ?? []);
-      setModelComparisons(autoRes.modelComparisons ?? []);
       setMandates(autoRes.mandates ?? []);
       setSignals(autoRes.signals ?? []);
       setWorkflows(autoRes.workflows ?? []);
       setDaemonState(autoRes.daemonState ?? null);
       setReadiness(autoRes.readiness ?? null);
-      setDefaultMandatePrompt(autoRes.defaultMandatePrompt ?? '');
-      setMandatePrompt((prev) => prev || autoRes.defaultMandatePrompt || '');
 
       setHerdrRuntime(herdrRes.runtime);
       setHerdrCatalog(herdrRes.catalog);
@@ -1701,7 +1695,6 @@ export function MissionControlView({
         session.planId || activePlan?.id || selectedPlanIdForRoute || undefined,
       );
       onToast(res.evidence.summary);
-      setInspectorTab('artifacts');
       setInspectorOpen(true);
       await Promise.all([loadData(), onRefresh()]);
     } catch (err) {
@@ -1769,144 +1762,11 @@ export function MissionControlView({
     setBusy(true);
     try {
       const res = await api.probeLiveCapabilities();
-      setLatestCapabilities(res.snapshot);
-      setInspectorTab('capabilities');
       setInspectorOpen(true);
       onToast(`Live Capability Probe: ${res.snapshot.connectedCount}/${res.snapshot.totalCount} connected`);
       await loadData();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Capability probe failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveModelCreds = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api.updateCapabilityCredentials({
-        targetType: 'model_route',
-        routeId: credRouteId,
-        endpointUrl: credEndpoint,
-        apiKey: credApiKey || undefined,
-      });
-      setCredApiKey('');
-      onToast('Saved server-side model endpoint & encrypted credentials');
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Credential update failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveOtlpCreds = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api.updateCapabilityCredentials({
-        targetType: 'otlp',
-        otlpEndpoint: otlpEndpointInput,
-        otlpAuthHeader: otlpHeaderInput || undefined,
-      });
-      setOtlpHeaderInput('');
-      onToast('Saved OpenTelemetry OTLP collector configuration');
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'OTLP config update failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAddCandidate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!candName.trim() || !candModelId.trim()) return;
-    setBusy(true);
-    try {
-      await api.addModelCandidate({
-        name: candName.trim(),
-        modelId: candModelId.trim(),
-        role: compareRole,
-        endpointUrl: candEndpoint.trim() || undefined,
-      });
-      setCandName('');
-      setCandModelId('');
-      setCandEndpoint('');
-      setShowAddCandidate(false);
-      onToast('Added benchmark candidate model');
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to add candidate');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRunComparison = async () => {
-    setBusy(true);
-    try {
-      const res = await api.compareModelsForRole({ targetRole: compareRole, autoSelect: true });
-      onToast(`Model Comparison (${compareRole}): ${humanStatus(res.report.selectionDecision)}`);
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Comparison failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCreateMandate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!mandateRepoId) {
-      onToast('Attach a repository first (Repositories) to assign a permanent mandate.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.createAutonomousMandate({
-        repositoryId: mandateRepoId,
-        title: mandateTitle.trim() || undefined,
-        mandatePrompt: mandatePrompt.trim() || defaultMandatePrompt,
-        intervalSeconds: Number(mandateInterval) || 300,
-        maxCycleBudgetUsd: Number(mandateBudget) || 25,
-      });
-      setMandateTitle('');
-      setShowMandateForm(false);
-      onToast('Permanent repository mandate assigned to Engineering Governor');
-      await loadData();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to create mandate');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRunMandateNow = async (mandateId: string) => {
-    setBusy(true);
-    try {
-      const res = await api.runMandateCycleNow(mandateId);
-      if (res.workflows.length > 0) {
-        setSelectedWorkflowId(res.workflows[0].id);
-        setSelectedPlanId(null);
-        onNavigate('mission_control');
-        setInspectorOpen(true);
-      }
-      onToast(res.summary);
-      await Promise.all([loadData(), onRefresh()]);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Mandate cycle failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleToggleMandateStatus = async (mandateId: string, nextStatus: 'active' | 'paused') => {
-    setBusy(true);
-    try {
-      await api.updateAutonomousMandate(mandateId, { status: nextStatus });
-      await loadData();
     } finally {
       setBusy(false);
     }
@@ -2144,7 +2004,6 @@ export function MissionControlView({
       }
     }
     onNavigate('mission_control');
-    setInspectorTab('artifacts');
     setInspectorOpen(true);
   };
 
@@ -2680,7 +2539,8 @@ export function MissionControlView({
         onSetCenterMode={(mode) => {
           if (mode === 'workflows' || mode === 'automations') {
             setWorkflowsOpened(true);
-            setRightTab('inspector');
+            // Only the canvas needs the panel, for its properties; routines leave it as the owner had it.
+            if (mode === 'workflows') setRightTab('inspector');
             onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
           } else if (mode === 'board') {
             if (requestedView === 'mission_control') {
@@ -2819,10 +2679,11 @@ export function MissionControlView({
             setSelectedPlanId(null);
             onNavigate('mission_control');
           }}
-          onOpenReview={() => {
-            setInspectorTab('artifacts');
-            setInspectorOpen(true);
-          }}
+          onOpenReview={
+            activePlan || activeSession || activeWorkflow?.currentStage === 'awaiting_authorization'
+              ? () => setInspectorOpen(true)
+              : undefined
+          }
           onExpandLeft={() => {
             if (leftIsOverlay()) {
               setBrowserOpen(false);
@@ -2847,11 +2708,8 @@ export function MissionControlView({
             }
           }}
           onToggleTerminal={() => setTerminalOpen((v) => !v)}
-          onCycleTheme={() => {
-            const index = AUTCIR_THEMES.findIndex((theme) => theme.id === themeId);
-            const next = AUTCIR_THEMES[(index + 1) % AUTCIR_THEMES.length]!;
-            onSelectTheme(next.id);
-          }}
+          needsYou={needsYouCount}
+          onOpenNeedsYou={showWhoIsWorking}
           onToggleBrowser={() => {
             setBrowserOpen((prev) => {
               const next = !prev;
@@ -2866,7 +2724,8 @@ export function MissionControlView({
           onSetCenterMode={(mode) => {
             if (mode === 'workflows' || mode === 'automations') {
               setWorkflowsOpened(true);
-              setRightTab('inspector');
+              // Only the canvas needs the panel, for its properties; routines leave it as the owner had it.
+              if (mode === 'workflows') setRightTab('inspector');
               onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
             } else if (mode === 'plugins') {
               onNavigate('plugins', 'main');
@@ -3133,7 +2992,6 @@ export function MissionControlView({
                         }}
                         onRepromptTurn={handleRepromptTurn}
                         onOpenReview={() => {
-                          setInspectorTab('artifacts');
                           setInspectorOpen(true);
                         }}
                         onDismissError={() => setStreamError(null)}
@@ -3310,7 +3168,6 @@ export function MissionControlView({
                                 type="button"
                                 className="cc-btn cc-btn-sm"
                                 onClick={() => {
-                                  setInspectorTab('artifacts');
                                   setInspectorOpen(true);
                                 }}
                               >
@@ -3335,7 +3192,6 @@ export function MissionControlView({
                                 type="button"
                                 className="cc-btn cc-btn-sm"
                                 onClick={() => {
-                                  setInspectorTab('artifacts');
                                   setInspectorOpen(true);
                                 }}
                               >
@@ -3516,7 +3372,6 @@ export function MissionControlView({
                                 type="button"
                                 className="cc-btn cc-btn-sm"
                                 onClick={() => {
-                                  setInspectorTab('artifacts');
                                   setInspectorOpen(true);
                                 }}
                               >
@@ -3946,12 +3801,8 @@ export function MissionControlView({
             inspectorContent={
               <AgentManagerInspector
                 widthPx={inspectorWidth}
-                inspectorTab={inspectorTab}
-                onChangeTab={setInspectorTab}
-                onClose={() => setRightOpen(false)}
                 busy={busy}
                 canManage={canManage}
-                canGovern={canGovern}
                 canApprove={canApprove}
                 activeWorkflow={activeWorkflow}
                 activePlan={activePlan}
@@ -3959,15 +3810,6 @@ export function MissionControlView({
                 herdrSessions={missionSessions}
                 herdrCatalog={herdrCatalog}
                 verticalCliBindings={verticalCliBindings}
-                readiness={readiness}
-                signals={signals}
-                latestCapabilities={latestCapabilities}
-                otlpConfig={otlpConfig}
-                modelRoutes={modelRoutes}
-                modelComparisons={modelComparisons}
-                mandates={mandates}
-                repositories={repositories}
-                daemonState={daemonState}
                 comments={activePlan?.reviewComments ?? []}
                 reviewDestination={reviewDestination}
                 browserEvidenceRevision={browserEvidenceRevision}
@@ -3980,48 +3822,6 @@ export function MissionControlView({
                 }
                 onAuthorizeWorkflow={handleAuthorizeWorkflow}
                 onCollectEvidence={handleCollectEvidence}
-                credRouteId={credRouteId}
-                setCredRouteId={setCredRouteId}
-                credEndpoint={credEndpoint}
-                setCredEndpoint={setCredEndpoint}
-                credApiKey={credApiKey}
-                setCredApiKey={setCredApiKey}
-                otlpEndpointInput={otlpEndpointInput}
-                setOtlpEndpointInput={setOtlpEndpointInput}
-                otlpHeaderInput={otlpHeaderInput}
-                setOtlpHeaderInput={setOtlpHeaderInput}
-                compareRole={compareRole}
-                setCompareRole={setCompareRole}
-                showAddCandidate={showAddCandidate}
-                setShowAddCandidate={setShowAddCandidate}
-                candName={candName}
-                setCandName={setCandName}
-                candModelId={candModelId}
-                setCandModelId={setCandModelId}
-                candEndpoint={candEndpoint}
-                setCandEndpoint={setCandEndpoint}
-                showMandateForm={showMandateForm}
-                setShowMandateForm={setShowMandateForm}
-                mandateRepoId={mandateRepoId}
-                setMandateRepoId={setMandateRepoId}
-                mandateTitle={mandateTitle}
-                setMandateTitle={setMandateTitle}
-                mandatePrompt={mandatePrompt}
-                setMandatePrompt={setMandatePrompt}
-                mandateInterval={mandateInterval}
-                setMandateInterval={setMandateInterval}
-                mandateBudget={mandateBudget}
-                setMandateBudget={setMandateBudget}
-                onProbeCapabilities={handleProbeCapabilities}
-                onSaveModelCreds={handleSaveModelCreds}
-                onSaveOtlpCreds={handleSaveOtlpCreds}
-                onRunComparison={handleRunComparison}
-                onAddCandidate={handleAddCandidate}
-                onCreateMandate={handleCreateMandate}
-                onRunMandateNow={handleRunMandateNow}
-                onToggleMandateStatus={handleToggleMandateStatus}
-                onDaemonControl={handleDaemonControl}
-                onCrashRecovery={handleCrashRecovery}
               />
             }
           />

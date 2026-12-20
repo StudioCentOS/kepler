@@ -5,7 +5,6 @@ import {
   FileText,
   Globe2,
   MoreVertical,
-  Palette,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
@@ -36,8 +35,9 @@ export interface KeplerTopBarProps {
   onExpandLeft: () => void;
   onToggleRight: () => void;
   onToggleTerminal: () => void;
-  /** Cycles the workspace theme to the next one. Absent hides the button. */
-  onCycleTheme?: () => void;
+  /** Agents waiting for the owner. Above zero it shows as a button that lists them. */
+  needsYou?: number;
+  onOpenNeedsYou?: () => void;
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
   onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins') => void;
@@ -62,7 +62,8 @@ export function KeplerTopBar({
   onExpandLeft,
   onToggleRight,
   onToggleTerminal,
-  onCycleTheme,
+  needsYou = 0,
+  onOpenNeedsYou,
   onToggleBrowser,
   onOpenPalette,
   onSetCenterMode,
@@ -226,15 +227,9 @@ export function KeplerTopBar({
           </button>
         )}
 
-        {onCycleTheme && (
-          <button
-            type="button"
-            className="ag-icon-btn kp-topbar-btn"
-            onClick={onCycleTheme}
-            aria-label="Switch workspace theme"
-            title="Switch workspace theme"
-          >
-            <Palette size={15} aria-hidden="true" />
+        {needsYou > 0 && onOpenNeedsYou && (
+          <button type="button" className="kp-topbar-needs" onClick={onOpenNeedsYou}>
+            Needs you <span className="cc-num">{needsYou}</span>
           </button>
         )}
 

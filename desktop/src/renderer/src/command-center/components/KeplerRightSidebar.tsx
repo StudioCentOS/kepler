@@ -90,6 +90,12 @@ export function KeplerRightSidebar({
   const lastViewRevRef = useRef<number | undefined>(panelViewRevision);
   const wasOpenRef = useRef(open);
 
+  // The Workflows canvas keeps its properties in this panel; leaving it brings back who is working.
+  useEffect(() => {
+    if (workflowsOpened && activeTab === 'inspector') setPanelView('review');
+    else if (!workflowsOpened) setPanelView((view) => (view === 'review' ? 'home' : view));
+  }, [workflowsOpened, activeTab]);
+
   useEffect(() => {
     if (panelViewRevision !== undefined && panelViewRevision !== lastViewRevRef.current) {
       lastViewRevRef.current = panelViewRevision;
@@ -103,7 +109,7 @@ export function KeplerRightSidebar({
     if (!open && wasOpenRef.current) {
       setLocalFullscreen(false);
     } else if (open && !wasOpenRef.current && !browserOpen) {
-      if (centerMode === 'workflows' || centerMode === 'automations') {
+      if (workflowsOpened) {
         setPanelView('review');
       } else if (requestedPanelView && panelViewRevision !== lastViewRevRef.current) {
         setPanelView(requestedPanelView);
@@ -112,13 +118,8 @@ export function KeplerRightSidebar({
       }
     }
     wasOpenRef.current = open;
-  }, [open, browserOpen, centerMode, requestedPanelView, panelViewRevision]);
+  }, [open, browserOpen, workflowsOpened, requestedPanelView, panelViewRevision]);
 
-  useEffect(() => {
-    if ((centerMode === 'workflows' || centerMode === 'automations') && activeTab === 'inspector') {
-      setPanelView('review');
-    }
-  }, [centerMode, activeTab]);
 
   useEffect(() => {
     if (!isFullscreen) return;

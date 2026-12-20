@@ -55,7 +55,8 @@ const click = (el: Element | null): void => void act(() => (el as HTMLElement).c
 const titles = (selector: string): string[] => [...host.querySelectorAll(selector)].map((el) => el.textContent ?? '');
 const button = (label: string): HTMLButtonElement => host.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
 const pick = (label: string, value: string): void => {
-  const select = host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+  // The filter opens in a popover on the body; the rest is inside the board.
+  const select = document.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
   const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
   act(() => {
     set.call(select, value);
@@ -87,6 +88,7 @@ describe('board as a tree', () => {
 
   it('keeps the hierarchy when a filter shows only what is blocked', () => {
     render();
+    click([...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Filter')!);
     pick('Show', 'blocked');
     expect(titles('.kp-hb-card > .kp-hb-title')).toEqual(['Backend']);
     expect(titles('.kp-tn-title')).toEqual(['Database']);
@@ -126,14 +128,15 @@ describe('board as a tree', () => {
   it('puts a card typed in a focused board under the focused card', () => {
     const { onCreate } = render();
     click(button('Open P-1 as its own board'));
-    const input = host.querySelector('input[aria-label="New task title"]') as HTMLInputElement;
+    click(button('Add a card to To do'));
+    const input = host.querySelector('input[aria-label="New card in To do"]') as HTMLInputElement;
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
     act(() => {
       set.call(input, 'Queue');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    act(() => (input.form as HTMLFormElement).requestSubmit());
-    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Queue', '1');
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Queue', '1', 'todo');
   });
 });
 

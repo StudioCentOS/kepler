@@ -19,10 +19,12 @@ interface Props {
   onClose: () => void;
   label: string;
   className?: string;
+  /** 'dialog' for a small form: a menu holds only menu items. */
+  role?: 'menu' | 'dialog';
   children: ReactNode;
 }
 
-export function AnchoredMenu({ anchor, onClose, label, className, children }: Props): ReactElement | null {
+export function AnchoredMenu({ anchor, onClose, label, className, role = 'menu', children }: Props): ReactElement | null {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [style, setStyle] = useState<CSSProperties>({
     position: 'fixed',
@@ -108,7 +110,7 @@ export function AnchoredMenu({ anchor, onClose, label, className, children }: Pr
       ref={panelRef}
       className={`ag-popover-menu${className ? ` ${className}` : ''}`}
       style={style}
-      role="menu"
+      role={role}
       aria-label={label}
       onMouseDown={(event) => event.stopPropagation()}
     >

@@ -1,5 +1,5 @@
 // The Brain of a project as a vault: files on the left, notes in tabs, what connects on the right.
-import { useCallback, useEffect, useMemo, useState, type ReactElement, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, lazy, Suspense } from 'react';
 import { Code2, FilePlus, Network, PanelLeft, PanelRight, Search, Trash2, X } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../../shared/brainNotes';
@@ -44,7 +44,8 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   const [jump, setJump] = useState<{ line: number; at: number } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [left, setLeft] = useState(() => window.innerWidth > 760);
-  const [right, setRight] = useState(() => window.innerWidth > 1100);
+  // Closed until asked for: beside the right panel it squeezed the note to one word a line.
+  const [right, setRight] = useState(false);
   const [naming, setNaming] = useState('');
   const [sure, setSure] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -62,10 +63,16 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     }
   }, [projectId]);
 
+  const [importing, setImporting] = useState(false);
+  // The project whose first note has been opened: done once, so closing it later stays closed.
+  const greeted = useRef<string | undefined>(undefined);
+
   useEffect(() => {
+    greeted.current = undefined;
     setData(null);
     setTabs([GRAPH]);
     setActive(GRAPH);
+    setImporting(false);
     void load();
   }, [load]);
 
@@ -144,6 +151,16 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     };
   }, [notes, note, here, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A Brain opens on something to read: the project's first note, or any. The graph is one click away.
+  useEffect(() => {
+    if (!data || !projectId || greeted.current === projectId) return;
+    greeted.current = projectId;
+    // A phone shows the list first: opening a note there would hide it.
+    if (focus || window.innerWidth <= 760) return;
+    const first = data.notes.find((n) => n.scope === 'project') ?? data.notes[0];
+    if (first) open(first.id);
+  }, [data, projectId, focus, open]);
+
   // The sidebar asks for one vault: open its first note, or start one.
   useEffect(() => {
     if (!focus || !data) return;
@@ -198,9 +215,14 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
               <input type="search" aria-label="Search notes" placeholder="Search text or #tag" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
             {projectId && (
-              <Suspense fallback={null}>
-                <VaultImport projectId={projectId} vaults={vaults} notes={notes} onDone={load} onToast={onToast} />
-              </Suspense>
+              <details className="kp-vault-import-toggle" open={importing} onToggle={(e) => setImporting(e.currentTarget.open)}>
+                <summary>Import a folder</summary>
+                {importing && (
+                  <Suspense fallback={null}>
+                    <VaultImport projectId={projectId} vaults={vaults} notes={notes} onDone={load} onToast={onToast} />
+                  </Suspense>
+                )}
+              </details>
             )}
             {needle ? (
               <ul className="kp-vault-results">

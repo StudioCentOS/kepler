@@ -927,7 +927,8 @@ export function KeplerLeftSidebar({
 
           {!collapsedGroups.workspace && (
             <div className="kp-ag-tree">
-              {activeProjectGroups.length === 0 ? (
+              {activeProjectGroups.length === 0 && archivedProjectGroups.length === 0 ? (
+                // The + above already adds a project; this row is only for a workspace with none.
                 <button
                   type="button"
                   className="kp-ag-nav-row"
