@@ -4419,6 +4419,37 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         .execute(&server.state.db)
         .await
         .expect("budget cleanup");
+
+    // An order the dispatcher would refuse is a 422 with its reason, and no run is left in the queue.
+    sqlx::query(
+        "INSERT INTO repositories (id, organization_id, project_id, provider, owner, name, full_name, url, index_status, local_path) \
+         VALUES ($1, $2, $3::uuid, 'github', 'Octo', 'launch-host', 'Octo/launch-host', 'https://github.com/Octo/launch-host', 'indexed', '/nonexistent/launch-host')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(org)
+    .bind(&project_id)
+    .execute(&server.state.db)
+    .await
+    .expect("seed repository with a folder");
+    let review = "---\nmodel: auto\nkind: review\nvertical: v07-qa\nfiles:\n- src/main.rs\nverify: cargo test\n---\nGOAL: run the tests.\n1. Run `cargo test` and touch `src/main.rs`.\nCHECK:\n- the tests ran";
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": project_id, "orders": [review] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value}");
+    assert!(
+        text(&value["error"]).contains("A review order is not needed"),
+        "{value}"
+    );
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE project_id = $1::uuid")
+        .bind(&project_id)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("count runs");
+    assert_eq!(queued, 0, "a refused launch must leave no run behind");
 }
 }
 

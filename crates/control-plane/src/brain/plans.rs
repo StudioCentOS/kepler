@@ -2074,6 +2074,19 @@ pub async fn launch_plan_handler(
             "Attach a local folder to this project before launching workers.",
         );
     }
+    // An order that cannot run is the caller's mistake: say so with its own status and message, not as
+    // a bad gateway (a proxy in front replaces the body of a 502 and hides the reason).
+    let mut broken = Vec::new();
+    for (index, text) in orders.iter().enumerate() {
+        if let Err(violations) = crate::orchestrator::orders::validate_order(text) {
+            for violation in violations {
+                broken.push(format!("order {}: {}", index + 1, violation.message));
+            }
+        }
+    }
+    if !broken.is_empty() {
+        return node_error(StatusCode::UNPROCESSABLE_ENTITY, broken.join(" "));
+    }
     let goal = so(&body.goal, 500).unwrap_or_else(|| format!("Launch {} order(s)", orders.len()));
     let actor = actor_name(&state, context.user.id, &context.user.email).await;
     match crate::routines::launch_plan_core(
