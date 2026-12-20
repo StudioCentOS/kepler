@@ -10,6 +10,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- `main` and `dev` are the only branches ([decision 0027](docs/decisions/0027-main-and-dev.md)): work merges into `dev`, `main` holds releases. Both are protected, secret scanning with push protection is on, and a weekly Dependabot pull request per ecosystem opens against `dev`.
 - The Orchestrator drives coding CLIs from the chat: `session_start` opens one of the CLIs the owner already has a subscription for (Claude Code, Codex, OpenCode, Gemini and the rest of the catalog) in a terminal that stays alive, `session_send` types into it, `session_read` says whether it is working, waiting for the owner or done and shows its last lines, `session_key` answers a prompt that asks for a key, `session_stop` closes it. A session can be named by id, title, project or "latest". Proved on real CLIs: OpenCode on a free model fixed a bug in its own worktree and its state survived a server restart; Claude Code stopped at its trust question, was reported as waiting for the owner, and was answered from the chat.
 
 ### Fixed
