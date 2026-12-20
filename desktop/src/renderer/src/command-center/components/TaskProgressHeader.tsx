@@ -5,6 +5,8 @@ export interface TaskProgressItem {
   taskId: string;
   title: string;
   status: string;
+  /** Set when the same plan runs with several models: the comparison shows each model itself. */
+  model?: string;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -50,6 +52,8 @@ export function summarizeTaskProgress(tasks: TaskProgressItem[]): TaskProgressSu
  */
 export function TaskProgressHeader({ tasks }: { tasks: TaskProgressItem[] }): ReactElement | null {
   if (tasks.length === 0) return null;
+  // A comparison has its own columns with the same tasks; a second list above them says nothing new.
+  if (tasks.some((task) => task.model)) return null;
   const summary = summarizeTaskProgress(tasks);
   const pct = Math.round((summary.done / summary.total) * 100);
 
