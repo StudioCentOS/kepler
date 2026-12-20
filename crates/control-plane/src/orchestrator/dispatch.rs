@@ -289,7 +289,8 @@ pub fn plan_for_orders_with_launches(
             depends_on: Vec::new(),
             launch: Some(launch),
             verify: order.verify.clone(),
-            read_only: false,
+            // A report order changes nothing: the engine then counts "no changes" as success.
+            read_only: order.kind.trim() == "report",
         });
     }
     let plan = SwarmPlan {
@@ -790,7 +791,9 @@ async fn finalize_task(
     let order = &assignment.order;
     let verify_command = order.verify.clone().unwrap_or_default();
     let exit_code = result.verify_exit_code;
-    let evidence_passed = exit_code == Some(0) && result.commit_sha.is_some();
+    // A report order commits nothing, so its evidence is the check alone.
+    let report_only = order.kind.trim() == "report";
+    let evidence_passed = exit_code == Some(0) && (report_only || result.commit_sha.is_some());
     let commands = if verify_command.trim().is_empty() {
         Vec::new()
     } else {
@@ -833,21 +836,34 @@ async fn finalize_task(
         )
         .await;
 
-    let review = run_review(
-        state,
-        run_id,
-        organization,
-        project_id,
-        dispatched.task_id,
-        order,
-        result,
-        repo,
-        worktrees,
-        &assignment.worker,
-        reviewer,
-        review_model,
-    )
-    .await;
+    let review = if report_only {
+        // Nothing changed, so there is nothing for a reviewer to read; the check decided.
+        ReviewOutcome {
+            verdict: ReviewVerdict {
+                ok: true,
+                score: None,
+                notes: vec!["Report order: no change to review.".to_string()],
+            },
+            reviewer: "report".to_string(),
+            cost_usd: None,
+        }
+    } else {
+        run_review(
+            state,
+            run_id,
+            organization,
+            project_id,
+            dispatched.task_id,
+            order,
+            result,
+            repo,
+            worktrees,
+            &assignment.worker,
+            reviewer,
+            review_model,
+        )
+        .await
+    };
     let verdict_text = if review.verdict.ok { "ok" } else { "fail" };
     let reviewer_member_id = reviewer.map(|(member_id, _)| *member_id);
     let review_id = match state
@@ -1504,6 +1520,20 @@ mod tests {
         };
         assert!(summary_for(&failed).contains("exit code 1"));
         assert!(!failed.succeeded());
+    }
+
+    #[test]
+    fn only_a_report_order_becomes_a_read_only_task() {
+        let mut report = order("opencode/a", &["src/a.rs"]);
+        report.kind = "report".to_string();
+        let plan = plan_for_orders("goal", &[report]).expect("valid plan");
+        assert!(plan.tasks[0].read_only, "a report changes nothing");
+
+        let plan = plan_for_orders("goal", &[order("opencode/a", &["src/a.rs"])]).expect("plan");
+        assert!(
+            !plan.tasks[0].read_only,
+            "a file order must still change something"
+        );
     }
 
     #[test]

@@ -19,6 +19,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - The Orchestrator can now move a card to another column, delete a card (after your click) and stop the workers of a project from the chat, by the exact card title. Two cards with the same title are never touched by guess.
 - Launching workers with an order the dispatcher would refuse (for example `kind: review`, which the Orchestrator prompt used to offer) now answers 422 with the reason and leaves no run waiting in the queue; before, it answered a 502 that a proxy turned into an empty error, and the run stayed queued for ever. A launch that fails after the run exists marks it as failed.
 - A worker that finished with a branch now shows three actions on its card in the chat: See changes (files, lines and the diff), Merge and Discard. Merge and Discard ask for a second press before they act.
+- A new order kind, `report`, for work that changes nothing: running tests, audits, reading code. The worker runs read-only, the order succeeds when its `verify:` command passes, no reviewer is needed, and what the worker wrote is kept as the evidence. Before, such an order always ended `failed` with "worker produced no changes".
 
 ## 0.3.0 - 2026-12-19
 
