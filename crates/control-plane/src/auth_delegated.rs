@@ -75,11 +75,7 @@ mod tests {
         assert_eq!(verify(&token, 1_100), Some((user, organization)));
         assert_eq!(verify(&token, 1_600), None, "over");
         let other = mint(Uuid::new_v4(), organization, 1_000, 600);
-        let forged = token.replacen(
-            &user.to_string(),
-            other.split('.').nth(1).unwrap(),
-            1,
-        );
+        let forged = token.replacen(&user.to_string(), other.split('.').nth(1).unwrap(), 1);
         assert_eq!(
             verify(&forged, 1_100),
             None,

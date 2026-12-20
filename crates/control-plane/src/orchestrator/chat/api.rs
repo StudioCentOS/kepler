@@ -385,7 +385,8 @@ pub(crate) async fn begin_turn(
     };
 
     // A direct conversation: the CLI itself answers, with its own tools, in a worktree of this
-    // conversation. The Orchestrator's instructions are not sent to it.
+    // conversation. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
+    // runs with its team, so the owner never chooses between the two.
     let (system_prompt, direct) = if payload.direct {
         if !matches!(backend, Backend::Claude { .. }) {
             return Err(ApiError::validation(
@@ -409,16 +410,9 @@ pub(crate) async fn begin_turn(
         let resume = history
             .iter()
             .any(|message| message.role == "assistant" && !message.content.trim().is_empty());
-        let notes = match payload.project_id {
-            Some(project_id) => {
-                crate::brain::prompt::load(&state.db, project_id, Some(speaker)).await
-            }
-            None => None,
-        };
-        let prompt = match notes {
-            Some(notes) => format!("{}\n\n{notes}", direct::DIRECT_PROMPT),
-            None => direct::DIRECT_PROMPT.to_string(),
-        };
+        // Everything the Orchestrator knows (team, board, results, notes) stays; the CLI is also told
+        // it can do a small job itself, in this worktree.
+        let prompt = format!("{system_prompt}\n\n{}", direct::DIRECT_PROMPT);
         let mcp = direct::mcp_binary().map(|binary| {
             let token = crate::auth_delegated::mint(
                 context.user.id,
@@ -687,15 +681,9 @@ impl BackgroundTurn {
         }
         self.finish(turn_id, &answer).await;
 
-        // A direct answer is the CLI talking to the owner: it holds no orders and no actions.
-        let (plan, dispatched) = if self.direct.is_some() {
-            (None, 0)
-        } else {
-            self.run_actions(turn_id, &answer).await;
-            let plan = self.plan(turn_id, &answer).await;
-            let dispatched = self.dispatch(turn_id, &plan).await;
-            (plan, dispatched)
-        };
+        self.run_actions(turn_id, &answer).await;
+        let plan = self.plan(turn_id, &answer).await;
+        let dispatched = self.dispatch(turn_id, &plan).await;
 
         let done = json!({
             "turn_id": turn_id,
@@ -844,8 +832,20 @@ impl BackgroundTurn {
         turn_id: Uuid,
         plan: &Option<(Vec<PlannedOrder>, bool, Vec<Order>)>,
     ) -> usize {
-        let (Some(run_id), Some((_, true, orders))) = (self.run_id, plan) else {
+        let Some((_, true, orders)) = plan else {
             return 0;
+        };
+        // A direct conversation names no run: a valid plan gets one, so the team starts by itself.
+        let run_id = match self.run_id {
+            Some(run_id) => run_id,
+            None if self.direct.is_some() => match self.start_run().await {
+                Ok(run_id) => run_id,
+                Err(message) => {
+                    self.fail(turn_id, message).await;
+                    return 0;
+                }
+            },
+            None => return 0,
         };
 
         match super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await {
@@ -867,6 +867,33 @@ impl BackgroundTurn {
                 0
             }
         }
+    }
+
+    /// A run for the request of this turn, pinned to the project's current team, so its orders have
+    /// somewhere to go.
+    async fn start_run(&self) -> Result<Uuid, String> {
+        let project_id = self
+            .project_id
+            .ok_or("The plan needs a project to run in.")?;
+        let version = self
+            .state
+            .teams
+            .current_version(project_id)
+            .await
+            .map_err(|error| format!("The project's team could not be read: {error}"))?
+            .ok_or("This project has no team version to run the plan with.")?;
+        let goal = self
+            .history
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map_or_else(String::new, |message| message.content.clone());
+        self.state
+            .swarm
+            .create_run(project_id, goal, Some(version.id))
+            .await
+            .map(|run| run.id)
+            .map_err(|error| format!("The run could not be started: {error}"))
     }
 
     /// Runs the answer's server actions. Stopping workers runs now; the rest is recorded as pending
