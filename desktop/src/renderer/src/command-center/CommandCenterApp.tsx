@@ -827,7 +827,7 @@ export function CommandCenterApp(): ReactElement {
       <CommandPalette
         open={paletteOpen}
         navItems={NAV_ITEMS}
-        projects={projects.filter((project) => project.status !== 'archived' && runs.some((run) => run.projectId === project.id))}
+        projects={projects}
         repositories={repositories}
         conversations={brainSessions}
         activeThemeId={themeId}

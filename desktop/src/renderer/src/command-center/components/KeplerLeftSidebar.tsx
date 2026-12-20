@@ -942,8 +942,13 @@ export function KeplerLeftSidebar({
                 activeProjectGroups.map(renderProjectGroup)
               )}
               {archivedProjectGroups.length > 0 && (
-                <details className="kp-past-chats kp-ag-archive-projects">
-                  <summary>Archived and linked ({archivedProjectGroups.length})</summary>
+                // With no active project the archived ones are the only projects there are: show them.
+                <details
+                  key={activeProjectGroups.length === 0 ? 'only-archived' : 'some-active'}
+                  className="kp-past-chats kp-ag-archive-projects"
+                  open={activeProjectGroups.length === 0}
+                >
+                  <summary>{activeProjectGroups.length === 0 ? 'Archived' : 'Archived and linked'} ({archivedProjectGroups.length})</summary>
                   <div className="kp-ag-tree">{archivedProjectGroups.map(renderProjectGroup)}</div>
                 </details>
               )}

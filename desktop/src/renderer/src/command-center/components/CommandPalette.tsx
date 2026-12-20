@@ -22,6 +22,7 @@ export type PaletteQuickAction =
   | 'new_conversation'
   | 'spawn_squad'
   | 'open_browser'
+  | 'open_task_board'
   | 'toggle_terminal'
   | 'toggle_right'
   | 'add_workspace'
@@ -140,6 +141,15 @@ export function CommandPalette({
         keywords: 'toggle review artifact panel right inspector',
         icon: <PanelRightOpen size={15} aria-hidden="true" />,
         run: () => onQuickAction('toggle_right'),
+      },
+      {
+        id: 'act-task-board',
+        section: 'Quick Actions',
+        title: 'Task board',
+        meta: 'Kanban',
+        keywords: 'task board kanban cards tasks goals tree live whiteboard',
+        icon: <Workflow size={15} aria-hidden="true" />,
+        run: () => onQuickAction('open_task_board'),
       },
       {
         id: 'act-add-workspace',
