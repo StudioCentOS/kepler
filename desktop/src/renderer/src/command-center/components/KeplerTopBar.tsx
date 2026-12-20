@@ -228,8 +228,13 @@ export function KeplerTopBar({
         )}
 
         {needsYou > 0 && onOpenNeedsYou && (
-          <button type="button" className="kp-topbar-needs" onClick={onOpenNeedsYou}>
-            Needs you <span className="cc-num">{needsYou}</span>
+          <button
+            type="button"
+            className="kp-topbar-needs"
+            onClick={onOpenNeedsYou}
+            aria-label={`Needs you: ${needsYou}`}
+          >
+            <span className="kp-topbar-needs-label">Needs you</span> <span className="cc-num">{needsYou}</span>
           </button>
         )}
 

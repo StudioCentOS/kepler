@@ -20,6 +20,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Launching workers with an order the dispatcher would refuse (for example `kind: review`, which the Orchestrator prompt used to offer) now answers 422 with the reason and leaves no run waiting in the queue; before, it answered a 502 that a proxy turned into an empty error, and the run stayed queued for ever. A launch that fails after the run exists marks it as failed.
 - A worker that finished with a branch now shows three actions on its card in the chat: See changes (files, lines and the diff), Merge and Discard. Merge and Discard ask for a second press before they act. The workspace endpoints now also accept the worktrees a swarm run creates for this same repository, which they refused before ("must reside inside .kepler-worktrees/").
 - A new order kind, `report`, for work that changes nothing: running tests, audits, reading code. The worker runs read-only, the order succeeds when its `verify:` command passes, no reviewer is needed, and what the worker wrote is kept as the evidence. Before, such an order always ended `failed` with "worker produced no changes".
+- On a phone (520 px and narrower) the top bar no longer runs its buttons into each other: the "Needs you" counter shows just the number, the project and team names are shorter without their dots, and the terminal and preview browser toggles move to the command palette.
 
 ## 0.3.0 - 2026-12-19
 

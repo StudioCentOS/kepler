@@ -6593,6 +6593,15 @@
   .kp-topbar [aria-label='Open Review and Changes'],
   .kp-topbar [aria-label='Back'],
   .kp-topbar [aria-label='Forward'] { display: none; }
+  /* The count stays (its name is in aria-label); the words give way so the project name keeps its place. */
+  .kp-topbar-needs-label { display: none; }
+  .kp-topbar .kp-context-crumb { gap: 4px; padding: 0 5px; }
+  .kp-topbar .kp-context-crumb > svg { display: none; }
+  .kp-topbar .kp-context-crumb > .kp-cascade-dot { display: none; }
+  .kp-topbar .kp-context-value { max-width: 7ch; }
+  /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
+  .kp-topbar [aria-label='Toggle agent terminal'],
+  .kp-topbar [aria-label='Toggle preview browser'] { display: none; }
 }
 
 /* Settings: setup tools stay closed until asked for. */
