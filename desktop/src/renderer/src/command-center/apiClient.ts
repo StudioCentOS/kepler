@@ -1962,6 +1962,8 @@ export async function streamBrainTurn(
     mode?: 'plan' | 'execute';
     swarmReview?: boolean;
     swarmMode?: boolean;
+    /** Talk to the chosen CLI itself, with its own tools in a worktree (Claude Code for now). */
+    direct?: boolean;
     attachments?: ClientBrainAttachment[];
   },
   handlers: StreamBrainHandlers,

@@ -392,7 +392,13 @@ pub(crate) async fn begin_turn(
                 "Direct conversation is available for Claude Code for now.",
             ));
         }
-        let (Some(root), Some(conversation)) = (&project_root, &conversation_id) else {
+        let attached = match payload.project_id {
+            Some(project_id) => {
+                direct::repository_root(&state.db, context.organization.id, project_id).await
+            }
+            None => None,
+        };
+        let (Some(root), Some(conversation)) = (&attached, &conversation_id) else {
             return Err(ApiError::validation(
                 "A direct conversation needs a project with a folder on this machine.",
             ));

@@ -1145,7 +1145,10 @@ export function MissionControlView({
       const repo = activeRepo;
       const projectId = activeProjectId;
 
-      if (composerMode === 'planning' || overrides || isSwarmTurn) {
+      // Claude Code answers in the chat itself, with its own tools in a worktree of this conversation.
+      // The other CLIs keep their own screen in the thread until their output is read the same way.
+      const directStructured = composerMode === 'fast' && dockCliId === 'claude-code' && Boolean(projectId) && !overrides && !isSwarmTurn;
+      if (composerMode === 'planning' || overrides || isSwarmTurn || directStructured) {
         const existingSessionId = activeStreamSessionId ?? activePlan?.sessionId ?? null;
         const existing = existingSessionId
           ? brainSessions.find((session) => session.id === existingSessionId)
@@ -1214,8 +1217,9 @@ export function MissionControlView({
             cliId: dockCliId,
             // `execute` is what lets the engine start the valid orders without a click.
             mode: autonomy === 'turbo' ? 'execute' : 'plan',
-            modelId: effectiveModelId,
+            modelId: directStructured && (!effectiveModelId || effectiveModelId === 'auto') ? 'claude:sonnet' : effectiveModelId,
             routeId: effectiveRouteId,
+            direct: directStructured || undefined,
             effort: layoutPrefs.effort ?? 'high',
             swarmMode: isSwarmTurn,
             attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,

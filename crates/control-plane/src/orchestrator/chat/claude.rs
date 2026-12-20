@@ -533,6 +533,11 @@ fn direct_arguments(
         "--include-partial-messages",
         "--model",
         family,
+        // No plugin servers and no user hooks: they cost about two seconds before the first word,
+        // and the repository's own instructions still apply.
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project,local",
         "--append-system-prompt-file",
         system_prompt_file,
         "--permission-mode",

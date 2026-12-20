@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::claude::Session;
@@ -25,6 +26,32 @@ pub fn session_for(conversation: &str, resume: bool) -> Session {
         Uuid::from_u128((u128::from(high.finish()) << 64) | u128::from(low.finish()))
     });
     Session { id, resume }
+}
+
+/// The folder of the repository attached to the project, as a git folder on this machine that the
+/// rules of `context::readable_root` accept. The CLI works in a worktree of it, never in it.
+pub async fn repository_root(pool: &PgPool, organization: Uuid, project: Uuid) -> Option<PathBuf> {
+    if !crate::repositories::host_workspace_allowed() {
+        return None;
+    }
+    let local: Option<String> = sqlx::query_scalar(
+        "SELECT local_path FROM repositories \
+         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL \
+         ORDER BY updated_at DESC LIMIT 1",
+    )
+    .bind(organization)
+    .bind(project)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| tracing::warn!(%error, "failed to find the attached repository"))
+    .ok()??;
+    let allowed = std::env::var("KEPLER_WORKSPACE_ROOTS").ok();
+    tokio::task::spawn_blocking(move || {
+        let real = Path::new(&local?).canonicalize().ok()?;
+        super::context::readable_root(&real, allowed.as_deref()).then_some(real)
+    })
+    .await
+    .ok()?
 }
 
 /// A folder and branch name that only hold letters, digits and dashes.
