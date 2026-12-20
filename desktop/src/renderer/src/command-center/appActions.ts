@@ -110,7 +110,17 @@ export function readAction(json: string): AppAction | null {
  * them, so a line for one is dropped from the text without becoming an action here: its card comes from
  * the turn's own events.
  */
-const SERVER_KINDS: readonly string[] = ['stop_workers', 'merge_branch', 'discard_branch', 'approve', 'reject'];
+const SERVER_KINDS: readonly string[] = [
+  'stop_workers',
+  'merge_branch',
+  'discard_branch',
+  'approve',
+  'reject',
+  'session_start',
+  'session_send',
+  'session_read',
+  'session_stop',
+];
 
 function isServerAction(json: string): boolean {
   try {

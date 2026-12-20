@@ -37,17 +37,55 @@ const CONFIRM_WINDOW_SECONDS: i64 = 600;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum ServerAction {
-    StopWorkers { project: String },
-    MergeBranch { project: String, branch: String },
-    DiscardBranch { project: String, branch: String },
-    Approve { title: String },
-    Reject { title: String },
+    StopWorkers {
+        project: String,
+    },
+    MergeBranch {
+        project: String,
+        branch: String,
+    },
+    DiscardBranch {
+        project: String,
+        branch: String,
+    },
+    Approve {
+        title: String,
+    },
+    Reject {
+        title: String,
+    },
+    /// Opens a coding CLI (the one the owner has a subscription for) in a terminal that stays alive.
+    SessionStart {
+        cli: String,
+        project: String,
+        #[serde(default)]
+        prompt: Option<String>,
+    },
+    /// Writes a line to a running CLI, as the owner would type it.
+    SessionSend {
+        session: String,
+        text: String,
+    },
+    /// Reads what a CLI shows now and whether it is working, waiting for the owner or done.
+    SessionRead {
+        session: String,
+    },
+    SessionStop {
+        session: String,
+    },
 }
 
 impl ServerAction {
     /// Merge, discard and the decisions on approvals wait for the owner.
     pub fn needs_confirmation(&self) -> bool {
-        !matches!(self, Self::StopWorkers { .. })
+        !matches!(
+            self,
+            Self::StopWorkers { .. }
+                | Self::SessionStart { .. }
+                | Self::SessionSend { .. }
+                | Self::SessionRead { .. }
+                | Self::SessionStop { .. }
+        )
     }
 
     /// What the owner reads (and hears) before saying yes: the action and what it touches.
@@ -62,6 +100,10 @@ impl ServerAction {
             }
             Self::Approve { title } => format!("Approve the request “{title}”"),
             Self::Reject { title } => format!("Reject the request “{title}”"),
+            Self::SessionStart { cli, project, .. } => format!("Open {cli} in {project}"),
+            Self::SessionSend { session, .. } => format!("Write to the session {session}"),
+            Self::SessionRead { session } => format!("Read the session {session}"),
+            Self::SessionStop { session } => format!("Close the session {session}"),
         }
     }
 }
@@ -177,6 +219,117 @@ pub async fn run_action(
         ServerAction::Reject { title } => {
             decide(state, headers, organization_id, title, "rejected").await
         }
+        ServerAction::SessionStart {
+            cli,
+            project,
+            prompt,
+        } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            let mut body = json!({"cliId": cli.trim(), "projectId": project_id.to_string()});
+            if let Some(prompt) = prompt.as_deref().filter(|p| !p.trim().is_empty()) {
+                body["initialPrompt"] = json!(prompt);
+            }
+            let response = crate::herdr::sessions::spawn_session(
+                State(state.clone()),
+                headers.clone(),
+                Some(Json(body)),
+            )
+            .await;
+            let value = check(response).await?;
+            let session = &value["session"];
+            Ok(format!(
+                "Opened {} in {project}. Session {} ({}).",
+                session["cliName"].as_str().unwrap_or(cli),
+                session["id"].as_str().unwrap_or("?"),
+                session["state"].as_str().unwrap_or("starting"),
+            ))
+        }
+        ServerAction::SessionSend { session, text } => {
+            let id = session_by_name(state, organization_id, session).await?;
+            let response = crate::herdr::sessions::send_session_prompt(
+                State(state.clone()),
+                headers.clone(),
+                Path(id.clone()),
+                Some(Json(json!({"prompt": text}))),
+            )
+            .await;
+            check(response).await?;
+            Ok(format!("Sent to {session}."))
+        }
+        ServerAction::SessionRead { session } => {
+            let id = session_by_name(state, organization_id, session).await?;
+            let response = crate::herdr::sessions::capture_session(
+                State(state.clone()),
+                headers.clone(),
+                Path(id),
+            )
+            .await;
+            let value = check(response).await?;
+            let record = &value["session"];
+            let lines: Vec<&str> = record["terminalBuffer"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|line| line["text"].as_str().or_else(|| line.as_str()))
+                .collect();
+            let tail = lines[lines.len().saturating_sub(12)..].join("\n");
+            Ok(format!(
+                "{session} is {}.\n{tail}",
+                record["state"].as_str().unwrap_or("unknown")
+            ))
+        }
+        ServerAction::SessionStop { session } => {
+            let id = session_by_name(state, organization_id, session).await?;
+            let response = crate::herdr::sessions::stop_session(
+                State(state.clone()),
+                headers.clone(),
+                Path(id),
+            )
+            .await;
+            check(response).await?;
+            Ok(format!("Closed {session}."))
+        }
+    }
+}
+
+/// A live session named by its id, the start of its id, or its title.
+async fn session_by_name(
+    state: &AppState,
+    organization_id: Uuid,
+    name: &str,
+) -> Result<String, String> {
+    let needle = name.trim();
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM herdr_sessions WHERE organization_id = $1 AND stopped_at IS NULL \
+         AND (id = $2 OR id LIKE $3 OR lower(title) = lower($2)) ORDER BY created_at DESC LIMIT 5",
+    )
+    .bind(organization_id)
+    .bind(needle)
+    .bind(format!("{}%", needle.replace('%', "")))
+    .fetch_all(&state.db)
+    .await
+    .map_err(|error| error.to_string())?;
+    if ids.is_empty() {
+        // The owner often says "the session in Calc" or "the last one": the newest open session of
+        // that project, or of the organization, is what they mean.
+        let newest: Option<String> = sqlx::query_scalar(
+            "SELECT s.id FROM herdr_sessions s LEFT JOIN projects p ON p.id = s.project_id \
+             WHERE s.organization_id = $1 AND s.stopped_at IS NULL \
+             AND (lower($2) IN ('latest', 'last', 'current') OR lower(p.name) = lower($2)) \
+             ORDER BY s.created_at DESC LIMIT 1",
+        )
+        .bind(organization_id)
+        .bind(needle)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| error.to_string())?;
+        return newest.ok_or_else(|| format!("No open session is called {name}."));
+    }
+    match ids.as_slice() {
+        [id] => Ok(id.clone()),
+        [] => Err(format!("No open session is called {name}.")),
+        [first, ..] if ids.iter().all(|id| id == first) => Ok(first.clone()),
+        _ => Err(format!("Several open sessions match {name}. Use its id.")),
     }
 }
 
@@ -432,6 +585,27 @@ async fn confirm(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_actions_run_at_once_and_are_read_from_the_answer() {
+        let answer = "ACTION: {\"do\":\"session_start\",\"cli\":\"codex-cli\",\"project\":\"Alpha\",\"prompt\":\"fix the test\"}\n\
+            ACTION: {\"do\":\"session_start\",\"cli\":\"claude-code\",\"project\":\"Alpha\"}\n\
+            ACTION: {\"do\":\"session_read\",\"session\":\"fix-1\"}\n\
+            ACTION: {\"do\":\"session_send\",\"session\":\"fix-1\",\"text\":\"yes\"}\n\
+            ACTION: {\"do\":\"session_stop\",\"session\":\"fix-1\"}";
+        let actions = read_actions(answer);
+        assert_eq!(actions.len(), 5);
+        assert!(actions.iter().all(|a| !a.needs_confirmation()));
+        assert_eq!(
+            actions[1],
+            ServerAction::SessionStart {
+                cli: "claude-code".into(),
+                project: "Alpha".into(),
+                prompt: None
+            }
+        );
+        assert_eq!(actions[2].describe(), "Read the session fix-1");
+    }
 
     #[test]
     fn it_reads_the_server_actions_and_leaves_the_others_to_the_window() {

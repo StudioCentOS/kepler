@@ -15,6 +15,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// How many seconds a first prompt waits for a freshly started CLI to become an active agent.
+const PROMPT_START_WAIT: u32 = 40;
+
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
@@ -58,13 +61,38 @@ pub struct PaneInfo {
 }
 
 /// Result of `agent.start`.
-#[derive(Debug, Clone, serde::Deserialize)]
+///
+/// Herdr 0.9 answers with the agent as an object (`result.agent.pane_id`, `.name`, `.agent_status`);
+/// older builds put `pane_id` and the agent name at the top. Both are read.
+#[derive(Debug, Clone)]
 pub struct AgentStartResult {
     pub pane_id: String,
-    #[serde(default)]
     pub agent: Option<String>,
-    #[serde(default)]
     pub agent_status: Option<String>,
+}
+
+impl<'de> serde::Deserialize<'de> for AgentStartResult {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let text = |v: Option<&serde_json::Value>| {
+            v.and_then(serde_json::Value::as_str).map(str::to_string)
+        };
+        let object = value.get("agent").filter(|agent| agent.is_object());
+        let pane_id = text(value.get("pane_id"))
+            .or_else(|| text(object.and_then(|agent| agent.get("pane_id"))))
+            .ok_or_else(|| serde::de::Error::custom("agent.start answered without a pane id"))?;
+        let agent =
+            text(object.and_then(|agent| agent.get("name"))).or_else(|| text(value.get("agent")));
+        let agent_status = text(value.get("agent_status"))
+            .or_else(|| text(object.and_then(|agent| agent.get("agent_status"))));
+        Ok(Self {
+            pane_id,
+            agent,
+            agent_status,
+        })
+    }
 }
 
 /// Result of `agent.read`.
@@ -158,6 +186,7 @@ impl Herdr {
         let socket_path = self.socket_path.clone();
         let timeout = self.timeout;
         let method_owned = method.to_string();
+        let method_owned_for_unwrap = method.to_string();
         let request_json = serde_json::to_string(&serde_json::json!({
             "id": uuid::Uuid::new_v4().to_string(),
             "method": method,
@@ -228,7 +257,8 @@ impl Herdr {
                 subcommand: method_owned,
                 message: "response contained neither result nor error".to_string(),
             })?;
-            serde_json::from_value(result.clone()).map_err(Error::HerdrJson)
+            serde_json::from_value(unwrap_result(&method_owned_for_unwrap, result))
+                .map_err(Error::HerdrJson)
         })
         .await
         .map_err(|_| Error::Herdr {
@@ -287,12 +317,19 @@ impl Herdr {
         if let Some(lines) = lines {
             params.insert("lines".to_string(), serde_json::json!(lines));
         }
-        self.request("agent.read", &params).await
+        match self.request("agent.read", &params).await {
+            // A CLI that is still starting, or drawing on the alternate screen, has no history to
+            // read yet. What is on the screen is the honest answer then.
+            Err(error) if error.to_string().contains("agent_not_idle") => {
+                self.pane_read_visible(pane_id).await
+            }
+            other => other,
+        }
     }
 
     /// Get pane information, including `agent_status`.
     pub async fn pane_get(&self, pane_id: &str) -> Result<PaneInfo> {
-        let params = serde_json::json!({ "pane_id": pane_id });
+        let params = serde_json::json!({ "target": pane_id });
         self.request("agent.get", &params).await
     }
 
@@ -322,7 +359,7 @@ impl Herdr {
 
     /// Wait for an agent pane to reach a terminal state.
     pub async fn agent_wait(&self, pane_id: &str) -> Result<AgentWaitResult> {
-        let params = serde_json::json!({ "pane_id": pane_id });
+        let params = serde_json::json!({ "target": pane_id });
         self.request("agent.wait", &params).await
     }
 
@@ -352,14 +389,31 @@ impl Herdr {
 
     /// Dispatch a prompt line to an agent pane (`agent.prompt`).
     pub async fn agent_prompt(&self, pane_id: &str, text: &str) -> Result<()> {
-        let params = serde_json::json!({ "pane_id": pane_id, "text": text });
-        let _result: serde_json::Value = self.request("agent.prompt", &params).await?;
-        Ok(())
+        let params = serde_json::json!({ "target": pane_id, "text": text });
+        // A CLI that was just started is not an active agent for a few seconds. Writing to it
+        // before that is refused, so wait for it as long as a slow start can take.
+        let mut waited = 0;
+        loop {
+            match self
+                .request::<_, serde_json::Value>("agent.prompt", &params)
+                .await
+            {
+                Ok(_) => return Ok(()),
+                Err(error)
+                    if waited < PROMPT_START_WAIT
+                        && error.to_string().contains("agent_not_ready") =>
+                {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    waited += 1;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     /// Send one control key to a pane (`pane.send_keys`).
     pub async fn pane_send_keys(&self, pane_id: &str, key: &str) -> Result<()> {
-        let params = serde_json::json!({ "pane_id": pane_id, "key": key });
+        let params = serde_json::json!({ "pane_id": pane_id, "keys": [key] });
         let _result: serde_json::Value = self.request("pane.send_keys", &params).await?;
         Ok(())
     }
@@ -367,7 +421,7 @@ impl Herdr {
     /// Split a pane (`pane.split`), reporting the new pane when the server
     /// names it.
     pub async fn pane_split(&self, pane_id: &str, direction: &str) -> Result<PaneSplitResult> {
-        let params = serde_json::json!({ "pane_id": pane_id, "direction": direction });
+        let params = serde_json::json!({ "target_pane_id": pane_id, "direction": direction });
         let result: serde_json::Value = self.request("pane.split", &params).await?;
         Ok(PaneSplitResult {
             new_pane_id: extract_pane_id(&result),
@@ -393,6 +447,21 @@ pub struct WorkspaceOpenResult {
 #[derive(Debug, Clone)]
 pub struct PaneSplitResult {
     pub new_pane_id: Option<String>,
+}
+
+/// Herdr 0.9 nests the answer of a read call one level down (`result.agent`, `result.read`,
+/// `result.pane`), next to a `type` tag. The typed results here are flat, so open that level; any
+/// other call, and any older answer that is already flat, is returned as it is.
+fn unwrap_result(method: &str, result: &serde_json::Value) -> serde_json::Value {
+    let key = match method {
+        "agent.get" | "pane.get" => ["agent", "pane"].as_slice(),
+        "agent.read" | "pane.read" => ["read"].as_slice(),
+        _ => return result.clone(),
+    };
+    key.iter()
+        .find_map(|name| result.get(*name).filter(|inner| inner.is_object()))
+        .cloned()
+        .unwrap_or_else(|| result.clone())
 }
 
 /// The pane id named anywhere a loose Herdr result carries one.
@@ -509,6 +578,32 @@ impl PaneInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_start_reads_the_object_form_of_herdr_0_9_and_the_flat_form() {
+        let new = r#"{"type":"agent_started","agent":{"name":"fix","pane_id":"w4:p1","agent_status":"unknown"},"argv":["opencode"]}"#;
+        let parsed: AgentStartResult = serde_json::from_str(new).unwrap();
+        assert_eq!(parsed.pane_id, "w4:p1");
+        assert_eq!(parsed.agent.as_deref(), Some("fix"));
+        assert_eq!(parsed.agent_status.as_deref(), Some("unknown"));
+        let old = r#"{"pane_id":"w1:p2","agent":"claude","agent_status":"idle"}"#;
+        let parsed: AgentStartResult = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.pane_id, "w1:p2");
+        assert_eq!(parsed.agent.as_deref(), Some("claude"));
+    }
+
+    #[test]
+    fn herdr_0_9_read_answers_are_opened_one_level() {
+        let get = serde_json::json!({"type":"agent_info","agent":{"pane_id":"w6:p1","workspace_id":"w6","tab_id":"w6:t1","agent":"opencode","agent_status":"done"}});
+        let info: PaneInfo = serde_json::from_value(unwrap_result("agent.get", &get)).unwrap();
+        assert_eq!(info.agent_status.as_deref(), Some("done"));
+        let read = serde_json::json!({"type":"pane_read","read":{"pane_id":"w6:p1","workspace_id":"w6","tab_id":"w6:t1","text":"hi\n"}});
+        let page: PaneReadResult =
+            serde_json::from_value(unwrap_result("agent.read", &read)).unwrap();
+        assert_eq!(page.text, "hi\n");
+        let flat = serde_json::json!({"pane_id":"w1:p1","workspace_id":"w1","tab_id":"w1:t1","agent_status":"idle"});
+        assert_eq!(unwrap_result("agent.get", &flat), flat);
+    }
 
     #[test]
     fn parses_error_response() {
