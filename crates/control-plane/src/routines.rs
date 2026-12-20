@@ -866,6 +866,27 @@ pub(crate) async fn launch_plan_core(
     ),
     String,
 > {
+    // Nothing is created for an order that cannot run: no run left waiting in the queue.
+    let mut parsed_orders = Vec::with_capacity(orders.len());
+    let mut failures: Vec<String> = Vec::new();
+    for (index, text) in orders.iter().enumerate() {
+        match validate_order(text) {
+            Ok(order) => parsed_orders.push(order),
+            Err(violations) => {
+                for violation in violations {
+                    failures.push(format!(
+                        "order {}: {} ({})",
+                        index + 1,
+                        violation.message,
+                        violation.rule
+                    ));
+                }
+            }
+        }
+    }
+    if !failures.is_empty() {
+        return Err(failures.join(" "));
+    }
     let root_row: Option<(String, String)> = sqlx::query_as(
         "SELECT full_name, local_path FROM repositories \
          WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL \
@@ -919,26 +940,6 @@ pub(crate) async fn launch_plan_core(
         .await
         .map_err(|error| error.to_string())?;
 
-    let mut parsed_orders = Vec::with_capacity(orders.len());
-    let mut failures: Vec<String> = Vec::new();
-    for (index, text) in orders.iter().enumerate() {
-        match validate_order(text) {
-            Ok(order) => parsed_orders.push(order),
-            Err(violations) => {
-                for violation in violations {
-                    failures.push(format!(
-                        "order {}: {} ({})",
-                        index + 1,
-                        violation.message,
-                        violation.rule
-                    ));
-                }
-            }
-        }
-    }
-    if !failures.is_empty() {
-        return Err(failures.join(" "));
-    }
     // Boxed: dispatch records outcomes that can start routines, which launch through
     // here again; the box keeps that recursion out of the future-size computation.
     let tasks = Box::pin(crate::orchestrator::dispatch::dispatch_run(
@@ -947,7 +948,21 @@ pub(crate) async fn launch_plan_core(
         parsed_orders,
     ))
     .await
-    .map_err(|error| error.message.clone())?;
+    .map_err(|error| error.message.clone());
+    let tasks = match tasks {
+        Ok(tasks) => tasks,
+        Err(message) => {
+            // A launch that failed must not stay queued for ever on the Live tab.
+            if let Err(error) = state
+                .swarm
+                .update_run(run.id, "failed".to_string(), 0)
+                .await
+            {
+                tracing::warn!(%error, run_id = %run.id, "failed to mark the run as failed");
+            }
+            return Err(message);
+        }
+    };
     let task_refs: Vec<(Uuid, String, String)> = tasks
         .iter()
         .map(|task| (task.task_id, task.title.clone(), task.agent.clone()))

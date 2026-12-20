@@ -292,7 +292,13 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
     if order.kind.trim().is_empty() {
         violations.push(OrderViolation::new(
             "kind",
-            "The order does not name its kind: file, agent, review or 3d.",
+            "The order does not name its kind: file, agent or 3d.",
+        ));
+    } else if order.kind.trim() == "review" {
+        // The dispatcher refuses it, so a plan that carries one must not look valid.
+        violations.push(OrderViolation::new(
+            "kind",
+            "A review order is not needed: every order is reviewed after its worker. Use file, agent or 3d.",
         ));
     } else if !ORDER_KINDS.contains(&order.kind.trim()) {
         violations.push(OrderViolation::new(
@@ -645,6 +651,16 @@ CHECK:
 
         let text = VALID.replace("model: opencode/nemotron-3-nano", "model:");
         assert!(rules(&validate_order(&text).expect_err("model")).contains(&"model"));
+    }
+
+    #[test]
+    fn a_review_order_is_not_valid_because_the_dispatcher_refuses_it() {
+        let text = VALID.replace("kind: file", "kind: review");
+        let violations = validate_order(&text).expect_err("review");
+        assert!(rules(&violations).contains(&"kind"));
+        assert!(violations
+            .iter()
+            .any(|violation| violation.message.contains("not needed")));
     }
 
     #[test]
