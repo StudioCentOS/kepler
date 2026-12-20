@@ -4,6 +4,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+pub mod actions;
 pub mod api;
 mod app;
 mod board;

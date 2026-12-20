@@ -1,0 +1,505 @@
+//! Changes the Orchestrator makes for the owner from a chat turn, run by the server.
+//!
+//! The first set of chat actions (notes, cards, goals, teams) is run by the window that shows the
+//! answer. That does nothing for a client without a window: `kepler voice`, the desk widget, a script.
+//! The actions here run on the server, with the permissions of the person who sent the turn, so every
+//! client gets the same result.
+//!
+//! Two kinds exist. `stop_workers` runs at once, because the owner asked for it in the message. The
+//! others (merge, discard, approve, reject) change work that is hard to take back, so they wait: the
+//! turn records a pending action and only a call of the owner's own client, made after the owner said
+//! yes, runs it. The model has no way to make that call, so text it read somewhere cannot say yes
+//! for the owner.
+
+use axum::{
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::store;
+use crate::api::auth::require_auth;
+use crate::error::ApiError;
+use crate::state::AppState;
+
+/// One answer may carry this many actions; the rest are not run.
+const MAX_ACTIONS: usize = 40;
+/// How long a pending action can still be confirmed.
+const CONFIRM_WINDOW_SECONDS: i64 = 600;
+
+/// An action the server runs. Any other `ACTION:` line is left for the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum ServerAction {
+    StopWorkers { project: String },
+    MergeBranch { project: String, branch: String },
+    DiscardBranch { project: String, branch: String },
+    Approve { title: String },
+    Reject { title: String },
+}
+
+impl ServerAction {
+    /// Merge, discard and the decisions on approvals wait for the owner.
+    pub fn needs_confirmation(&self) -> bool {
+        !matches!(self, Self::StopWorkers { .. })
+    }
+
+    /// What the owner reads (and hears) before saying yes: the action and what it touches.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::StopWorkers { project } => format!("Stop every worker running in {project}"),
+            Self::MergeBranch { project, branch } => {
+                format!("Merge the branch {branch} of {project} into the main branch")
+            }
+            Self::DiscardBranch { project, branch } => {
+                format!("Discard the branch {branch} of {project} and remove its workspace")
+            }
+            Self::Approve { title } => format!("Approve the request “{title}”"),
+            Self::Reject { title } => format!("Reject the request “{title}”"),
+        }
+    }
+}
+
+/// The server actions in an answer, in order. Lines inside a code fence are only text.
+pub fn read_actions(answer: &str) -> Vec<ServerAction> {
+    let mut actions = Vec::new();
+    let mut fenced = false;
+    for line in answer.lines() {
+        let line = line.trim_start();
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        let line = line
+            .strip_prefix("- ")
+            .or_else(|| line.strip_prefix("* "))
+            .unwrap_or(line);
+        let line = line.trim().trim_matches('`');
+        let Some(json) = line.strip_prefix("ACTION:") else {
+            continue;
+        };
+        if let Ok(action) = serde_json::from_str::<ServerAction>(json.trim()) {
+            if actions.len() < MAX_ACTIONS {
+                actions.push(action);
+            }
+        }
+    }
+    actions
+}
+
+/// Runs one action with the caller's own permissions. The message is what the owner is told.
+pub async fn run_action(
+    state: &AppState,
+    headers: &HeaderMap,
+    organization_id: Uuid,
+    action: &ServerAction,
+) -> Result<String, String> {
+    match action {
+        ServerAction::StopWorkers { project } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            let runs = state
+                .swarm
+                .list_runs(project_id)
+                .await
+                .map_err(|error| error.to_string())?;
+            let live: Vec<Uuid> = runs
+                .iter()
+                .filter(|run| {
+                    matches!(
+                        run.status.as_str(),
+                        "queued" | "running" | "awaiting_approval"
+                    )
+                })
+                .map(|run| run.id)
+                .collect();
+            if live.is_empty() {
+                return Ok(format!("No worker was running in {project}."));
+            }
+            for run_id in &live {
+                let response = crate::swarm::api::stop_run(
+                    State(state.clone()),
+                    headers.clone(),
+                    Path(*run_id),
+                )
+                .await;
+                check(response).await?;
+            }
+            Ok(format!("Stopped {} run(s) in {project}.", live.len()))
+        }
+        ServerAction::MergeBranch { project, branch } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            let path = worktree_of(state, headers, project_id, branch).await?;
+            let payload = crate::workspace::MergeWorktreePayload {
+                path,
+                commit_message: None,
+                project_id: Some(project_id.to_string()),
+            };
+            let response = crate::workspace::merge_worktree(
+                State(state.clone()),
+                headers.clone(),
+                Json(payload),
+            )
+            .await;
+            check(response).await?;
+            Ok(format!(
+                "Merged {branch} into the main branch of {project}."
+            ))
+        }
+        ServerAction::DiscardBranch { project, branch } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            let path = worktree_of(state, headers, project_id, branch).await?;
+            let payload = crate::workspace::WorktreePathPayload {
+                path: Some(path),
+                project_id: Some(project_id.to_string()),
+            };
+            let response = crate::workspace::remove_worktree(
+                State(state.clone()),
+                headers.clone(),
+                Query(crate::workspace::WorktreePathQuery::default()),
+                Some(Json(payload)),
+            )
+            .await;
+            check(response).await?;
+            Ok(format!("Discarded {branch}. Its workspace is removed."))
+        }
+        ServerAction::Approve { title } => {
+            decide(state, headers, organization_id, title, "approved").await
+        }
+        ServerAction::Reject { title } => {
+            decide(state, headers, organization_id, title, "rejected").await
+        }
+    }
+}
+
+async fn decide(
+    state: &AppState,
+    headers: &HeaderMap,
+    organization_id: Uuid,
+    title: &str,
+    decision: &str,
+) -> Result<String, String> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM approvals WHERE organization_id = $1 AND status = 'pending' \
+         AND lower(title) = lower($2)",
+    )
+    .bind(organization_id)
+    .bind(title.trim())
+    .fetch_all(&state.db)
+    .await
+    .map_err(|error| error.to_string())?;
+    let id = match ids.as_slice() {
+        [id] => *id,
+        [] => return Err(format!("No pending request is called “{title}”.")),
+        _ => {
+            return Err(format!(
+                "Several pending requests are called “{title}”. Decide on the board."
+            ))
+        }
+    };
+    let payload = crate::governance::DecideApprovalPayload {
+        decision: decision.to_string(),
+        note: Some("Decided from the chat after the owner confirmed.".into()),
+    };
+    let response = crate::governance::decide_approval(
+        State(state.clone()),
+        headers.clone(),
+        Path(id),
+        Json(payload),
+    )
+    .await;
+    check(response).await?;
+    Ok(format!(
+        "{} “{title}”.",
+        if decision == "approved" {
+            "Approved"
+        } else {
+            "Rejected"
+        }
+    ))
+}
+
+async fn project_by_name(
+    state: &AppState,
+    organization_id: Uuid,
+    name: &str,
+) -> Result<Uuid, String> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM projects WHERE organization_id = $1 AND lower(name) = lower($2)",
+    )
+    .bind(organization_id)
+    .bind(name.trim())
+    .fetch_all(&state.db)
+    .await
+    .map_err(|error| error.to_string())?;
+    match ids.as_slice() {
+        [id] => Ok(*id),
+        [] => Err(format!("There is no project called {name}.")),
+        _ => Err(format!("Several projects are called {name}.")),
+    }
+}
+
+/// The folder of a swarm branch, taken from the repository's own list of worktrees. The main
+/// checkout is never a candidate.
+async fn worktree_of(
+    state: &AppState,
+    headers: &HeaderMap,
+    project_id: Uuid,
+    branch: &str,
+) -> Result<String, String> {
+    let query = crate::workspace::WorkspaceQuery {
+        project_id: Some(project_id.to_string()),
+        ..Default::default()
+    };
+    let response =
+        crate::workspace::list_worktrees(State(state.clone()), headers.clone(), Query(query)).await;
+    let body = check(response).await?;
+    let wanted = branch.trim().trim_start_matches("refs/heads/");
+    body["worktrees"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|entry| {
+            entry["isMain"] != json!(true)
+                && entry["branch"]
+                    .as_str()
+                    .map(|b| b.trim_start_matches("refs/heads/"))
+                    == Some(wanted)
+        })
+        .and_then(|entry| entry["path"].as_str().map(str::to_string))
+        .ok_or_else(|| format!("There is no workspace for the branch {branch}."))
+}
+
+/// The JSON of a successful response, or the error text of a failed one.
+async fn check(response: Response) -> Result<Value, String> {
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .map_err(|error| error.to_string())?;
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if status.is_success() {
+        return Ok(value);
+    }
+    let message = value["error"]
+        .as_str()
+        .or_else(|| value["message"].as_str())
+        .unwrap_or("The server refused the change.");
+    Err(message.to_string())
+}
+
+/// What the owner's client sends to answer a pending action.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ActionDecision {
+    /// `confirm` runs the action; `cancel` drops it.
+    pub decision: String,
+}
+
+/// The outcome of an answer to a pending action.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ActionOutcome {
+    pub ok: bool,
+    pub message: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm",
+    tag = "orchestrator",
+    params(
+        ("turn_id" = Uuid, Path, description = "The turn that proposed the action"),
+        ("index" = usize, Path, description = "The position of the action in the answer, from 0")
+    ),
+    request_body = ActionDecision,
+    responses(
+        (status = 200, description = "The action ran, or was dropped", body = ActionOutcome),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 404, description = "No such pending action", body = ApiError),
+        (status = 409, description = "Already answered, or too old to confirm", body = ApiError),
+        (status = 422, description = "The decision is neither confirm nor cancel", body = ApiError)
+    )
+)]
+pub async fn confirm_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((turn_id, index)): Path<(Uuid, usize)>,
+    Json(payload): Json<ActionDecision>,
+) -> Response {
+    match confirm(&state, &headers, turn_id, index, &payload.decision).await {
+        Ok(outcome) => Json(outcome).into_response(),
+        Err((status, message)) => (status, Json(json!({ "error": message }))).into_response(),
+    }
+}
+
+async fn confirm(
+    state: &AppState,
+    headers: &HeaderMap,
+    turn_id: Uuid,
+    index: usize,
+    decision: &str,
+) -> Result<ActionOutcome, (StatusCode, String)> {
+    if decision != "confirm" && decision != "cancel" {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Decide with confirm or cancel.".into(),
+        ));
+    }
+    let context = require_auth(state, headers).await.map_err(|_| {
+        (
+            StatusCode::UNAUTHORIZED,
+            "Authentication required".to_string(),
+        )
+    })?;
+    let internal =
+        |error: &dyn std::fmt::Display| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+    let not_found = || (StatusCode::NOT_FOUND, "No such pending action.".to_string());
+
+    let turn = store::get_turn(&state.db, turn_id)
+        .await
+        .map_err(|error| internal(&error))?
+        .filter(|turn| turn.organization_id == context.organization.id)
+        .ok_or_else(not_found)?;
+
+    // One answer at a time per action: a second tap or a repeated "yes" waits here, then sees the
+    // first one's outcome and is refused.
+    let mut tx = state.db.begin().await.map_err(|error| internal(&error))?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("chat_action:{turn_id}:{index}"))
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| internal(&error))?;
+
+    let events = store::list_events(&state.db, turn.id)
+        .await
+        .map_err(|error| internal(&error))?;
+    let at = |event: &super::TurnEvent| event.payload["index"].as_u64() == Some(index as u64);
+    let pending = events
+        .iter()
+        .find(|event| event.kind == "action_pending" && at(event))
+        .ok_or_else(not_found)?;
+    if events
+        .iter()
+        .any(|event| event.kind == "action_done" && at(event))
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "This action was already answered.".into(),
+        ));
+    }
+    if (Utc::now() - pending.created_at).num_seconds() > CONFIRM_WINDOW_SECONDS {
+        return Err((
+            StatusCode::CONFLICT,
+            "This action is too old to confirm. Ask again.".into(),
+        ));
+    }
+    let action: ServerAction = serde_json::from_value(pending.payload["action"].clone())
+        .map_err(|error| internal(&error))?;
+
+    let (ok, message) = if decision == "cancel" {
+        (true, format!("Dropped: {}.", action.describe()))
+    } else {
+        match run_action(state, headers, context.organization.id, &action).await {
+            Ok(message) => (true, message),
+            Err(message) => (false, message),
+        }
+    };
+    store::append_event(
+        &state.db,
+        turn.id,
+        "action_done",
+        &json!({
+            "turn_id": turn.id,
+            "index": index,
+            "action": action.describe(),
+            "ok": ok,
+            "message": message,
+            "cancelled": decision == "cancel",
+        }),
+    )
+    .await
+    .map_err(|error| internal(&error))?;
+    tx.commit().await.map_err(|error| internal(&error))?;
+    Ok(ActionOutcome { ok, message })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_reads_the_server_actions_and_leaves_the_others_to_the_window() {
+        let answer = "Done.\n\
+            ACTION: {\"do\":\"stop_workers\",\"project\":\"Alpha\"}\n\
+            - `ACTION: {\"do\":\"merge_branch\",\"project\":\"Alpha\",\"branch\":\"work/ab/task-x\"}`\n\
+            ACTION: {\"do\":\"add_goal\",\"project\":\"Alpha\",\"title\":\"Ship\"}\n\
+            ACTION: {\"do\":\"approve\",\"title\":\"Deploy\"}";
+        assert_eq!(
+            read_actions(answer),
+            vec![
+                ServerAction::StopWorkers {
+                    project: "Alpha".into()
+                },
+                ServerAction::MergeBranch {
+                    project: "Alpha".into(),
+                    branch: "work/ab/task-x".into()
+                },
+                ServerAction::Approve {
+                    title: "Deploy".into()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_inside_a_code_fence_is_only_text() {
+        let answer = "Example:\n```\nACTION: {\"do\":\"stop_workers\",\"project\":\"Alpha\"}\n```";
+        assert!(read_actions(answer).is_empty());
+    }
+
+    #[test]
+    fn only_stopping_workers_runs_without_a_confirmation() {
+        assert!(!ServerAction::StopWorkers {
+            project: "A".into()
+        }
+        .needs_confirmation());
+        for action in [
+            ServerAction::MergeBranch {
+                project: "A".into(),
+                branch: "b".into(),
+            },
+            ServerAction::DiscardBranch {
+                project: "A".into(),
+                branch: "b".into(),
+            },
+            ServerAction::Approve { title: "t".into() },
+            ServerAction::Reject { title: "t".into() },
+        ] {
+            assert!(action.needs_confirmation(), "{action:?}");
+        }
+    }
+
+    #[test]
+    fn a_confirmation_names_the_action_and_what_it_touches() {
+        let text = ServerAction::MergeBranch {
+            project: "Alpha".into(),
+            branch: "work/ab/task-x".into(),
+        }
+        .describe();
+        assert!(
+            text.contains("work/ab/task-x") && text.contains("Alpha") && text.contains("Merge")
+        );
+    }
+
+    #[test]
+    fn a_malformed_or_unknown_line_is_ignored() {
+        let answer = "ACTION: {\"do\":\"merge_branch\",\"project\":\"A\"}\nACTION: not json\nACTION: {\"do\":\"format_disk\"}";
+        assert!(read_actions(answer).is_empty());
+    }
+}

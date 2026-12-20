@@ -14,7 +14,6 @@ const api = vi.hoisted(() => ({
   updateTask: vi.fn(async () => ({})),
   deleteTask: vi.fn(async () => ({})),
   getRuns: vi.fn(),
-  stopRun: vi.fn(async () => ({})),
 }));
 vi.mock('./apiClient', async (orig) => ({ ...(await orig<typeof import('./apiClient')>()), api }));
 
@@ -105,15 +104,3 @@ test('a card moves or goes by its exact title, and two with the same title are l
   expect(api.deleteTask).not.toHaveBeenCalled();
 });
 
-test('stopping the workers stops only the live runs of that project', async () => {
-  api.getRuns.mockResolvedValue({
-    runs: [
-      { id: 'r1', projectId: 'p1', status: 'running' },
-      { id: 'r2', projectId: 'p1', status: 'succeeded' },
-      { id: 'r3', projectId: 'p2', status: 'running' },
-      { id: 'r4', projectId: 'p1', status: 'queued' },
-    ],
-  });
-  await runAction({ do: 'stop_workers', project: 'shop' }, [project], []);
-  expect(api.stopRun.mock.calls.map((call) => call[0]).sort()).toEqual(['r1', 'r4']);
-});

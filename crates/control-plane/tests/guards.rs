@@ -339,6 +339,93 @@ async fn two_launches_on_a_folder_not_indexed_yet_both_succeed() {
 
 guarded_test! {
 #[tokio::test]
+async fn a_pending_chat_action_runs_only_when_its_owner_confirms_once() {
+    use kepler_control_plane::orchestrator::chat::store;
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let other = server.register().await;
+    let work = server.work(&owner).await;
+    let (_, me) = server
+        .call(Method::GET, "/api/v1/auth/me", Some(&owner.token), Value::Null)
+        .await;
+    let organization: Uuid = text(&me["organization"]["id"]).parse().expect("organization id");
+    let project: Uuid = work.project.parse().expect("project id");
+
+    // A pending approval, and a turn of the Orchestrator that proposed to approve it.
+    let title = format!("Deploy {}", Uuid::new_v4());
+    let (status, created) = server
+        .post(
+            "/api/v1/approvals",
+            &owner,
+            json!({ "title": title, "resource": "svc", "type": "deployment", "riskLevel": "low", "projectId": work.project }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let approval_id = text(&created["approval"]["id"]);
+
+    let agent: Uuid = sqlx::query_scalar("SELECT id FROM agent_registrations WHERE organization_id = $1 LIMIT 1")
+        .bind(organization).fetch_one(&server.state.db).await.expect("an agent of the organization");
+    let turn = store::create_turn(
+        &server.state.db, Uuid::new_v4(), organization, Some(project), None, agent, "assistant", "", chrono::Utc::now(),
+    )
+    .await
+    .expect("turn");
+    let action = json!({ "do": "approve", "title": title });
+    for index in 0..3 {
+        store::append_event(
+            &server.state.db, turn.id, "action_pending",
+            &json!({ "turn_id": turn.id, "index": index, "action": action, "description": "x" }),
+        )
+        .await
+        .expect("event");
+    }
+    let confirm = |who: &Account, index: u32, decision: &str| {
+        let path = format!("/api/v1/orchestrator/turns/{}/actions/{index}/confirm", turn.id);
+        let body = json!({ "decision": decision });
+        let who_token = who.token.clone();
+        let server = &server;
+        async move { server.call(Method::POST, &path, Some(&who_token), body).await }
+    };
+
+    // Another organization cannot see the action, let alone run it; nothing changes.
+    let (status, _) = confirm(&other, 0, "confirm").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, list) = server.call(Method::GET, "/api/v1/approvals", Some(&owner.token), Value::Null).await;
+    assert!(list.to_string().contains("pending"), "{list}");
+
+    // A word that is neither confirm nor cancel does nothing.
+    let (status, _) = confirm(&owner, 0, "maybe").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Cancel drops it without touching the request.
+    let (status, value) = confirm(&owner, 1, "cancel").await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let state: String = sqlx::query_scalar("SELECT status FROM approvals WHERE id = $1::uuid")
+        .bind(&approval_id).fetch_one(&server.state.db).await.expect("status");
+    assert_eq!(state, "pending");
+
+    // Confirm runs the action with the owner's permissions, and only once.
+    let (status, value) = confirm(&owner, 0, "confirm").await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["ok"], true, "{value}");
+    let state: String = sqlx::query_scalar("SELECT status FROM approvals WHERE id = $1::uuid")
+        .bind(&approval_id).fetch_one(&server.state.db).await.expect("status");
+    assert_eq!(state, "approved");
+    let (status, _) = confirm(&owner, 0, "confirm").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A confirmation that comes too late is refused, and the action stays unrun.
+    sqlx::query("UPDATE orchestrator_events SET created_at = now() - interval '2 hours' WHERE turn_id = $1 AND payload->>'index' = '2'")
+        .bind(turn.id).execute(&server.state.db).await.expect("age");
+    let (status, _) = confirm(&owner, 2, "confirm").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn the_workflow_queue_is_closed_to_other_organizations() {
     let Some(server) = server().await else {
         return;
