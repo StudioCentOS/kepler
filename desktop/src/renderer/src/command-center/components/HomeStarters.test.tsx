@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AgentRow } from '../agentStatus';
-import { HomeStarters, STARTERS, WorkingNow, liveRows, workLabel, workingSummary } from './HomeStarters';
+import { HomeStarters, STARTERS, WorkingNow, liveRows, projectLiveText, workLabel, workingSummary } from './HomeStarters';
 
 const row = (key: string, state: AgentRow['state'], at: string, detail = ''): AgentRow => ({
   key,
@@ -35,6 +35,15 @@ describe('what is running, on the first screen', () => {
     expect(workingSummary(1, 0)).toBe('1 working');
     expect(workingSummary(0, 2)).toBe('2 need you');
     expect(workingSummary(3, 1)).toBe('1 needs you · 3 working');
+  });
+
+  it('says in words what a project is doing, and nothing when it is quiet', () => {
+    const mine = (key: string, state: AgentRow['state'], projectId: string): AgentRow => ({ ...row(key, state, 't'), projectId });
+    const rows = [mine('a', 'working', 'p1'), mine('b', 'working', 'p1'), mine('c', 'needs_you', 'p1'), mine('d', 'done', 'p1'), mine('e', 'working', 'p2')];
+    expect(projectLiveText(rows, 'p1')).toBe('1 needs you · 2 working');
+    expect(projectLiveText(rows, 'p2')).toBe('1 working');
+    expect(projectLiveText(rows, 'p3')).toBe('');
+    expect(projectLiveText(rows, '')).toBe('');
   });
 
   it('renders nothing when nothing runs', () => {

@@ -50,6 +50,8 @@ import {
 } from '../apiClient';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
 import { PlanDecisionCard } from './PlanDecisionCard';
+import { PlanCompare } from './PlanCompare';
+import { ResultActions } from './ResultActions';
 import { TaskProgressHeader } from './TaskProgressHeader';
 import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
@@ -508,6 +510,8 @@ export interface LaunchedTask {
   summary?: string;
   /** The run these tasks belong to, so the card can follow what happens after the launch. */
   runId?: string;
+  /** Set when the plan was run by several models to compare: which one worked on this task. */
+  model?: string;
 }
 
 /** Where the work is, or why it failed: the two things the owner needs from a finished task. */
@@ -572,6 +576,41 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
   }, [pending, key, save]);
 
   return [tasks, save];
+}
+
+/** One column per model that ran the same plan, each with what to do with its branch. */
+export function CompareResults({ tasks, projectId }: { tasks: LaunchedTask[]; projectId?: string }): ReactElement {
+  const models = [...new Set(tasks.map((task) => task.model).filter((model): model is string => Boolean(model)))];
+  const label = (status: string): string => (status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Working');
+  return (
+    <section className="kp-compare" aria-label="The same plan, run by different models">
+      <p className="kp-compare-hint">Same plan, {models.length} models. Look at both, merge the one you prefer, discard the other.</p>
+      <div className="kp-compare-grid">
+        {models.map((model) => {
+          const mine = tasks.filter((task) => task.model === model);
+          const status = mine.some((task) => task.status === 'failed') ? 'failed' : mine.every((task) => task.status === 'done') ? 'done' : 'running';
+          return (
+            <article className="kp-compare-col" key={model}>
+              <header className="kp-compare-head">
+                <b title={model}>{model}</b>
+                <span className="kp-decision-status" data-status={status}>{label(status)}</span>
+              </header>
+              {mine.map((task) => {
+                const branch = taskBranch(task);
+                return (
+                  <div className="kp-compare-task" key={task.taskId}>
+                    <p>{task.title}</p>
+                    {taskOutcome(task) && <p className="kp-decision-outcome">{taskOutcome(task)}</p>}
+                    {task.status === 'done' && branch && <ResultActions projectId={projectId} branch={branch} />}
+                  </div>
+                );
+              })}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 /** The approval of a plan: nothing runs until this button is pressed, and the outcome stays on the card. */
@@ -725,10 +764,12 @@ function ArtifactCard({
   }
 
   if (artifact.kind === 'plan' && artifact.orders?.length) {
+    const comparing = launched.some((task) => task.model);
     return (
       <>
         <TaskProgressHeader tasks={launched} />
-        <PlanDecisionCard
+        {comparing && <CompareResults tasks={launched} projectId={projectId} />}
+        {!comparing && <PlanDecisionCard
           orders={artifact.orders}
           verticals={verticals}
           progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t) }))}
@@ -736,16 +777,25 @@ function ArtifactCard({
           projectId={projectId}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
           action={
-            <PlanLaunch
-              projectId={projectId}
-              goal={artifact.steps?.[0]?.title ?? artifact.title}
-              orders={artifact.orders}
-              autoLaunch={autoLaunch && launched.length === 0 && !runId}
-              onLaunched={setLaunched}
-              onToast={onToast}
-            />
+            <>
+              <PlanLaunch
+                projectId={projectId}
+                goal={artifact.steps?.[0]?.title ?? artifact.title}
+                orders={artifact.orders}
+                autoLaunch={autoLaunch && launched.length === 0 && !runId}
+                onLaunched={setLaunched}
+                onToast={onToast}
+              />
+              <PlanCompare
+                projectId={projectId}
+                goal={artifact.steps?.[0]?.title ?? artifact.title}
+                orders={artifact.orders}
+                onLaunched={setLaunched}
+                onToast={onToast}
+              />
+            </>
           }
-        />
+        />}
       </>
     );
   }
