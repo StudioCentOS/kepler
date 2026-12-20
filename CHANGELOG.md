@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Changed
+
+- The chat opens in "Direct with the CLI" by default: the CLI you pick (Claude Code, Codex, OpenCode and the others) is the conversation. Its screen streams in the thread, your next messages go to the same session, a question it asks becomes buttons (yes, no, enter, escape, up, down), and the conversation survives a reload. "Kepler Orchestrator" stays one tap away in the same menu.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added
