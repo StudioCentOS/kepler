@@ -1,4 +1,4 @@
-# Checks every push to main and every pull request on StudioCentOS/kepler.
+# Checks every push to main and dev and every pull request on StudioCentOS/kepler.
 #
 # The jobs run on GitHub-hosted runners: one clean VM per job, in parallel, so the queue drains in
 # minutes. Builds are cold, so the Rust jobs get the runner's four cores.
@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
