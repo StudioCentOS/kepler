@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Removed
+
+- Dated audit reports and screenshots under `docs/audit` (the market audit that `SECURITY.md` cites stays), `docs/outcomes`, `docs/research`, the six-vertical `config/roles` and `config/verticals` files that the twelve verticals in `agents/models.rs` replaced, `scripts/start-orchestrator.sh`, and two client modules nothing imported (`modelChoices`, `backgroundTasks`). `docs/audit/RUST-ONLY-PLAN.md` now says where the Rust-only work really stands: the Node server is already gone.
+
 ### Added
 
 - The Orchestrator can now stop workers, merge or discard a result branch, and approve or reject a request on its own, from the chat. The server runs these, so they work for any client, with or without a window (a voice client, a script). Stopping runs at once. Merge, discard, approve and reject wait for you: the answer shows a card with Confirm and Cancel, and nothing runs until your own session confirms it (a confirmation is good once, for ten minutes, and text the model read cannot give it). Migration 0079 widens the allowed event kinds of the chat turn; it only adds two values.
