@@ -14,7 +14,7 @@ use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
     response::sse::{Event, KeepAlive, Sse},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use futures::stream::{Stream, StreamExt};
@@ -63,6 +63,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/agents/{agent_id}/messages/{turn_id}/events",
             get(list_turn_events),
+        )
+        .route(
+            "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm",
+            post(super::actions::confirm_action),
         )
 }
 
@@ -393,6 +397,7 @@ pub(crate) async fn begin_turn(
         project_root,
         conversation_id,
         user_turn_id: user_turn.id,
+        headers: headers.clone(),
         tx,
     };
     tokio::spawn(background.run());
@@ -549,6 +554,8 @@ struct BackgroundTurn {
     project_root: Option<std::path::PathBuf>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
+    /// Who sent the turn: the actions of the answer run with these permissions.
+    headers: HeaderMap,
     tx: mpsc::Sender<(String, Value)>,
 }
 
@@ -617,6 +624,8 @@ impl BackgroundTurn {
             return;
         }
         self.finish(turn_id, &answer).await;
+
+        self.run_actions(turn_id, &answer).await;
 
         let plan = self.plan(turn_id, &answer).await;
         let dispatched = self.dispatch(turn_id, &plan).await;
@@ -769,6 +778,48 @@ impl BackgroundTurn {
                 .await;
                 0
             }
+        }
+    }
+
+    /// Runs the answer's server actions. Stopping workers runs now; the rest is recorded as pending
+    /// and waits for the owner's own client to confirm it.
+    async fn run_actions(&self, turn_id: Uuid, answer: &str) {
+        for (index, action) in super::actions::read_actions(answer).into_iter().enumerate() {
+            if action.needs_confirmation() {
+                self.note(
+                    "action_pending",
+                    json!({
+                        "turn_id": turn_id,
+                        "index": index,
+                        "action": action,
+                        "description": action.describe(),
+                    }),
+                )
+                .await;
+                continue;
+            }
+            let (ok, message) = match super::actions::run_action(
+                &self.state,
+                &self.headers,
+                self.organization_id,
+                &action,
+            )
+            .await
+            {
+                Ok(message) => (true, message),
+                Err(message) => (false, message),
+            };
+            self.note(
+                "action_done",
+                json!({
+                    "turn_id": turn_id,
+                    "index": index,
+                    "action": action.describe(),
+                    "ok": ok,
+                    "message": message,
+                }),
+            )
+            .await;
         }
     }
 
