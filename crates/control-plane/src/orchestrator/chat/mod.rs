@@ -10,6 +10,7 @@ mod board;
 pub mod claude;
 pub mod codex;
 pub mod context;
+mod examples;
 pub mod model;
 pub mod opencode;
 pub mod options;

@@ -350,6 +350,14 @@ pub(crate) async fn begin_turn(
         },
         None => system_prompt,
     };
+    // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
+    let system_prompt = match payload.project_id {
+        Some(project_id) => match super::examples::load(&state.db, project_id, content).await {
+            Some(examples) => format!("{system_prompt}\n\n{examples}"),
+            None => system_prompt,
+        },
+        None => system_prompt,
+    };
     // The approved Brain notes of the owner, the project, its team and the agent answering.
     let speaker = persona.as_ref().map_or(agent_id, |persona| persona.id);
     let system_prompt = match payload.project_id {
@@ -827,6 +835,9 @@ pub async fn ask_for_plan(
     }
     if let Some(team) = super::roster::load(&state.db, project_id).await {
         system_prompt = format!("{system_prompt}\n\n{team}");
+    }
+    if let Some(examples) = super::examples::load(&state.db, project_id, prompt).await {
+        system_prompt = format!("{system_prompt}\n\n{examples}");
     }
     if let Some(notes) = crate::brain::prompt::load(&state.db, project_id, Some(agent.id)).await {
         system_prompt = format!("{system_prompt}\n\n{notes}");
