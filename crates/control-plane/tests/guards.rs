@@ -300,6 +300,45 @@ async fn model_stats_return_pass_rate_per_model_and_project() {
 
 guarded_test! {
 #[tokio::test]
+async fn two_launches_on_a_folder_not_indexed_yet_both_succeed() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    let (_, me) = server
+        .call(Method::GET, "/api/v1/auth/me", Some(&owner.token), Value::Null)
+        .await;
+    let organization: Uuid = text(&me["organization"]["id"]).parse().expect("organization id");
+    let project: Uuid = work.project.parse().expect("project id");
+    let root = format!("/tmp/kepler-race-{}", Uuid::new_v4());
+    let snapshot = kepler_knowledge_engine::KnowledgeGraphSnapshot {
+        repository_root: root.clone(),
+        commit_sha: None,
+        indexed_at: chrono::Utc::now(),
+        files_indexed: 0,
+        nodes: Vec::new(),
+        edges: Vec::new(),
+    };
+    // The same folder, indexed twice at the same moment, as two launches of one plan do.
+    let (first, second) = tokio::join!(
+        server.state.knowledge.persist_snapshot(organization, Some(project), "race", &snapshot),
+        server.state.knowledge.persist_snapshot(organization, Some(project), "race", &snapshot),
+    );
+    assert!(first.is_ok(), "first: {first:?}");
+    assert!(second.is_ok(), "second: {second:?}");
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM knowledge_repositories WHERE organization_id = $1 AND root_path = $2")
+        .bind(organization)
+        .bind(&root)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("count");
+    assert_eq!(rows, 1);
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn the_workflow_queue_is_closed_to_other_organizations() {
     let Some(server) = server().await else {
         return;

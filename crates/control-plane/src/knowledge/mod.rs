@@ -205,6 +205,17 @@ impl KnowledgeStore {
         let mut tx = self.pool.begin().await?;
         let now = Utc::now();
 
+        // Two launches on a project that is not indexed yet both saw "no repository" and both
+        // inserted it: one failed on the unique key and the caller got a 502. One at a time per
+        // organization and folder; the second one then finds the row and updates it.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!(
+                "knowledge_repositories:{organization_id}:{}",
+                snapshot.repository_root
+            ))
+            .execute(&mut *tx)
+            .await?;
+
         let existing_id: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM knowledge_repositories WHERE organization_id = $1 AND root_path = $2",
         )

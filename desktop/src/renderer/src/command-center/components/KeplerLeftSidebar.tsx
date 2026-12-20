@@ -57,6 +57,7 @@ import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
+import { projectLiveText } from './HomeStarters';
 import { projectColor } from '../projectColor';
 
 export interface KeplerLeftSidebarProps {
@@ -580,6 +581,9 @@ export function KeplerLeftSidebar({
                 <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
               )}
               <span className="kp-ag-truncate">{group.name}</span>
+              {projectLiveText(agentRows, group.projectId ?? '') && (
+                <span className="kp-ag-ws-live">{projectLiveText(agentRows, group.projectId ?? '')}</span>
+              )}
               {projectState(agentRows, group.projectId ?? '') && (
                 <AttentionGlyph
                   state={projectState(agentRows, group.projectId ?? '')!}

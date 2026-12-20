@@ -58,6 +58,16 @@ export function workingSummary(working: number, waiting: number): string {
   return parts.filter(Boolean).join(' · ');
 }
 
+/** The words next to a project in the left list, or nothing when it is quiet. */
+export function projectLiveText(rows: readonly AgentRow[], projectId: string): string {
+  if (!projectId) return '';
+  const mine = rows.filter((row) => row.projectId === projectId);
+  return workingSummary(
+    mine.filter((row) => row.state === 'working').length,
+    mine.filter((row) => row.state === 'needs_you').length,
+  );
+}
+
 /** What it is doing comes first; the model or agent name is only a fallback. */
 export function workLabel(row: AgentRow): string {
   return row.detail.trim() || row.name;
