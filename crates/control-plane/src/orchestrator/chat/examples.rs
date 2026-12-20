@@ -24,8 +24,7 @@ const BUDGET: usize = 4_000;
 const COMMON: &[&str] = &[
     "that", "this", "with", "from", "have", "make", "need", "want", "please", "should", "into",
     "will", "there", "their", "about", "which", "would", "could", "also", "just", "some", "them",
-    "then", "when", "what", "your", "fare", "della", "delle", "degli", "questo", "questa", "come",
-    "dopo",
+    "then", "when", "what", "your",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,16 +59,20 @@ fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// How alike a request and a past plan are: shared words over all words of both, 0 to 1.
-fn similarity(request: &BTreeSet<String>, example: &Example) -> f64 {
+/// The words of a plan: its goal and the titles of its tasks.
+fn plan_words(example: &Example) -> BTreeSet<String> {
     let mut text = example.goal.clone();
     for task in &example.tasks {
         text.push(' ');
         text.push_str(&task.title);
     }
-    let theirs = words(&text);
-    let shared = request.intersection(&theirs).count();
-    let all = request.union(&theirs).count();
+    words(&text)
+}
+
+/// How alike a request and a past plan are: shared words over all words of both, 0 to 1.
+fn similarity(request: &BTreeSet<String>, theirs: &BTreeSet<String>) -> f64 {
+    let shared = request.intersection(theirs).count();
+    let all = request.union(theirs).count();
     if all == 0 {
         0.0
     } else {
@@ -77,14 +80,38 @@ fn similarity(request: &BTreeSet<String>, example: &Example) -> f64 {
     }
 }
 
+/// With enough plans, a word that is in more than half of them says nothing about any one (in any
+/// language), so it is left out of the comparison.
+fn too_common(candidates: &[BTreeSet<String>]) -> BTreeSet<String> {
+    if candidates.len() < 4 {
+        return BTreeSet::new();
+    }
+    let mut seen: std::collections::BTreeMap<&String, usize> = std::collections::BTreeMap::new();
+    for plan in candidates {
+        for word in plan {
+            *seen.entry(word).or_default() += 1;
+        }
+    }
+    seen.into_iter()
+        .filter(|(_, count)| *count * 2 > candidates.len())
+        .map(|(word, _)| word.clone())
+        .collect()
+}
+
 /// The plans most like the request, best first. A plan that shares no word with it is never chosen:
 /// an unrelated example would only teach the wrong shape. Equal scores keep the newer plan first.
 pub fn pick<'a>(request: &str, candidates: &'a [Example], count: usize) -> Vec<&'a Example> {
-    let wanted = words(request);
+    let theirs: Vec<BTreeSet<String>> = candidates.iter().map(plan_words).collect();
+    let common = too_common(&theirs);
+    let wanted: BTreeSet<String> = words(request).difference(&common).cloned().collect();
     let mut scored: Vec<(usize, f64, &Example)> = candidates
         .iter()
+        .zip(&theirs)
         .enumerate()
-        .map(|(position, example)| (position, similarity(&wanted, example), example))
+        .map(|(position, (example, plan))| {
+            let plan: BTreeSet<String> = plan.difference(&common).cloned().collect();
+            (position, similarity(&wanted, &plan), example)
+        })
         .filter(|(_, score, _)| *score > 0.0)
         .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -242,6 +269,24 @@ mod tests {
         assert!(picked
             .iter()
             .all(|example| example.goal != "Rotate the signing keys"));
+    }
+
+    #[test]
+    fn a_word_in_most_plans_does_not_make_a_plan_alike() {
+        let plans: Vec<Example> = [
+            "update the shared header",
+            "update the shared footer",
+            "update the shared sidebar",
+            "update the shared tests",
+            "rotate the signing keys",
+        ]
+        .into_iter()
+        .map(|goal| plan(goal, vec![task("Backend Engineering", "a task", 0)]))
+        .collect();
+        // "update" and "shared" are in four of five plans: only "signing" says anything.
+        let picked = pick("update shared signing", &plans, 3);
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].goal, "rotate the signing keys");
     }
 
     #[test]
