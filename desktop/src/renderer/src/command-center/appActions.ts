@@ -119,6 +119,7 @@ const SERVER_KINDS: readonly string[] = [
   'session_start',
   'session_send',
   'session_read',
+  'session_key',
   'session_stop',
 ];
 

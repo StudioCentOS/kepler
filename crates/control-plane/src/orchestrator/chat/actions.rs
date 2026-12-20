@@ -70,6 +70,11 @@ pub enum ServerAction {
     SessionRead {
         session: String,
     },
+    /// Presses one control key in a CLI, to answer a prompt that asks for it (a choice, a confirmation).
+    SessionKey {
+        session: String,
+        key: String,
+    },
     SessionStop {
         session: String,
     },
@@ -84,6 +89,7 @@ impl ServerAction {
                 | Self::SessionStart { .. }
                 | Self::SessionSend { .. }
                 | Self::SessionRead { .. }
+                | Self::SessionKey { .. }
                 | Self::SessionStop { .. }
         )
     }
@@ -103,6 +109,7 @@ impl ServerAction {
             Self::SessionStart { cli, project, .. } => format!("Open {cli} in {project}"),
             Self::SessionSend { session, .. } => format!("Write to the session {session}"),
             Self::SessionRead { session } => format!("Read the session {session}"),
+            Self::SessionKey { session, key } => format!("Press {key} in the session {session}"),
             Self::SessionStop { session } => format!("Close the session {session}"),
         }
     }
@@ -277,6 +284,18 @@ pub async fn run_action(
                 "{session} is {}.\n{tail}",
                 record["state"].as_str().unwrap_or("unknown")
             ))
+        }
+        ServerAction::SessionKey { session, key } => {
+            let id = session_by_name(state, organization_id, session).await?;
+            let response = crate::herdr::sessions::send_session_keys(
+                State(state.clone()),
+                headers.clone(),
+                Path(id),
+                Some(Json(json!({"key": key.trim().to_lowercase()}))),
+            )
+            .await;
+            check(response).await?;
+            Ok(format!("Pressed {key} in {session}."))
         }
         ServerAction::SessionStop { session } => {
             let id = session_by_name(state, organization_id, session).await?;
@@ -592,9 +611,10 @@ mod tests {
             ACTION: {\"do\":\"session_start\",\"cli\":\"claude-code\",\"project\":\"Alpha\"}\n\
             ACTION: {\"do\":\"session_read\",\"session\":\"fix-1\"}\n\
             ACTION: {\"do\":\"session_send\",\"session\":\"fix-1\",\"text\":\"yes\"}\n\
+            ACTION: {\"do\":\"session_key\",\"session\":\"fix-1\",\"key\":\"enter\"}\n\
             ACTION: {\"do\":\"session_stop\",\"session\":\"fix-1\"}";
         let actions = read_actions(answer);
-        assert_eq!(actions.len(), 5);
+        assert_eq!(actions.len(), 6);
         assert!(actions.iter().all(|a| !a.needs_confirmation()));
         assert_eq!(
             actions[1],

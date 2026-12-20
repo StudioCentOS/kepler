@@ -15,6 +15,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// How many half seconds a new pane gets to show its shell before an agent is started in it.
+const PANE_READY_WAIT: u32 = 20;
+
 /// How many seconds a first prompt waits for a freshly started CLI to become an active agent.
 const PROMPT_START_WAIT: u32 = 40;
 
@@ -306,7 +309,21 @@ impl Herdr {
             "pane_id": pane_id,
             "args": engine_args,
         });
-        self.request("agent.start", &params).await
+        // A pane that was just opened is not a shell yet while its prompt is still being drawn:
+        // Herdr refuses to start an agent in it. Give it a few seconds before giving up.
+        let mut waited = 0;
+        loop {
+            match self.request("agent.start", &params).await {
+                Err(error)
+                    if waited < PANE_READY_WAIT
+                        && error.to_string().contains("agent_pane_busy") =>
+                {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    waited += 1;
+                }
+                other => return other,
+            }
+        }
     }
 
     /// Read the terminal output of a pane.
