@@ -954,3 +954,19 @@
 .kp-act details { margin-top: 2px; }
 .kp-act summary { cursor: pointer; font-size: 12.5px; color: var(--cc-text-3); }
 .kp-act details p { margin: 4px 0 0; font-size: 13px; color: var(--cc-text-2); white-space: pre-wrap; }
+
+/* What to do with the work a worker finished: look, merge, throw away. */
+.kp-result { display: grid; gap: 8px; margin-top: 10px; }
+.kp-result-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kp-result-branch { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font: 12.5px var(--cc-font-mono); color: var(--cc-text-2); overflow-wrap: anywhere; }
+.kp-result .kp-decision-secondary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; }
+.kp-result .kp-decision-secondary:disabled { opacity: 0.5; cursor: default; }
+.kp-result-confirm { border-color: var(--cc-accent); }
+.kp-result-cancel { border: 0; background: none; color: var(--cc-text-2); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+.kp-result-note { margin: 0; font-size: 13.5px; color: var(--cc-text-2); }
+.kp-result-note.is-error { color: var(--cc-danger); }
+.kp-result-done { margin: 10px 0 0; font-size: 14px; color: var(--cc-ok); }
+.kp-result-changes { display: grid; gap: 6px; }
+.kp-result-changes .is-add { color: var(--cc-ok); font-weight: 600; }
+.kp-result-changes .is-del { color: var(--cc-danger); font-weight: 600; }
+.kp-result-diff { max-height: 320px; margin: 0; padding: 12px; overflow: auto; border-radius: var(--cc-radius-md, 10px); background: var(--cc-bg); font: 12px/1.5 var(--cc-font-mono); white-space: pre; }
