@@ -16,6 +16,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- When a plan runs with two models side by side, the "Task progress" bar above the columns is gone: it listed the same tasks a second time.
 - Two launches on a repository that was not indexed yet no longer collide: the second one used to fail with a database error (HTTP 502) while the first one kept running with no card in the chat.
 
 ### Changed
