@@ -6,6 +6,11 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Changed
+
+- With Claude Code selected, the chat talks to Claude Code itself: it works with its own tools in a worktree of the conversation, and its text and tool steps stream into the normal thread as soon as they exist. Later messages resume the same CLI session. Nothing shows a terminal. The other CLIs still show their own screen in the thread until their output is read the same way.
+- The chat opens in "Direct with the CLI" by default: the CLI you pick (Claude Code, Codex, OpenCode and the others) is the conversation. Its screen streams in the thread, your next messages go to the same session, a question it asks becomes buttons (yes, no, enter, escape, up, down), and the conversation survives a reload. "Kepler Orchestrator" stays one tap away in the same menu.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added

@@ -25,11 +25,11 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::claude;
 use super::codex;
 use super::model::{self, ModelConfig};
 use super::opencode;
 use super::store;
+use super::{claude, direct};
 use super::{
     ChatAttachment, ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent,
     ViolationSummary, MAX_IMAGES,
@@ -384,6 +384,49 @@ pub(crate) async fn begin_turn(
         None => system_prompt,
     };
 
+    // A direct conversation: the CLI itself answers, with its own tools, in a worktree of this
+    // conversation. The Orchestrator's instructions are not sent to it.
+    let (system_prompt, direct) = if payload.direct {
+        if !matches!(backend, Backend::Claude { .. }) {
+            return Err(ApiError::validation(
+                "Direct conversation is available for Claude Code for now.",
+            ));
+        }
+        let attached = match payload.project_id {
+            Some(project_id) => {
+                direct::repository_root(&state.db, context.organization.id, project_id).await
+            }
+            None => None,
+        };
+        let (Some(root), Some(conversation)) = (&attached, &conversation_id) else {
+            return Err(ApiError::validation(
+                "A direct conversation needs a project with a folder on this machine.",
+            ));
+        };
+        let folder = direct::worktree(root, conversation)
+            .await
+            .map_err(ApiError::validation)?;
+        let resume = history
+            .iter()
+            .any(|message| message.role == "assistant" && !message.content.trim().is_empty());
+        let notes = match payload.project_id {
+            Some(project_id) => {
+                crate::brain::prompt::load(&state.db, project_id, Some(speaker)).await
+            }
+            None => None,
+        };
+        let prompt = match notes {
+            Some(notes) => format!("{}\n\n{notes}", direct::DIRECT_PROMPT),
+            None => direct::DIRECT_PROMPT.to_string(),
+        };
+        (
+            prompt,
+            Some((folder, direct::session_for(conversation, resume))),
+        )
+    } else {
+        (system_prompt, None)
+    };
+
     let (tx, rx) = mpsc::channel::<(String, Value)>(64);
     let background = BackgroundTurn {
         state: (*state).clone(),
@@ -395,6 +438,7 @@ pub(crate) async fn begin_turn(
         history,
         backend,
         project_root,
+        direct,
         conversation_id,
         user_turn_id: user_turn.id,
         headers: headers.clone(),
@@ -552,6 +596,8 @@ struct BackgroundTurn {
     backend: Backend,
     /// The folder the model may read, when it is Claude and the project has one here.
     project_root: Option<std::path::PathBuf>,
+    /// A direct conversation: the worktree the CLI works in and the CLI session it keeps.
+    direct: Option<(std::path::PathBuf, claude::Session)>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
@@ -603,6 +649,12 @@ impl BackgroundTurn {
         let mut answer = String::new();
         while let Some(chunk) = stream.next().await {
             match chunk {
+                Ok(text) if claude::tool_step(&text).is_some() => {
+                    if let Some(step) = claude::tool_step(&text) {
+                        self.send("tool", json!({"turn_id": turn_id, "step": step}))
+                            .await;
+                    }
+                }
                 Ok(text) => {
                     answer.push_str(&text);
                     // Live tokens are not one database row each: the assembled answer is written
@@ -625,10 +677,15 @@ impl BackgroundTurn {
         }
         self.finish(turn_id, &answer).await;
 
-        self.run_actions(turn_id, &answer).await;
-
-        let plan = self.plan(turn_id, &answer).await;
-        let dispatched = self.dispatch(turn_id, &plan).await;
+        // A direct answer is the CLI talking to the owner: it holds no orders and no actions.
+        let (plan, dispatched) = if self.direct.is_some() {
+            (None, 0)
+        } else {
+            self.run_actions(turn_id, &answer).await;
+            let plan = self.plan(turn_id, &answer).await;
+            let dispatched = self.dispatch(turn_id, &plan).await;
+            (plan, dispatched)
+        };
 
         let done = json!({
             "turn_id": turn_id,
@@ -641,6 +698,26 @@ impl BackgroundTurn {
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
+        if let (Some((folder, session)), Backend::Claude { family, effort }) =
+            (&self.direct, &self.backend)
+        {
+            let (stream, model) = claude::open_direct(
+                family,
+                effort.as_deref(),
+                &self.system_prompt,
+                &self.history,
+                folder,
+                *session,
+            )
+            .await?;
+            return Ok((
+                Box::pin(stream),
+                AnsweredBy::Claude {
+                    family: family.clone(),
+                    model,
+                },
+            ));
+        }
         match &self.backend {
             Backend::Endpoint(config) => {
                 let stream = model::open_stream(config, &self.system_prompt, &self.history).await?;

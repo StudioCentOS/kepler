@@ -11,6 +11,7 @@ mod board;
 pub mod claude;
 pub mod codex;
 pub mod context;
+mod direct;
 mod examples;
 pub mod model;
 pub mod opencode;
@@ -68,6 +69,10 @@ pub struct CreateMessagePayload {
     /// Images the owner attached to this message. Only the models that can see read them.
     #[serde(default)]
     pub attachments: Vec<ChatAttachment>,
+    /// Talk to the chosen CLI itself: it works with its own tools in a worktree of its own and the
+    /// Orchestrator's prompt and plan reading stay out of the way. Only Claude Code answers so for now.
+    #[serde(default)]
+    pub direct: bool,
 }
 
 /// The image formats a model can be shown, and how many one message may carry.

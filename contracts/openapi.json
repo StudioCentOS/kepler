@@ -30185,6 +30185,10 @@
             ],
             "description": "Which conversation this message belongs to. The model sees only that conversation; without it\nthe message joins the project's single thread."
           },
+          "direct": {
+            "type": "boolean",
+            "description": "Talk to the chosen CLI itself: it works with its own tools in a worktree of its own and the\nOrchestrator's prompt and plan reading stay out of the way. Only Claude Code answers so for now."
+          },
           "effort": {
             "type": [
               "string",
