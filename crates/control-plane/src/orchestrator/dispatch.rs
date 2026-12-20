@@ -308,19 +308,21 @@ fn run_branch_prefix(kind: &str, run_id: Uuid) -> String {
     format!("{kind}/{short}")
 }
 
+/// The directory that holds one sub-directory per run, outside any repository.
+pub(crate) fn worktree_base() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("KEPLER_WORKTREE_ROOT") {
+        return Some(PathBuf::from(root));
+    }
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/kepler/worktrees"))
+}
+
 /// Where the worktrees live: outside the repository, one directory per run.
 fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
-    if let Some(root) = std::env::var_os("KEPLER_WORKTREE_ROOT") {
-        return Ok(PathBuf::from(root).join(run_id.to_string()));
-    }
-    match std::env::var_os("HOME") {
-        Some(home) => Ok(PathBuf::from(home)
-            .join(".cache/kepler/worktrees")
-            .join(run_id.to_string())),
-        None => Err(ApiError::validation(
-            "HOME is not set, so the worktree root cannot be chosen.",
-        )),
-    }
+    worktree_base()
+        .map(|base| base.join(run_id.to_string()))
+        .ok_or_else(|| {
+            ApiError::validation("HOME is not set, so the worktree root cannot be chosen.")
+        })
 }
 
 async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, ApiError> {

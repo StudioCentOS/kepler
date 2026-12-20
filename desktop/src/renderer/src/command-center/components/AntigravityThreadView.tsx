@@ -511,11 +511,16 @@ export interface LaunchedTask {
 }
 
 /** Where the work is, or why it failed: the two things the owner needs from a finished task. */
+/** The branch a worker left, read from the summary the control plane writes. */
+export function taskBranch(task: LaunchedTask): string | undefined {
+  return /branch=Some\("([^"]+)"\)/.exec(task.summary ?? '')?.[1];
+}
+
 export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
   if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
-  const branch = /branch=Some\("([^"]+)"\)/.exec(summary)?.[1];
-  return task.status === 'done' && branch ? `branch ${branch}, not merged` : '';
+  // A finished branch is shown by the card with the buttons for it, not repeated here.
+  return '';
 }
 
 function readLaunched(key: string): LaunchedTask[] {
@@ -726,8 +731,9 @@ function ArtifactCard({
         <PlanDecisionCard
           orders={artifact.orders}
           verticals={verticals}
-          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t) }))}
+          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t) }))}
           runId={runId}
+          projectId={projectId}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
           action={
             <PlanLaunch

@@ -3,11 +3,14 @@ import { CheckCircle2, ChevronRight, FileText } from 'lucide-react';
 import type { EngineeringVertical } from '../../../../shared/commandCenter';
 import { readOrder } from '../planOrders';
 import { AgentFace } from './AgentFace';
+import { ResultActions } from './ResultActions';
 import { RunActivityPanel } from './RunActivityPanel';
 
 export interface PlanProgress {
   status: string;
   outcome: string;
+  /** The branch a finished worker left, when it left one. */
+  branch?: string;
 }
 
 interface PlanDecisionCardProps {
@@ -19,6 +22,8 @@ interface PlanDecisionCardProps {
   onAskChange?: (note: string) => void;
   /** The run this plan started, when it did: its workers, evidence and review follow in the card. */
   runId?: string;
+  /** The project the branches belong to, for merging or discarding them from here. */
+  projectId?: string;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -46,7 +51,7 @@ export function withInlineCode(text: string): ReactNode[] {
 }
 
 /** A plan as a decision: what will change, who does it, how it is checked, and one button. */
-export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId }: PlanDecisionCardProps): ReactElement {
+export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId, projectId }: PlanDecisionCardProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
   const launched = progress.length > 0;
@@ -73,6 +78,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                 </div>
                 <p className="kp-decision-goal">{withInlineCode(order.goal)}</p>
                 {now?.outcome && <p className="kp-decision-outcome">{now.outcome}</p>}
+                {now?.status === 'done' && now.branch && <ResultActions projectId={projectId} branch={now.branch} />}
                 <div className="kp-decision-facts">
                   {order.files.map((file) => (
                     <span key={file} className="kp-decision-fact"><FileText size={13} aria-hidden="true" />{file}</span>
