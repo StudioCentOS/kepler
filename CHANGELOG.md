@@ -6,6 +6,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-20
+
 ### Added
 
 - The Orchestrator drives coding CLIs from the chat: `session_start` opens one of the CLIs the owner already has a subscription for (Claude Code, Codex, OpenCode, Gemini and the rest of the catalog) in a terminal that stays alive, `session_send` types into it, `session_read` says whether it is working, waiting for the owner or done and shows its last lines, `session_stop` closes it. A session can be named by id, title, project or "latest". Proved with a real OpenCode on a free model: it fixed a bug in its own worktree, and the state survived a server restart.
