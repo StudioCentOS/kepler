@@ -11,6 +11,10 @@ const api = vi.hoisted(() => ({
   getTasks: vi.fn(),
   createTask: vi.fn(async () => ({})),
   createGoal: vi.fn(async () => ({})),
+  updateTask: vi.fn(async () => ({})),
+  deleteTask: vi.fn(async () => ({})),
+  getRuns: vi.fn(),
+  stopRun: vi.fn(async () => ({})),
 }));
 vi.mock('./apiClient', async (orig) => ({ ...(await orig<typeof import('./apiClient')>()), api }));
 
@@ -85,4 +89,31 @@ test('a goal is written once', async () => {
   api.getGoals.mockResolvedValue({ goals: [] });
   await runAction({ do: 'add_goal', project: 'shop', title: 'Ship safely', text: 'why' }, [project], []);
   expect(api.createGoal).toHaveBeenCalledWith({ projectId: 'p1', title: 'Ship safely', description: 'why' });
+});
+
+test('a card moves or goes by its exact title, and two with the same title are left alone', async () => {
+  api.getTasks.mockResolvedValue({ tasks: [{ id: 't1', projectId: 'p1', title: 'Fix login' }, { id: 't2', projectId: 'p2', title: 'Fix login' }] });
+  await runAction({ do: 'move_task', project: 'shop', title: 'fix login', status: 'done' }, [project], []);
+  expect(api.updateTask).toHaveBeenCalledWith('t1', { status: 'done' });
+  await runAction({ do: 'delete_task', project: 'shop', title: 'Fix login' }, [project], []);
+  expect(api.deleteTask).toHaveBeenCalledWith('t1');
+  await expect(runAction({ do: 'move_task', project: 'shop', title: 'Nope', status: 'done' }, [project], [])).rejects.toThrow('no card called');
+
+  api.getTasks.mockResolvedValue({ tasks: [{ id: 't1', projectId: 'p1', title: 'Twin' }, { id: 't3', projectId: 'p1', title: 'twin' }] });
+  api.deleteTask.mockClear();
+  await expect(runAction({ do: 'delete_task', project: 'shop', title: 'Twin' }, [project], [])).rejects.toThrow('2 cards');
+  expect(api.deleteTask).not.toHaveBeenCalled();
+});
+
+test('stopping the workers stops only the live runs of that project', async () => {
+  api.getRuns.mockResolvedValue({
+    runs: [
+      { id: 'r1', projectId: 'p1', status: 'running' },
+      { id: 'r2', projectId: 'p1', status: 'succeeded' },
+      { id: 'r3', projectId: 'p2', status: 'running' },
+      { id: 'r4', projectId: 'p1', status: 'queued' },
+    ],
+  });
+  await runAction({ do: 'stop_workers', project: 'shop' }, [project], []);
+  expect(api.stopRun.mock.calls.map((call) => call[0]).sort()).toEqual(['r1', 'r4']);
 });

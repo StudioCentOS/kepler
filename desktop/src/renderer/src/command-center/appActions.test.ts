@@ -93,3 +93,16 @@ test('the launch action takes no arguments and is read from an answer', () => {
   const { actions } = splitActions('ACTION: {"do":"launch"}');
   expect(actions).toEqual([{ do: 'launch' }]);
 });
+
+test('moving, deleting and stopping are read, and a delete waits for the owner', () => {
+  const move = readAction('{"do":"move_task","project":"shop","title":"Fix login","status":"in_review"}');
+  expect(move).toEqual({ do: 'move_task', project: 'shop', title: 'Fix login', status: 'in_review' });
+  expect(needsConfirmation(move!)).toBe(false);
+  expect(readAction('{"do":"move_task","project":"shop","title":"Fix login","status":"archived"}')).toBeNull();
+  const remove = readAction('{"do":"delete_task","project":"shop","title":"Fix login"}');
+  expect(needsConfirmation(remove!)).toBe(true);
+  expect(describeAction(remove!)).toBe('Delete the card “Fix login” from the Task board of shop');
+  const stop = readAction('{"do":"stop_workers","project":"shop"}');
+  expect(summarizeAction(stop!)).toBe('Workers of shop stopped');
+  expect(readAction('{"do":"stop_workers"}')).toBeNull();
+});

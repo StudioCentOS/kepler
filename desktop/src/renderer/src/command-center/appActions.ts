@@ -2,7 +2,7 @@
 // them in chat they run directly, through the same calls as the buttons; only human-first automations wait
 // for the owner's confirmation. Automations that are not human-first launch through the Orchestrator so the
 // CEO can judge and check every run.
-import type { EngineeringVertical, Project, TeamAssignableAgent } from '../../../shared/commandCenter';
+import type { EngineeringVertical, Project, TaskStatus, TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { teamMembers } from './teamChoice';
@@ -13,6 +13,9 @@ export type AppAction =
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
   | { do: 'add_task'; project: string; title: string; text?: string; agent?: string; goal?: string; priority?: 'critical' | 'high' | 'medium' | 'low' }
   | { do: 'launch' }
+  | { do: 'move_task'; project: string; title: string; status: TaskStatus }
+  | { do: 'delete_task'; project: string; title: string }
+  | { do: 'stop_workers'; project: string }
   | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
@@ -21,6 +24,7 @@ export type AppAction =
 const MAX_ACTIONS = 40;
 const MAX_SHAPES = 60;
 const DEFAULT_BUDGET_CENTS = 5000;
+const TASK_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
 const SHAPE_KINDS: ReadonlyArray<BoardShape['kind']> = ['box', 'ellipse', 'diamond', 'note', 'section', 'text', 'arrow', 'table'];
 
 function shapes(value: unknown): BoardShape[] {
@@ -66,6 +70,17 @@ export function readAction(json: string): AppAction | null {
     }
     case 'launch':
       return { do: 'launch' };
+    case 'move_task': {
+      const title = text(raw.title, 200);
+      const status = TASK_STATUSES.find((value) => value === raw.status);
+      return project && title && status ? { do: 'move_task', project, title, status } : null;
+    }
+    case 'delete_task': {
+      const title = text(raw.title, 200);
+      return project && title ? { do: 'delete_task', project, title } : null;
+    }
+    case 'stop_workers':
+      return project ? { do: 'stop_workers', project } : null;
     case 'add_goal': {
       const title = text(raw.title, 200);
       return project && title ? { do: 'add_goal', project, title, text: text(raw.text) || undefined } : null;
@@ -122,6 +137,12 @@ export function summarizeAction(action: AppAction): string {
       return `Card in ${action.project}: “${action.title}”${action.agent ? ` for ${action.agent}` : ''}`;
     case 'launch':
       return 'Workers started on the plan';
+    case 'move_task':
+      return `Card in ${action.project}: “${action.title}” moved to ${action.status.replace('_', ' ')}`;
+    case 'delete_task':
+      return `Card in ${action.project}: “${action.title}” deleted`;
+    case 'stop_workers':
+      return `Workers of ${action.project} stopped`;
     case 'add_goal':
       return `Goal in ${action.project}: “${action.title}”`;
     default:
@@ -161,6 +182,12 @@ export function describeAction(action: AppAction): string {
       return `Add the card “${action.title}” to the Task board of ${action.project}${action.agent ? `, for ${action.agent}` : ''}${action.goal ? `, under the goal “${action.goal}”` : ''}`;
     case 'launch':
       return 'Start the workers of this plan';
+    case 'move_task':
+      return `Move the card “${action.title}” of ${action.project} to ${action.status.replace('_', ' ')}`;
+    case 'delete_task':
+      return `Delete the card “${action.title}” from the Task board of ${action.project}`;
+    case 'stop_workers':
+      return `Stop every worker that is running in ${action.project}`;
     case 'add_goal':
       return `Add the goal “${action.title}” to ${action.project}`;
     case 'add_automation': {
@@ -172,9 +199,9 @@ export function describeAction(action: AppAction): string {
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Only a human-first automation waits for the owner's confirmation click; everything else runs directly. */
+/** A human-first automation and a deleted card wait for the owner's confirmation click; everything else runs directly. */
 export function needsConfirmation(action: AppAction): boolean {
-  return action.do === 'add_automation' && action.human_first === true;
+  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task';
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
@@ -235,6 +262,16 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     if (!held) {
       await api.createTask({ projectId: project.id, title: action.title, description: action.text ?? '', status: 'todo', priority: action.priority ?? 'medium', assigneeAgentId: agent?.id, goalId: goal?.id });
     }
+  } else if (action.do === 'move_task' || action.do === 'delete_task') {
+    const cards = (await api.getTasks()).tasks.filter((task) => task.projectId === project.id && same(task.title, action.title));
+    if (cards.length === 0) throw new Error(`There is no card called ${action.title} in ${project.name}.`);
+    // Two cards with the same title: touching one by guess could change the wrong one.
+    if (cards.length > 1) throw new Error(`${cards.length} cards in ${project.name} are called ${action.title}. Use the board.`);
+    if (action.do === 'move_task') await api.updateTask(cards[0]!.id, { status: action.status });
+    else await api.deleteTask(cards[0]!.id);
+  } else if (action.do === 'stop_workers') {
+    const live = (await api.getRuns()).runs.filter((run) => run.projectId === project.id && ['queued', 'running', 'awaiting_approval'].includes(run.status));
+    await Promise.all(live.map((run) => api.stopRun(run.id)));
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;
