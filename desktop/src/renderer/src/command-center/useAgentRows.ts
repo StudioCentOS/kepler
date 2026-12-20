@@ -26,7 +26,8 @@ export function useAgentAlerts(rows: AgentRow[], onToast: (message: string) => v
     const [first, ...rest] = agentNews(before.current, rows);
     if (first) {
       const what = first.state === 'waiting' ? 'is waiting for you' : 'has finished';
-      onToast(`${first.name} ${what}${rest.length ? `, and ${rest.length} more` : ''}`);
+      const label = first.detail.trim() || first.name;
+      onToast(`${label.length > 64 ? `${label.slice(0, 63)}…` : label} ${what}${rest.length ? `, and ${rest.length} more` : ''}`);
     }
     before.current = new Map(rows.map((row) => [row.key, row.state]));
     const waiting = rows.filter((row) => row.state === 'waiting').length;

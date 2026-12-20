@@ -2320,6 +2320,11 @@ export function MissionControlView({
     () => projects.filter((project) => activeProjectIds.has(project.id)),
     [projects, activeProjectIds],
   );
+  // A project nobody has run anything in yet is still a place to start: the first screen offers every open project.
+  const homeProjects = useMemo(
+    () => projects.filter((project) => !archivedProjectIds.has(project.id)),
+    [projects, archivedProjectIds],
+  );
   const persistedFocusedProjectId =
     layoutPrefs.focusedProjectId && activeProjectIds.has(layoutPrefs.focusedProjectId)
       ? layoutPrefs.focusedProjectId
@@ -2929,10 +2934,16 @@ export function MissionControlView({
                 currentProject={adaptiveContext.currentProject}
                 composerElement={composerElement(false)}
                 mcpOptionsElement={mcpOptionsElement}
+                agentRows={agentStates}
+                onShowWorking={showWhoIsWorking}
+                onPickStarter={(prompt) => {
+                  setDockPrompt(prompt);
+                  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask anything"]')?.focus());
+                }}
                 projectsRow={
-                  activeProjects.length > 0 ? (
+                  homeProjects.length > 0 ? (
                     <div className="kp-recent-projects" role="group" aria-label="Recent projects">
-                      {[...activeProjects]
+                      {[...homeProjects]
                         .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
                         .slice(0, 6)
                         .map((project) => (
