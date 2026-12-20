@@ -463,7 +463,7 @@ struct Turn {
     model: Arc<OnceLock<String>>,
     wrote_text: bool,
     done: bool,
-    _prompt: PromptFile,
+    _files: Vec<PromptFile>,
 }
 
 /// Starts a turn. The returned cell holds the exact model name once the CLI has said it.
@@ -504,7 +504,7 @@ pub async fn open_stream(
         // instruction file of a repository is picked up.
         project.map_or_else(std::env::temp_dir, Path::to_path_buf),
         picture_line.unwrap_or_else(|| transcript(history)),
-        prompt_file,
+        vec![prompt_file],
     )?;
     Ok((into_stream(turn), model))
 }
@@ -524,6 +524,7 @@ fn direct_arguments(
     effort: Option<&str>,
     system_prompt_file: &str,
     session: Session,
+    mcp_config_file: Option<&str>,
 ) -> Vec<String> {
     let mut arguments: Vec<String> = [
         "-p",
@@ -543,7 +544,11 @@ fn direct_arguments(
         "--permission-mode",
         "acceptEdits",
         "--allowed-tools",
-        "Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch,Task,TodoWrite",
+        if mcp_config_file.is_some() {
+            "Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch,Task,TodoWrite,mcp__kepler"
+        } else {
+            "Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch,Task,TodoWrite"
+        },
     ]
     .iter()
     .map(ToString::to_string)
@@ -557,6 +562,9 @@ fn direct_arguments(
         .to_string(),
         session.id.to_string(),
     ]);
+    if let Some(file) = mcp_config_file {
+        arguments.extend(["--mcp-config".to_string(), file.to_string()]);
+    }
     if let Some(effort) = effort.filter(|effort| EFFORTS.contains(effort)) {
         arguments.extend(["--effort".to_string(), effort.to_string()]);
     }
@@ -572,6 +580,7 @@ pub async fn open_direct(
     history: &[ChatMessage],
     folder: &Path,
     session: Session,
+    mcp_config: Option<&str>,
 ) -> Result<
     (
         impl Stream<Item = Result<String, String>>,
@@ -588,12 +597,30 @@ pub async fn open_direct(
         (true, Some(last)) => last.content.clone(),
         _ => transcript(history),
     };
+    // The tool server's settings carry a token: on disk for this turn only, readable by the owner.
+    let mcp_file = match mcp_config {
+        Some(config) => Some(
+            PromptFile::write(config)
+                .await
+                .map_err(|error| format!("the tool settings could not be written: {error}"))?,
+        ),
+        None => None,
+    };
     let (turn, model) = spawn_turn(
         binary,
-        direct_arguments(family, effort, &prompt_file.0.to_string_lossy(), session),
+        direct_arguments(
+            family,
+            effort,
+            &prompt_file.0.to_string_lossy(),
+            session,
+            mcp_file
+                .as_ref()
+                .map(|file| file.0.to_string_lossy())
+                .as_deref(),
+        ),
         folder.to_path_buf(),
         prompt,
-        prompt_file,
+        std::iter::once(prompt_file).chain(mcp_file).collect(),
     )?;
     Ok((into_stream(turn), model))
 }
@@ -604,7 +631,7 @@ fn spawn_turn(
     args: Vec<String>,
     cwd: PathBuf,
     prompt: String,
-    prompt_file: PromptFile,
+    files: Vec<PromptFile>,
 ) -> Result<(Turn, Arc<OnceLock<String>>), String> {
     let mut command = Command::new(binary);
     command
@@ -639,7 +666,7 @@ fn spawn_turn(
         model: model.clone(),
         wrote_text: false,
         done: false,
-        _prompt: prompt_file,
+        _files: files,
     };
     Ok((turn, model))
 }
@@ -734,8 +761,20 @@ mod tests {
     #[test]
     fn a_direct_turn_gets_the_tools_of_the_cli_and_a_session_that_resumes() {
         let id = Uuid::nil();
-        let first = direct_arguments("opus", None, "/tmp/p.md", Session { id, resume: false });
-        let later = direct_arguments("opus", None, "/tmp/p.md", Session { id, resume: true });
+        let first = direct_arguments(
+            "opus",
+            None,
+            "/tmp/p.md",
+            Session { id, resume: false },
+            None,
+        );
+        let later = direct_arguments(
+            "opus",
+            None,
+            "/tmp/p.md",
+            Session { id, resume: true },
+            Some("/tmp/m.json"),
+        );
         let after = |arguments: &[String], flag: &str| {
             let position = arguments.iter().position(|item| item == flag)?;
             arguments.get(position + 1).cloned()

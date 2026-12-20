@@ -8,6 +8,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Claude Code answers in the chat itself and decides by itself whether a request is small or big. A small one it does in a worktree of the conversation. A big one becomes numbered orders and Kepler starts the team on them, with no mode to choose and no command to type. The mode menu is gone from the composer.
+- A direct conversation with Claude Code now carries Kepler's own tools: runs, tasks, agents, projects, repositories, herdr sessions and the Brain, through `kepler-mcp` and a token that the server signs for the turn, that lives 15 minutes and acts as a member at most. The CLI is told it coordinates a team: do small jobs itself, split big ones into orders for workers, review before merging, read the project's lessons first and write a lesson when a run ends. Sign-in, billing and account tools are left out.
 - With Claude Code selected, the chat talks to Claude Code itself: it works with its own tools in a worktree of the conversation, and its text and tool steps stream into the normal thread as soon as they exist. Later messages resume the same CLI session. Nothing shows a terminal. The other CLIs still show their own screen in the thread until their output is read the same way.
 - The chat opens in "Direct with the CLI" by default: the CLI you pick (Claude Code, Codex, OpenCode and the others) is the conversation. Its screen streams in the thread, your next messages go to the same session, a question it asks becomes buttons (yes, no, enter, escape, up, down), and the conversation survives a reload. "Kepler Orchestrator" stays one tap away in the same menu.
 

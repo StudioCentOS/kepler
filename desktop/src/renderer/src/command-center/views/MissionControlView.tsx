@@ -85,7 +85,6 @@ import { ActiveWorkspaceCanvas } from '../components/ActiveWorkspaceCanvas';
 import { AgentVerticalizerModal, type AgentStudioMode } from '../components/AgentVerticalizerModal';
 import { AntigravityThreadView } from '../components/AntigravityThreadView';
 import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
-import { CliChatThread, cliChatIsLive } from '../components/CliChatThread';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
@@ -209,30 +208,6 @@ type CenterMode =
   | 'agent_thread'
   | 'board'
   | 'settings';
-
-const CLI_CHAT_KEY = 'kepler.cliChat';
-
-/** The conversation with the selected CLI survives a reload: its session id and what was said. */
-function readCliChat(): { id: string | null; prompts: string[] } {
-  try {
-    const raw = window.sessionStorage.getItem(CLI_CHAT_KEY);
-    const parsed = raw ? (JSON.parse(raw) as { id?: unknown; prompts?: unknown }) : null;
-    const id = typeof parsed?.id === 'string' ? parsed.id : null;
-    const prompts = Array.isArray(parsed?.prompts) ? parsed.prompts.filter((p): p is string => typeof p === 'string') : [];
-    return { id, prompts: id ? prompts : [] };
-  } catch {
-    return { id: null, prompts: [] };
-  }
-}
-
-function writeCliChat(id: string | null, prompts: string[]): void {
-  try {
-    if (id) window.sessionStorage.setItem(CLI_CHAT_KEY, JSON.stringify({ id, prompts }));
-    else window.sessionStorage.removeItem(CLI_CHAT_KEY);
-  } catch {
-    // Storage can be off in a private window: the conversation just does not survive a reload.
-  }
-}
 
 export function MissionControlView({
   activeView,
@@ -570,13 +545,7 @@ export function MissionControlView({
   const [mcpBearerEnv, setMcpBearerEnv] = useState('');
   const [chosenMcpTools, setChosenMcpTools] = useState<string[]>([]);
   const [mcpCheckMessage, setMcpCheckMessage] = useState('');
-  // The selected CLI is the conversation: its session id, and what the owner has said to it.
-  const [cliChatId, setCliChatId] = useState<string | null>(() => readCliChat().id);
-  const [cliChatPrompts, setCliChatPrompts] = useState<string[]>(() => readCliChat().prompts);
-  useEffect(() => {
-    writeCliChat(cliChatId, cliChatPrompts);
-  }, [cliChatId, cliChatPrompts]);
-  const [composerMode, setComposerMode] = useState<ComposerMode>('fast');
+  const [composerMode, setComposerMode] = useState<ComposerMode>('planning');
   const [dockProjectId, setDockProjectId] = useState(() => focusedProjectId ?? layoutPrefs.focusedProjectId ?? '');
   const [dockRepoId, setDockRepoId] = useState<string>('');
   const archivedProjectIds = useMemo(
@@ -918,8 +887,6 @@ export function MissionControlView({
   const activeSession = missionSessions.find((session) => session.id === selectedSessionId) ??
     missionSessions.find((session) => session.state !== 'stopped') ?? missionSessions[0] ?? null;
   const previewSession = activeSession;
-  const cliChatSession = cliChatId ? herdrSessions.find((session) => session.id === cliChatId) ?? null : null;
-  const cliChatLive = cliChatSession && cliChatIsLive(cliChatSession.state) ? cliChatSession : null;
   const cliNameById = useMemo(() => {
     const m = new Map<string, HerdrCliProfile>();
     for (const c of herdrCatalog) m.set(c.id, c);
@@ -1145,9 +1112,9 @@ export function MissionControlView({
       const repo = activeRepo;
       const projectId = activeProjectId;
 
-      // Claude Code answers in the chat itself, with its own tools in a worktree of this conversation.
-      // The other CLIs keep their own screen in the thread until their output is read the same way.
-      const directStructured = composerMode === 'fast' && dockCliId === 'claude-code' && Boolean(projectId) && !overrides && !isSwarmTurn;
+      // Claude Code answers in the chat itself, with its own tools in a worktree of this conversation,
+      // and a big request becomes orders that Kepler runs with its team. The owner picks no mode.
+      const directStructured = dockCliId === 'claude-code' && Boolean(projectId) && !overrides && !isSwarmTurn;
       if (composerMode === 'planning' || overrides || isSwarmTurn || directStructured) {
         const existingSessionId = activeStreamSessionId ?? activePlan?.sessionId ?? null;
         const existing = existingSessionId
@@ -1296,16 +1263,6 @@ export function MissionControlView({
           controller.signal,
         );
         setStreaming(false);
-      } else if (cliChatLive) {
-        // The CLI is already in the conversation: the message goes to it, not to a new session.
-        const { dispatch } = await api.sendHerdrSessionPrompt(cliChatLive.id, effectivePrompt);
-        if (!dispatch.ok) {
-          onToast(dispatch.detail);
-        } else {
-          setCliChatPrompts((prev) => [...prev, effectivePrompt]);
-          setDockPrompt('');
-        }
-        await loadData();
       } else {
         const res = await api.spawnHerdrSession({
           cliId: dockCliId,
@@ -1321,9 +1278,7 @@ export function MissionControlView({
         });
         setChosenMcpTools([]);
         setSelectedSessionId(res.session.id);
-        setCliChatId(res.session.id);
-        setCliChatPrompts([effectivePrompt]);
-        setCenterMode('agent_thread');
+        setTerminalOpen(true);
         setDockPrompt('');
         onToast(
           res.session.state === 'failed' ? 'Agent could not start. Check the terminal for details.' : res.session.executionMode === 'live_herdr_cli'
@@ -2114,7 +2069,7 @@ export function MissionControlView({
   }, [paletteCommand]);
 
   const hasStreamThread = streamTurns.length > 0 || streaming || Boolean(streamError);
-  const isHeroEmpty = centerMode === 'agent_thread' && !activeWorkflow && !activePlan && !hasStreamThread && !cliChatSession;
+  const isHeroEmpty = centerMode === 'agent_thread' && !activeWorkflow && !activePlan && !hasStreamThread;
   const userInitials = (currentUser.name ?? '')
     .split(/\s+/)
     .map((p) => p[0])
@@ -3014,7 +2969,7 @@ export function MissionControlView({
             ) : null}
 
             {/* MODE 1B: ACTIVE MISSION CONVERSATION THREAD */}
-            {centerMode === 'agent_thread' && (activeWorkflow || activePlan || hasStreamThread || cliChatSession) && (
+            {centerMode === 'agent_thread' && (activeWorkflow || activePlan || hasStreamThread) && (
               <>
                 <div
                   className="ag-thread-scroll"
@@ -3026,34 +2981,6 @@ export function MissionControlView({
                   }}
                 >
                   <div className="ag-thread-inner">
-                    {cliChatSession && (
-                      <CliChatThread
-                        session={cliChatSession}
-                        prompts={cliChatPrompts}
-                        canManage={canManage}
-                        onSendKey={(key) => void handleSendHerdrKey(cliChatSession.id, key)}
-                        onSendPrompt={(promptText) => {
-                          setCliChatPrompts((prev) => [...prev, promptText]);
-                          void api
-                            .sendHerdrSessionPrompt(cliChatSession.id, promptText)
-                            .then(() => loadData())
-                            .catch((err: unknown) => onToast(err instanceof Error ? err.message : String(err)));
-                        }}
-                        onStop={() => void handleStopSession(cliChatSession.id)}
-                        onOpenTerminal={() => {
-                          setSelectedSessionId(cliChatSession.id);
-                          setTerminalTab('herdr');
-                          setTerminalOpen(true);
-                        }}
-                        onNewChat={() => {
-                          setCliChatId(null);
-                          setCliChatPrompts([]);
-                        }}
-                        onSession={(next) =>
-                          setHerdrSessions((prev) => prev.map((item) => (item.id === next.id ? next : item)))
-                        }
-                      />
-                    )}
                     {/* Live Streaming Central Brain Thread (Thinking, Tools, Plan & Diff Artifacts, Web Shell) */}
                     {hasStreamThread && (
                       <AntigravityThreadView

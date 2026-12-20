@@ -9,11 +9,60 @@ use uuid::Uuid;
 
 use super::claude::Session;
 
-/// What the CLI is told on top of its own instructions.
-pub const DIRECT_PROMPT: &str =
-    "You are working inside Kepler, in a git worktree made for this conversation. \
-Edit files here and run what you need. Say what you changed in plain words. \
-The owner reads your answer as a chat message, so write prose and keep tool output out of it.";
+/// What the CLI is told on top of the Orchestrator's own instructions.
+pub const DIRECT_PROMPT: &str = "# This conversation\n\
+You are working inside Kepler, in a git worktree made for this conversation, and you have your own \
+tools there. The owner never picks a mode: you decide for each request.\n\
+- A small job (one change, a fix, an answer that needs the code): do it yourself here. Edit, run the \
+checks, then say in plain words what you changed. This overrides \"you do not write code\" above.\n\
+- A big job, or one with parts that can go in parallel: do not do it yourself. Write the orders in the \
+plan format above. Kepler makes the team, runs the orders in separate worktrees, reviews and keeps the \
+results. Say in one or two sentences what you split and why.\n\
+Never do the same work yourself and also write orders for it. The owner reads you as a chat \
+message: write prose and keep tool output out of it. The `kepler` tools are there to look things up, \
+such as the board, the lessons and the rules of this project.";
+
+/// The settings that connect the CLI to Kepler's own tools: the tool server, the address of this
+/// server and a token that stops working with the turn.
+pub fn mcp_config(binary: &Path, api_url: &str, token: &str) -> String {
+    serde_json::json!({
+        "mcpServers": {
+            "kepler": {
+                "command": binary,
+                "args": [],
+                "env": {
+                    "KEPLER_API_URL": api_url,
+                    "KEPLER_API_TOKEN": token,
+                    // Work, not administration: no sign-in, billing, accounts or webhooks.
+                    "KEPLER_MCP_TAGS": "orchestrator,runs,tasks,agents,projects,repositories,herdr,brain,scoped-brain,knowledge,goals,skills,boards,swarm-boards,evidence,memories,workspace-worktrees,teamswarm"
+                }
+            }
+        }
+    })
+    .to_string()
+}
+
+/// The tool server to start: `KEPLER_MCP_BIN`, else the one next to this server, else the path.
+pub fn mcp_binary() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("KEPLER_MCP_BIN").map(PathBuf::from) {
+        return path.is_file().then_some(path);
+    }
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("kepler-mcp")))
+        .filter(|path| path.is_file());
+    beside.or_else(|| {
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join("kepler-mcp"))
+            .find(|path| path.is_file())
+    })
+}
+
+/// Where this server listens, as a CLI on this machine reaches it.
+pub fn local_api_url() -> String {
+    let port = std::env::var("KEPLER_PORT").unwrap_or_else(|_| "3001".into());
+    format!("http://127.0.0.1:{port}")
+}
 
 /// The same CLI session for every message of one conversation, derived from its id.
 pub fn session_for(conversation: &str, resume: bool) -> Session {
@@ -117,6 +166,22 @@ mod tests {
             session_for("not a uuid", false).id,
             session_for("not a uuid", true).id
         );
+    }
+
+    #[test]
+    fn the_tool_settings_name_the_server_and_a_limited_set_of_tags() {
+        let config: serde_json::Value = serde_json::from_str(&mcp_config(
+            Path::new("/opt/kepler-mcp"),
+            "http://127.0.0.1:3001",
+            "kcli.t",
+        ))
+        .unwrap();
+        let server = &config["mcpServers"]["kepler"];
+        assert_eq!(server["command"], "/opt/kepler-mcp");
+        assert_eq!(server["env"]["KEPLER_API_TOKEN"], "kcli.t");
+        let tags = server["env"]["KEPLER_MCP_TAGS"].as_str().unwrap();
+        assert!(tags.contains("runs") && tags.contains("herdr"));
+        assert!(!tags.contains("billing") && !tags.contains("auth") && !tags.contains("account"));
     }
 
     #[test]

@@ -829,13 +829,6 @@ export function AntigravityComposer({
           )}
         </ComposerMenu>
       )}
-      {menu?.kind === 'where' && (
-        <ComposerMenu anchor={menu.anchor} label="How it works" onClose={closeMenu}>
-          <div className="kp-cm-head">How it works</div>
-          <MenuItem icon={<Workflow size={ICON_MD} />} label="Kepler Orchestrator" detail="Kepler plans and sends orders to workers, each in its own worktree" checked={!single} onClick={() => { onChangeMode('planning'); closeMenu(); }} />
-          <MenuItem icon={<Terminal size={ICON_MD} />} label="Direct with the CLI" detail="The CLI you chose is the conversation: it works in a worktree of its own and streams here" checked={single} onClick={() => { onChangeMode('fast'); closeMenu(); }} />
-        </ComposerMenu>
-      )}
       {menu?.kind === 'model' && !single && (
         <Suspense fallback={null}>
           <ModelMenu
@@ -880,11 +873,6 @@ export function AntigravityComposer({
         <button {...pill('project')} className="kp-pill" aria-label={`Project: ${project?.name ?? 'No project'}`}>
           <Folder size={ICON_MD} aria-hidden="true" />
           <span>{project?.name ?? 'No project'}</span>
-          <ChevronDown size={ICON_SM} aria-hidden="true" />
-        </button>
-        <button {...pill('where')} className="kp-pill" aria-label={`How it works: ${single ? 'Direct with the CLI' : 'Kepler Orchestrator'}`}>
-          <Split size={ICON_MD} aria-hidden="true" />
-          <span>{single ? 'Direct with the CLI' : 'Kepler Orchestrator'}</span>
           <ChevronDown size={ICON_SM} aria-hidden="true" />
         </button>
       </div>
