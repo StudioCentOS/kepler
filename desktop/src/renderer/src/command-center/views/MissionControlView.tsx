@@ -159,6 +159,7 @@ interface Props {
       | 'open_browser'
       | 'toggle_terminal'
       | 'toggle_right'
+      | 'open_task_board'
       | 'add_workspace'
       | 'open_marketplace'
       | 'open_repo_study'
@@ -2170,6 +2171,14 @@ export function MissionControlView({
         setBrowserOpen(true);
         setRightOpen(true);
         break;
+      case 'open_task_board':
+        if (requestedView === 'mission_control') {
+          setCenterMode('board');
+        } else {
+          boardRequestedRef.current = true;
+          onNavigate('mission_control');
+        }
+        break;
       case 'toggle_terminal':
         setTerminalOpen((v) => !v);
         break;
@@ -2483,7 +2492,6 @@ export function MissionControlView({
   }, [activeProjects, projects, effectiveFocusedProjectId]);
   // The node library and properties belong to the workflow canvas only; board and routines take the width.
   const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
-  const wideView = centerMode === 'board' || (centerMode === 'automations' && hubTabs.automations === 'routines');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2599,7 +2607,7 @@ export function MissionControlView({
           role="presentation"
         />
       )}
-      {rightOpen && !wideView && (
+      {rightOpen && (
         <div
           className="kp-right-backdrop"
           onClick={() => {
@@ -3843,7 +3851,7 @@ export function MissionControlView({
           </main>
 
           {/* RIGHT SIDEBAR RESIZER (8px keyboard step per ART-02) */}
-          {rightOpen && !wideView && (
+          {rightOpen && (
             <div
               className="kp-resizer kp-resizer-v ag-resizer-v"
               role="separator"
@@ -3868,7 +3876,7 @@ export function MissionControlView({
 
           {/* RIGHT SIDEBAR — Antigravity Launcher, Browser & Context */}
           <KeplerRightSidebar
-            open={rightOpen && !wideView}
+            open={rightOpen}
             width={inspectorWidth}
             activeTab={rightTab}
             centerMode={centerMode}

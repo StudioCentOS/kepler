@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { AttachmentChip } from './AttachmentChip';
 import {
   AlertTriangle,
@@ -570,16 +570,19 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
 }
 
 /** The approval of a plan: nothing runs until this button is pressed, and the outcome stays on the card. */
-function PlanLaunch({
+export function PlanLaunch({
   projectId,
   goal,
   orders,
+  autoLaunch,
   onLaunched,
   onToast,
 }: {
   projectId?: string;
   goal: string;
   orders: string[];
+  /** Press the button once by itself: the owner already asked for the work in chat. */
+  autoLaunch: boolean;
   onLaunched: (tasks: LaunchedTask[]) => void;
   onToast: (message: string) => void;
 }): ReactElement {
@@ -601,6 +604,15 @@ function PlanLaunch({
     }
   }
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoLaunch || started.current || !projectId) return;
+    started.current = true;
+    void launch();
+    // One try per card: a failure is shown and the button stays for a manual retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLaunch, projectId]);
+
   return (
     <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
       <Play size={12} aria-hidden="true" />
@@ -621,12 +633,15 @@ function ArtifactCard({
   onCheckpointCreated,
   onOpenFile,
   onToast,
+  autoLaunch = false,
 }: {
   artifact: ClientBrainArtifact;
   verticals: EngineeringVertical[];
   projectId?: string;
   sessionId?: string;
   turnId?: string;
+  /** The owner asked in chat to do the work now: the plan starts without a click. */
+  autoLaunch?: boolean;
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
   onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
@@ -719,6 +734,7 @@ function ArtifactCard({
               projectId={projectId}
               goal={artifact.steps?.[0]?.title ?? artifact.title}
               orders={artifact.orders}
+              autoLaunch={autoLaunch && launched.length === 0 && !runId}
               onLaunched={setLaunched}
               onToast={onToast}
             />
@@ -1592,10 +1608,10 @@ export function AntigravityThreadView({
                   text={splitActions(turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body).body}
                   onOpenFile={onOpenFile}
                 />
-                {splitActions(turn.content).actions.length > 0 && (
+                {splitActions(turn.content).actions.some((action) => action.do !== 'launch') && (
                   <AppActionCard
                     turnId={turn.id}
-                    actions={splitActions(turn.content).actions}
+                    actions={splitActions(turn.content).actions.filter((action) => action.do !== 'launch')}
                     skipped={splitActions(turn.content).skipped}
                     autoRun={isFreshTurn(turn.createdAt)}
                     projects={projects}
@@ -1621,6 +1637,7 @@ export function AntigravityThreadView({
                     projectId={projectId}
                     sessionId={sessionId}
                     turnId={turn.id}
+                    autoLaunch={isFreshTurn(turn.createdAt) && splitActions(turn.content).actions.some((action) => action.do === 'launch')}
                     onDispatchStepToHerdr={onDispatchStepToHerdr}
                     onSteerWithComment={onSteerWithComment}
                     onRewindCheckpoint={onRewindCheckpoint}

@@ -17,7 +17,7 @@
 .kp-hb-add { display: flex; gap: 6px; flex: 0 1 210px; }
 .kp-hb-bar .kp-hb-add input { flex: 1; min-width: 0; }
 .kp-hb-group { display: inline-flex; align-items: center; gap: 6px; color: var(--cc-text-3); font-size: 12px; }
-.kp-hb-bar .kp-hb-group select { min-width: 0; max-width: 136px; padding-right: 24px; color: var(--cc-text); }
+.kp-hb-bar .kp-hb-group select { min-width: 0; max-width: 190px; padding-right: 24px; color: var(--cc-text); }
 
 .kp-hb-seg { display: inline-flex; padding: 2px; border: 1px solid var(--cc-border); border-radius: 8px; }
 .kp-hb-seg button,
@@ -374,6 +374,9 @@
 .kp-hb-bar { container-type: inline-size; }
 @container (max-width: 1010px) {
   .kp-hb-scope { display: none; }
+  /* Tight bar: the search and the new-card field share a full row instead of squeezing into the leftover space. */
+  .kp-hb-bar .kp-hb-search { flex: 1 1 150px; max-width: none; margin-left: 0; }
+  .kp-hb-add { flex: 2 1 220px; }
 }
 
 @media (max-width: 700px) {
