@@ -15,7 +15,7 @@ use kepler_mcp::{Client, Config, Server};
 use serde_json::{json, Map, Value};
 
 pub const USAGE: &str = "\
-Against a running control plane (KEPLER_API_URL, and KEPLER_API_TOKEN or KEPLER_EMAIL and KEPLER_PASSWORD):
+Against a running control plane (after `kepler login`, or with KEPLER_API_URL and KEPLER_API_TOKEN set):
 \tkepler whoami
 \tkepler projects [--json]
 \tkepler team <project>
@@ -24,7 +24,8 @@ Against a running control plane (KEPLER_API_URL, and KEPLER_API_TOKEN or KEPLER_
 \tkepler tools [filter]                          one tool per operation of the contract
 \tkepler call <tool> [<json>|-]                  run a tool with JSON arguments
 \tkepler get|post|put|patch|delete <path> [<json>|-]    any /api/v1 path
-\tkepler login --email <address> --token-file <path>    password on stdin; writes a 0600 session token file
+\tkepler login [--url <address>] [--email <address>]    once: asks for what is missing, keeps the session
+\tkepler logout                                  forgets the saved session
 
 <project> is a name or an id. Put the token in the environment from a secret store; never on a command line.
 ";
@@ -46,6 +47,7 @@ pub fn is_remote(word: &str) -> bool {
             | "patch"
             | "delete"
             | "login"
+            | "logout"
     )
 }
 
@@ -57,7 +59,12 @@ pub async fn run(args: &[String]) -> Result<()> {
     if command == "login" {
         return login(rest).await;
     }
-    let config = Config::from_env()?;
+    if command == "logout" {
+        return logout();
+    }
+    apply_profile();
+    let config =
+        Config::from_env().map_err(|e| anyhow!("{e:#}\nrun `kepler login` once to sign in"))?;
     let server = Server::new(Client::new(config.clone())?)?;
     match command.as_str() {
         "whoami" => print_value(&request(&server, "GET", "/api/v1/auth/me", None).await?),
@@ -348,8 +355,87 @@ async fn ask(server: &Server, client: Client, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Signs in with the password on stdin and writes only the session token to a new file readable by
-/// its owner alone. (A service token would not do: those are for runners.)
+/// Where `kepler login` keeps the address and the session, like `gh` does: one file, owner only.
+fn profile_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")))?;
+    Some(base.join("kepler").join("cli.json"))
+}
+
+fn read_profile() -> Option<(String, String)> {
+    let value: Value =
+        serde_json::from_str(&std::fs::read_to_string(profile_path()?).ok()?).ok()?;
+    Some((
+        text(&value, "url").to_string(),
+        text(&value, "token").to_string(),
+    ))
+}
+
+fn write_profile(url: &str, token: &str) -> Result<std::path::PathBuf> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = profile_path().ok_or_else(|| anyhow!("no home folder to keep the session in"))?;
+    std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+    let temp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&temp);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    file.write_all(json!({"url": url, "token": token}).to_string().as_bytes())?;
+    std::fs::rename(&temp, &path)?;
+    Ok(path)
+}
+
+/// Fills the environment from the saved session, unless the caller already chose a credential.
+fn apply_profile() {
+    let chosen = [
+        "KEPLER_API_TOKEN",
+        "KEPLER_EMAIL",
+        "KEPLER_DESKTOP_CREDENTIAL",
+    ]
+    .iter()
+    .any(|name| std::env::var(name).is_ok_and(|v| !v.trim().is_empty()));
+    if chosen {
+        return;
+    }
+    if let Some((url, token)) = read_profile().filter(|(_, token)| !token.is_empty()) {
+        std::env::set_var("KEPLER_API_TOKEN", token);
+        if std::env::var("KEPLER_API_URL").map_or(true, |v| v.trim().is_empty()) {
+            std::env::set_var("KEPLER_API_URL", url);
+        }
+    }
+}
+
+/// A line from the terminal, with the typing hidden when it is a password.
+fn ask_line(prompt: &str, hidden: bool) -> Result<String> {
+    use std::io::IsTerminal;
+    let tty = std::io::stdin().is_terminal();
+    if tty {
+        eprint!("{prompt}");
+        std::io::stderr().flush()?;
+    }
+    let hide = tty
+        && hidden
+        && std::process::Command::new("stty")
+            .arg("-echo")
+            .status()
+            .is_ok_and(|s| s.success());
+    let mut line = String::new();
+    let read = std::io::stdin().read_line(&mut line);
+    if hide {
+        let _ = std::process::Command::new("stty").arg("echo").status();
+        eprintln!();
+    }
+    read?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_string())
+}
+
+/// `kepler login [--url U] [--email E]`: asks for what is missing, signs in, and keeps the address and
+/// the session for every later command. With `--token-file P` it writes only the token to a new file.
+/// (A service token would not do: those are for runners.)
 async fn login(args: &[String]) -> Result<()> {
     let flag = |name: &str| {
         args.iter()
@@ -357,15 +443,36 @@ async fn login(args: &[String]) -> Result<()> {
             .and_then(|at| args.get(at + 1))
             .cloned()
     };
-    let email = flag("--email").ok_or_else(|| anyhow!("--email is required"))?;
-    let path = flag("--token-file").ok_or_else(|| anyhow!("--token-file is required"))?;
-    let base =
-        check_base_url(&std::env::var("KEPLER_API_URL").unwrap_or_else(|_| DEFAULT_URL.into()))?;
-    let mut password = String::new();
-    std::io::stdin().read_line(&mut password)?;
-    let password = password.trim_end_matches(['\r', '\n']);
-    if password.is_empty() {
-        bail!("the password is read from stdin: `read -rs P; printf %s \"$P\" | kepler login ...`");
+    let saved = read_profile();
+    let url = match flag("--url")
+        .or_else(|| {
+            std::env::var("KEPLER_API_URL")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        })
+        .or_else(|| {
+            saved
+                .as_ref()
+                .map(|(url, _)| url.clone())
+                .filter(|u| !u.is_empty())
+        }) {
+        Some(url) => url,
+        None => ask_line(&format!("Kepler address [{DEFAULT_URL}]: "), false).map(|v| {
+            if v.trim().is_empty() {
+                DEFAULT_URL.to_string()
+            } else {
+                v.trim().to_string()
+            }
+        })?,
+    };
+    let base = check_base_url(&url)?;
+    let email = match flag("--email").or_else(|| std::env::var("KEPLER_EMAIL").ok()) {
+        Some(email) => email,
+        None => ask_line("Email: ", false)?,
+    };
+    let password = ask_line("Password: ", true)?;
+    if password.is_empty() || email.trim().is_empty() {
+        bail!("an email and a password are needed");
     }
 
     let http = reqwest::Client::builder()
@@ -375,23 +482,40 @@ async fn login(args: &[String]) -> Result<()> {
     let url = |path: &str| base.join(path).map_err(|e| anyhow!("{e}"));
     let signed_in = http
         .post(url("api/v1/auth/login")?)
-        .json(&json!({"email": email, "password": password}))
+        .json(&json!({"email": email.trim(), "password": password}))
         .send()
         .await?;
     if !signed_in.status().is_success() {
-        bail!("sign-in refused: HTTP {}", signed_in.status().as_u16());
+        bail!(
+            "sign-in refused: HTTP {} (wrong email or password?)",
+            signed_in.status().as_u16()
+        );
     }
     let session = signed_in.json::<Value>().await?;
     let token = session
         .get("token")
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow!("sign-in answered without a token"))?;
-    write_new_private(&path, token)?;
-    let expires = session
-        .get("expires_at")
-        .and_then(Value::as_str)
-        .unwrap_or("a few days");
-    eprintln!("kepler: session token written to {path} (mode 600, valid until {expires}). Move it into a secret store, then delete the file.");
+    if let Some(path) = flag("--token-file") {
+        write_new_private(&path, token)?;
+        eprintln!("kepler: session token written to {path} (mode 600). Move it into a secret store, then delete the file.");
+    } else {
+        let path = write_profile(base.as_str().trim_end_matches('/'), token)?;
+        eprintln!(
+            "kepler: signed in. The session is kept in {} (mode 600); `kepler logout` removes it.",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn logout() -> Result<()> {
+    if let Some(path) = profile_path().filter(|p| p.exists()) {
+        std::fs::remove_file(&path)?;
+        eprintln!("kepler: the saved session is removed.");
+    } else {
+        eprintln!("kepler: no saved session.");
+    }
     Ok(())
 }
 
@@ -463,6 +587,43 @@ mod tests {
     fn only_the_remote_words_are_routed_here() {
         assert!(is_remote("ask") && is_remote("get") && is_remote("login"));
         assert!(!is_remote("agents"));
+    }
+
+    #[test]
+    fn a_saved_session_is_private_and_fills_the_environment() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("kepler-cli-profile-{}", std::process::id()));
+        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        for name in [
+            "KEPLER_API_TOKEN",
+            "KEPLER_EMAIL",
+            "KEPLER_DESKTOP_CREDENTIAL",
+            "KEPLER_API_URL",
+        ] {
+            std::env::remove_var(name);
+        }
+        assert!(read_profile().is_none());
+        let path = write_profile("https://kepler.example.test", "tok-1").unwrap();
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        write_profile("https://kepler.example.test", "tok-2").unwrap();
+        assert_eq!(read_profile().unwrap().1, "tok-2");
+        apply_profile();
+        assert_eq!(std::env::var("KEPLER_API_TOKEN").unwrap(), "tok-2");
+        assert_eq!(
+            std::env::var("KEPLER_API_URL").unwrap(),
+            "https://kepler.example.test"
+        );
+        std::env::set_var("KEPLER_API_TOKEN", "chosen");
+        apply_profile();
+        assert_eq!(std::env::var("KEPLER_API_TOKEN").unwrap(), "chosen");
+        std::env::remove_var("KEPLER_API_TOKEN");
+        std::env::remove_var("KEPLER_API_URL");
+        logout().unwrap();
+        assert!(read_profile().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

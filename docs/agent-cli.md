@@ -11,7 +11,19 @@ cargo build --release -p kepler-cli        # binary: target/release/kepler
 
 ## Sign in
 
-The CLI reads the same variables as `kepler-mcp`:
+Once, in a terminal:
+
+```bash
+kepler login --url https://your-kepler.example.com
+```
+
+It asks for the email and the password (typing hidden), signs in, and keeps the address and the
+session in `~/.config/kepler/cli.json` (mode 600), the way `gh` does. Every later command uses it;
+`kepler logout` removes it. The session lasts a few days: when a command answers 401, run `kepler login`
+again.
+
+To choose the credential yourself, set `KEPLER_API_URL` and one of these; they win over the saved
+session. They are the same variables `kepler-mcp` reads.
 
 | Variable | Meaning |
 |---|---|
@@ -19,15 +31,8 @@ The CLI reads the same variables as `kepler-mcp`:
 | `KEPLER_API_TOKEN` | A session token. |
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in and keeps the session in memory. |
 
-To get a session token without typing a password on a command line, read it from the terminal and
-let the CLI write the token to a new file that only you can read:
-
-```bash
-read -rs P; printf %s "$P" | kepler login --email you@example.com --token-file ./kepler.token; unset P
-```
-
-Move the token into a secret store and delete the file. The session lasts a few days. A runner
-service token does not work here: those are for runners only.
+`kepler login --token-file <path>` writes only the token to a new file (mode 600) instead, for a
+secret store. A runner service token does not work here: those are for runners only.
 
 ## Commands
 
