@@ -19,10 +19,10 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 
 ## Cutting a release
 
-1. Merge everything on `main` and wait for CI to be green on that commit. CI includes the dependency vulnerability gate (`scripts/osv-scan.mjs`); a risk accepted on purpose is listed with its reason in `.osv-accepted.json`.
+1. Merge everything on `dev` and wait for CI to be green on that commit. CI includes the dependency vulnerability gate (`scripts/osv-scan.mjs`); a risk accepted on purpose is listed with its reason in `.osv-accepted.json`.
 2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0` followed by `cargo update -w --offline` (so `Cargo.lock` carries the number too), and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree.
 3. Move the `Unreleased` entries of `CHANGELOG.md` under the new version and date.
-4. Tag the merge commit and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
+4. Open one pull request from `dev` to `main` and merge it with a merge commit when CI is green. Tag that merge commit on `main` and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
 5. `.github/workflows/release.yml` builds the Linux packages on a GitHub-hosted runner, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`), attests the build provenance of the packages, the checksums and the SBOM, and puts them all in a draft release named after the tag.
 6. Build Mac and Windows by hand on the maintainer's machines and attach them to that draft. The commands are the ones in the workflow, with the same verify steps, from a checkout of the tag.
 7. Download the AppImage and check that it starts. On a machine with a display, run it and confirm the window opens and the Command Center loads against your control plane. `scripts/prove-appimage.mjs` was written for the standalone app and does not pass any more: the packaged app needs a configured control plane and the script has none to give it (it times out waiting for a local database). Bringing it up to date is an open item. A packaged build refuses `--remote-debugging-port` on purpose (`guard.ts`), so the proof has to use mouse and keyboard on a display.
