@@ -703,6 +703,12 @@ export const api = {
   getRuns: () => request<{ runs: AgentRun[] }>('/runs'),
   dispatchRun: (body: Record<string, unknown>) =>
     request<{ run: AgentRun }>('/runs', { method: 'POST', body: JSON.stringify(body) }),
+  /** The owner's own answer to a change the Orchestrator proposed: run it (`confirm`) or drop it (`cancel`). */
+  confirmChatAction: (turnId: string, index: number, decision: 'confirm' | 'cancel') =>
+    request<{ ok: boolean; message: string }>(
+      `/orchestrator/turns/${encodeURIComponent(turnId)}/actions/${index}/confirm`,
+      { method: 'POST', body: JSON.stringify({ decision }) },
+    ),
   stopRun: (id: string) =>
     request<{ run: AgentRun }>(`/runs/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
 
@@ -1762,9 +1768,12 @@ export interface ClientSessionTelemetry {
 
 export interface ClientBrainArtifact {
   id: string;
-  kind: 'plan' | 'diff' | 'walkthrough';
+  kind: 'plan' | 'diff' | 'walkthrough' | 'action';
   title: string;
   summary: string;
+  /** For `action`: the position of the change in the answer, and where it stands. */
+  actionIndex?: number;
+  actionState?: 'pending' | 'done' | 'failed' | 'dropped' | 'expired';
   orders?: string[];
   /** The tasks the engine already started for this plan, when it did not wait for a click. */
   tasks?: Array<{ taskId: string; title: string }>;

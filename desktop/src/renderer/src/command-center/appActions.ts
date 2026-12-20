@@ -15,7 +15,6 @@ export type AppAction =
   | { do: 'launch' }
   | { do: 'move_task'; project: string; title: string; status: TaskStatus }
   | { do: 'delete_task'; project: string; title: string }
-  | { do: 'stop_workers'; project: string }
   | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
@@ -79,8 +78,6 @@ export function readAction(json: string): AppAction | null {
       const title = text(raw.title, 200);
       return project && title ? { do: 'delete_task', project, title } : null;
     }
-    case 'stop_workers':
-      return project ? { do: 'stop_workers', project } : null;
     case 'add_goal': {
       const title = text(raw.title, 200);
       return project && title ? { do: 'add_goal', project, title, text: text(raw.text) || undefined } : null;
@@ -108,6 +105,21 @@ export function readAction(json: string): AppAction | null {
   }
 }
 
+/**
+ * Actions the server runs for every client (stop, merge, discard, approve, reject). The window never runs
+ * them, so a line for one is dropped from the text without becoming an action here: its card comes from
+ * the turn's own events.
+ */
+const SERVER_KINDS: readonly string[] = ['stop_workers', 'merge_branch', 'discard_branch', 'approve', 'reject'];
+
+function isServerAction(json: string): boolean {
+  try {
+    return SERVER_KINDS.includes((JSON.parse(json) as { do?: unknown }).do as string);
+  } catch {
+    return false;
+  }
+}
+
 /** Takes the action lines out of an answer. Lines inside a code fence are only text. */
 export function splitActions(answer: string): { body: string; actions: AppAction[]; skipped: number } {
   const actions: AppAction[] = [];
@@ -117,6 +129,7 @@ export function splitActions(answer: string): { body: string; actions: AppAction
   for (const line of answer.split('\n')) {
     if (line.trimStart().startsWith('```')) fenced = !fenced;
     const match = fenced ? null : /^\s*(?:[-*]\s+)?`?ACTION:\s*(\{.*\})`?\s*$/.exec(line);
+    if (match && isServerAction(match[1]!)) continue;
     const action = match ? readAction(match[1]!) : null;
     if (action && actions.length < MAX_ACTIONS) actions.push(action);
     // A valid action past the limit is counted, never left in the answer as raw JSON.
@@ -141,8 +154,6 @@ export function summarizeAction(action: AppAction): string {
       return `Card in ${action.project}: “${action.title}” moved to ${action.status.replace('_', ' ')}`;
     case 'delete_task':
       return `Card in ${action.project}: “${action.title}” deleted`;
-    case 'stop_workers':
-      return `Workers of ${action.project} stopped`;
     case 'add_goal':
       return `Goal in ${action.project}: “${action.title}”`;
     default:
@@ -186,8 +197,6 @@ export function describeAction(action: AppAction): string {
       return `Move the card “${action.title}” of ${action.project} to ${action.status.replace('_', ' ')}`;
     case 'delete_task':
       return `Delete the card “${action.title}” from the Task board of ${action.project}`;
-    case 'stop_workers':
-      return `Stop every worker that is running in ${action.project}`;
     case 'add_goal':
       return `Add the goal “${action.title}” to ${action.project}`;
     case 'add_automation': {
@@ -269,9 +278,6 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     if (cards.length > 1) throw new Error(`${cards.length} cards in ${project.name} are called ${action.title}. Use the board.`);
     if (action.do === 'move_task') await api.updateTask(cards[0]!.id, { status: action.status });
     else await api.deleteTask(cards[0]!.id);
-  } else if (action.do === 'stop_workers') {
-    const live = (await api.getRuns()).runs.filter((run) => run.projectId === project.id && ['queued', 'running', 'awaiting_approval'].includes(run.status));
-    await Promise.all(live.map((run) => api.stopRun(run.id)));
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;
