@@ -11,6 +11,8 @@ export type AppAction =
   | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string }
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
+  | { do: 'add_task'; project: string; title: string; text?: string; agent?: string; goal?: string; priority?: 'critical' | 'high' | 'medium' | 'low' }
+  | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
 
@@ -54,6 +56,17 @@ export function readAction(json: string): AppAction | null {
     }
     case 'set_team':
       return project && names(raw.agents).length > 0 ? { do: 'set_team', project, agents: names(raw.agents), reviewer } : null;
+    case 'add_task': {
+      const title = text(raw.title, 200);
+      const priority = ['critical', 'high', 'medium', 'low'].find((p) => p === raw.priority) as 'critical' | 'high' | 'medium' | 'low' | undefined;
+      return project && title
+        ? { do: 'add_task', project, title, text: text(raw.text) || undefined, agent: text(raw.agent, 100) || undefined, goal: text(raw.goal, 200) || undefined, priority }
+        : null;
+    }
+    case 'add_goal': {
+      const title = text(raw.title, 200);
+      return project && title ? { do: 'add_goal', project, title, text: text(raw.text) || undefined } : null;
+    }
     case 'add_note': {
       const note = { for: text(raw.for, 100) || 'project', title: text(raw.title, 200), text: text(raw.text) };
       return project && note.title && note.text ? { do: 'add_note', project, ...note } : null;
@@ -102,6 +115,10 @@ export function summarizeAction(action: AppAction): string {
       return `Note for ${action.for} in ${action.project}: “${action.title}”`;
     case 'add_automation':
       return `Automation ${action.name} in ${action.project}`;
+    case 'add_task':
+      return `Card in ${action.project}: “${action.title}”${action.agent ? ` for ${action.agent}` : ''}`;
+    case 'add_goal':
+      return `Goal in ${action.project}: “${action.title}”`;
     default:
       return describeAction(action);
   }
@@ -110,6 +127,7 @@ export function summarizeAction(action: AppAction): string {
 /** The long text behind a short line, when there is any. */
 export function actionDetail(action: AppAction): string {
   if (action.do === 'add_note') return action.text;
+  if ((action.do === 'add_task' || action.do === 'add_goal') && action.text) return action.text;
   if (action.do === 'add_automation') return action.prompt;
   return '';
 }
@@ -134,6 +152,10 @@ export function describeAction(action: AppAction): string {
       return `Set the team of ${action.project}: ${team(action.agents, action.reviewer)}`;
     case 'add_note':
       return `Add a draft note to the Brain of ${action.project} (${action.for}): “${action.title}”. ${action.text}`;
+    case 'add_task':
+      return `Add the card “${action.title}” to the Task board of ${action.project}${action.agent ? `, for ${action.agent}` : ''}${action.goal ? `, under the goal “${action.goal}”` : ''}`;
+    case 'add_goal':
+      return `Add the goal “${action.title}” to ${action.project}`;
     case 'add_automation': {
       const when = action.daily ? `every day at ${action.daily}` : action.every_minutes ? `every ${action.every_minutes} minutes` : 'when you press Run';
       return `Add the automation ${action.name} to ${action.project}, ${when}${action.human_first ? ' (human-first, waits for your confirmation)' : ' (runs through the Orchestrator)'}: ${action.prompt}`;
@@ -191,6 +213,19 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     await write().catch((err: unknown) => (err instanceof ApiError && err.status === 409 ? write() : Promise.reject(err)));
   } else if (action.do === 'set_team') {
     await saveTeam(project.id, action.agents, action.reviewer, verticals);
+  } else if (action.do === 'add_goal') {
+    const goals = (await api.getGoals(project.id)).goals;
+    if (!goals.some((goal) => same(goal.title, action.title))) await api.createGoal({ projectId: project.id, title: action.title, description: action.text });
+  } else if (action.do === 'add_task') {
+    const agent = action.agent ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.agent!)) : undefined;
+    if (action.agent && !agent) throw new Error(`${action.agent} is not in the team of ${project.name}.`);
+    const goal = action.goal ? (await api.getGoals(project.id)).goals.find((item) => same(item.title, action.goal!)) : undefined;
+    if (action.goal && !goal) throw new Error(`There is no goal called ${action.goal} in ${project.name}.`);
+    // The same answer opened twice must not put the same card twice.
+    const held = (await api.getTasks()).tasks.some((task) => task.projectId === project.id && same(task.title, action.title));
+    if (!held) {
+      await api.createTask({ projectId: project.id, title: action.title, description: action.text ?? '', status: 'todo', priority: action.priority ?? 'medium', assigneeAgentId: agent?.id, goalId: goal?.id });
+    }
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;

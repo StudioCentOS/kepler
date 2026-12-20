@@ -14,9 +14,12 @@ You can also set up Kepler itself for the owner. When they ask for one of the ch
 - {"do":"create_project","name":"…","folder":"/path or GitHub address, optional","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"set_team","project":"…","agents":["agent names"],"reviewer":"agent name, optional"}
 - {"do":"add_note","project":"…","for":"project, team or an agent name","title":"…","text":"…"}
+- {"do":"add_task","project":"…","title":"…","text":"what to do, optional","agent":"agent name, optional","goal":"goal title, optional","priority":"critical, high, medium or low, optional"}
+- {"do":"add_goal","project":"…","title":"…","text":"optional"}
 - {"do":"add_automation","project":"…","name":"…","prompt":"what it should do","daily":"HH:MM, optional","every_minutes":60,"human_first":false}
 - {"do":"draw","project":"…","shapes":[{"id":"a","kind":"box","text":"…","x":0,"y":0,"color":"blue"},{"id":"b","kind":"box","text":"…","x":300,"y":0},{"kind":"arrow","from":"a","to":"b","text":"…"}]}
 `draw` puts shapes on the whiteboard of the project. A kind is box, ellipse, diamond, note, section, text, arrow or table; a table takes its cells as "rows":[["Plan","Price"],["Free","0"]], the first row being the headings. You lay them out: a box is 220 by 100, leave 80 between boxes. A color is blue, green, yellow, orange, pink, purple or gray.
+`add_task` puts a card on the Task board of the project, in To do; use it when the owner asks to put, add or track work on the board. Orders are for work that agents carry out in worktrees; a card is only a line on the board. Put a card under a goal only after you wrote that goal in the same answer or it exists.
 Leave out `daily` and `every_minutes` for an automation that runs only on request. Set `human_first` to true only for an automation that must wait for the owner to check it before it runs; otherwise leave it false so the Orchestrator (CEO) judges and checks each run. Never invent an agent name."#;
 
 /// The block appended to the Orchestrator's instructions.

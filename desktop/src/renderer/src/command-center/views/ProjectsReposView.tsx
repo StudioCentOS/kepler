@@ -445,15 +445,15 @@ export function ProjectsReposView({
           </form>
         </SideSheet>
 
-        {activeProjects.length === 0 && !hasProjectQuery && (
+        {projects.length === 0 && !hasProjectQuery && (
           <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
-            <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>Nuovo progetto</h2>
+            <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>New project</h2>
             <p className="cc-row-meta" style={{ marginBottom: 12 }}>
               Create a project or connect a repository to get started.
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowProjectForm(true)}>
-                <Plus size={14} aria-hidden="true" /> Nuovo progetto
+                <Plus size={14} aria-hidden="true" /> New project
               </button>
               <button
                 type="button"
@@ -463,7 +463,7 @@ export function ProjectsReposView({
                   else setShowRepoForm(true);
                 }}
               >
-                <FolderGit2 size={14} aria-hidden="true" /> Collega repository
+                <FolderGit2 size={14} aria-hidden="true" /> Connect a repository
               </button>
             </div>
           </div>

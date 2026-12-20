@@ -74,3 +74,17 @@ test('only a fresh answer runs its changes by itself', () => {
   expect(isFreshTurn('2026-12-19T22:00:00Z', now)).toBe(false);
   expect(isFreshTurn('not a date', now)).toBe(false);
 });
+
+test('a card and a goal are read from an answer and shown as one short line', () => {
+  const { actions } = splitActions(
+    [
+      'ACTION: {"do":"add_goal","project":"shop","title":"Ship safely"}',
+      'ACTION: {"do":"add_task","project":"shop","title":"Block origins","agent":"Security Engineering","goal":"Ship safely","priority":"urgent"}',
+      'ACTION: {"do":"add_task","project":"shop"}',
+    ].join('\n'),
+  );
+  expect(actions).toHaveLength(2);
+  expect(actions[1]).toMatchObject({ do: 'add_task', title: 'Block origins', priority: undefined });
+  expect(summarizeAction(actions[1]!)).toBe('Card in shop: “Block origins” for Security Engineering');
+  expect(summarizeAction(actions[0]!)).toBe('Goal in shop: “Ship safely”');
+});
