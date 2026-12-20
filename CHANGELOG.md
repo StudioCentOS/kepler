@@ -9,6 +9,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - `kepler` can now drive a running control plane from a shell: `whoami`, `projects`, `team`, `brain`, `ask`, `tools`, `call`, and any `/api/v1` path, with the session rules and redaction of `kepler-mcp`. `kepler login` signs in once and keeps the session in a private file; `kepler logout` forgets it. See [docs/agent-cli.md](docs/agent-cli.md).
+- The Orchestrator now sees up to three finished plans of the same project that are most like the request (every task done with passing tests and a review OK), so it picks agents and sizes orders as the plans that already worked. Nothing is stored apart from the runs, tasks and reviews that already exist, and no plan from another project is ever shown.
 
 ## 0.3.0 - 2026-12-19
 
