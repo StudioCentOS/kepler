@@ -88,3 +88,8 @@ test('a card and a goal are read from an answer and shown as one short line', ()
   expect(summarizeAction(actions[1]!)).toBe('Card in shop: “Block origins” for Security Engineering');
   expect(summarizeAction(actions[0]!)).toBe('Goal in shop: “Ship safely”');
 });
+
+test('the launch action takes no arguments and is read from an answer', () => {
+  const { actions } = splitActions('ACTION: {"do":"launch"}');
+  expect(actions).toEqual([{ do: 'launch' }]);
+});

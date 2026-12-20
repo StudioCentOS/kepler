@@ -12,6 +12,7 @@ export type AppAction =
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
   | { do: 'add_task'; project: string; title: string; text?: string; agent?: string; goal?: string; priority?: 'critical' | 'high' | 'medium' | 'low' }
+  | { do: 'launch' }
   | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
   | { do: 'draw'; project: string; shapes: BoardShape[] };
@@ -63,6 +64,8 @@ export function readAction(json: string): AppAction | null {
         ? { do: 'add_task', project, title, text: text(raw.text) || undefined, agent: text(raw.agent, 100) || undefined, goal: text(raw.goal, 200) || undefined, priority }
         : null;
     }
+    case 'launch':
+      return { do: 'launch' };
     case 'add_goal': {
       const title = text(raw.title, 200);
       return project && title ? { do: 'add_goal', project, title, text: text(raw.text) || undefined } : null;
@@ -117,6 +120,8 @@ export function summarizeAction(action: AppAction): string {
       return `Automation ${action.name} in ${action.project}`;
     case 'add_task':
       return `Card in ${action.project}: “${action.title}”${action.agent ? ` for ${action.agent}` : ''}`;
+    case 'launch':
+      return 'Workers started on the plan';
     case 'add_goal':
       return `Goal in ${action.project}: “${action.title}”`;
     default:
@@ -154,6 +159,8 @@ export function describeAction(action: AppAction): string {
       return `Add a draft note to the Brain of ${action.project} (${action.for}): “${action.title}”. ${action.text}`;
     case 'add_task':
       return `Add the card “${action.title}” to the Task board of ${action.project}${action.agent ? `, for ${action.agent}` : ''}${action.goal ? `, under the goal “${action.goal}”` : ''}`;
+    case 'launch':
+      return 'Start the workers of this plan';
     case 'add_goal':
       return `Add the goal “${action.title}” to ${action.project}`;
     case 'add_automation': {
@@ -200,6 +207,8 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     return project.id;
   }
 
+  // Starting the workers belongs to the plan card, which has the orders; here there is nothing to do.
+  if (action.do === 'launch') return '';
   // A project made by an earlier action of the same answer is not in the list yet.
   const project = find(action.project) ?? (await api.getProjects()).projects.find((item) => same(item.name, action.project));
   if (!project) throw new Error(`There is no project called ${action.project}.`);
