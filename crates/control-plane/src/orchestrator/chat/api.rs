@@ -419,9 +419,19 @@ pub(crate) async fn begin_turn(
             Some(notes) => format!("{}\n\n{notes}", direct::DIRECT_PROMPT),
             None => direct::DIRECT_PROMPT.to_string(),
         };
+        let mcp = direct::mcp_binary().map(|binary| {
+            let token = crate::auth_delegated::mint(
+                context.user.id,
+                context.organization.id,
+                chrono::Utc::now().timestamp(),
+                // The turn ends within ten minutes; the rest is slack.
+                15 * 60,
+            );
+            direct::mcp_config(&binary, &direct::local_api_url(), &token)
+        });
         (
             prompt,
-            Some((folder, direct::session_for(conversation, resume))),
+            Some((folder, direct::session_for(conversation, resume), mcp)),
         )
     } else {
         (system_prompt, None)
@@ -597,7 +607,7 @@ struct BackgroundTurn {
     /// The folder the model may read, when it is Claude and the project has one here.
     project_root: Option<std::path::PathBuf>,
     /// A direct conversation: the worktree the CLI works in and the CLI session it keeps.
-    direct: Option<(std::path::PathBuf, claude::Session)>,
+    direct: Option<(std::path::PathBuf, claude::Session, Option<String>)>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
@@ -698,7 +708,7 @@ impl BackgroundTurn {
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
-        if let (Some((folder, session)), Backend::Claude { family, effort }) =
+        if let (Some((folder, session, mcp)), Backend::Claude { family, effort }) =
             (&self.direct, &self.backend)
         {
             let (stream, model) = claude::open_direct(
@@ -708,6 +718,7 @@ impl BackgroundTurn {
                 &self.history,
                 folder,
                 *session,
+                mcp.as_deref(),
             )
             .await?;
             return Ok((
