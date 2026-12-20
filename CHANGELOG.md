@@ -11,6 +11,12 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - `kepler` can now drive a running control plane from a shell: `whoami`, `projects`, `team`, `brain`, `ask`, `tools`, `call`, and any `/api/v1` path, with the session rules and redaction of `kepler-mcp`. `kepler login` signs in once and keeps the session in a private file; `kepler logout` forgets it. See [docs/agent-cli.md](docs/agent-cli.md).
 - The Orchestrator now sees up to three finished plans of the same project that are most like the request (every task done with passing tests and a review OK), so it picks agents and sizes orders as the plans that already worked. Nothing is stored apart from the runs, tasks and reviews that already exist, and no plan from another project is ever shown.
 
+### Changed
+
+- The right panel shows who is working and the browser, and opens by itself when someone starts working or needs you. The review documents appear only when there is something to review; the capability, model, mandate and daemon tabs are gone from it, and the model tools and the autonomy gate moved into collapsed sections of Settings (Models, Runtime).
+- The task board has one toolbar row (project, views, search, a Filter menu) and no separate "New card" field: each column has its own +, also on a phone. Goals show only an "Add a goal" button until there is one.
+- The top bar shows a "Needs you" counter when a card or agent waits for you, and no longer has a theme button (the theme stays in Settings). Brain opens on a note, with the folder import behind one button and the note's properties closed until asked for. The "add project" row shows only when there is no project at all.
+
 ## 0.3.0 - 2026-12-19
 
 ### Added

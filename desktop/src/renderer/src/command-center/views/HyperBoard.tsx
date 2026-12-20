@@ -1,11 +1,12 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, Plus } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, Plus } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
+import { AnchoredMenu } from '../components/AnchoredMenu';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
 import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
@@ -102,6 +103,8 @@ const FILTERS: ReadonlyArray<{ id: TreeFilter['kind']; label: string }> = [
 
 export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onMoveTask, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
   const [view, setView] = useState<'board' | 'tree' | 'live' | 'whiteboard'>('board');
+  const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null);
+  const closeFilter = useCallback(() => setFilterAnchor(null), []);
   const [laneBy, setLaneBy] = useState<LaneBy>('none');
   const [query, setQuery] = useState('');
   const [dragged, setDragged] = useState<string | null>(null);
@@ -387,9 +390,24 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     </nav>
   ) : null;
 
+  const goalsStrip =
+    view === 'board' && project && onCreateGoal && onUpdateGoal && onDeleteGoal ? (
+      <GoalsStrip
+        goals={projectGoals}
+        tasks={tasks}
+        selectedId={activeGoal?.id ?? ''}
+        onSelect={setGoalId}
+        onCreate={(title) => onCreateGoal(project, title)}
+        onUpdate={onUpdateGoal}
+        onDelete={onDeleteGoal}
+        onError={setError}
+      />
+    ) : null;
+
   return (
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
+        {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
         <div className="kp-hb-seg" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
           <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Tree</button>
@@ -398,75 +416,65 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           </button>
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
-        {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
-        {(view === 'board' || view === 'tree') && (
-          <label className="kp-hb-group">
-            <select
-              className="cc-input"
-              aria-label="Show"
-              title="Show only some tasks. Their branches stay."
-              value={filterValue}
-              onChange={(e) => {
-                const value = e.target.value;
-                setFilter(value.startsWith('agent:') ? { kind: 'all', agentId: value.slice(6) } : { kind: value as TreeFilter['kind'] });
-              }}
-            >
-              {FILTERS.map((item) => (
-                <option key={item.id} value={item.id}>{item.label}</option>
-              ))}
-              {agents.length > 0 && (
-                <optgroup label="Assigned to">
-                  {agents.map((agent) => (
-                    <option key={agent.id} value={`agent:${agent.id}`}>{agent.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
-        )}
-        {view === 'board' && (
-          <label className="kp-hb-group">
-            <select className="cc-input" aria-label="Group cards" title="Group cards" value={laneBy} onChange={(e) => setLaneBy(e.target.value as LaneBy)}>
-              {LANES.map((lane) => (
-                <option key={lane.id} value={lane.id}>{lane.label}</option>
-              ))}
-            </select>
-          </label>
-        )}
         {view !== 'whiteboard' && (
-          <>
-            <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
-              <input
-                className="cc-input"
-                aria-label="New task title"
-                placeholder={!project ? 'Add a project to create a task' : activeGoal ? `New card for “${activeGoal.title}”` : 'New card, then Enter'}
-                value={draft}
-                disabled={!project}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-              <button type="submit" className="kp-hb-btn is-primary" disabled={!project || !draft.trim()}>
-                <Plus size={14} aria-hidden="true" /> Add
-              </button>
-            </form>
-          </>
+          <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
         )}
+        {(view === 'board' || view === 'tree') && (
+          <button
+            type="button"
+            className="kp-hb-btn kp-hb-filter"
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(filterAnchor)}
+            onClick={(e) => setFilterAnchor(filterAnchor ? null : e.currentTarget)}
+          >
+            <ListFilter size={14} aria-hidden="true" /> Filter
+            {(filterValue !== 'all' || (view === 'board' && laneBy !== 'none')) && <span className="kp-hb-filter-on">on</span>}
+          </button>
+        )}
+        {filterAnchor && (
+          <AnchoredMenu anchor={filterAnchor} onClose={closeFilter} label="Filter the board" role="dialog" className="kp-hb-filter-menu">
+            <label>
+              Show
+              <select
+                className="cc-input"
+                aria-label="Show"
+                title="Show only some tasks. Their branches stay."
+                value={filterValue}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setFilter(value.startsWith('agent:') ? { kind: 'all', agentId: value.slice(6) } : { kind: value as TreeFilter['kind'] });
+                }}
+              >
+                {FILTERS.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+                {agents.length > 0 && (
+                  <optgroup label="Assigned to">
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={`agent:${agent.id}`}>{agent.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+            {view === 'board' && (
+              <label>
+                Group by
+                <select className="cc-input" aria-label="Group cards" value={laneBy} onChange={(e) => setLaneBy(e.target.value as LaneBy)}>
+                  {LANES.map((lane) => (
+                    <option key={lane.id} value={lane.id}>{lane.label}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </AnchoredMenu>
+        )}
+        {projectGoals.length === 0 && goalsStrip}
       </header>
 
       {error && <p className="kp-hb-error" role="alert">{error}</p>}
 
-      {view === 'board' && project && onCreateGoal && onUpdateGoal && onDeleteGoal && (
-        <GoalsStrip
-          goals={projectGoals}
-          tasks={tasks}
-          selectedId={activeGoal?.id ?? ''}
-          onSelect={setGoalId}
-          onCreate={(title) => onCreateGoal(project, title)}
-          onUpdate={onUpdateGoal}
-          onDelete={onDeleteGoal}
-          onError={setError}
-        />
-      )}
+      {projectGoals.length > 0 && goalsStrip}
 
       {view === 'whiteboard' ? (
         project ? (
@@ -497,13 +505,25 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
       ) : view === 'tree' && projects.length > 0 ? (
         <div className="kp-hb-scroll kp-tn-explorer">
           {crumbs}
+          <form className="kp-hb-add" onSubmit={(e) => { e.preventDefault(); create(); }}>
+            <input
+              className="cc-input"
+              aria-label="New task title"
+              placeholder={activeGoal ? `New task for “${activeGoal.title}”` : 'New task, then Enter'}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button type="submit" className="kp-hb-btn is-primary" disabled={!draft.trim()}>
+              <Plus size={14} aria-hidden="true" /> Add
+            </button>
+          </form>
           <div className="kp-tn-tools">
             <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set(descendantsWithKids(forest.roots)))}>Expand all</button>
             <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set())}>Collapse all</button>
             <span>{forest.byId.size} task{forest.byId.size === 1 ? '' : 's'}{onMoveTask ? ' · drag a row onto another to nest it, or between rows to reorder' : ''}</span>
           </div>
           {forest.roots.length === 0 ? (
-            <p className="kp-hb-hint" role="status">Nothing here yet. Add a task above, then use + on a row to break it down, as far as it needs.</p>
+            <p className="kp-hb-hint" role="status">Nothing here yet. Add a task, then use + on a row to break it down, as far as it needs.</p>
           ) : (
             <TaskBranch nodes={focusNode ? [focusNode] : forest.roots} ctx={branchCtx('tree')} />
           )}

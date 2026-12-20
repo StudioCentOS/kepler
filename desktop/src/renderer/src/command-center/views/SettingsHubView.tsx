@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/commandCenter';
 import { StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
+import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
 import { describeDaemon, describeRealtime, describeRoutes, type Diagnosis } from '../runtimeDiagnostics';
 import type { AutCirThemeId } from '../themes';
 import { BenchView } from './BenchView';
@@ -162,6 +163,9 @@ export function SettingsHubView({
             onToast={onToast}
           />
           <BenchView embedded />
+          <Advanced title="Remote endpoints, health probe and model comparison">
+            <ModelTools canGovern={['owner', 'admin', 'devops'].includes(currentUser.role)} onToast={onToast} />
+          </Advanced>
         </div>
       )}
 
@@ -364,6 +368,9 @@ export function SettingsHubView({
           )}
 
           <WorkspaceToolsView desktop={desktop} section="github_docker" hideHeader />
+          <Advanced title="Autonomy gate and repository signals">
+            <AutonomyGate onToast={onToast} />
+          </Advanced>
         </div>
       )}
     </>

@@ -65,7 +65,7 @@ export function VaultImport({ projectId, vaults, notes, onDone, onToast }: Props
   return (
     <div className="kp-vault-import">
       <label>
-        <span>Import a folder into</span>
+        <span>Into</span>
         <select className="cc-input" aria-label="Import into" value={destination.id} onChange={(e) => setTarget(e.target.value)}>
           {vaults.map((v) => (
             <option key={v.id} value={v.id}>

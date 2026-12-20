@@ -65,18 +65,20 @@ describe('board goals', () => {
   it('puts a new card into the chosen goal, and into none when none is chosen', () => {
     const onCreate = render();
     const type = (text: string): void => {
-      const input = host.querySelector('input[aria-label="New task title"]') as HTMLInputElement;
+      act(() => (host.querySelector('button[aria-label="Add a card to Backlog"]') as HTMLButtonElement).click());
+      const input = host.querySelector('input[aria-label="New card in Backlog"]') as HTMLInputElement;
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       act(() => {
         set.call(input, text);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      act(() => (input.form as HTMLFormElement).requestSubmit());
+      act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     };
     type('Plain card');
-    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Plain card');
+    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Plain card', undefined, 'backlog');
     act(() => (host.querySelector('.kp-goal') as HTMLButtonElement).click());
     type('Goal card');
-    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Goal card', undefined, undefined, 'g1');
+    expect(onCreate).toHaveBeenLastCalledWith('p1', 'Goal card', undefined, 'backlog', 'g1');
   });
 });
