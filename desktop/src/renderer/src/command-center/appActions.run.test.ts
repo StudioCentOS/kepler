@@ -7,6 +7,10 @@ const api = vi.hoisted(() => ({
   getProjects: vi.fn(),
   getBrainNotes: vi.fn(),
   createBrainNote: vi.fn(async () => ({})),
+  getGoals: vi.fn(),
+  getTasks: vi.fn(),
+  createTask: vi.fn(async () => ({})),
+  createGoal: vi.fn(async () => ({})),
 }));
 vi.mock('./apiClient', async (orig) => ({ ...(await orig<typeof import('./apiClient')>()), api }));
 
@@ -47,4 +51,38 @@ test('a team change keeps the budget of agents that stay and gives new ones the 
   expect(budget('qa')).toBe(1234);
   expect(budget('be')).toBe(5000);
   expect(budget('lead')).toBeNull();
+});
+
+test('a card is put on the board once, for the right agent and goal', async () => {
+  api.getBrainNotes.mockResolvedValue({ agents: [{ id: 'a1', name: 'Security Engineering', role: 'worker' }], notes: [] });
+  api.getGoals.mockResolvedValue({ goals: [{ id: 'g1', title: 'Ship safely' }] });
+  api.getTasks.mockResolvedValue({ tasks: [{ projectId: 'p1', title: 'Other card' }] });
+  const action = { do: 'add_task', project: 'shop', title: 'Block foreign origins', agent: 'security engineering', goal: 'ship safely', priority: 'high' } as const;
+  await runAction(action, [project], []);
+  expect(api.createTask).toHaveBeenCalledWith(
+    expect.objectContaining({ projectId: 'p1', title: 'Block foreign origins', status: 'todo', priority: 'high', assigneeAgentId: 'a1', goalId: 'g1' }),
+  );
+
+  api.createTask.mockClear();
+  api.getTasks.mockResolvedValue({ tasks: [{ projectId: 'p1', title: 'block foreign origins' }] });
+  await runAction(action, [project], []);
+  expect(api.createTask).not.toHaveBeenCalled();
+});
+
+test('a card for an agent or a goal that does not exist is refused, not guessed', async () => {
+  api.getBrainNotes.mockResolvedValue({ agents: [], notes: [] });
+  api.getGoals.mockResolvedValue({ goals: [] });
+  api.getTasks.mockResolvedValue({ tasks: [] });
+  await expect(runAction({ do: 'add_task', project: 'shop', title: 'x', agent: 'Nobody' }, [project], [])).rejects.toThrow('not in the team');
+  await expect(runAction({ do: 'add_task', project: 'shop', title: 'x', goal: 'Missing' }, [project], [])).rejects.toThrow('no goal called');
+  expect(api.createTask).not.toHaveBeenCalled();
+});
+
+test('a goal is written once', async () => {
+  api.getGoals.mockResolvedValue({ goals: [{ id: 'g1', title: 'Ship safely' }] });
+  await runAction({ do: 'add_goal', project: 'shop', title: 'ship safely' }, [project], []);
+  expect(api.createGoal).not.toHaveBeenCalled();
+  api.getGoals.mockResolvedValue({ goals: [] });
+  await runAction({ do: 'add_goal', project: 'shop', title: 'Ship safely', text: 'why' }, [project], []);
+  expect(api.createGoal).toHaveBeenCalledWith({ projectId: 'p1', title: 'Ship safely', description: 'why' });
 });
