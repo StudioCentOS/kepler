@@ -46,7 +46,7 @@ export function ResultActions({ projectId, branch }: { projectId?: string; branc
 
   const busy = step.kind === 'busy';
   if (step.kind === 'merged') return <p className="kp-result-done" role="status">Merged into {step.main}.</p>;
-  if (step.kind === 'discarded') return <p className="kp-result-done" role="status">Discarded. The branch and its workspace are gone.</p>;
+  if (step.kind === 'discarded') return <p className="kp-result-done" role="status">Discarded. The workspace is removed.</p>;
 
   return (
     <div className="kp-result">

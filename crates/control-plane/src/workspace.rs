@@ -3047,20 +3047,51 @@ async fn list_git_worktrees(root: &Path) -> Vec<GitWorktreeEntry> {
     parse_worktree_porcelain(&raw, &root_canon, &container_canon)
 }
 
+/// True when `target` is a linked worktree of the repository at `root_canon`: its `.git` file
+/// points into that repository's own `worktrees` directory.
+fn is_linked_worktree_of(root_canon: &Path, target: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(target.join(".git")) else {
+        return false;
+    };
+    let Some(gitdir) = text.trim().strip_prefix("gitdir:") else {
+        return false;
+    };
+    let Ok(gitdir) = std::fs::canonicalize(gitdir.trim()) else {
+        return false;
+    };
+    let Ok(admin) = std::fs::canonicalize(root_canon.join(".git/worktrees")) else {
+        return false;
+    };
+    gitdir.starts_with(admin)
+}
+
+/// A worktree this workspace may diff, merge or remove: one under `.kepler-worktrees/`, or one a
+/// swarm run created under its worktree base that belongs to this very repository.
 pub(crate) fn confined_worktree(root: &Path, raw: &str) -> Option<PathBuf> {
+    confined_worktree_in(root, raw, crate::orchestrator::dispatch::worktree_base())
+}
+
+fn confined_worktree_in(root: &Path, raw: &str, swarm_base: Option<PathBuf>) -> Option<PathBuf> {
     if raw.is_empty() || raw.contains('\0') {
         return None;
     }
     let root_canon = std::fs::canonicalize(root).ok()?;
-    let container_canon = std::fs::canonicalize(root_canon.join(".kepler-worktrees")).ok()?;
     let target = if Path::new(raw).is_absolute() {
         PathBuf::from(raw)
     } else {
         root_canon.join(raw)
     };
     let target_canon = std::fs::canonicalize(&target).ok()?;
-    (target_canon.starts_with(&container_canon) && target_canon != container_canon)
-        .then_some(target_canon)
+    if let Ok(container_canon) = std::fs::canonicalize(root_canon.join(".kepler-worktrees")) {
+        if target_canon.starts_with(&container_canon) && target_canon != container_canon {
+            return Some(target_canon);
+        }
+    }
+    let base = std::fs::canonicalize(swarm_base?).ok()?;
+    (target_canon.starts_with(&base)
+        && target_canon != base
+        && is_linked_worktree_of(&root_canon, &target_canon))
+    .then_some(target_canon)
 }
 
 #[derive(Debug, Clone)]
@@ -4388,6 +4419,80 @@ pub async fn clone_github(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_swarm_worktree_of_this_repository_is_accepted_and_nothing_else() {
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        let tmp = std::env::temp_dir().join(format!("kepler-swarm-confine-{}", Uuid::new_v4()));
+        let repo = tmp.join("repo");
+        let other = tmp.join("other");
+        let base = tmp.join("swarm");
+        for dir in [&repo, &other, &base] {
+            std::fs::create_dir_all(dir).expect("dir");
+        }
+        for dir in [&repo, &other] {
+            git(dir, &["init", "-q", "-b", "main"]);
+            git(dir, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        }
+        let mine = base.join("run-1/task-a");
+        let stranger = base.join("run-1/task-b");
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "work/a",
+                &mine.display().to_string(),
+            ],
+        );
+        git(
+            &other,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "work/b",
+                &stranger.display().to_string(),
+            ],
+        );
+
+        let accepted = confined_worktree_in(&repo, &mine.display().to_string(), Some(base.clone()));
+        assert_eq!(accepted, std::fs::canonicalize(&mine).ok());
+        assert!(
+            confined_worktree_in(&repo, &stranger.display().to_string(), Some(base.clone()))
+                .is_none(),
+            "a worktree of another repository is refused even under the swarm base"
+        );
+        assert!(
+            confined_worktree_in(&repo, &repo.display().to_string(), Some(base.clone())).is_none(),
+            "the main checkout is not a swarm worktree"
+        );
+        assert!(
+            confined_worktree_in(&repo, &base.display().to_string(), Some(base.clone())).is_none(),
+            "the base itself is refused"
+        );
+        assert!(
+            confined_worktree_in(&repo, &mine.display().to_string(), None).is_none(),
+            "without a swarm base only .kepler-worktrees/ is allowed"
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn confinement_blocks_escapes_and_sensitive_segments() {
