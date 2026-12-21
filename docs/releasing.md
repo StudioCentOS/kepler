@@ -4,7 +4,15 @@ One repository, one number, one Linux build on the self-hosted runner. Mac and W
 
 ## One pipeline
 
-`.github/workflows/release.yml` at the root is Kepler's release pipeline. There is no separate desktop export pipeline.
+GitHub Actions is off on the repository, so the Linux packages are built by the `release` job in
+`.circleci/config.yml`. It runs on a `v*` tag, checks the tag against the version, builds the AppImage and the
+deb, verifies them, writes `SHA256SUMS` and the SBOM, and stores them as artifacts of the job. It holds no
+GitHub token. `.github/workflows/release.yml` is kept for when Actions comes back: it does the same and also
+attests the build provenance.
+
+A pull request that changes the release job can run it on its branch without a tag:
+`circleci run trigger --branch <branch> --param release_dry_run=true`. The packages are built and checked, and
+the five checks do not run in that pipeline.
 
 ## One version, in one file
 
@@ -23,11 +31,11 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0` followed by `cargo update -w --offline` (so `Cargo.lock` carries the number too), and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree.
 3. Move the `Unreleased` entries of `CHANGELOG.md` under the new version and date.
 4. Open one pull request from `dev` to `main` and merge it with a merge commit when CI is green. Tag that merge commit on `main` and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
-5. `.github/workflows/release.yml` builds the Linux packages on a GitHub-hosted runner, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`), attests the build provenance of the packages, the checksums and the SBOM, and puts them all in a draft release named after the tag.
+5. The CircleCI `release` job builds the Linux packages, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`) and stores them as artifacts. Stage the draft from a machine signed in to `circleci` and `gh`: `sh scripts/release-stage.sh v0.2.0 <job-id>`. It downloads the artifacts, refuses them unless they were built from the tag's commit and match `SHA256SUMS`, and creates a draft release named after the tag. Without Actions there is no build attestation: the in-app updater accepts only an attested AppImage, so it refuses these builds, while `scripts/install.sh` checks `SHA256SUMS` and installs them.
 6. Build Mac and Windows by hand on the maintainer's machines and attach them to that draft. The commands are the ones in the workflow, with the same verify steps, from a checkout of the tag.
 7. Download the AppImage and check that it starts. On a machine with a display, run it and confirm the window opens and the Command Center loads against your control plane. `scripts/prove-appimage.mjs` was written for the standalone app and does not pass any more: the packaged app needs a configured control plane and the script has none to give it (it times out waiting for a local database). Bringing it up to date is an open item. A packaged build refuses `--remote-debugging-port` on purpose (`guard.ts`), so the proof has to use mouse and keyboard on a display.
 
-8. Check the attestation of what you downloaded: `gh attestation verify <file> --repo autcir/kepler`.
+8. When the build came from Actions, check the attestation of what you downloaded: `gh attestation verify <file> --repo autcir/kepler`. A CircleCI build has none; check it with `sha256sum -c SHA256SUMS`.
 9. Read the draft, publish it. Publishing is the maintainer's decision, not the workflow's.
 
 The Linux job refuses to build when the tag does not match the version, when the manifests disagree, or when an unsigned package carries `app-update.yml`. An unsigned build must not install its own updates, and the in-app updater accepts only an AppImage whose build attestation verifies.
@@ -43,9 +51,10 @@ The Linux job refuses to build when the tag does not match the version, when the
 
 | Step | Where | Automatic |
 | --- | --- | --- |
-| Linux AppImage and deb | GitHub-hosted runner | yes, on the tag |
-| Checksums, SBOM, build provenance | same job | yes, on the tag |
-| Draft release | same job, after the build | yes, empty until the maintainer publishes |
+| Linux AppImage and deb | CircleCI `release` job | yes, on the tag |
+| Checksums and SBOM | same job | yes, on the tag |
+| Build provenance | GitHub Actions only | no while Actions is off |
+| Draft release | `scripts/release-stage.sh` on the maintainer's machine | no, one command after the job |
 | Mac zip and dmg | maintainer's Mac | no |
 | Windows installer | maintainer's machine | no |
 | Signing and notarisation | certificates held by the maintainer | no, and never in a repository secret |

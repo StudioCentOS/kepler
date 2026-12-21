@@ -8,6 +8,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- The Linux release builds on CircleCI. A `v*` tag runs the `release` job, which checks the tag against the version, builds the AppImage and the deb, verifies them, and stores them with `SHA256SUMS` and the SBOM as artifacts; it holds no GitHub token. `scripts/release-stage.sh <tag> <job-id>` stages the draft release from the maintainer's machine after checking the commit and the sums, and `scripts/release-stage.test.sh` covers it in the hygiene job. These builds carry no attestation, so the in-app updater refuses them until Actions is back; `scripts/install.sh` installs them.
+
 - `scripts/install.sh`: one command installs the desktop app on Linux x86_64 (`curl -fsSL <raw URL> | sh`). It downloads the AppImage of the latest release, checks it against `SHA256SUMS`, installs it under `~/.local` without sudo, and writes nothing when the checksum differs. `scripts/install.test.sh` tests it against a fake release and runs in the hygiene job; the landing and the README show the command.
 
 - A CircleCI configuration (`.circleci/config.yml`) with the same five checks as the GitHub workflow: hygiene, Rust control plane, landing page, desktop app and the PostgreSQL gates. Jobs halt as passed when nothing they cover changed against `dev`, the Cargo registry and `target` are cached by `Cargo.lock`, and PostgreSQL runs as a secondary container. It is a second, independent runner for the checks, so a pull request does not depend on hosted GitHub minutes.
