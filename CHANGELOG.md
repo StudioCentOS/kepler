@@ -10,6 +10,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - An agent works in its own copy of the project on `dev`, made once and reused, and pushes there. A terminal session, a direct conversation and a step of a Brain plan no longer add a worktree and a branch (`kepler/mission-*`, `kepler/chat-*`, `autcir/*`) to the project's checkout ([decision 0028](docs/decisions/0028-one-working-branch.md)).
 
+### Removed
+
+- The last mentions of Convex in the desktop environment example and Content-Security-Policy; the third-party notices list the packages that ship today.
+
 ### Fixed
 
 - A plan launched before a project is pressed in the sidebar (always the case on a phone, where the sidebar is closed) is no longer refused with "Choose a project": the thread and its plan cards act on the project the composer shows.

@@ -19,7 +19,7 @@ describe('isAppUrl', () => {
   it('refuses web pages, other local files and odd schemes', () => {
     for (const url of [
       'http://127.0.0.1:5555/evil.html',
-      'https://example-deployment-123.convex.cloud/',
+      'https://example-deployment-123.example.com/',
       'file:///Users/mara/Downloads/evil.html',
       'file:///Applications/kepler.app/Contents/Resources/app.asar/out/renderer/index.html',
       'file://halcyon.example/share/index.html',
@@ -90,7 +90,7 @@ describe('uploadAllowed', () => {
       'https://storage.googleapis.com:8443/put',
       'http://storage.googleapis.com/put',
       'wss://storage.googleapis.com/put',
-      'https://example-deployment-123.convex.cloud/api/storage/upload',
+      'https://example-deployment-123.example.com/api/storage/upload',
       'https://127.0.0.1/put',
       '//storage.googleapis.com/put',
       'not a url',

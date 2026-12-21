@@ -68,9 +68,9 @@ describe('the app: scheme', () => {
     const serve = handlers.get('app')!;
     const csp = async (url: string) => (await serve({ url })).headers.get('Content-Security-Policy');
     expect(await csp(APP_PAGE)).toBe(rendererCsp(''));
-    expect(pagesReach('https://bright-otter-214.convex.cloud')).toBe(true);
-    for (const url of [APP_PAGE, 'app://kepler/blank.html', 'app://kepler/assets/pdf.worker.min-Bx1.mjs']) expect(await csp(url), url).toBe(rendererCsp('https://bright-otter-214.convex.cloud'));
-    expect(pagesReach('https://bright-otter-214.convex.cloud/')).toBe(false);
+    expect(pagesReach('https://kepler.example.com')).toBe(true);
+    for (const url of [APP_PAGE, 'app://kepler/blank.html', 'app://kepler/assets/pdf.worker.min-Bx1.mjs']) expect(await csp(url), url).toBe(rendererCsp('https://kepler.example.com'));
+    expect(pagesReach('https://kepler.example.com/')).toBe(false);
     expect(pagesReach('http://127.0.0.1:3210')).toBe(true);
     expect(await csp(APP_PAGE)).toContain('connect-src \'self\' blob: data: http://127.0.0.1:3210 ws://127.0.0.1:3210;');
     pagesReach('');
