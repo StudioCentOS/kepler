@@ -12,3 +12,7 @@ closed with a link here; new work is added here, not as an issue.
 | (none) | 2026-12-21 | Real sign-in check on production | Google and GitHub sign-in with a real account, on the reqwest 0.13 binary. A fake token only proves the route answers 401. |
 | (none) | 2026-12-21 | `npx` installer and macOS or Windows builds | `scripts/install.sh` covers Linux x86_64. A thin npm wrapper needs an npm account and the owner's approval; the release has no macOS or Windows build to install. |
 | (none) | 2026-12-21 | Private continuous copy of unmerged local work | The hourly rescue job no longer pushes Kepler to the public repository. Work after 2026-12-21 is covered by nothing continuous. See [HANDOFF-2026-12-21.md](HANDOFF-2026-12-21.md). |
+| (none) | 2026-12-21 | Run card after a `/swarm` launch | Seen once on a scratch instance: the card did not refresh until a reload. Not reproduced with a manual launch (Working to Failed in 8 s, no reload). Try the `/swarm` path with real workers, where the card starts from the plan's tasks. See [HANDOFF-2026-12-21-sera.md](HANDOFF-2026-12-21-sera.md). |
+| (none) | 2026-12-21 | A refused launch says nothing on the card | `POST /api/v1/brain/launch` errors reach only a toast; the card stays on "Your decision". Show the reason on the card. |
+| (none) | 2026-12-21 | Debug text in a failed worker | The card shows `exit code Some(127)`: format the exit code before it is stored or shown. |
+| (none) | 2026-12-21 | Duplicate "Worker started" line | The run activity lists the start of one worker twice. |
