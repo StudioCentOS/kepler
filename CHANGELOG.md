@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- The sidebar shows Automations, Task board and Market next to Brain, Cloud and Settings. The "More" group that hid them is gone, and so is its style. The collapsed rail carries the same destinations, and its Inbox icon now lights when the Inbox is open instead of when Automations is.
+
 - Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
 
 - Two themes instead of nine: Catppuccin Mocha (dark) and Catppuccin Latte (light). A workspace that had saved one of the other seven opens in Mocha.
