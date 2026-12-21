@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- A local gate. `.gate` lists the checks with the paths that trigger them, and `scripts/gate.sh` runs only the ones a branch touched, skips the rest out loud, fails a step whose required variable is missing, serializes heavy work, and records the result as a `local-gate` commit status on the exact sha. `scripts/gate.sh merge <pr>` merges only against that status and refuses when a CI job really ran and failed. It exists so a pull request does not wait on, or pay for, hosted CI minutes.
+
 ### Changed
 
 - The left sidebar is two entries and a tree. At the top, New chat and the Inbox, with one number on the Inbox for everything that waits for you. Then the projects, each one a name and a state dot, with its actions on hover. At the bottom Brain, Cloud, More (Automations, Task board, Market) and Settings. The Needs you counter in the top bar and the live text on every project row are gone, and the collapsed rail names its destinations instead of showing seven bare icons. The Inbox is a page of its own with one list: past decisions and new requests are folded away, and an empty signals panel is not shown. Sidebar rows are 30 px and 13 px text instead of 40 px and 14.5 px.

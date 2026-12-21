@@ -45,5 +45,7 @@ make contract-check                      # contracts/openapi.json matches the ha
 cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../scripts/check-budgets.mjs
 ```
 
+`make gate` runs these for what changed and records the result against the commit (`.gate`, `scripts/gate.sh`).
+
 Tests that need PostgreSQL read `KEPLER_TEST_DATABASE_URL`; without it they are skipped, and a query
 that was never run against a database is not verified.

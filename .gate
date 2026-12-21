@@ -1,0 +1,11 @@
+# Local gate for Kepler. Same commands as .github/workflows/ci.yml, run only for what changed.
+# Format: name :: regex on changed paths (or .) :: command :: env vars the step needs
+base = origin/dev
+env CARGO_BUILD_JOBS=2
+env CARGO_TARGET_DIR=$HOME/.cache/gate-locale/target/kepler
+
+hygiene :: . :: node scripts/check-repo.mjs
+web     :: ^desktop/|^scripts/check-budgets :: cd desktop && pnpm typecheck && pnpm exec vitest run && pnpm build && node ../scripts/check-budgets.mjs
+rust    :: ^(crates/|Cargo\.|migrations/|contracts/|rust-toolchain) :: cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace :: KEPLER_TEST_DATABASE_URL
+contract :: ^(crates/|contracts/) :: make contract-check
+gate    :: ^(scripts/gate|\.gate$) :: bash scripts/gate.test.sh
