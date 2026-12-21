@@ -8,18 +8,19 @@ import {
   Bot,
   Brain,
   Check,
+  Clock,
   ChevronDown,
   ChevronRight,
-  Clock,
   Folder,
   FolderOpen,
+  Inbox,
+  MoreHorizontal,
   GitFork,
   LayoutGrid,
   ListChecks,
   ListFilter,
   MessageSquare,
   MoreVertical,
-  Network,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -57,7 +58,6 @@ import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
-import { projectLiveText } from './HomeStarters';
 import { projectColor } from '../projectColor';
 
 export interface KeplerLeftSidebarProps {
@@ -453,21 +453,22 @@ export function KeplerLeftSidebar({
         <nav className="kp-nav-primary" aria-label="Primary destinations">
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('automations')}
-            aria-label="Automations"
-            title="Automations"
+            className="kp-nav-item"
+            onClick={() => onStartNewMission(focusedProjectId ?? undefined)}
+            aria-label="New chat"
+            title="New chat"
           >
-            <Clock size={16} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('board') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('board')}
-            aria-label="Task board"
-            title="Task board"
+            className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
+            onClick={() => onNavigateView('inbox', 'queue')}
+            aria-label={attentionCount > 0 ? `Inbox, ${attentionCount} waiting for you` : 'Inbox'}
+            title="Inbox"
           >
-            <Columns3 size={16} aria-hidden="true" />
+            <Inbox size={16} aria-hidden="true" />
+            {attentionCount > 0 && <span className="kp-nav-dot" aria-hidden="true" />}
           </button>
           <button
             type="button"
@@ -477,24 +478,6 @@ export function KeplerLeftSidebar({
             title="Brain"
           >
             <Brain size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`kp-nav-item ${isNavActive('plugins') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('plugins')}
-            aria-label="Market"
-            title="Market"
-          >
-            <LayoutGrid size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`kp-nav-item ${isNavActive('orchestrator') ? 'active' : ''}`}
-            onClick={() => onNavigateView('orchestrator')}
-            aria-label="Orchestrator chat"
-            title="Orchestrator chat"
-          >
-            <Network size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -581,9 +564,6 @@ export function KeplerLeftSidebar({
                 <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
               )}
               <span className="kp-ag-truncate">{group.name}</span>
-              {projectLiveText(agentRows, group.projectId ?? '') && (
-                <span className="kp-ag-ws-live">{projectLiveText(agentRows, group.projectId ?? '')}</span>
-              )}
               {projectState(agentRows, group.projectId ?? '') && (
                 <AttentionGlyph
                   state={projectState(agentRows, group.projectId ?? '')!}
@@ -809,74 +789,34 @@ export function KeplerLeftSidebar({
           </div>
         )}
 
-        {/* Brain is memory, the Orchestrator chat is where work is ordered, Agents is the roster. */}
+        {/* Two things at the top: start talking, and see what waits for you. Everything else is below. */}
         <nav className="kp-nav-primary kp-ag-nav-clean" aria-label="Primary navigation">
           <button
             type="button"
+            className="kp-ag-nav-row kp-ag-nav-new"
+            onClick={() => onStartNewMission(focusedProjectId ?? undefined)}
+            title="New chat"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Plus size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">New chat</span>
+            </span>
+          </button>
+          <button
+            type="button"
             className={`kp-ag-nav-row ${isNavActive('automations') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('automations')}
-            title="Automations: work that starts on its own"
+            onClick={() => onNavigateView('inbox', 'queue')}
+            title="Inbox: what is waiting for you"
           >
             <span className="kp-ag-nav-row-left">
-              <Clock size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Automations</span>
+              <Inbox size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Inbox</span>
             </span>
-            {attentionCount > 0 && <span className="kp-ag-sidebar-meta cc-num">{attentionCount}</span>}
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('board')}
-            title="Task board: kanban cards for every project and team"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Columns3 size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Task board</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}
-            onClick={() => onNavigateView('brain')}
-            title="Brain: notes of projects, teams and agents"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Brain size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Brain</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('plugins') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('plugins')}
-            title="Market: agents, plugins, runs and teams"
-          >
-            <span className="kp-ag-nav-row-left">
-              <LayoutGrid size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Market</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('orchestrator') ? 'active' : ''}`}
-            onClick={() => onNavigateView('orchestrator')}
-            title="Orchestrator: ask for anything in the chat"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Network size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Orchestrator</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
-            onClick={() => onNavigateView('cloud', 'overview')}
-            title="Cloud: servers and deploys in one place"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Cloud size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Cloud</span>
-            </span>
+            {attentionCount > 0 && (
+              <span className="kp-ag-sidebar-meta kp-ag-inbox-count cc-num" aria-label={`${attentionCount} waiting for you`}>
+                {attentionCount}
+              </span>
+            )}
           </button>
         </nav>
 
@@ -970,8 +910,71 @@ export function KeplerLeftSidebar({
 
       </div>
 
-      {/* 3. Single Pinned Bottom Settings Row (matching Antigravity) */}
+      {/* Bottom: the places you go now and then, then Settings. */}
       <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
+        <button
+          type="button"
+          className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}
+          onClick={() => onNavigateView('brain')}
+          title="Brain: notes of projects, teams and agents"
+        >
+          <span className="kp-ag-nav-row-left">
+            <Brain size={15} aria-hidden="true" />
+            <span className="kp-ag-nav-row-label">Brain</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
+          onClick={() => onNavigateView('cloud', 'overview')}
+          title="Cloud: servers and deploys in one place"
+        >
+          <span className="kp-ag-nav-row-left">
+            <Cloud size={15} aria-hidden="true" />
+            <span className="kp-ag-nav-row-label">Cloud</span>
+          </span>
+        </button>
+        <details className="kp-ag-more">
+          <summary className="kp-ag-nav-row">
+            <span className="kp-ag-nav-row-left">
+              <MoreHorizontal size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">More</span>
+            </span>
+          </summary>
+          <button
+            type="button"
+            className="kp-ag-nav-row"
+            onClick={() => onSetCenterMode('automations')}
+            title="Automations: work that starts on its own"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Clock size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Automations</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('board')}
+            title="Task board: kanban cards for every project and team"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Columns3 size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Task board</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive('plugins') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('plugins')}
+            title="Market: agents, plugins, runs and teams"
+          >
+            <span className="kp-ag-nav-row-left">
+              <LayoutGrid size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Market</span>
+            </span>
+          </button>
+        </details>
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('settings') ? 'active' : ''}`}

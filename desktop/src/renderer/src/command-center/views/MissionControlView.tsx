@@ -2717,8 +2717,6 @@ export function MissionControlView({
             }
           }}
           onToggleTerminal={() => setTerminalOpen((v) => !v)}
-          needsYou={needsYouCount}
-          onOpenNeedsYou={showWhoIsWorking}
           onToggleBrowser={() => {
             setBrowserOpen((prev) => {
               const next = !prev;

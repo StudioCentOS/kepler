@@ -1,0 +1,96 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { KeplerLeftSidebar, type KeplerLeftSidebarProps } from './KeplerLeftSidebar';
+
+const noop = (): void => undefined;
+
+function props(over: Partial<KeplerLeftSidebarProps>): KeplerLeftSidebarProps {
+  const base = {
+    open: true,
+    width: 240,
+    activeView: 'mission_control',
+    centerMode: 'agent_thread',
+    organizationName: 'Org',
+    currentUser: { id: 'u1', email: 'a@example.test', displayName: 'A' },
+    userInitials: 'A',
+    activeTheme: { id: 't', name: 'T' },
+    projects: [],
+    repositories: [],
+    focusedProjectId: null,
+    primaryRepo: null,
+    branchName: 'main',
+    collapsedGroups: {},
+    sidebarFilter: '',
+    workspaceGroups: [],
+    filteredVerticals: [],
+    verticalCliBindings: {},
+    herdrCatalog: [],
+    herdrSessions: [],
+    agents: [],
+    tasks: [],
+    runs: [],
+    skillsCount: 0,
+    agentRows: [],
+    attentionCount: 0,
+    selectedVerticalId: '',
+    busy: false,
+    canGovern: true,
+    canManage: true,
+    workflowsOpened: false,
+    setWorkflowLibraryHost: noop,
+    onCollapse: noop,
+    onSelectProject: noop,
+    onToggleGroup: noop,
+    onSidebarFilterChange: noop,
+    onNavigateView: noop,
+    onSetCenterMode: noop,
+    onStartNewMission: noop,
+    onOpenMission: noop,
+    onFocusSession: noop,
+    onOpenProjectSpace: noop,
+    onSelectVertical: noop,
+    onBindVerticalCli: noop,
+    onQuickLaunchVertical: noop,
+    onOpenAgentStudio: noop,
+  };
+  return { ...base, ...over } as unknown as KeplerLeftSidebarProps;
+}
+
+const render = (over: Partial<KeplerLeftSidebarProps> = {}): string =>
+  renderToStaticMarkup(createElement(KeplerLeftSidebar, props(over)));
+
+describe('left sidebar', () => {
+  it('opens with two entries only: a new chat and the Inbox', () => {
+    const html = render();
+    const start = html.indexOf('<nav class="kp-nav-primary kp-ag-nav-clean"');
+    const nav = html.slice(start, html.indexOf('</nav>', start));
+    expect(nav).toContain('New chat');
+    expect(nav).toContain('Inbox');
+    for (const word of ['Automations', 'Task board', 'Market', 'Orchestrator', 'Brain', 'Cloud']) {
+      expect(nav).not.toContain(word);
+    }
+  });
+
+  it('keeps Brain and Cloud at the bottom and the rest under More', () => {
+    const html = render();
+    const bottom = html.slice(html.indexOf('kp-ag-single-footer'));
+    for (const word of ['Brain', 'Cloud', 'More', 'Task board', 'Market', 'Settings']) {
+      expect(bottom).toContain(word);
+    }
+    expect(bottom.indexOf('More')).toBeLessThan(bottom.indexOf('Task board'));
+  });
+
+  it('shows one number, on the Inbox, and none when nothing waits', () => {
+    expect(render({ attentionCount: 3 })).toContain('aria-label="3 waiting for you"');
+    expect(render({ attentionCount: 0 })).not.toContain('kp-ag-inbox-count');
+  });
+
+  it('the rail names its destinations instead of showing seven bare icons', () => {
+    const html = render({ open: false, attentionCount: 2 });
+    for (const label of ['New chat', 'Inbox, 2 waiting for you', 'Brain', 'Cloud', 'Settings']) {
+      expect(html).toContain(`aria-label="${label}"`);
+    }
+    expect(html).not.toContain('Orchestrator chat');
+  });
+});

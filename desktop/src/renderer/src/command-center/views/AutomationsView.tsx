@@ -143,6 +143,7 @@ export function AutomationsView({
 
   return (
     <div className="kp-ag-auto-page">
+      {activeTab !== 'approvals' && (
       <div className="kp-ag-auto-top">
         <h1 className="kp-ag-cust-title">Automations</h1>
 
@@ -174,17 +175,9 @@ export function AutomationsView({
           >
             Mandates ({runtime.mandates.length})
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'approvals'}
-            className={`kp-ag-seg-btn ${activeTab === 'approvals' ? 'active' : ''}`}
-            onClick={() => onTabChange('approvals')}
-          >
-            Approvals{pendingApprovalsCount > 0 ? ` (${pendingApprovalsCount})` : ''}
-          </button>
         </div>
       </div>
+      )}
 
       {activeTab === 'routines' && (
         <RoutinesPanel projects={projects} focusedProjectId={focusedProjectId} active={active} />

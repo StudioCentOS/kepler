@@ -173,9 +173,9 @@ export function InboxHubView({
     <div className="kp-view-page">
       <header className="kp-view-header">
         <div>
-          <h1 className="kp-view-title">Inbox &amp; Approvals</h1>
+          <h1 className="kp-view-title">Inbox</h1>
           <p className="kp-view-subtitle">
-            Everything that needs you first, then operational alerts and active incidents.
+            What is waiting for you. Alerts and incidents are in the other tabs.
           </p>
         </div>
         <div className="kp-view-actions">
@@ -236,7 +236,7 @@ export function InboxHubView({
                   Needs you (<span className="cc-num">{queue.length}</span>)
                 </h2>
                 <span className="cc-panel-sub">
-                  Pending approvals and decisions first, then blocked or review tasks, then sessions waiting for an answer
+                  Approve or reject here, or open the work behind it
                 </span>
               </div>
             </div>
@@ -358,65 +358,70 @@ export function InboxHubView({
             )}
           </section>
 
-          <ApprovalsInboxView
-            mode="approvals"
-            section="approvals"
-            hideHeader
-            approvals={approvals}
-            incidents={incidents}
-            notifications={notifications}
-            projects={projects}
-            currentUser={currentUser}
-            onRefresh={onRefresh}
-            onToast={onToast}
-          />
+          <details className="kp-inbox-history">
+            <summary>Past decisions and new requests</summary>
+            <ApprovalsInboxView
+              mode="approvals"
+              section="approvals"
+              hideHeader
+              approvals={approvals}
+              incidents={incidents}
+              notifications={notifications}
+              projects={projects}
+              currentUser={currentUser}
+              onRefresh={onRefresh}
+              onToast={onToast}
+            />
+          </details>
 
-          <section className="cc-panel" aria-label="Recent repository signals">
-            <div className="cc-panel-head">
-              <div>
-                <h2 className="cc-panel-title">
-                  Repository Signals (<span className="cc-num">{recentSignals.length}</span>)
-                </h2>
-                <span className="cc-panel-sub">
-                  CI checks, CVE notices, and workspace drift captured by autonomous mandates
-                </span>
+          {recentSignals.length > 0 && (
+            <section className="cc-panel" aria-label="Recent repository signals">
+              <div className="cc-panel-head">
+                <div>
+                  <h2 className="cc-panel-title">
+                    Repository Signals (<span className="cc-num">{recentSignals.length}</span>)
+                  </h2>
+                  <span className="cc-panel-sub">
+                    CI checks, CVE notices, and workspace drift captured by autonomous mandates
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="cc-btn cc-btn-sm"
+                  onClick={runtime.onOpenMandates}
+                >
+                  Configure Mandates
+                </button>
               </div>
-              <button
-                type="button"
-                className="cc-btn cc-btn-sm"
-                onClick={runtime.onOpenMandates}
-              >
-                Configure Mandates
-              </button>
-            </div>
-            {recentSignals.length === 0 ? (
-              <EmptyStateCard
-                icon={<ShieldAlert size={18} />}
-                title="No repository signals yet"
-                description="Assign a permanent mandate to monitor CI failures, CVEs, and drift automatically."
-                actionLabel="Configure Mandates"
-                onAction={runtime.onOpenMandates}
-              />
-            ) : (
-              <div className="cc-row-list">
-                {recentSignals.map((sig) => (
-                  <div key={sig.id} className="cc-row-item">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="cc-row-title">{sig.title}</div>
-                      <div className="cc-row-meta">
-                        <span className="cc-mono">{sig.source}</span> · {sig.status} ·{' '}
-                        {formatRelativeTime(sig.detectedAt)}
+              {recentSignals.length === 0 ? (
+                <EmptyStateCard
+                  icon={<ShieldAlert size={18} />}
+                  title="No repository signals yet"
+                  description="Assign a permanent mandate to monitor CI failures, CVEs, and drift automatically."
+                  actionLabel="Configure Mandates"
+                  onAction={runtime.onOpenMandates}
+                />
+              ) : (
+                <div className="cc-row-list">
+                  {recentSignals.map((sig) => (
+                    <div key={sig.id} className="cc-row-item">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="cc-row-title">{sig.title}</div>
+                        <div className="cc-row-meta">
+                          <span className="cc-mono">{sig.source}</span> · {sig.status} ·{' '}
+                          {formatRelativeTime(sig.detectedAt)}
+                        </div>
                       </div>
+                      <StepStateBadge
+                        status={sig.severity === 'critical' || sig.severity === 'high' ? 'failed' : 'waiting_machine'}
+                        detail={sig.severity}
+                      />
                     </div>
-                    <StepStateBadge
-                      status={sig.severity === 'critical' || sig.severity === 'high' ? 'failed' : 'waiting_machine'}
-                      detail={sig.severity}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
