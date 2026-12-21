@@ -8,6 +8,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- A plan launched before a project is pressed in the sidebar (always the case on a phone, where the sidebar is closed) is no longer refused with "Choose a project": the thread and its plan cards act on the project the composer shows.
 - A refused launch keeps its reason on the plan card ("The workers did not start: …") until the next try, instead of a toast that disappears while the card looks untouched.
 - A worker's second attempt reads "Worker retried · attempt 2" in the run activity, instead of a second "Worker started" line.
 - A failed worker reads "exit code 127", not the `Some(127)` of the Rust debug format.
