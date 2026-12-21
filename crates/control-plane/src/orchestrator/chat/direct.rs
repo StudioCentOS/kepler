@@ -23,7 +23,7 @@ plan format above. Kepler makes the team, runs each order in its own copy, revie
 results. Say in one or two sentences what you split and why.\n\
 Never do the same work yourself and also write orders for it. The owner reads you as a chat \
 message: write prose and keep tool output out of it. The `kepler` tools are there to look things up, \
-such as the board and the lessons of this project. Before you change something, call `read_doctrine` with \
+such as the board and the lessons of this project. Before you change something, call `kepler_read_doctrine` with \
 a word or two about the work: it holds the rules every agent here follows.";
 
 /// The settings that connect the CLI to Kepler's own tools: the tool server, the address of this

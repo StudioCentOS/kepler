@@ -27,7 +27,8 @@ impl Server {
         if let Some(tags) = &client.config().tags {
             tools.retain(|tool| match &tool.tag {
                 Some(tag) => tags.iter().any(|t| t == tag),
-                None => true,
+                // The free request reaches every route, so it would undo the filter.
+                None => false,
             });
         }
         Ok(Self { tools, client })

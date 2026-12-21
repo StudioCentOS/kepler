@@ -14,10 +14,10 @@ loads and misses the others, and the same rule is written twice with different w
 1. An organization has one doctrine: Brain entries of scope `organization` with the tag `doctrine`,
    one for each heading of the files it comes from.
 2. `GET /api/v1/brain/doctrine` serves it to anyone in the organization, and `kepler-mcp` offers it to
-   every agent as the tool `read_doctrine`: the list of sections, the rules that hold some words, or
+   every agent as the tool `kepler_read_doctrine`: the list of sections, the rules that hold some words, or
    one section whole. An answer has a size limit and says how many rules it left out. It has its own
-   tag in the contract: `KEPLER_MCP_TAGS=doctrine` gives an agent the rules and nothing else, not the
-   owner's private notes.
+   tag in the contract: `KEPLER_MCP_TAGS=doctrine` gives an agent the rules and nothing else, because a tag
+   filter also takes away the free `kepler_request`, which reaches every route.
 3. The doctrine is not added to prompts. It is longer than a prompt can hold, so an agent asks for the
    part its work needs. The instructions of a direct conversation tell it to.
 4. `import-brain doctrine <file.md>...` copies the files in. They stay the source for now: a section

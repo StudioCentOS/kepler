@@ -140,6 +140,19 @@ fn the_families_the_order_names_are_present() {
 }
 
 #[test]
+fn a_tag_filter_leaves_no_way_around_it() {
+    let config = Config {
+        base_url: check_base_url("http://127.0.0.1:1").unwrap(),
+        timeout: Duration::from_secs(1),
+        auth: AuthSource::Token("t".into()),
+        tags: Some(vec!["doctrine".into()]),
+    };
+    let server = Server::new(Client::new(config).unwrap()).unwrap();
+    let names: Vec<_> = server.tools().iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["kepler_read_doctrine"]);
+}
+
+#[test]
 fn plain_http_is_refused_for_a_remote_host() {
     assert!(check_base_url("http://127.0.0.1:3000").is_ok());
     assert!(check_base_url("http://localhost:8080").is_ok());

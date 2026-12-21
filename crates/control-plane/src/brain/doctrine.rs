@@ -1,5 +1,5 @@
 //! The organization's doctrine: its rules and lessons in one place, read by every agent (decision
-//! 0029). `kepler-mcp` offers the same operation to any agent as the tool `read_doctrine`.
+//! 0029). `kepler-mcp` offers the same operation to any agent as the tool `kepler_read_doctrine`.
 
 use axum::{
     extract::{Query, State},

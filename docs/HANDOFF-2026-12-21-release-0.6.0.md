@@ -7,7 +7,7 @@
   with no remote. Kepler adds no branch and no worktree to a project
   ([decision 0028](decisions/0028-one-working-branch.md)). Worktrees made by earlier versions keep
   working, and so does a conversation that began in one.
-- **#369, one doctrine.** `GET /api/v1/brain/doctrine`, the tool `read_doctrine` of `kepler-mcp`, and
+- **#369, one doctrine.** `GET /api/v1/brain/doctrine`, the tool `kepler_read_doctrine` of `kepler-mcp`, and
   `import-brain doctrine <file.md>...` ([decision 0029](decisions/0029-doctrine-in-the-brain.md)). The
   files stay the source.
 - **#370, the vault importer.** `import-brain vault <folder>`, as decision 0024 describes. Notes arrive
