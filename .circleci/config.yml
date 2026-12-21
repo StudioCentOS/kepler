@@ -61,6 +61,9 @@ jobs:
           name: Installer test
           command: sh scripts/install.test.sh
       - run:
+          name: Release staging test
+          command: sh scripts/release-stage.test.sh
+      - run:
           name: External provider manifest
           command: node scripts/provider-registry.mjs validate
       - run:
@@ -198,11 +201,103 @@ jobs:
           command: cargo test -p kepler-control-plane --lib brain::lessons -- --nocapture
       - cargo_cache_save
 
+  # The Linux release, from a v* tag (docs/releasing.md). It replaces .github/workflows/release.yml while Actions is
+  # off on the repository. It builds, checks and stores the packages as artifacts; no GitHub token lives here.
+  # The maintainer stages the draft release from a machine already signed in to GitHub, with
+  # scripts/release-stage.sh, which downloads the artifacts and checks them against SHA256SUMS again.
+  release:
+    executor: node
+    resource_class: large
+    environment:
+      # A container has no FUSE; extracting the AppImage to verify it must not need the kernel module.
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - checkout
+      # The tag has to name the version the tree carries, and the manifests have to agree before a single package is
+      # built: an AppImage named 0.4.0 under a tag v0.5.0 is a release nobody can find.
+      - run:
+          name: Check the tag and the version
+          command: |
+            node scripts/version.mjs
+            version=$(node -p "require('./package.json').version")
+            if [ -n "${CIRCLE_TAG:-}" ]; then
+              test "$CIRCLE_TAG" = "v$version" || { echo "Tag $CIRCLE_TAG does not match package.json version $version."; exit 1; }
+            else
+              # A branch named lavoro/release-* runs the job to check it: it builds and stores, nothing is staged.
+              case "${CIRCLE_BRANCH:-}" in
+                lavoro/release-*) echo "Check run on $CIRCLE_BRANCH: the packages are built and stored, nothing is staged." ;;
+                *) echo "Releases build from a v* tag."; exit 1 ;;
+              esac
+            fi
+      - run:
+          name: pnpm
+          command: sudo npm install -g pnpm@12.26.0
+      - run:
+          name: Install
+          working_directory: desktop
+          command: pnpm install --frozen-lockfile
+      - run:
+          name: Build the packages
+          working_directory: desktop
+          # AppImage and deb only: the rpm target needs rpmbuild on the host.
+          command: pnpm build:electron && pnpm exec electron-builder --linux AppImage deb --x64 --publish never
+      # An unsigned build must not update itself: no app-update.yml and no update feed inside either package. The
+      # fuses are read without --asar-integrity, which Electron supports on macOS and Windows only.
+      - run:
+          name: Verify
+          working_directory: desktop
+          command: |
+            set -euo pipefail
+            version=$(node -p "require('./package.json').version")
+            appimage=dist/Kepler-$version-linux-x86_64.AppImage
+            deb=dist/kepler_${version}_amd64.deb
+            test -s "$appimage" && test -s "$deb"
+            test ! -e dist/preview-linux.yml
+            node scripts/fuses.mjs dist/linux-unpacked/kepler
+            for f in LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt VDO_TERMINAL_LICENSES.txt LGPL-3.0.txt GPL-3.0.txt Inter-OFL.txt GeistMono-OFL.txt PlusJakartaSans-OFL.txt JetBrainsMono-OFL.txt; do
+              test -s "dist/linux-unpacked/resources/licenses/$f" || { echo "The package is missing licenses/$f."; exit 1; }
+            done
+            work=$(mktemp -d)
+            (cd "$work" && "$OLDPWD/$appimage" --appimage-extract > /dev/null)
+            app="$work/squashfs-root/resources"
+            test ! -e "$app/app-update.yml"
+            for f in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
+              test -s "$app/licenses/$f" || { echo "The AppImage is missing licenses/$f."; exit 1; }
+            done
+            # The deb, with ar and tar only: dpkg-deb is not on every machine that can run this job.
+            mkdir -p "$work/deb"
+            (cd "$work/deb" && ar p "$OLDPWD/$deb" "$(ar t "$OLDPWD/$deb" | grep '^data.tar')" > data.tar && tar -xf data.tar)
+            test ! -e "$work/deb/opt/Kepler/resources/app-update.yml"
+            test -s "$work/deb/opt/Kepler/resources/licenses/LICENSE"
+            ls -l "$appimage" "$deb"
+      - run:
+          name: Checksums and SBOM
+          working_directory: desktop
+          command: |
+            set -euo pipefail
+            mkdir -p ~/release
+            cp dist/Kepler-*-linux-x86_64.AppImage dist/kepler_*_amd64.deb ~/release/
+            (cd .. && node scripts/sbom.mjs) > ~/release/kepler-sbom.spdx.json
+            (cd ~/release && sha256sum Kepler-*-linux-x86_64.AppImage kepler_*_amd64.deb > SHA256SUMS && cat SHA256SUMS)
+            printf '%s\n' "${CIRCLE_TAG:-dry-run}" "$CIRCLE_SHA1" > ~/release/BUILD
+      - store_artifacts:
+          path: ~/release
+          destination: release
+
 workflows:
   ci:
+    # A tag push runs only the release workflow: jobs without a tag filter do not run on tags.
     jobs:
       - hygiene
       - rust
       - web
       - desktop
       - postgres
+  release:
+    jobs:
+      - release:
+          filters:
+            tags:
+              only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
+            branches:
+              only: /^lavoro\/release-.*/
