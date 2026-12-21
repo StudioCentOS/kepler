@@ -6,6 +6,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-21
+
 ### Added
 
 - The Linux release builds on CircleCI. A `v*` tag runs the `release` job, which checks the tag against the version, builds the AppImage and the deb, verifies them, and stores them with `SHA256SUMS` and the SBOM as artifacts; it holds no GitHub token. `scripts/release-stage.sh <tag> <job-id>` stages the draft release from the maintainer's machine after checking the commit and the sums, and `scripts/release-stage.test.sh` covers it in the hygiene job. These builds carry no attestation, so the in-app updater refuses them until Actions is back; `scripts/install.sh` installs them.
@@ -20,7 +22,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - The release toolchain's `tar` is forced to 8.0.2 (override `tar@7`), which closes the 20 open node-tar advisories. It is used only by electron-builder and node-gyp at build time; the AppImage and the deb build with it. The `glob` and `minimatch` advisories stay open: the only patched lines (14 and 11) have another API than the copies electron-builder's asar loads, and they never run in the app.
 
 - The landing page and the README tour show the current interface: a real run (request, order, worker, checks, second-model review, diff, Merge), recorded on a throwaway project. The hero is that run, a new section shows Catppuccin Mocha and Latte side by side, and the single-column bento no longer overflows a 390 px phone.
-- The sidebar shows Automations, Task board and Market next to Brain, Cloud and Settings. The "More" group that hid them is gone, and so is its style. The collapsed rail carries the same destinations, and its Inbox icon now lights when the Inbox is open instead of when Automations is.
+- The collapsed rail carries the same destinations as the sidebar, and its Inbox icon lights when the Inbox is open instead of when Automations is.
 
 - Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
 
@@ -35,12 +37,16 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - The Orchestrator no longer refuses its own read-only plans. A `report` order needs no `files:` perimeter (the validator demanded one while the prompt said a report changes nothing), a refused step is marked rejected with no launch button instead of "Ready", and the prompt tells the model to say what it proposes, not that something is running or was created, since the plan card shows what happened.
 - The repository moved from the StudioCentOS organization to `autcir/kepler`. Links, the Arch package, the updater, the release attestation check and the landing page point to the new path. Releases signed before the move carry the old signer workflow.
 
-- The left sidebar is two entries and a tree. At the top, New chat and the Inbox, with one number on the Inbox for everything that waits for you. Then the projects, each one a name and a state dot, with its actions on hover. At the bottom Brain, Cloud, More (Automations, Task board, Market) and Settings. The Needs you counter in the top bar and the live text on every project row are gone, and the collapsed rail names its destinations instead of showing seven bare icons. The Inbox is a page of its own with one list: past decisions and new requests are folded away, and an empty signals panel is not shown. Sidebar rows are 30 px and 13 px text instead of 40 px and 14.5 px.
+- The left sidebar is two entries and a tree. At the top, New chat and the Inbox, with one number on the Inbox for everything that waits for you. Then the projects, each one a name and a state dot, with its actions on hover. At the bottom Brain, Cloud, Automations, Task board, Market and Settings, all in view. The Needs you counter in the top bar and the live text on every project row are gone, and the collapsed rail names its destinations instead of showing seven bare icons. The Inbox is a page of its own with one list: past decisions and new requests are folded away, and an empty signals panel is not shown. Sidebar rows are 30 px and 13 px text instead of 40 px and 14.5 px.
 - The worker model of an `auto` order is chosen per role. Each finished task now keeps the role of its order (its vertical, else its kind), and the router draws from that role's first-attempt history: the project's own numbers once it has three tasks of the role, the organization's numbers until then, and everything the project has done when the role has no history at all. One chain per role per dispatch, instead of one for the whole run.
 - Claude Code answers in the chat itself and decides by itself whether a request is small or big. A small one it does in a worktree of the conversation. A big one becomes numbered orders and Kepler starts the team on them, with no mode to choose and no command to type. The mode menu is gone from the composer.
 - A direct conversation with Claude Code now carries Kepler's own tools: runs, tasks, agents, projects, repositories, herdr sessions and the Brain, through `kepler-mcp` and a token that the server signs for the turn, that lives 15 minutes and acts as a member at most. The CLI is told it coordinates a team: do small jobs itself, split big ones into orders for workers, review before merging, read the project's lessons first and write a lesson when a run ends. Sign-in, billing and account tools are left out.
 - With Claude Code selected, the chat talks to Claude Code itself: it works with its own tools in a worktree of the conversation, and its text and tool steps stream into the normal thread as soon as they exist. Later messages resume the same CLI session. Nothing shows a terminal. The other CLIs still show their own screen in the thread until their output is read the same way.
 - The chat opens in "Direct with the CLI" by default: the CLI you pick (Claude Code, Codex, OpenCode and the others) is the conversation. Its screen streams in the thread, your next messages go to the same session, a question it asks becomes buttons (yes, no, enter, escape, up, down), and the conversation survives a reload. "Kepler Orchestrator" stays one tap away in the same menu.
+
+### Fixed
+
+- An order without a `verify:` command is refused when the plan is shown. The dispatcher refused it at launch while the validator accepted it, so the card offered Launch workers and the launch failed with a 502 seen only in a passing toast. Now the correction round asks the model for the command, and the card shows the plan as rejected (#358).
 
 ## 0.4.0 - 2026-12-20
 
