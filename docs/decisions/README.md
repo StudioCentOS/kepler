@@ -33,6 +33,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0026](0026-cloud-store.md) | Accepted | Organization-scoped cloud store: resources, sealed credentials, GCP projects and deploy jobs |
 | [0027](0027-main-and-dev.md) | Accepted | Two long-lived branches: `dev` integrates, `main` holds released code |
 | [0028](0028-one-working-branch.md) | Accepted | One working branch, `dev`; each agent works in its own copy of it |
+| [0029](0029-doctrine-in-the-brain.md) | Accepted | One doctrine in the organization Brain, served to every agent as `kepler_read_doctrine`; the vault importer |
 
 
 Template:

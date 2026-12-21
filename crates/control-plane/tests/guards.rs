@@ -2230,6 +2230,17 @@ async fn worktrees_attach_and_clone_from_rust() {
         root_canon.join("new.txt").exists(),
         "merge lands the file in main"
     );
+    // The work came from a copy: the project keeps its one branch and its one worktree.
+    let project_git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&root_canon)
+            .output()
+            .expect("git");
+        String::from_utf8_lossy(&out.stdout).lines().count()
+    };
+    assert_eq!(project_git(&["for-each-ref", "refs/heads"]), 1);
+    assert_eq!(project_git(&["worktree", "list"]), 1);
 
     // Dirty main refuses the next merge.
     let (status, second) = server

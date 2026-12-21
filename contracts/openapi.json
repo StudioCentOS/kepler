@@ -4884,6 +4884,64 @@
         }
       }
     },
+    "/api/v1/brain/doctrine": {
+      "get": {
+        "tags": [
+          "doctrine"
+        ],
+        "description": "The organization's rules and lessons. Read it before you start a piece of work: without parameters it lists the sections, with `q` it returns the rules that hold those words, with `section` one section whole.",
+        "operationId": "read_doctrine",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to look for, such as `git push`. The answer holds each rule that has all of them.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "description": "The id of one section, to read it whole.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sections, and the rules asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Doctrine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/entries": {
       "get": {
         "tags": [
@@ -31505,6 +31563,77 @@
           }
         }
       },
+      "Doctrine": {
+        "type": "object",
+        "required": [
+          "sections",
+          "rules",
+          "left_out"
+        ],
+        "properties": {
+          "left_out": {
+            "type": "integer",
+            "description": "How many matching rules did not fit. Ask with more words.",
+            "minimum": 0
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoctrineRule"
+            },
+            "description": "The rules that match, or the section asked for."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoctrineSection"
+            },
+            "description": "Every section there is, so an agent can choose what to read."
+          }
+        }
+      },
+      "DoctrineRule": {
+        "type": "object",
+        "required": [
+          "section",
+          "text"
+        ],
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DoctrineSection": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "version",
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "description": "The file the section comes from, a slash, and its heading."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "DocumentListResponse": {
         "type": "object",
         "required": [
@@ -44179,6 +44308,10 @@
     {
       "name": "organization-brain",
       "description": "Organization knowledge and retrieval"
+    },
+    {
+      "name": "doctrine",
+      "description": "The rules and lessons every agent of the organization follows"
     },
     {
       "name": "scoped-brain",

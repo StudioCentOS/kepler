@@ -54,6 +54,7 @@ pub fn router() -> Router<AppState> {
         .merge(super::scoped_api::router())
         .merge(super::memory::router())
         .merge(super::recall::router())
+        .merge(super::doctrine::router())
         .merge(super::memory_layers::router())
         .merge(super::stream::router())
         .merge(super::plans::router())

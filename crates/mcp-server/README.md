@@ -17,7 +17,7 @@ the method, the path and the status, never a header, a body or a query string.
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in with POST /api/v1/auth/login and keeps the session in memory; a 401 signs in again once. |
 | `KEPLER_DESKTOP_CREDENTIAL` | The desktop credential of a local instance, exchanged with POST /api/v1/desktop/session. |
 | `KEPLER_MCP_TIMEOUT_SECS` | Timeout of one call, default 30 (1 to 300). Connecting has its own 5 s limit. |
-| `KEPLER_MCP_TAGS` | Comma-separated contract tags to expose (for example `projects,agents`); unset exposes all. |
+| `KEPLER_MCP_TAGS` | Comma-separated contract tags to expose (for example `projects,agents`); unset exposes all. With tags set, `kepler_request` is not offered. |
 
 The first credential found wins, in the order of the table. Put the value in the environment from a
 secret store when the server starts; never write it in a config file.

@@ -6,9 +6,17 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-21
+
+### Added
+
+- `kepler_read_doctrine`: an organization's rules and lessons in one place, for every agent through the API and `kepler-mcp` (decision 0029).
+- `import-brain`: copies a Markdown vault into the owner's private Brain, with notes and links counted before anything is saved, and rules files into the doctrine.
+
 ### Changed
 
 - An agent works in its own copy of the project on `dev`, made once and reused, and pushes there. A terminal session, a direct conversation and a step of a Brain plan no longer add a worktree and a branch (`kepler/mission-*`, `kepler/chat-*`, `autcir/*`) to the project's checkout ([decision 0028](docs/decisions/0028-one-working-branch.md)).
+- An order of the swarm and a workspace opened from a task work in their own copy of the project: no worktree and no branch are added to it. Merge, Diff and Discard work as before.
 
 ### Removed
 
@@ -16,6 +24,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- `KEPLER_MCP_TAGS` limits an agent for real: with tags set, `kepler-mcp` no longer offers `kepler_request`, which could reach every other route.
 - A plan launched before a project is pressed in the sidebar (always the case on a phone, where the sidebar is closed) is no longer refused with "Choose a project": the thread and its plan cards act on the project the composer shows.
 - A refused launch keeps its reason on the plan card ("The workers did not start: …") until the next try, instead of a toast that disappears while the card looks untouched.
 - A worker's second attempt reads "Worker retried · attempt 2" in the run activity, instead of a second "Worker started" line.

@@ -19,11 +19,12 @@ checks, commit only the files you changed, then `git pull --rebase` and push to 
 once; never make a branch. Say in plain words what you changed. This overrides \"you do not write \
 code\" above.\n\
 - A big job, or one with parts that can go in parallel: do not do it yourself. Write the orders in the \
-plan format above. Kepler makes the team, runs the orders in separate worktrees, reviews and keeps the \
+plan format above. Kepler makes the team, runs each order in its own copy, reviews and keeps the \
 results. Say in one or two sentences what you split and why.\n\
 Never do the same work yourself and also write orders for it. The owner reads you as a chat \
 message: write prose and keep tool output out of it. The `kepler` tools are there to look things up, \
-such as the board, the lessons and the rules of this project.";
+such as the board and the lessons of this project. Before you change something, call `kepler_read_doctrine` with \
+a word or two about the work: it holds the rules every agent here follows.";
 
 /// The settings that connect the CLI to Kepler's own tools: the tool server, the address of this
 /// server and a token that stops working with the turn.
@@ -36,8 +37,9 @@ pub fn mcp_config(binary: &Path, api_url: &str, token: &str) -> String {
                 "env": {
                     "KEPLER_API_URL": api_url,
                     "KEPLER_API_TOKEN": token,
-                    // Work, not administration: no sign-in, billing, accounts or webhooks.
-                    "KEPLER_MCP_TAGS": "orchestrator,runs,tasks,agents,projects,repositories,herdr,brain,scoped-brain,knowledge,goals,skills,boards,swarm-boards,evidence,memories,workspace-worktrees,teamswarm"
+                    // Work, not administration: no sign-in, billing, accounts or webhooks. The
+                    // token acts as a member, so the owner's private notes stay out of reach.
+                    "KEPLER_MCP_TAGS": "orchestrator,runs,tasks,agents,projects,repositories,herdr,brain,scoped-brain,doctrine,knowledge,goals,skills,boards,swarm-boards,evidence,memories,workspace-worktrees,teamswarm"
                 }
             }
         }
@@ -163,6 +165,7 @@ mod tests {
         assert_eq!(server["env"]["KEPLER_API_TOKEN"], "kcli.t");
         let tags = server["env"]["KEPLER_MCP_TAGS"].as_str().unwrap();
         assert!(tags.contains("runs") && tags.contains("herdr"));
+        assert!(tags.contains("doctrine"));
         assert!(!tags.contains("billing") && !tags.contains("auth") && !tags.contains("account"));
     }
 

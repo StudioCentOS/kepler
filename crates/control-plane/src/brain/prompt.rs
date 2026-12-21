@@ -277,12 +277,14 @@ async fn load_verified_lessons(pool: &PgPool, project_id: Uuid) -> Vec<PromptLes
 
 /// Owner, project and team notes of the project, plus the agent's own when one is named, fresh
 /// active mental models in the same scope, and the verified lessons applicable to the project.
-/// A read failure is logged and leaves the prompt as it was: it must not stop the work.
+/// The doctrine is not here: it is too long for a prompt and an agent reads the part it needs with
+/// `kepler_read_doctrine`. A read failure is logged and leaves the prompt as it was: it must not stop the work.
 pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Option<String> {
     let notes: Vec<Note> = sqlx::query_as(
         "SELECT scope, kind, title, content FROM scoped_brain_entries \
          WHERE organization_id = (SELECT organization_id FROM projects WHERE id = $1) \
            AND status = 'active' \
+           AND NOT (tags ? 'doctrine') \
            AND (scope = 'organization' \
              OR scope = 'owner' \
              OR (scope = 'project' AND project_id = $1) \

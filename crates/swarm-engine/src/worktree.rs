@@ -84,14 +84,11 @@ pub struct Worktree {
     pub path: PathBuf,
 }
 
-/// `git worktree add` and `git worktree remove` scan `.git/worktrees` and are not safe in
-/// parallel in one repository: one command sees the half-written entry of another and fails with
-/// `failed to read .git/worktrees/<name>/commondir`. Every mutation of the repository's worktree
-/// list takes the lock of that repository, so parallel tasks still run in their own worktrees.
-fn repository_lock(repo: &Path) -> Arc<tokio::sync::Mutex<()>> {
+/// Two starts of the same task must not make its copy twice; different tasks do not wait.
+fn path_lock(path: &Path) -> Arc<tokio::sync::Mutex<()>> {
     static LOCKS: OnceLock<StdMutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
         OnceLock::new();
-    let key = std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let locks = LOCKS.get_or_init(|| StdMutex::new(HashMap::new()));
     let mut guard = locks
         .lock()
@@ -102,7 +99,8 @@ fn repository_lock(repo: &Path) -> Arc<tokio::sync::Mutex<()>> {
         .clone()
 }
 
-/// Creates isolated Git worktrees, one branch per task, so parallel agents never share files.
+/// Gives each task its own copy of the project, a clone, so parallel agents never share files and
+/// the project's checkout gets no branch and no worktree. The branch name lives in the copy only.
 #[derive(Debug, Clone)]
 pub struct WorktreeManager {
     repo: PathBuf,
@@ -132,7 +130,6 @@ impl WorktreeManager {
         name: &str,
         base: &str,
     ) -> Result<Worktree, WorktreeError> {
-        let _lock = repository_lock(&self.repo).lock_owned().await;
         let swarm = short_id(swarm_id);
         let slug = slugify(name);
         let (branch, path) = match &self.flat_prefix {
@@ -149,10 +146,10 @@ impl WorktreeManager {
                 "worktree path escaped its root".to_string(),
             ));
         }
+        let _lock = path_lock(&path).lock_owned().await;
 
-        // Retrying a task reuses the worktree and branch it already has. A path on the expected
-        // branch is left untouched so unfinished work survives; a missing path is reattached to
-        // the existing branch instead of creating a second branch or failing.
+        // Retrying a task reuses the copy it already has: a path on the expected branch is left
+        // untouched so unfinished work survives.
         if path.exists() {
             let current = git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]).await?;
             if current.trim() != branch {
@@ -164,53 +161,31 @@ impl WorktreeManager {
             return Ok(Worktree { branch, path });
         }
 
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let path_arg = path.to_string_lossy().to_string();
-        let branch_exists = git(
-            &self.repo,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("refs/heads/{branch}"),
-            ],
-        )
-        .await
-        .is_ok();
-        if branch_exists {
-            git(
-                &self.repo,
-                &["worktree", "add", path_arg.as_str(), branch.as_str()],
-            )
-            .await?;
-        } else {
-            git(
-                &self.repo,
-                &[
-                    "worktree",
-                    "add",
-                    "-b",
-                    branch.as_str(),
-                    path_arg.as_str(),
-                    base,
-                ],
-            )
-            .await?;
-        }
-        if let Err(error) = prepare_worktree(&self.repo, &path).await {
-            // A failed setup removes only the fresh worktree directory; the branch (and any
-            // commits on it) is never deleted.
-            let _ = git(
-                &self.repo,
-                &["worktree", "remove", "--force", path_arg.as_str()],
-            )
-            .await;
-            let _ = std::fs::remove_dir_all(&path);
-            return Err(error);
-        }
+        // The base is another task's work when it names its branch, else a revision of the project.
+        let source = self
+            .copy_of(base)
+            .await
+            .unwrap_or_else(|| self.repo.clone());
+        make_task_copy(&self.repo, &source, &path, &branch, base).await?;
         Ok(Worktree { branch, path })
+    }
+
+    /// The copy that holds `branch`, when a task of this root made it.
+    async fn copy_of(&self, branch: &str) -> Option<PathBuf> {
+        let mut parts = branch.rsplit('/');
+        let slug = parts.next()?;
+        let group = parts.next()?;
+        for path in [self.root.join(slug), self.root.join(group).join(slug)] {
+            if !path.join(".git").is_dir() {
+                continue;
+            }
+            if let Ok(current) = git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]).await {
+                if current.trim() == branch {
+                    return Some(path);
+                }
+            }
+        }
+        None
     }
 
     pub async fn remove(
@@ -218,7 +193,17 @@ impl WorktreeManager {
         worktree: &Worktree,
         delete_branch: bool,
     ) -> Result<(), WorktreeError> {
-        let _lock = repository_lock(&self.repo).lock_owned().await;
+        if worktree.path.join(".git").is_dir() {
+            if !worktree.path.starts_with(&self.root) || worktree.path == self.root {
+                return Err(WorktreeError::Setup(
+                    "worktree path escaped its root".to_string(),
+                ));
+            }
+            std::fs::remove_dir_all(&worktree.path)?;
+            return Ok(());
+        }
+        // A linked worktree left by an earlier version.
+        let _lock = path_lock(&self.repo).lock_owned().await;
         let path_arg = worktree.path.to_string_lossy().to_string();
         git(
             &self.repo,
@@ -310,9 +295,14 @@ impl WorktreeManager {
             .collect())
     }
 
-    /// The full patch between two revisions in the repository they came from.
+    /// What `to` changed since it left `from`, a revision of the project. `to` is a task's branch.
     pub async fn diff_between(&self, from: &str, to: &str) -> Result<String, WorktreeError> {
-        git(&self.repo, &["diff", from, to]).await
+        let Some(copy) = self.copy_of(to).await else {
+            return git(&self.repo, &["diff", from, to]).await;
+        };
+        let from = commit_of(&self.repo, from).await?;
+        bring_commit(&copy, &self.repo, &from).await?;
+        git(&copy, &["diff", &format!("{from}...{to}")]).await
     }
 
     pub async fn reset_hard(&self, worktree: &Worktree, rev: &str) -> Result<(), WorktreeError> {
@@ -330,7 +320,18 @@ impl WorktreeManager {
 
     /// Merges `branch` into the worktree. A conflict is aborted and reported as `MergeConflict`.
     pub async fn merge(&self, worktree: &Worktree, branch: &str) -> Result<(), WorktreeError> {
-        match git(&worktree.path, &["merge", "--no-edit", branch]).await {
+        let source = self
+            .copy_of(branch)
+            .await
+            .unwrap_or_else(|| self.repo.clone());
+        let source = source.to_string_lossy();
+        git(
+            &worktree.path,
+            &["fetch", "-q", "--no-tags", &source, branch],
+        )
+        .await?;
+        let message = format!("Merge {branch}");
+        match git(&worktree.path, &["merge", "-m", &message, "FETCH_HEAD"]).await {
             Ok(_) => Ok(()),
             Err(WorktreeError::Git { .. }) => {
                 let _ = git(&worktree.path, &["merge", "--abort"]).await;
@@ -341,6 +342,88 @@ impl WorktreeManager {
             Err(other) => Err(other),
         }
     }
+}
+
+/// The file inside a copy's `.git` that names the project it was made from.
+const COPY_MARKER: &str = "kepler-project";
+
+/// True when `path` is a copy [`make_task_copy`] made from the project at `repo`.
+pub fn is_task_copy_of(repo: &Path, path: &Path) -> bool {
+    let Ok(repo) = std::fs::canonicalize(repo) else {
+        return false;
+    };
+    std::fs::read_to_string(path.join(".git").join(COPY_MARKER))
+        .is_ok_and(|project| Path::new(project.trim_end_matches('\n')) == repo)
+}
+
+/// Clones `source` to `path` on `branch`, starting at `start`, for the project at `repo`. The copy
+/// has no remote, so what a worker does there reaches the project only when someone merges it. A
+/// branch of that name already in the project, left by an earlier version, is continued.
+pub async fn make_task_copy(
+    repo: &Path,
+    source: &Path,
+    path: &Path,
+    branch: &str,
+    start: &str,
+) -> Result<(), WorktreeError> {
+    let repo = std::fs::canonicalize(repo)?;
+    let earlier = format!("refs/heads/{branch}");
+    let (source, start) = match commit_of(&repo, &earlier).await {
+        Ok(commit) => (repo.clone(), commit),
+        Err(_) => (source.to_path_buf(), commit_of(source, start).await?),
+    };
+    let parent = path
+        .parent()
+        .ok_or_else(|| WorktreeError::Setup("the copy has no parent folder".to_string()))?;
+    std::fs::create_dir_all(parent)?;
+    let partial = parent.join(format!(".partial-{}", Uuid::new_v4().simple()));
+    let made = async {
+        let (from, to) = (source.to_string_lossy(), partial.to_string_lossy());
+        git(parent, &["clone", "-q", "--no-checkout", &from, &to]).await?;
+        git(&partial, &["remote", "remove", "origin"]).await?;
+        bring_commit(&partial, &source, &start).await?;
+        git(&partial, &["checkout", "-q", "-B", branch, &start]).await?;
+        copy_identity(&repo, &partial).await?;
+        std::fs::write(
+            partial.join(".git").join(COPY_MARKER),
+            repo.to_string_lossy().as_bytes(),
+        )?;
+        prepare_worktree(&repo, &partial).await?;
+        std::fs::rename(&partial, path)?;
+        Ok(())
+    }
+    .await;
+    if made.is_err() {
+        let _ = std::fs::remove_dir_all(&partial);
+    }
+    made
+}
+
+/// A clone does not carry the name and email set in the project's own configuration.
+pub async fn copy_identity(repo: &Path, copy: &Path) -> Result<(), WorktreeError> {
+    for key in ["user.name", "user.email"] {
+        if let Ok(value) = git(repo, &["config", "--local", "--get", key]).await {
+            git(copy, &["config", key, value.trim()]).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes sure `copy` has `commit`, fetching it from `source` when the copy is older.
+pub async fn bring_commit(copy: &Path, source: &Path, commit: &str) -> Result<(), WorktreeError> {
+    let object = format!("{commit}^{{commit}}");
+    if git(copy, &["cat-file", "-e", &object]).await.is_ok() {
+        return Ok(());
+    }
+    let source = source.to_string_lossy();
+    git(copy, &["fetch", "-q", "--no-tags", &source, commit]).await?;
+    Ok(())
+}
+
+async fn commit_of(repo: &Path, revision: &str) -> Result<String, WorktreeError> {
+    let revision = format!("{revision}^{{commit}}");
+    let out = git(repo, &["rev-parse", "--verify", "--quiet", &revision]).await?;
+    Ok(out.trim().to_string())
 }
 
 /// Applies `.worktreeinclude` and `.kepler-worktree-shared` to a fresh worktree. Both formats
@@ -1061,7 +1144,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refuses_unsafe_include_paths_and_size_limits_without_deleting_the_branch() {
+    async fn refuses_unsafe_include_paths_and_size_limits() {
         let repo = init_repo();
         std::fs::write(repo.join(".gitignore"), "*.bin\n").expect("gitignore");
         std::fs::write(repo.join("big.bin"), vec![b'x'; 64]).expect("big");
@@ -1073,10 +1156,10 @@ mod tests {
             .await
             .expect_err("unsafe include must fail");
         assert!(matches!(error, WorktreeError::Setup(_)), "{error}");
-        let branch = git_stdout(&repo, &["branch", "--list", "work/unsafe"]);
-        assert!(
-            branch.contains("work/unsafe"),
-            "failed setup must not delete the branch: {branch}"
+        assert_eq!(
+            std::fs::read_dir(&root).expect("root").count(),
+            0,
+            "a failed setup leaves no half-made copy"
         );
 
         std::fs::write(repo.join(".worktreeinclude"), "*.bin\n").expect("include glob");
@@ -1123,36 +1206,6 @@ mod tests {
             "keep\n"
         );
 
-        let status = git(&repo, &["worktree", "list", "--porcelain"])
-            .await
-            .expect("worktree list");
-        assert_eq!(
-            status
-                .matches(&format!("branch refs/heads/{}", first.branch))
-                .count(),
-            1,
-            "exactly one worktree for the branch"
-        );
-
-        // If the directory disappears, retrying reattaches the existing branch without -b.
-        git(
-            &repo,
-            &[
-                "worktree",
-                "remove",
-                "--force",
-                &first.path.to_string_lossy(),
-            ],
-        )
-        .await
-        .expect("remove path only");
-        let third = manager
-            .create(swarm, "retry-me", "HEAD")
-            .await
-            .expect("reattach branch");
-        assert_eq!(third.branch, first.branch);
-        assert_eq!(third.path, first.path);
-
         let _ = std::fs::remove_dir_all(&repo);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1181,6 +1234,51 @@ mod tests {
         for tree in trees {
             manager.remove(&tree, true).await.expect("remove");
         }
+        let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_task_leaves_no_branch_or_worktree_in_the_project_and_keeps_its_identity() {
+        let repo = init_repo();
+        git_stdout(&repo, &["config", "user.name", "Project Owner"]);
+        let before = git_stdout(&repo, &["for-each-ref"]);
+        let root = unique_dir("worktrees");
+        let work = WorktreeManager::new(&repo, &root).with_flat_prefix("work/ab");
+        let run = Uuid::new_v4();
+        let tree = work.create(run, "task-a", "HEAD").await.expect("create");
+        std::fs::write(tree.path.join("a.txt"), "alpha\n").expect("write");
+        work.commit_all(&tree, "a").await.expect("commit");
+
+        assert!(tree.path.join(".git").is_dir(), "a clone, not a worktree");
+        assert_eq!(git_stdout(&repo, &["for-each-ref"]), before);
+        assert_eq!(git_stdout(&repo, &["worktree", "list"]).lines().count(), 1);
+        assert_eq!(git_stdout(&tree.path, &["remote"]).trim(), "");
+        assert_eq!(
+            git_stdout(&tree.path, &["config", "--local", "user.name"]).trim(),
+            "Project Owner"
+        );
+        assert!(is_task_copy_of(&repo, &tree.path));
+        assert!(!is_task_copy_of(&root, &tree.path));
+
+        // The project moves on: the review still sees only what the task changed.
+        std::fs::write(repo.join("later.txt"), "later\n").expect("later");
+        git_stdout(&repo, &["add", "later.txt"]);
+        git_stdout(&repo, &["commit", "-q", "-m", "later"]);
+        let diff = work.diff_between("HEAD", &tree.branch).await.expect("diff");
+        assert!(
+            diff.contains("a.txt") && !diff.contains("later.txt"),
+            "{diff}"
+        );
+
+        // A reviewer of the same run starts from the task's work.
+        let review = WorktreeManager::new(&repo, &root).with_flat_prefix("review/ab");
+        let seen = review
+            .create(run, "task-review-a", &tree.branch)
+            .await
+            .expect("review copy");
+        assert!(seen.path.join("a.txt").exists());
+
         let _ = std::fs::remove_dir_all(&repo);
         let _ = std::fs::remove_dir_all(&root);
     }

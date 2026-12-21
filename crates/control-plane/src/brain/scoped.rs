@@ -227,6 +227,14 @@ pub(crate) enum HumanPatchOutcome {
     NotFound,
 }
 
+/// What importing one note did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ImportedNote {
+    Created(Uuid),
+    Updated(Uuid),
+    Unchanged(Uuid),
+}
+
 #[derive(Clone)]
 pub struct ScopedBrainStore {
     pool: PgPool,
@@ -317,6 +325,105 @@ impl ScopedBrainStore {
         insert_version(&mut tx, &entry).await?;
         tx.commit().await?;
         Ok((entry, suggestion))
+    }
+
+    /// Writes one imported note inside `tx`. The title is the key within the scope: a note that is
+    /// already there gets a new version when its text or tags changed, and nothing when they did not.
+    /// `status` applies to a new note; `restore` also applies it to one that exists.
+    pub(crate) async fn import_note(
+        tx: &mut Transaction<'_, sqlx::Postgres>,
+        organization_id: Uuid,
+        target: &BrainScopeTarget,
+        draft: &ScopedBrainEntryDraft,
+        status: &str,
+        restore: bool,
+        source: &str,
+    ) -> anyhow::Result<ImportedNote> {
+        if !target.is_valid() {
+            anyhow::bail!("Brain scope target is invalid");
+        }
+        let tags = serde_json::to_value(&draft.tags)?;
+        let simhash = similarity::simhash(&draft.title, &draft.content);
+        let current = sqlx::query(&format!(
+            "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
+             WHERE organization_id = $1 AND scope = $2 AND title = $7
+               AND owner_user_id IS NOT DISTINCT FROM $3 AND team_id IS NOT DISTINCT FROM $4
+               AND project_id IS NOT DISTINCT FROM $5 AND agent_id IS NOT DISTINCT FROM $6
+               AND ($8 OR status <> 'archived')
+             ORDER BY (status <> 'archived') DESC, created_at LIMIT 1 FOR UPDATE"
+        ))
+        .bind(organization_id)
+        .bind(&target.scope)
+        .bind(target.owner_user_id)
+        .bind(target.team_id)
+        .bind(target.project_id)
+        .bind(target.agent_id)
+        .bind(&draft.title)
+        .bind(restore)
+        .fetch_optional(&mut **tx)
+        .await?
+        .map(map_entry)
+        .transpose()?;
+        let (row, outcome) = match current {
+            Some(entry)
+                if entry.content == draft.content
+                    && entry.tags == draft.tags
+                    && (!restore || entry.status == status) =>
+            {
+                return Ok(ImportedNote::Unchanged(entry.id));
+            }
+            Some(entry) => {
+                let status = if restore { status } else { &entry.status };
+                let row = sqlx::query(&format!(
+                    "UPDATE scoped_brain_entries SET content = $2, tags = $3, status = $4,
+                        simhash = $5, source = $6, updated_by = $7, version = version + 1,
+                        updated_at = now()
+                     WHERE id = $1 RETURNING {ENTRY_COLUMNS}"
+                ))
+                .bind(entry.id)
+                .bind(&draft.content)
+                .bind(tags)
+                .bind(status)
+                .bind(simhash)
+                .bind(source)
+                .bind(draft.actor_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                (row, ImportedNote::Updated(entry.id))
+            }
+            None => {
+                let id = Uuid::new_v4();
+                let row = sqlx::query(&format!(
+                    "INSERT INTO scoped_brain_entries
+                     (id, organization_id, scope, owner_user_id, team_id, project_id, agent_id, kind,
+                      title, content, tags, status, version, simhash, source, created_by, updated_by)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1, $13, $14, $15, $15)
+                     RETURNING {ENTRY_COLUMNS}"
+                ))
+                .bind(id)
+                .bind(organization_id)
+                .bind(&target.scope)
+                .bind(target.owner_user_id)
+                .bind(target.team_id)
+                .bind(target.project_id)
+                .bind(target.agent_id)
+                .bind(&draft.kind)
+                .bind(&draft.title)
+                .bind(&draft.content)
+                .bind(tags)
+                .bind(status)
+                .bind(simhash)
+                .bind(source)
+                .bind(draft.actor_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                (row, ImportedNote::Created(id))
+            }
+        };
+        let entry = map_entry(row)?;
+        store_embedding(tx, entry.id, &entry.title, &entry.content).await?;
+        insert_version(tx, &entry).await?;
+        Ok(outcome)
     }
 
     /// Semantic search over active entries in one scope, ordered by pgvector cosine distance.

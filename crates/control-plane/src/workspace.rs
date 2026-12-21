@@ -3044,7 +3044,46 @@ async fn list_git_worktrees(root: &Path) -> Vec<GitWorktreeEntry> {
     let root_canon = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let container = root_canon.join(".kepler-worktrees");
     let container_canon = std::fs::canonicalize(&container).unwrap_or(container);
-    parse_worktree_porcelain(&raw, &root_canon, &container_canon)
+    let mut entries = parse_worktree_porcelain(&raw, &root_canon, &container_canon);
+    let base = crate::orchestrator::dispatch::worktree_base();
+    for path in task_copies(&root_canon, &container_canon, base.as_deref()) {
+        let head = git_output(&path, &["rev-parse", "HEAD"], 3).await;
+        let branch = git_output(&path, &["rev-parse", "--abbrev-ref", "HEAD"], 3).await;
+        if let (Ok(head), Ok(branch)) = (head, branch) {
+            entries.push(GitWorktreeEntry {
+                is_kepler_managed: path.starts_with(&container_canon),
+                path: path.display().to_string(),
+                head: head.trim().chars().take(10).collect(),
+                branch: branch.trim().to_string(),
+                is_main: false,
+            });
+        }
+    }
+    entries
+}
+
+/// The copies made for tasks of the project at `root_canon`: those under `.kepler-worktrees/`, and
+/// those of its runs, one folder per run under the swarm's base.
+fn task_copies(root_canon: &Path, container: &Path, swarm_base: Option<&Path>) -> Vec<PathBuf> {
+    let folders = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect()
+    };
+    let mut paths = folders(container);
+    for run in swarm_base.map(folders).unwrap_or_default() {
+        paths.extend(folders(&run));
+    }
+    let mut copies: Vec<PathBuf> = paths
+        .into_iter()
+        .filter(|path| kepler_swarm_engine::is_task_copy_of(root_canon, path))
+        .filter_map(|path| std::fs::canonicalize(path).ok())
+        .collect();
+    copies.sort();
+    copies
 }
 
 /// True when `target` is a linked worktree of the repository at `root_canon`: its `.git` file
@@ -3090,7 +3129,8 @@ fn confined_worktree_in(root: &Path, raw: &str, swarm_base: Option<PathBuf>) -> 
     let base = std::fs::canonicalize(swarm_base?).ok()?;
     (target_canon.starts_with(&base)
         && target_canon != base
-        && is_linked_worktree_of(&root_canon, &target_canon))
+        && (is_linked_worktree_of(&root_canon, &target_canon)
+            || kepler_swarm_engine::is_task_copy_of(&root_canon, &target_canon)))
     .then_some(target_canon)
 }
 
@@ -3176,8 +3216,8 @@ fn validate_branch_name_safe(branch: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Creates (or, with `reuse`, reattaches) one isolated worktree at an already confined path.
-/// The branch is never deleted on failure; the fresh directory is removed when setup fails.
+/// Makes (or, with `reuse`, returns) one isolated copy of the project at an already confined path.
+/// The branch lives in the copy only; a failed setup leaves nothing behind.
 pub(crate) async fn create_isolated_worktree_at(
     root: &Path,
     branch: &str,
@@ -3190,7 +3230,6 @@ pub(crate) async fn create_isolated_worktree_at(
     if target.as_os_str().is_empty() || target.to_string_lossy().contains('\0') {
         return Err("Invalid worktree path.".to_string());
     }
-    let target_text = target.display().to_string();
     if target.exists() {
         if reuse {
             let current = git_output(target, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
@@ -3226,44 +3265,15 @@ pub(crate) async fn create_isolated_worktree_at(
         std::fs::create_dir_all(parent)
             .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240))?;
     }
-    let branch_arg = format!("refs/heads/{branch}");
-    let branch_exists = git_output(root, &["rev-parse", "--verify", "--quiet", &branch_arg], 3)
-        .await
-        .is_ok();
-    if branch_exists {
-        // Reuse an existing orphaned branch without creating a second branch or deleting commits.
-        git_output(root, &["worktree", "add", &target_text, branch], 8)
-            .await
-            .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
-    } else {
-        let created = match base_ref.as_deref() {
-            Some(base) => {
-                git_output(
-                    root,
-                    &["worktree", "add", "-b", branch, &target_text, base],
-                    8,
-                )
-                .await
-            }
-            None => git_output(root, &["worktree", "add", "-b", branch, &target_text], 8).await,
-        };
-        if let Err(error) = created {
-            if git_output(root, &["rev-parse", "--verify", "--quiet", &branch_arg], 3)
-                .await
-                .is_ok()
-            {
-                git_output(root, &["worktree", "add", &target_text, branch], 8)
-                    .await
-                    .map_err(|fallback| truncate_chars(&sanitize_output(&fallback), 240))?;
-            } else {
-                return Err(truncate_chars(&sanitize_output(&error), 240));
-            }
-        }
-    }
-    if let Err(error) = kepler_swarm_engine::prepare_worktree(root, target).await {
-        let _ = remove_isolated_worktree(root, &target_text).await;
-        return Err(truncate_chars(&sanitize_output(&error.to_string()), 240));
-    }
+    kepler_swarm_engine::make_task_copy(
+        root,
+        root,
+        target,
+        branch,
+        base_ref.as_deref().unwrap_or("HEAD"),
+    )
+    .await
+    .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240))?;
     let target_canon = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
     let entries = list_git_worktrees(root).await;
     Ok(entries
@@ -3278,8 +3288,7 @@ pub(crate) async fn create_isolated_worktree_at(
         }))
 }
 
-/// Creates (or, with `reuse`, reattaches) one isolated worktree under `.kepler-worktrees/`.
-/// The branch is never deleted on failure; the fresh directory is removed when setup fails.
+/// Makes (or, with `reuse`, returns) one isolated copy of the project under `.kepler-worktrees/`.
 pub(crate) async fn create_isolated_worktree_with_spec(
     root: &Path,
     raw_slug: &str,
@@ -3305,6 +3314,11 @@ pub(crate) async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(
             "Only Kepler-managed worktrees under .kepler-worktrees/ can be removed.".to_string(),
         );
     };
+    if kepler_swarm_engine::is_task_copy_of(root, &target) {
+        return tokio::fs::remove_dir_all(&target)
+            .await
+            .map_err(|error| truncate_chars(&sanitize_output(&error.to_string()), 240));
+    }
     git_output(
         root,
         &[
@@ -3370,20 +3384,25 @@ async fn isolated_worktree_diff(root: &Path, raw: &str) -> Result<WorktreeDiff, 
         .map_err(fail)?;
     let mut commit_count: i64 = 0;
     let mut branch_diff = String::new();
-    if let Ok(count_raw) = git_output(
-        root,
-        &["rev-list", "--count", &format!("{main_branch}..{branch}")],
-        3,
-    )
-    .await
-    {
-        commit_count = count_raw.trim().parse::<i64>().unwrap_or(0);
+    // Counted in the copy itself, against the commit the project is on: neither side has the other's
+    // branch, and the project may have moved on since the copy was made.
+    let base = git_output(root, &["rev-parse", "HEAD"], 3).await;
+    if let Ok(base) = base.as_deref().map(str::trim) {
+        kepler_swarm_engine::bring_commit(&target, root, base)
+            .await
+            .map_err(|error| fail(error.to_string()))?;
+        let count = git_output(
+            &target,
+            &["rev-list", "--count", &format!("{base}..HEAD")],
+            3,
+        )
+        .await
+        .map_err(fail)?;
+        commit_count = count.trim().parse::<i64>().unwrap_or(0);
         if commit_count > 0 {
-            if let Ok(diff) =
-                git_output(root, &["diff", &format!("{main_branch}...{branch}")], 4).await
-            {
-                branch_diff = diff;
-            }
+            branch_diff = git_output(&target, &["diff", &format!("{base}...HEAD")], 4)
+                .await
+                .map_err(fail)?;
         }
     }
     let combined = [branch_diff.trim(), uncommitted.trim()]
@@ -3476,7 +3495,14 @@ async fn merge_isolated_worktree(
         );
     }
     let merge_message = format!("Merge isolated worktree branch {branch}");
-    match git_merge_no_ff(root, &branch, &merge_message, 8).await {
+    // Fetched by commit, so the project gets the work and no branch.
+    let commit = git_output(&target, &["rev-parse", "HEAD"], 3)
+        .await
+        .map_err(fail)?;
+    kepler_swarm_engine::bring_commit(root, &target, commit.trim())
+        .await
+        .map_err(|error| fail(error.to_string()))?;
+    match git_merge_no_ff(root, commit.trim(), &merge_message, 8).await {
         Ok(output) => Ok(MergeOutcome {
             ok: true,
             merged_branch: branch.clone(),
@@ -4413,8 +4439,8 @@ pub async fn clone_github(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_swarm_worktree_of_this_repository_is_accepted_and_nothing_else() {
+    #[tokio::test]
+    async fn a_swarm_worktree_of_this_repository_is_accepted_and_nothing_else() {
         let git = |dir: &Path, args: &[&str]| {
             let out = std::process::Command::new("git")
                 .arg("-C")
@@ -4471,6 +4497,28 @@ mod tests {
             confined_worktree_in(&repo, &stranger.display().to_string(), Some(base.clone()))
                 .is_none(),
             "a worktree of another repository is refused even under the swarm base"
+        );
+        let copy = base.join("run-1/task-c");
+        kepler_swarm_engine::make_task_copy(&repo, &repo, &copy, "work/c", "HEAD")
+            .await
+            .expect("copy");
+        let copy_text = copy.display().to_string();
+        assert_eq!(
+            confined_worktree_in(&repo, &copy_text, Some(base.clone())),
+            std::fs::canonicalize(&copy).ok()
+        );
+        assert!(
+            confined_worktree_in(&other, &copy_text, Some(base.clone())).is_none(),
+            "a copy of another project is refused"
+        );
+        assert_eq!(
+            task_copies(
+                &std::fs::canonicalize(&repo).expect("repo"),
+                &repo.join(".kepler-worktrees"),
+                Some(&base)
+            ),
+            vec![std::fs::canonicalize(&copy).expect("copy")],
+            "the list shows this project's copies and no other folder"
         );
         assert!(
             confined_worktree_in(&repo, &repo.display().to_string(), Some(base.clone())).is_none(),

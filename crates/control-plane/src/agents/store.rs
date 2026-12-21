@@ -1049,10 +1049,12 @@ mod tests {
             .expect("agent");
         }
 
+        // Rolled back: the statement covers the whole database, and other tests are using theirs.
+        let mut tx = pool.begin().await.expect("transaction");
         sqlx::raw_sql(include_str!(
             "../../../../migrations/0067_remove_agents_without_users.sql"
         ))
-        .execute(&pool)
+        .execute(&mut *tx)
         .await
         .expect("migration cleanup");
 
@@ -1060,16 +1062,17 @@ mod tests {
             "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1 AND name = 'Orphan Agent'",
         )
         .bind(userless)
-        .fetch_one(&pool)
+        .fetch_one(&mut *tx)
         .await
         .expect("orphan count");
         let kept: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM agent_registrations WHERE organization_id = $1 AND name = 'Kept Agent'",
         )
         .bind(membered)
-        .fetch_one(&pool)
+        .fetch_one(&mut *tx)
         .await
         .expect("kept count");
+        tx.rollback().await.expect("rollback");
         assert_eq!(
             orphan, 0,
             "the migration removes agents of userless organizations"
