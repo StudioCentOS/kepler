@@ -36,8 +36,6 @@ export interface KeplerTopBarProps {
   onToggleRight: () => void;
   onToggleTerminal: () => void;
   /** Agents waiting for the owner. Above zero it shows as a button that lists them. */
-  needsYou?: number;
-  onOpenNeedsYou?: () => void;
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
   onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins') => void;
@@ -62,8 +60,6 @@ export function KeplerTopBar({
   onExpandLeft,
   onToggleRight,
   onToggleTerminal,
-  needsYou = 0,
-  onOpenNeedsYou,
   onToggleBrowser,
   onOpenPalette,
   onSetCenterMode,
@@ -224,17 +220,6 @@ export function KeplerTopBar({
           >
             <Search size={14} aria-hidden="true" />
             <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
-          </button>
-        )}
-
-        {needsYou > 0 && onOpenNeedsYou && (
-          <button
-            type="button"
-            className="kp-topbar-needs"
-            onClick={onOpenNeedsYou}
-            aria-label={`Needs you: ${needsYou}`}
-          >
-            <span className="kp-topbar-needs-label">Needs you</span> <span className="cc-num">{needsYou}</span>
           </button>
         )}
 
