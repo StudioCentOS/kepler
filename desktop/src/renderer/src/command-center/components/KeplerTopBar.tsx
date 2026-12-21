@@ -130,8 +130,10 @@ export function KeplerTopBar({
 
         {showBreadcrumbTitle && (
           <div className="kp-ag-topbar-title-wrap" ref={menuRef}>
-            <span className="kp-ag-topbar-title">{title || 'New conversation'}</span>
-            {subtitle && <span className="kp-ag-topbar-sub kp-hide-md">{subtitle}</span>}
+            {/* The repository and branch are one hover away: beside the title they crowded the bar. */}
+            <span className="kp-ag-topbar-title" title={subtitle ? `${title || 'New conversation'} · ${subtitle}` : undefined}>
+              {title || 'New conversation'}
+            </span>
 
             {centerMode === 'agent_thread' && (
               <>

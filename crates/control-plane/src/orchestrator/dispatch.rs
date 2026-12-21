@@ -636,6 +636,18 @@ pub async fn dispatch_run(
             }
         };
 
+        // The row says what the worker is doing: left at `pending` until the end, the card read
+        // "Waiting" for the whole run while the swarm panel said "Working".
+        if attempt_id.is_some() {
+            if let Err(error) = state
+                .swarm
+                .update_task(task.id, "running".to_string(), None)
+                .await
+            {
+                tracing::warn!(%error, task = %task.id, "failed to mark the task as running");
+            }
+        }
+
         let stages = crate::evidence_stages::dispatched_stages();
         let record = DispatchedTask {
             task_id: task.id,

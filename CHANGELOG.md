@@ -12,6 +12,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- A refused plan is corrected once before the owner sees it: Kepler sends the reasons back to the model and plans from the corrected orders. A task shows `running` while its worker runs (the card read "Waiting" until the end), a report may name the paths it reads, and the chat topbar drops the "Project" and "Team" words and moves the repository and branch into the title tooltip.
+
 - The Orchestrator no longer refuses its own read-only plans. A `report` order needs no `files:` perimeter (the validator demanded one while the prompt said a report changes nothing), a refused step is marked rejected with no launch button instead of "Ready", and the prompt tells the model to say what it proposes, not that something is running or was created, since the plan card shows what happened.
 
 - The left sidebar is two entries and a tree. At the top, New chat and the Inbox, with one number on the Inbox for everything that waits for you. Then the projects, each one a name and a state dot, with its actions on hover. At the bottom Brain, Cloud, More (Automations, Task board, Market) and Settings. The Needs you counter in the top bar and the live text on every project row are gone, and the collapsed rail names its destinations instead of showing seven bare icons. The Inbox is a page of its own with one list: past decisions and new requests are folded away, and an empty signals panel is not shown. Sidebar rows are 30 px and 13 px text instead of 40 px and 14.5 px.
