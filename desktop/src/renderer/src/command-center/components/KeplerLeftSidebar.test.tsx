@@ -72,13 +72,16 @@ describe('left sidebar', () => {
     }
   });
 
-  it('keeps Brain and Cloud at the bottom and the rest under More', () => {
+  it('shows every place in the open, with nothing hidden under a More group', () => {
     const html = render();
     const bottom = html.slice(html.indexOf('kp-ag-single-footer'));
-    for (const word of ['Brain', 'Cloud', 'More', 'Task board', 'Market', 'Settings']) {
+    const places = ['Brain', 'Cloud', 'Automations', 'Task board', 'Market', 'Settings'];
+    for (const word of places) {
       expect(bottom).toContain(word);
     }
-    expect(bottom.indexOf('More')).toBeLessThan(bottom.indexOf('Task board'));
+    expect(html).not.toContain('kp-ag-more');
+    expect(html).not.toContain('>More<');
+    expect(places.map((word) => bottom.indexOf(word))).toEqual([...places.map((word) => bottom.indexOf(word))].sort((a, b) => a - b));
   });
 
   it('shows one number, on the Inbox, and none when nothing waits', () => {
@@ -88,7 +91,7 @@ describe('left sidebar', () => {
 
   it('the rail names its destinations instead of showing seven bare icons', () => {
     const html = render({ open: false, attentionCount: 2 });
-    for (const label of ['New chat', 'Inbox, 2 waiting for you', 'Brain', 'Cloud', 'Settings']) {
+    for (const label of ['New chat', 'Inbox, 2 waiting for you', 'Brain', 'Cloud', 'Automations', 'Task board', 'Market', 'Settings']) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).not.toContain('Orchestrator chat');
