@@ -518,14 +518,22 @@ export interface LaunchedTask {
 /** Where the work is, or why it failed: the two things the owner needs from a finished task. */
 /** The branch a worker left, read from the summary the control plane writes. */
 export function taskBranch(task: LaunchedTask): string | undefined {
-  return /branch=Some\("([^"]+)"\)/.exec(task.summary ?? '')?.[1];
+  const summary = task.summary ?? '';
+  // A report changes no file: its branch holds nothing to see, merge or discard.
+  if (summary.includes('; files=[];')) return undefined;
+  return /branch=Some\("([^"]+)"\)/.exec(summary)?.[1];
 }
+
+/** What a report order answered: the control plane appends it to the summary after this mark. */
+const REPORT_MARK = '; report: ';
 
 export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
   if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
-  // A finished branch is shown by the card with the buttons for it, not repeated here.
-  return '';
+  // A finished branch is shown by the card with the buttons for it, not repeated here; a report
+  // has no branch, so its answer is the result.
+  const at = summary.indexOf(REPORT_MARK);
+  return task.status === 'done' && at >= 0 ? summary.slice(at + REPORT_MARK.length) : '';
 }
 
 function readLaunched(key: string): LaunchedTask[] {

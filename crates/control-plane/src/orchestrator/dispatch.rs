@@ -1031,6 +1031,23 @@ async fn finalize_task(
             review.verdict.notes.join(" | ")
         ));
     }
+    if report_only && done {
+        // A report is its answer: without it the owner sees "Done" and nothing to read.
+        let full = match result.worker_output_id.as_deref() {
+            Some(handle) => state
+                .tool_outputs
+                .full_content(organization, handle)
+                .await
+                .ok()
+                .flatten(),
+            None => None,
+        };
+        let answer = report_answer(full.as_deref().unwrap_or(&result.worker_output));
+        if !answer.is_empty() {
+            summary.push_str(REPORT_MARK);
+            summary.push_str(&answer);
+        }
+    }
     let status = if done { "done" } else { "failed" };
     record_status(state, run_id, assignment, status, &summary, result).await;
     (done, cost)
@@ -1248,6 +1265,44 @@ fn bounded_test_report(result: &TaskReport) -> String {
         report.push_str(verify);
     }
     truncate_chars(&report, 8000)
+}
+
+/// Where a report's answer starts in a task summary; the card reads everything after it.
+const REPORT_MARK: &str = "; report: ";
+
+/// The worker's answer for a report order: the end of its output, where a CLI writes what it
+/// found, without colour codes or the handle line, cut at the start of a line and bounded so the
+/// summary stays a summary.
+fn report_answer(worker_output: &str) -> String {
+    const LIMIT: usize = 1500;
+    let mut clean = String::with_capacity(worker_output.len());
+    let mut chars = worker_output.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            for next in chars.by_ref() {
+                if next.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            clean.push(c);
+        }
+    }
+    let text = clean
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("[output "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = text.trim();
+    let total = text.chars().count();
+    if total <= LIMIT {
+        return text.to_string();
+    }
+    let tail: String = text.chars().skip(total - LIMIT).collect();
+    match tail.split_once('\n') {
+        Some((_, rest)) if !rest.trim().is_empty() => rest.trim().to_string(),
+        _ => tail,
+    }
 }
 
 fn summary_for(result: &TaskReport) -> String {
@@ -1614,6 +1669,23 @@ mod tests {
 
         assert!(launch_for_order(&order("opencode", &["src/a.rs"])).is_err());
         assert!(launch_for_order(&order("nope/x", &["src/a.rs"])).is_err());
+    }
+
+    #[test]
+    fn a_report_answer_is_the_clean_end_of_the_output() {
+        let output = "\u{1b}[0m> build\nsearching\n\u{1b}[0m$ \u{1b}[0mfind .\nThere are 42 Rust files.\n- core: 30\n[output out_abc123: 40 B; retrieve/search by id]";
+        assert_eq!(
+            report_answer(output),
+            "> build\nsearching\n$ find .\nThere are 42 Rust files.\n- core: 30"
+        );
+        assert_eq!(
+            report_answer("[output out_abc123: 0 B; retrieve/search by id]"),
+            ""
+        );
+        let long = format!("{}\nthe answer\nsecond line", "noise line\n".repeat(400));
+        let answer = report_answer(&long);
+        assert!(answer.chars().count() <= 1500, "{}", answer.chars().count());
+        assert!(answer.ends_with("the answer\nsecond line") && answer.starts_with("noise line"));
     }
 
     #[test]
