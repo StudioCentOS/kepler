@@ -1785,7 +1785,7 @@ export interface ClientBrainArtifact {
     verticalCode?: string;
     cliId?: string;
     comment?: string;
-    status: 'pending' | 'approved' | 'running' | 'done';
+    status: 'pending' | 'approved' | 'running' | 'done' | 'rejected';
   }>;
   diffs?: ClientBrainDiffHunk[];
 }

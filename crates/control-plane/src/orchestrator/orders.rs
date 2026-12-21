@@ -310,7 +310,9 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
             ),
         ));
     }
-    if order.files.is_empty() {
+    // A report order changes nothing, so it has no files to touch: demanding a perimeter refused the
+    // read-only plans the Orchestrator is told to write.
+    if order.files.is_empty() && order.kind.trim() != "report" {
         violations.push(OrderViolation::new(
             "files",
             "The order has no file perimeter: list the only files the worker may touch.",
@@ -368,7 +370,10 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
         .collect();
     for (index, step) in order.steps.iter().enumerate() {
         for token in backticked(step) {
-            if !looks_like_path(token) || declared.contains(&token) {
+            // A report reads and writes nothing in the repository, so the paths it mentions are
+            // not a perimeter: refusing `Cargo.toml` in a step refused every read-only plan.
+            if order.kind.trim() == "report" || !looks_like_path(token) || declared.contains(&token)
+            {
                 continue;
             }
             violations.push(OrderViolation::new(
@@ -411,6 +416,37 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
     } else {
         Err(violations)
     }
+}
+
+/// Why the dispatcher would refuse the orders written in an answer, one line per broken rule.
+/// Empty when the answer carries no order or every order passes.
+pub fn refusal_reasons(answer: &str) -> Vec<String> {
+    let mut reasons = Vec::new();
+    for (index, text) in extract_orders(answer).iter().enumerate() {
+        if let Err(violations) = validate_order(text) {
+            for violation in violations {
+                reasons.push(format!("Order {}: {}", index + 1, violation.message));
+            }
+        }
+    }
+    reasons
+}
+
+/// The message that sends a refused plan back to the model for one correction.
+pub fn refusal_prompt(reasons: &[String]) -> String {
+    let mut text =
+        String::from("Kepler checked your plan before running anything and refused it:\n");
+    for reason in reasons {
+        text.push_str("- ");
+        text.push_str(reason);
+        text.push('\n');
+    }
+    text.push_str(
+        "\nReply with the corrected order blocks only, each in its own fenced block in the shape \
+         you were given, then one short sentence in the owner's language saying what you changed. \
+         Do not repeat any action and do not say that something is running.",
+    );
+    text
 }
 
 fn numbered_step(line: &str) -> Option<String> {
@@ -651,6 +687,41 @@ CHECK:
 
         let text = VALID.replace("model: opencode/nemotron-3-nano", "model:");
         assert!(rules(&validate_order(&text).expect_err("model")).contains(&"model"));
+    }
+
+    #[test]
+    fn a_report_order_needs_no_file_perimeter_but_a_file_order_does() {
+        let report = "---\nmodel: auto\nkind: report\nverify: cargo metadata --no-deps --format-version 1\n---\nGOAL: the owner has a list of every crate.\n1. Run `cargo metadata --no-deps --format-version 1` and list each member.\nCHECK:\n- `cargo metadata --no-deps --format-version 1` passes.\n";
+        validate_order(report).expect("a read-only report names no file");
+        let file = report.replace("kind: report", "kind: file");
+        assert!(rules(&validate_order(&file).expect_err("no files")).contains(&"files"));
+    }
+
+    #[test]
+    fn a_report_may_name_paths_it_reads_but_a_file_order_may_not() {
+        let report = "---\nmodel: auto\nkind: report\nverify: cargo metadata --no-deps --format-version 1\n---\nGOAL: the owner has a list of every crate.\n1. Read `Cargo.toml` and each crate's `src/lib.rs`.\nCHECK:\n- `cargo metadata --no-deps --format-version 1` passes.\n";
+        validate_order(report).expect("a report may name what it reads");
+        let file = report.replace("kind: report", "kind: file\nfiles:\n- out.txt");
+        assert!(rules(&validate_order(&file).expect_err("undeclared")).contains(&"undeclared_path"));
+    }
+
+    #[test]
+    fn a_refused_plan_is_turned_into_a_message_for_the_model() {
+        let answer = "Here is the plan.\n\n```\n---\nmodel: auto\nkind: file\n---\nGOAL: do it.\n1. Do it.\nCHECK:\n- It is done.\n```\n";
+        let reasons = refusal_reasons(answer);
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r.starts_with("Order 1: The order has no file perimeter")),
+            "{reasons:?}"
+        );
+        let prompt = refusal_prompt(&reasons);
+        assert!(
+            prompt.contains("refused it") && prompt.contains("- Order 1:"),
+            "{prompt}"
+        );
+        assert!(refusal_reasons("No order here, only prose.").is_empty());
+        assert!(refusal_reasons(&format!("```\n{VALID}```")).is_empty());
     }
 
     #[test]

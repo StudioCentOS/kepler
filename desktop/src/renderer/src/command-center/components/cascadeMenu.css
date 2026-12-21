@@ -184,7 +184,8 @@
 }
 
 .kp-context-kind {
-  color: var(--cc-text-3);
+  /* The crumb keeps its dot and its value; the word "Project" or "Team" is in its title. */
+  display: none;
 }
 
 .kp-context-value {

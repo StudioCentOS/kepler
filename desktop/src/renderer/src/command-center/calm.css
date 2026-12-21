@@ -193,6 +193,9 @@
   margin: 0 0 10px;
   font-size: 13.5px;
   color: var(--cc-text-2);
+  /* A report's answer has line breaks and lists. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .kp-decision-facts {

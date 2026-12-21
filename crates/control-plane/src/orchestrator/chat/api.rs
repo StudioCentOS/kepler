@@ -36,7 +36,9 @@ use super::{
 };
 use crate::api::guards;
 use crate::error::ApiError;
-use crate::orchestrator::orders::{extract_orders, validate_order, Order};
+use crate::orchestrator::orders::{
+    extract_orders, refusal_prompt, refusal_reasons, validate_order, Order,
+};
 use crate::state::AppState;
 
 /// The desktop turns these lines into buttons, so an unclear request costs one click, not a guess.
@@ -568,6 +570,9 @@ fn conversation_id(value: Option<&str>) -> Option<String> {
 
 type Tokens = Pin<Box<dyn Stream<Item = Result<String, String>> + Send>>;
 
+/// Between the first answer and the correction of a refused plan.
+const DIVIDER: &str = "\n\n---\n\n";
+
 /// The model name to report. Claude says its exact one only once it has started.
 enum AnsweredBy {
     Configured(String),
@@ -679,10 +684,23 @@ impl BackgroundTurn {
                 .await;
             return;
         }
+        // The dispatcher refuses an order that breaks a rule. The model gets the reasons once and
+        // corrects it before the owner sees a refused card; a direct conversation has no plan.
+        let mut plan_source = answer.clone();
+        if self.direct.is_none() {
+            let reasons = refusal_reasons(&answer);
+            if !reasons.is_empty() {
+                if let Some(second) = self.repair(&answer, &reasons, turn_id).await {
+                    plan_source = second.clone();
+                    answer.push_str(DIVIDER);
+                    answer.push_str(&second);
+                }
+            }
+        }
         self.finish(turn_id, &answer).await;
 
         self.run_actions(turn_id, &answer).await;
-        let plan = self.plan(turn_id, &answer).await;
+        let plan = self.plan(turn_id, &plan_source).await;
         let dispatched = self.dispatch(turn_id, &plan).await;
 
         let done = json!({
@@ -696,6 +714,10 @@ impl BackgroundTurn {
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
+        self.open_with(&self.history).await
+    }
+
+    async fn open_with(&self, history: &[ChatMessage]) -> Result<(Tokens, AnsweredBy), String> {
         if let (Some((folder, session, mcp)), Backend::Claude { family, effort }) =
             (&self.direct, &self.backend)
         {
@@ -703,7 +725,7 @@ impl BackgroundTurn {
                 family,
                 effort.as_deref(),
                 &self.system_prompt,
-                &self.history,
+                history,
                 folder,
                 *session,
                 mcp.as_deref(),
@@ -719,7 +741,7 @@ impl BackgroundTurn {
         }
         match &self.backend {
             Backend::Endpoint(config) => {
-                let stream = model::open_stream(config, &self.system_prompt, &self.history).await?;
+                let stream = model::open_stream(config, &self.system_prompt, history).await?;
                 Ok((
                     Box::pin(stream),
                     AnsweredBy::Configured(config.model.clone()),
@@ -730,7 +752,7 @@ impl BackgroundTurn {
                     family,
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                     self.project_root.as_deref(),
                 )
                 .await?;
@@ -747,7 +769,7 @@ impl BackgroundTurn {
                     model.as_deref(),
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                 )
                 .await?;
                 Ok((
@@ -763,7 +785,7 @@ impl BackgroundTurn {
                     model.as_deref(),
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                 )
                 .await?;
                 Ok((
@@ -775,6 +797,33 @@ impl BackgroundTurn {
                 ))
             }
         }
+    }
+
+    /// Asks the model once to correct the orders the dispatcher refused. Its answer is streamed
+    /// after a divider and returned without it; a model that fails here leaves the first answer.
+    async fn repair(&self, answer: &str, reasons: &[String], turn_id: Uuid) -> Option<String> {
+        let mut history = self.history.clone();
+        history.push(ChatMessage::text("assistant", answer));
+        history.push(ChatMessage::text("user", refusal_prompt(reasons)));
+        let (mut stream, _) = self.open_with(&history).await.ok()?;
+        self.send("token", json!({"turn_id": turn_id, "text": DIVIDER}))
+            .await;
+        let mut second = String::new();
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(text) if claude::tool_step(&text).is_some() => {}
+                Ok(text) => {
+                    second.push_str(&text);
+                    self.send("token", json!({"turn_id": turn_id, "text": text}))
+                        .await;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the correction of a refused plan failed");
+                    return None;
+                }
+            }
+        }
+        (!second.trim().is_empty()).then_some(second)
     }
 
     /// Reads the plan out of the answer. The plan is emitted only when the answer contained an
