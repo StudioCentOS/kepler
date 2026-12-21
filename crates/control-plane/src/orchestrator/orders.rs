@@ -310,7 +310,9 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
             ),
         ));
     }
-    if order.files.is_empty() {
+    // A report order changes nothing, so it has no files to touch: demanding a perimeter refused the
+    // read-only plans the Orchestrator is told to write.
+    if order.files.is_empty() && order.kind.trim() != "report" {
         violations.push(OrderViolation::new(
             "files",
             "The order has no file perimeter: list the only files the worker may touch.",
@@ -651,6 +653,14 @@ CHECK:
 
         let text = VALID.replace("model: opencode/nemotron-3-nano", "model:");
         assert!(rules(&validate_order(&text).expect_err("model")).contains(&"model"));
+    }
+
+    #[test]
+    fn a_report_order_needs_no_file_perimeter_but_a_file_order_does() {
+        let report = "---\nmodel: auto\nkind: report\nverify: cargo metadata --no-deps --format-version 1\n---\nGOAL: the owner has a list of every crate.\n1. Run `cargo metadata --no-deps --format-version 1` and list each member.\nCHECK:\n- `cargo metadata --no-deps --format-version 1` passes.\n";
+        validate_order(report).expect("a read-only report names no file");
+        let file = report.replace("kind: report", "kind: file");
+        assert!(rules(&validate_order(&file).expect_err("no files")).contains(&"files"));
     }
 
     #[test]

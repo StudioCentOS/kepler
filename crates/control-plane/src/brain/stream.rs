@@ -577,7 +577,7 @@ fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&
                 "status": if order.get("valid").and_then(Value::as_bool).unwrap_or(false) {
                     "approved"
                 } else {
-                    "pending"
+                    "rejected"
                 },
             })
         }).collect::<Vec<_>>(),
@@ -2265,6 +2265,6 @@ mod tests {
         let artifact = plan_artifact(turn_uuid(), &plan, None);
         assert!(artifact.get("orders").is_none(), "{artifact}");
         assert_eq!(artifact["summary"], "Rejected: name a file");
-        assert_eq!(artifact["steps"][0]["status"], "pending");
+        assert_eq!(artifact["steps"][0]["status"], "rejected");
     }
 }

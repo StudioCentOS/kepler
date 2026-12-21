@@ -666,7 +666,7 @@ export function PlanLaunch({
   );
 }
 
-function ArtifactCard({
+export function ArtifactCard({
   artifact,
   verticals,
   projectId,
@@ -845,7 +845,7 @@ function ArtifactCard({
                   >
                     <MessageSquarePlus size={13} aria-hidden="true" />
                   </button>
-                  {onDispatchStepToHerdr && (
+                  {onDispatchStepToHerdr && step.status !== 'rejected' && (
                     <button
                       type="button"
                       className="kp-ag-mini-btn accent kp-touch-btn"
