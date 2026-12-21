@@ -467,6 +467,8 @@ h3 { font-size: 1rem; font-weight: 700; letter-spacing: -0.015em; }
 }
 .steps h3 { margin: 0 0 0.2rem; }
 .steps p { color: var(--muted); font-size: 0.9rem; line-height: 1.55; }
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2.4vw, 1.75rem); }
+.duo .app-frame { margin: 0; }
 .tour-frame { box-shadow: 0 30px 70px -36px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(129, 140, 248, 0.1); }
 
 /* Features ---------------------------------------------------------------- */
@@ -833,6 +835,7 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
 }
 @media (max-width: 960px) {
   .how-grid { grid-template-columns: 1fr; }
+  .duo { grid-template-columns: 1fr; }
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pipe-base { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -847,7 +850,7 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
 }
 @media (max-width: 640px) {
   :root { --header: 64px; }
-  .bento { grid-template-columns: 1fr; }
+  .bento { grid-template-columns: minmax(0, 1fr); }
   .card-wide { grid-column: auto; }
   .docs-grid { grid-template-columns: 1fr; }
   .proof { gap: 1rem 1.25rem; }
