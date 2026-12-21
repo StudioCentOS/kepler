@@ -431,9 +431,12 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
     let repo_dir = make_repo();
     let head_sha = run_git(&repo_dir, &["rev-parse", "HEAD"]);
     attach_repo(&server, org, project_id, &repo_dir).await;
+    let copy_root = repo_dir.with_extension("copies");
+    std::fs::create_dir_all(&copy_root).expect("copy root");
+    std::env::set_var("KEPLER_AGENT_COPY_ROOT", &copy_root);
     let sessions_path = "/api/v1/autonomous/herdr/sessions";
 
-    // Spawn: worktree created, agent started on the fake pane, row persisted.
+    // Spawn: agent copy made, agent started on the fake pane, row persisted.
     let (status, spawned) = server
         .post(
             sessions_path,
@@ -464,11 +467,29 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
     );
     assert_eq!(text(&session["baseCommitSha"]), head_sha, "{spawned}");
     assert_eq!(session["baseBranch"], "main", "{spawned}");
-    let branch_name = text(&session["branchName"]);
-    assert!(branch_name.starts_with("kepler/mission-"), "{spawned}");
+    // The agent works in its own copy on the working branch: no branch and no worktree in the project.
+    assert!(session.get("branchName").is_none(), "{spawned}");
     let workdir = PathBuf::from(text(&session["workingDirectory"]));
     assert!(workdir.join("file.txt").exists(), "{spawned}");
-    assert!(workdir.join(".git").exists(), "{spawned}");
+    assert!(
+        workdir.join(".git").is_dir(),
+        "a clone, not a worktree: {spawned}"
+    );
+    assert!(
+        workdir.starts_with(std::fs::canonicalize(&copy_root).expect("copy root")),
+        "{spawned}"
+    );
+    assert_eq!(
+        run_git(&repo_dir, &["branch", "--format=%(refname:short)"]),
+        "main"
+    );
+    assert_eq!(
+        run_git(&repo_dir, &["worktree", "list", "--porcelain"])
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count(),
+        1
+    );
     let start_params = fake.last_params("agent.start").await;
     assert_eq!(start_params["pane_id"], "w0001:p1", "{start_params}");
     assert_eq!(start_params["kind"], "claude", "{start_params}");
@@ -691,7 +712,7 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         "{collected}"
     );
 
-    // Close refuses while running; stop then close removes the worktree.
+    // Close refuses while running; stop then close ends the session's hold on its copy.
     let (status, value) = server
         .post(
             &format!("{sessions_path}/{session_id}/close-worktree"),
@@ -727,7 +748,10 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         closed["session"]["worktreeClosedAt"].is_string(),
         "{closed}"
     );
-    assert!(!workdir.exists(), "worktree removed");
+    assert!(
+        workdir.exists(),
+        "the copy stays for the agent's next session"
+    );
     let (status, value) = server
         .post(
             &format!("{sessions_path}/{session_id}/close-worktree"),

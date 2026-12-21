@@ -3299,13 +3299,6 @@ fn container_guard(root: &Path, target: &Path) -> Result<PathBuf, String> {
     Ok(container)
 }
 
-pub(crate) async fn create_isolated_worktree(
-    root: &Path,
-    raw_slug: &str,
-) -> Result<GitWorktreeEntry, String> {
-    create_isolated_worktree_with_spec(root, raw_slug, None, false).await
-}
-
 pub(crate) async fn remove_isolated_worktree(root: &Path, raw: &str) -> Result<(), String> {
     let Some(target) = confined_worktree(root, raw) else {
         return Err(

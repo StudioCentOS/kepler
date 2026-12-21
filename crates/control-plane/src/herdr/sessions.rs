@@ -80,8 +80,8 @@ use crate::{
     herdr::catalog::{find_cli, CliDefinition},
     state::AppState,
     workspace::{
-        confined_worktree, create_isolated_worktree, git_merge_no_ff, git_output,
-        remove_isolated_worktree, run_command, sanitize_output, sanitized_env,
+        confined_worktree, git_merge_no_ff, git_output, remove_isolated_worktree, run_command,
+        sanitize_output, sanitized_env,
     },
 };
 
@@ -2554,19 +2554,18 @@ pub async fn spawn_session(
         );
     };
 
-    // Mission worktree through the workspace isolated-worktree machinery.
-    let mut worktree_root: Option<PathBuf> = None;
+    // The agent works in its own copy of the project on the working branch (`dev`, or the default
+    // branch), made once per agent and reused. The project's checkout gets no branch and no worktree.
     let mut working_directory = input_cwd.clone();
     let mut base_commit_sha: Option<String> = None;
     let mut base_branch: Option<String> = None;
-    let mut branch_name: Option<String> = None;
+    let branch_name: Option<String> = None;
     if machine_label.is_none() {
         let root = repo_path.clone().unwrap_or_else(|| input_cwd.clone());
         let root = std::fs::canonicalize(&root).unwrap_or(root);
-        let head_result = git_trimmed(&root, &["rev-parse", "--verify", "HEAD^{commit}"], 5).await;
-        let head = match head_result {
-            Ok(sha) if valid_commit_sha(&sha) => sha,
-            _ => {
+        let copy = match crate::agent_copy::agent_copy(&root, profile.id).await {
+            Ok(copy) => copy,
+            Err(error) => {
                 audit_herdr(
                     &state,
                     &context,
@@ -2574,41 +2573,14 @@ pub async fn spawn_session(
                     "herdr_session",
                     &pane_generated,
                     "error",
-                    "A mission requires a readable Git checkout with a committed HEAD.".to_string(),
+                    git_err_text(&error),
                 )
                 .await;
-                return node_error(
-                    StatusCode::CONFLICT,
-                    "A mission requires a readable Git checkout with a committed HEAD.",
-                );
+                return node_error(StatusCode::CONFLICT, git_err_text(&error));
             }
         };
-        base_commit_sha = Some(head);
-        base_branch = Some(
-            git_trimmed(&root, &["rev-parse", "--abbrev-ref", "HEAD"], 5)
-                .await
-                .ok()
-                .filter(|branch| !branch.is_empty())
-                .unwrap_or_else(|| "HEAD".to_string()),
-        );
-        let mut entry = None;
-        let mut last_error = String::new();
-        for _ in 0..3 {
-            let slug = format!("mission-{}", &Uuid::new_v4().simple().to_string()[..8]);
-            match create_isolated_worktree(&root, &slug).await {
-                Ok(created) => {
-                    entry = Some(created);
-                    break;
-                }
-                Err(error) => {
-                    last_error = error;
-                    if !last_error.contains("already exists") {
-                        break;
-                    }
-                }
-            }
-        }
-        let Some(entry) = entry else {
+        let head = git_trimmed(&copy.path, &["rev-parse", "--verify", "HEAD^{commit}"], 5).await;
+        let Some(head) = head.ok().filter(|sha| valid_commit_sha(sha)) else {
             audit_herdr(
                 &state,
                 &context,
@@ -2616,14 +2588,17 @@ pub async fn spawn_session(
                 "herdr_session",
                 &pane_generated,
                 "error",
-                git_err_text(&last_error),
+                "A mission requires a readable Git checkout with a committed HEAD.".to_string(),
             )
             .await;
-            return node_error(StatusCode::CONFLICT, git_err_text(&last_error));
+            return node_error(
+                StatusCode::CONFLICT,
+                "A mission requires a readable Git checkout with a committed HEAD.",
+            );
         };
-        branch_name = Some(entry.branch.clone());
-        working_directory = PathBuf::from(&entry.path);
-        worktree_root = Some(root);
+        base_commit_sha = Some(head);
+        base_branch = Some(copy.branch.clone());
+        working_directory = copy.path;
     }
 
     let conversation_uuid = Uuid::new_v4();
@@ -2639,7 +2614,7 @@ pub async fn spawn_session(
     let mut constraints: Vec<String> = Vec::new();
     if let Some(sha) = base_commit_sha.as_deref() {
         let mut line = format!(
-            "Repository {} at commit {} (source branch {}",
+            "Repository {} at commit {} (your own copy, on the working branch {}: commit only your files, `git pull --rebase` and push to it; never make a branch",
             repo.as_ref()
                 .map(|repo| repo.full_name.as_str())
                 .unwrap_or("local checkout"),
@@ -2702,10 +2677,6 @@ pub async fn spawn_session(
     {
         Ok(opened) => opened,
         Err(error) => {
-            if let Some(root) = worktree_root.as_ref() {
-                let _ =
-                    remove_isolated_worktree(root, &working_directory.display().to_string()).await;
-            }
             let message = socket_unreachable(&error.to_string());
             audit_herdr(
                 &state,
@@ -2733,9 +2704,6 @@ pub async fn spawn_session(
         .await;
     if let Err(error) = started {
         let _ = spawn_client.pane_close(&native_pane_id).await;
-        if let Some(root) = worktree_root.as_ref() {
-            let _ = remove_isolated_worktree(root, &working_directory.display().to_string()).await;
-        }
         let message = socket_unreachable(&error.to_string());
         audit_herdr(
             &state,
@@ -4464,6 +4432,19 @@ pub async fn close_worktree(
     }
     let base = base.expect("checked above");
     let workdir = PathBuf::from(&row.working_directory);
+    // An agent's copy is reused by its next session: closing only ends this session's hold on it.
+    if crate::agent_copy::is_agent_copy(&workdir) {
+        let ts = Utc::now();
+        row.worktree_closed_at = Some(ts);
+        row.updated_at = ts;
+        if let Err(error) = persist_session(&state, &row).await {
+            return ApiError::internal(error).into_response();
+        }
+        return Json(HerdrStopResponse {
+            session: HerdrSessionRecord::from(&row),
+        })
+        .into_response();
+    }
     let Some(repo_root) = repo_root_of(&workdir).await else {
         return node_error(
             StatusCode::CONFLICT,

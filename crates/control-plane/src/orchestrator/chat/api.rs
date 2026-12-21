@@ -386,8 +386,8 @@ pub(crate) async fn begin_turn(
         None => system_prompt,
     };
 
-    // A direct conversation: the CLI itself answers, with its own tools, in a worktree of this
-    // conversation. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
+    // A direct conversation: the CLI itself answers, with its own tools, in its copy of the
+    // project on the working branch. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
     // runs with its team, so the owner never chooses between the two.
     let (system_prompt, direct) = if payload.direct {
         if !matches!(backend, Backend::Claude { .. }) {
@@ -406,14 +406,14 @@ pub(crate) async fn begin_turn(
                 "A direct conversation needs a project with a folder on this machine.",
             ));
         };
-        let folder = direct::worktree(root, conversation)
+        let folder = direct::working_copy(root, conversation)
             .await
             .map_err(ApiError::validation)?;
         let resume = history
             .iter()
             .any(|message| message.role == "assistant" && !message.content.trim().is_empty());
         // Everything the Orchestrator knows (team, board, results, notes) stays; the CLI is also told
-        // it can do a small job itself, in this worktree.
+        // it can do a small job itself, in its copy.
         let prompt = format!("{system_prompt}\n\n{}", direct::DIRECT_PROMPT);
         let mcp = direct::mcp_binary().map(|binary| {
             let token = crate::auth_delegated::mint(

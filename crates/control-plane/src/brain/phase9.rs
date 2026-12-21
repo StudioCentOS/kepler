@@ -2006,7 +2006,19 @@ async fn inspect_workspace_diff(
     repo_root: Option<&Path>,
 ) -> DiffInspection {
     let stored_diff = workspace.diff_preview.clone().unwrap_or_default();
-    if workspace.mode.as_deref() != Some("git_worktree") || workspace.worktree_path.is_none() {
+    let is_copy = workspace.mode.as_deref() == Some("agent_copy");
+    // A copy outlives the step that used it: once the step is cleaned, its copy is not its diff.
+    if is_copy && workspace.status == "cleaned" {
+        return DiffInspection {
+            changed_files: workspace.changed_files.clone(),
+            diff: stored_diff,
+            status: "cleaned".to_string(),
+            error: None,
+        };
+    }
+    if !(is_copy || workspace.mode.as_deref() == Some("git_worktree"))
+        || workspace.worktree_path.is_none()
+    {
         return DiffInspection {
             changed_files: workspace.changed_files.clone(),
             diff: stored_diff,
@@ -2031,7 +2043,16 @@ async fn inspect_workspace_diff(
             error: None,
         };
     }
-    if let Some(root) = repo_root {
+    if is_copy {
+        if !crate::agent_copy::is_agent_copy(&path) {
+            return DiffInspection {
+                changed_files: workspace.changed_files.clone(),
+                diff: stored_diff,
+                status: "cleaned".to_string(),
+                error: None,
+            };
+        }
+    } else if let Some(root) = repo_root {
         if crate::workspace::confined_worktree(root, &path_str).is_none() {
             return DiffInspection {
                 changed_files: workspace.changed_files.clone(),
@@ -2173,17 +2194,28 @@ async fn provision_workspace(
             };
         }
     };
-    match crate::workspace::create_isolated_worktree(&root, &branch_name).await {
-        Ok(entry) => WorkspaceRecord {
-            mode: Some("git_worktree".to_string()),
-            branch_name: entry.branch,
-            worktree_path: Some(entry.path),
-            base_commit_sha: Some(head_sha),
+    // The step's agent (or the agent of its vertical when none is assigned) works in its own copy on
+    // the working branch; the project's checkout gets no branch and no worktree (decision 0028).
+    let agent = step
+        .assigned_agent_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or(step.vertical_id.as_str());
+    match crate::agent_copy::agent_copy(&root, agent).await {
+        Ok(copy) => WorkspaceRecord {
+            mode: Some("agent_copy".to_string()),
+            // The commit the copy starts from: the project's checkout may be on another branch.
+            base_commit_sha: crate::workspace::git_output(&copy.path, &["rev-parse", "HEAD"], 3)
+                .await
+                .ok()
+                .map(|sha| sha.trim().to_string()),
+            branch_name: copy.branch,
+            worktree_path: Some(copy.path.display().to_string()),
             status: "active".to_string(),
             ..base
         },
         Err(error) => WorkspaceRecord {
-            mode: Some("git_worktree".to_string()),
+            mode: Some("agent_copy".to_string()),
             status: "failed".to_string(),
             base_commit_sha: Some(head_sha),
             error: Some(redact_secrets(&truncate_chars(&error, 300))),
@@ -3653,6 +3685,8 @@ pub async fn run_plan_review_handler(
     let ts = Utc::now();
     let mut inspected: Vec<InspectedWorkspace> = Vec::new();
     let mut root_cache: HashMap<String, Option<PathBuf>> = HashMap::new();
+    // Steps of one agent share its copy: the copy is reviewed once, not as a conflict with itself.
+    let mut reviewed_copies: Vec<String> = Vec::new();
     for step in plan.steps.iter_mut() {
         let Some(ws) = step.workspace.clone() else {
             continue;
@@ -3672,6 +3706,16 @@ pub async fn run_plan_review_handler(
         updated.status = inspection.status.clone();
         updated.updated_at = ts;
         step.workspace = Some(updated);
+        if let Some(path) = ws
+            .worktree_path
+            .as_ref()
+            .filter(|_| ws.mode.as_deref() == Some("agent_copy"))
+        {
+            if reviewed_copies.contains(path) {
+                continue;
+            }
+            reviewed_copies.push(path.clone());
+        }
         inspected.push(InspectedWorkspace {
             step_id: ws.step_id.clone(),
             branch_name: ws.branch_name.clone(),

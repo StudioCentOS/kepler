@@ -16058,6 +16058,9 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     let project_uuid: Uuid = text(&project["id"]).parse().expect("project uuid");
 
     let repo_root = make_temp_git_repo();
+    let copy_root = repo_root.with_extension("copies");
+    std::fs::create_dir_all(&copy_root).expect("copy root");
+    std::env::set_var("KEPLER_AGENT_COPY_ROOT", &copy_root);
     sqlx::query(
         "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
          default_branch, url, local_path, sync_status) \
@@ -16079,7 +16082,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
         json!({ "required": false, "blocked": false }),
         json!([
             seed_step_json("e1", "v02-backend", "ready", &[]),
-            seed_step_json("e2", "v02-backend", "ready", &[]),
+            seed_step_json("e2", "v03-frontend", "ready", &[]),
         ]),
         json!([]),
     )
@@ -16097,10 +16100,16 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     let workspaces = value["workspaces"].as_array().expect("workspaces").clone();
     assert_eq!(workspaces.len(), 2, "{value}");
     let mut paths: Vec<(String, String, String)> = Vec::new();
+    // Each step's agent works in its own copy on the working branch; the project gets no branch.
+    let copies = std::fs::canonicalize(&copy_root).expect("copy root");
     for ws in &workspaces {
-        assert_eq!(text(&ws["mode"]), "git_worktree", "{value}");
+        assert_eq!(text(&ws["mode"]), "agent_copy", "{value}");
         assert_eq!(text(&ws["status"]), "active", "{value}");
-        assert!(text(&ws["branchName"]).contains("autcir"), "{value}");
+        assert_eq!(text(&ws["branchName"]), "main", "{value}");
+        assert!(
+            Path::new(&text(&ws["worktreePath"])).starts_with(&copies),
+            "{value}"
+        );
         paths.push((
             text(&ws["id"]),
             text(&ws["stepId"]),
@@ -16108,6 +16117,13 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
         ));
     }
     paths.sort_by(|a, b| a.1.cmp(&b.1));
+    assert_ne!(paths[0].2, paths[1].2, "two agents, two copies");
+    let branches = std::process::Command::new("git")
+        .args(["branch", "--format=%(refname:short)"])
+        .current_dir(&repo_root)
+        .output()
+        .expect("git branch");
+    assert_eq!(String::from_utf8_lossy(&branches.stdout).trim(), "main");
 
     // Both worktrees edit the same tracked file: a real multi-agent conflict.
     // (A wholly untracked directory would collapse to `src/` in porcelain
@@ -16211,7 +16227,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
         "{value}"
     );
 
-    // Cleanup removes the worktree; a later diff reports it cleaned.
+    // Cleanup ends the step's hold on its copy; a later diff reports it cleaned.
     let (status, value) = server
         .call(
             Method::DELETE,
@@ -16234,6 +16250,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     assert_eq!(text(&value["status"]), "cleaned", "{value}");
 
     let _ = std::fs::remove_dir_all(&repo_root);
+    let _ = std::fs::remove_dir_all(&copy_root);
 }
 }
 

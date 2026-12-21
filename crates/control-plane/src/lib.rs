@@ -5,6 +5,7 @@
 //! `export-openapi` writes the contract used by the web client.
 
 pub mod account_export;
+pub mod agent_copy;
 pub mod agents;
 pub mod api;
 pub mod audit;

@@ -82,7 +82,7 @@ fix(api): scope project lookup by organization
 docs: record the session cookie decision
 ```
 
-One topic per branch and per pull request, opened against `dev`. Rebase on `dev` before asking for review. `main` only receives releases ([decision 0027](docs/decisions/0027-main-and-dev.md)).
+Work on `dev` in your own clone: one topic per commit, only the files you changed, `git pull --rebase` before you push. An outside contributor opens a pull request against `dev` from a fork. `main` only receives releases ([decision 0027](docs/decisions/0027-main-and-dev.md), [decision 0028](docs/decisions/0028-one-working-branch.md)).
 
 The gate is the CI run plus a diff that someone read, not a person's name. This repository has one
 maintainer account, so a pull request that nobody else can approve is merged by its author under
