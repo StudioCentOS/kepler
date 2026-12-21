@@ -382,6 +382,7 @@ pub struct SwarmReport {
     pub swarm_id: Uuid,
     pub goal: String,
     pub tasks: Vec<TaskReport>,
+    /// The branch that holds every task's work, in the copy at `<root>/<swarm>/integration`.
     pub integration_branch: Option<String>,
     pub conflicts: Vec<String>,
     pub success: bool,
@@ -789,7 +790,7 @@ impl SwarmEngine {
                 Err(error) => return Err(error.into()),
             }
         }
-        self.worktrees.remove(&worktree, false).await?;
+        // The integration branch lives in this copy, so the copy stays.
         Ok((worktree.branch, conflicts))
     }
 
@@ -1598,7 +1599,8 @@ mod tests {
             assert!(report.conflicts.is_empty());
 
             let branch = report.integration_branch.expect("integration branch");
-            let merged = git_stdout(&repo, &["show", &format!("{branch}:c.txt")]);
+            let copy = root.join(branch.trim_start_matches("swarm/"));
+            let merged = git_stdout(&copy, &["show", &format!("{branch}:c.txt")]);
             assert!(merged.contains("alpha") && merged.contains("beta"));
 
             let mut finished = false;

@@ -22,7 +22,10 @@ pub use output::{
 };
 pub use plan::{PlanError, PlannedTask, SwarmPlan};
 pub use runner::{AgentLaunch, Execution, StopReason};
-pub use worktree::{prepare_worktree, Worktree, WorktreeError, WorktreeManager, WorktreeSetup};
+pub use worktree::{
+    bring_commit, copy_identity, is_task_copy_of, make_task_copy, prepare_worktree, Worktree,
+    WorktreeError, WorktreeManager, WorktreeSetup,
+};
 
 #[cfg(test)]
 pub(crate) mod testutil {

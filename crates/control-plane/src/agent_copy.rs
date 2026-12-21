@@ -120,6 +120,9 @@ async fn make_copy(repository: &Path, folder: &Path) -> Result<(), String> {
             let set = ["remote", "set-url", "origin", url.as_str()];
             git(&partial, &set, LOCAL_TIMEOUT).await?;
         }
+        kepler_swarm_engine::copy_identity(repository, &partial)
+            .await
+            .map_err(|error| error.to_string())?;
         match tokio::fs::rename(&partial, folder).await {
             Ok(()) => Ok(()),
             // Another Kepler process on this machine made the copy first: use that one.

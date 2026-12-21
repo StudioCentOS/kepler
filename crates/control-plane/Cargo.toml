@@ -20,6 +20,10 @@ name = "export-openapi"
 path = "src/bin/export-openapi.rs"
 
 [[bin]]
+name = "import-brain"
+path = "src/bin/import-brain.rs"
+
+[[bin]]
 name = "import-node-users"
 path = "src/bin/import-node-users.rs"
 

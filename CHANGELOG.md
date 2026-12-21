@@ -6,9 +6,17 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-21
+
+### Added
+
+- `read_doctrine`: an organization's rules and lessons in one place, for every agent through the API and `kepler-mcp` (decision 0029).
+- `import-brain`: copies a Markdown vault into the owner's private Brain, with notes and links counted before anything is saved, and rules files into the doctrine.
+
 ### Changed
 
 - An agent works in its own copy of the project on `dev`, made once and reused, and pushes there. A terminal session, a direct conversation and a step of a Brain plan no longer add a worktree and a branch (`kepler/mission-*`, `kepler/chat-*`, `autcir/*`) to the project's checkout ([decision 0028](docs/decisions/0028-one-working-branch.md)).
+- An order of the swarm and a workspace opened from a task work in their own copy of the project: no worktree and no branch are added to it. Merge, Diff and Discard work as before.
 
 ### Removed
 

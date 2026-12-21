@@ -446,13 +446,12 @@ async fn retrying_a_failed_task_reuses_the_existing_worktree_and_branch() {
     assert_eq!(retried["worktreeJob"]["reused"], json!(true));
     assert_eq!(worktree_count(&repo), before, "no second worktree created");
     let branches = git(&repo, &["branch", "--list", &branch]);
-    assert_eq!(
-        branches
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .count(),
-        1
+    assert!(
+        branches.trim().is_empty(),
+        "the branch lives in the task's copy, not in the project: {branches}"
     );
+    let in_copy = git(Path::new(&path), &["branch", "--show-current"]);
+    assert_eq!(in_copy.trim(), branch);
 
     // Another organization cannot retry the task or see its retry rows.
     let (status, _) = server
@@ -496,10 +495,8 @@ async fn retrying_a_failed_task_reuses_the_existing_worktree_and_branch() {
         .expect("retry count");
     assert_eq!(retries, 2);
 
-    // If the worktree directory disappeared, retry reattaches the preserved branch.
-    git(&repo, &["worktree", "remove", "--force", &path]);
-    assert!(!Path::new(&path).exists());
-    assert!(git(&repo, &["branch", "--list", &branch]).contains(&branch));
+    // If the copy disappeared, retry makes a new one under a new name: the old row keeps its own.
+    std::fs::remove_dir_all(&path).expect("remove the copy");
     let (status, _) = server
         .call(
             Method::PATCH,
@@ -518,11 +515,15 @@ async fn retrying_a_failed_task_reuses_the_existing_worktree_and_branch() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{third}");
-    assert_eq!(third["reused"], json!(true));
-    assert_eq!(third["branch"], json!(branch));
-    assert_eq!(third["path"], json!(path));
-    assert!(Path::new(&path).exists(), "branch reattached");
-    assert!(git(&repo, &["branch", "--list", &branch]).contains(&branch));
+    assert_eq!(third["reused"], json!(false), "it is a new copy");
+    let job_id = text(&third["worktreeJob"]["id"]);
+    let job = server.wait_job(&owner, &job_id).await;
+    assert_eq!(job["status"], json!("ready"), "{job}");
+    let (new_branch, new_path) = (text(&third["branch"]), text(&third["path"]));
+    assert_ne!((&new_branch, &new_path), (&branch, &path));
+    let in_copy = git(Path::new(&new_path), &["branch", "--show-current"]);
+    assert_eq!(in_copy.trim(), new_branch);
+    assert_eq!(git(&repo, &["branch", "--list"]).lines().count(), 1);
 
     let _ = std::fs::remove_dir_all(&repo);
 }

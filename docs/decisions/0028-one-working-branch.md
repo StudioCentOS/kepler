@@ -28,5 +28,7 @@ forgotten; 43 held work that was never merged. A branch per session hides work i
 
 - Work in progress is visible on `dev` within minutes, not on a branch nobody opens.
 - Two agents that touch the same file meet at `git pull --rebase`, not at a merge days later.
-- The swarm still runs each order in a worktree of its run, removed when the run ends: moving the
-  workers to copies is the next step of the same change.
+- An order of the swarm gets its own copy too: a clone with no remote, made for that order. Its branch
+  name lives in the copy only. Merge brings the commits into the project's current branch, Discard
+  deletes the copy, and a worktree left by an earlier version keeps working. A commit that was not merged
+  exists only in its copy: a copy removed by hand takes its work with it.
