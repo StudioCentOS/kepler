@@ -759,6 +759,58 @@ impl AuthStore {
         Ok(result.rows_affected() > 0)
     }
 
+    /// The rights of a CLI started by the server for one turn: the person's own, but never above a
+    /// member, so it cannot manage people or billing.
+    async fn delegated_context(
+        &self,
+        user: Uuid,
+        organization: Uuid,
+    ) -> anyhow::Result<Option<AuthContext>> {
+        let row = sqlx::query_as::<_, AuthContextRow>(
+            r#"
+            SELECT
+                u.id AS user_id,
+                u.email,
+                u.created_at AS user_created_at,
+                o.id AS organization_id,
+                o.name AS organization_name,
+                o.created_at AS organization_created_at,
+                m.role,
+                now() AS session_expires_at
+            FROM users u
+            JOIN memberships m ON m.user_id = u.id
+            JOIN organizations o ON o.id = m.organization_id
+            WHERE u.id = $1 AND o.id = $2
+            LIMIT 1
+            "#,
+        )
+        .bind(user)
+        .bind(organization)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let role = match row.role.as_str() {
+            "owner" | "admin" | "member" => Role::Member,
+            "viewer" => Role::Viewer,
+            _ => return Ok(None),
+        };
+        Ok(Some(AuthContext {
+            user: User {
+                id: row.user_id,
+                email: row.email,
+                created_at: row.user_created_at,
+            },
+            organization: Organization {
+                id: row.organization_id,
+                name: row.organization_name,
+                created_at: row.organization_created_at,
+            },
+            role,
+        }))
+    }
+
     pub async fn authenticate_service_token(
         &self,
         token: &str,
@@ -792,6 +844,11 @@ impl AuthStore {
     }
 
     pub async fn authenticate(&self, token: &str) -> anyhow::Result<Option<AuthContext>> {
+        if let Some((user, organization)) =
+            crate::auth_delegated::verify(token, Utc::now().timestamp())
+        {
+            return self.delegated_context(user, organization).await;
+        }
         let token_hash = hash_token(token);
 
         let row = sqlx::query_as::<_, AuthContextRow>(

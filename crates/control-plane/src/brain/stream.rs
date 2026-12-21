@@ -577,7 +577,7 @@ fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&
                 "status": if order.get("valid").and_then(Value::as_bool).unwrap_or(false) {
                     "approved"
                 } else {
-                    "pending"
+                    "rejected"
                 },
             })
         }).collect::<Vec<_>>(),
@@ -1879,6 +1879,7 @@ pub async fn stream_turn(
                 .filter(|text| !text.is_empty()),
             as_agent,
             attachments: pictures,
+            direct: body.get("direct").and_then(Value::as_bool).unwrap_or(false),
         };
         let begun =
             match crate::orchestrator::chat::api::begin_turn(&state, &headers, agent.id, payload)
@@ -1898,6 +1899,10 @@ pub async fn stream_turn(
         let mut artifacts: Vec<Value> = Vec::new();
         let mut started = false;
         let mut failed = false;
+        // Tool steps arrive in pieces (started, filled in, finished); the client takes whole traces.
+        let mut steps: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+        let mut step_started: std::collections::HashMap<String, std::time::Instant> =
+            std::collections::HashMap::new();
 
         while let Some((kind, payload)) = rx.recv().await {
             let turn_id_text = payload
@@ -1922,6 +1927,32 @@ pub async fn stream_turn(
                     if let Some(text) = payload.get("text").and_then(Value::as_str) {
                         answer.push_str(text);
                         send("delta", &json!({ "text": text })).await;
+                    }
+                }
+                "tool" => {
+                    if let Some(step) = payload.get("step").and_then(Value::as_object) {
+                        if let Some(id) = step.get("id").and_then(Value::as_str) {
+                            let trace = steps.entry(id.to_string()).or_insert_with(|| {
+                                json!({"id": id, "tool": "Tool", "label": "Tool", "status": "running", "summary": ""})
+                            });
+                            for (key, value) in step {
+                                if key == "output" {
+                                    trace["detail"] = value.clone();
+                                } else if !(key == "label"
+                                    && value.as_str() == trace["tool"].as_str())
+                                {
+                                    trace[key] = value.clone();
+                                }
+                            }
+                            let started_at = *step_started
+                                .entry(id.to_string())
+                                .or_insert_with(std::time::Instant::now);
+                            if trace["status"] != "running" {
+                                trace["durationMs"] =
+                                    json!(started_at.elapsed().as_millis() as u64);
+                            }
+                            send("tool_call", trace).await;
+                        }
                     }
                 }
                 "plan" => {
@@ -2234,6 +2265,6 @@ mod tests {
         let artifact = plan_artifact(turn_uuid(), &plan, None);
         assert!(artifact.get("orders").is_none(), "{artifact}");
         assert_eq!(artifact["summary"], "Rejected: name a file");
-        assert_eq!(artifact["steps"][0]["status"], "pending");
+        assert_eq!(artifact["steps"][0]["status"], "rejected");
     }
 }

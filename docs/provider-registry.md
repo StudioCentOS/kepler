@@ -72,7 +72,7 @@ person.
 
 ## Initial records (verified 2026-12-18)
 
-The nine records come from the facts verified on official pages in StudioCentOS/platform issue 29:
+The nine records come from the facts verified on official provider pages:
 
 | Provider | Commercial use | Verified fact |
 |---|---|---|

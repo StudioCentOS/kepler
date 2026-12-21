@@ -36,8 +36,6 @@ export interface KeplerTopBarProps {
   onToggleRight: () => void;
   onToggleTerminal: () => void;
   /** Agents waiting for the owner. Above zero it shows as a button that lists them. */
-  needsYou?: number;
-  onOpenNeedsYou?: () => void;
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
   onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins') => void;
@@ -62,8 +60,6 @@ export function KeplerTopBar({
   onExpandLeft,
   onToggleRight,
   onToggleTerminal,
-  needsYou = 0,
-  onOpenNeedsYou,
   onToggleBrowser,
   onOpenPalette,
   onSetCenterMode,
@@ -134,8 +130,10 @@ export function KeplerTopBar({
 
         {showBreadcrumbTitle && (
           <div className="kp-ag-topbar-title-wrap" ref={menuRef}>
-            <span className="kp-ag-topbar-title">{title || 'New conversation'}</span>
-            {subtitle && <span className="kp-ag-topbar-sub kp-hide-md">{subtitle}</span>}
+            {/* The repository and branch are one hover away: beside the title they crowded the bar. */}
+            <span className="kp-ag-topbar-title" title={subtitle ? `${title || 'New conversation'} · ${subtitle}` : undefined}>
+              {title || 'New conversation'}
+            </span>
 
             {centerMode === 'agent_thread' && (
               <>
@@ -224,17 +222,6 @@ export function KeplerTopBar({
           >
             <Search size={14} aria-hidden="true" />
             <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
-          </button>
-        )}
-
-        {needsYou > 0 && onOpenNeedsYou && (
-          <button
-            type="button"
-            className="kp-topbar-needs"
-            onClick={onOpenNeedsYou}
-            aria-label={`Needs you: ${needsYou}`}
-          >
-            <span className="kp-topbar-needs-label">Needs you</span> <span className="cc-num">{needsYou}</span>
           </button>
         )}
 

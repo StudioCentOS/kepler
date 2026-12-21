@@ -46,7 +46,7 @@ export function registerVerifiedAppImageUpdate(isMain: (window: BrowserWindow | 
       }
       const tag = `v${input}`;
       const env = { ...process.env, GH_HOST: 'github.com', GH_PROMPT_DISABLED: '1' };
-      const gh = (args: string[], timeout = 30000) => execute('gh', ['release', ...args, '--repo', 'github.com/StudioCentOS/kepler'], {
+      const gh = (args: string[], timeout = 30000) => execute('gh', ['release', ...args, '--repo', 'github.com/autcir/kepler'], {
         env, timeout, maxBuffer: 128 * 1024,
       });
       try {
@@ -67,8 +67,8 @@ export function registerVerifiedAppImageUpdate(isMain: (window: BrowserWindow | 
       await gh(['verify-asset', tag, candidate]);
       try {
         await execute('gh', [
-          'attestation', 'verify', candidate, '--repo', 'StudioCentOS/kepler',
-          '--signer-workflow', 'StudioCentOS/kepler/.github/workflows/release.yml',
+          'attestation', 'verify', candidate, '--repo', 'autcir/kepler',
+          '--signer-workflow', 'autcir/kepler/.github/workflows/release.yml',
           '--source-ref', `refs/tags/${tag}`, '--deny-self-hosted-runners',
         ], { env, timeout: 30000, maxBuffer: 128 * 1024 });
       } catch {

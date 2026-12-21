@@ -30,9 +30,9 @@ describe('top bar search button', () => {
   });
 });
 
-describe('top bar needs-you counter', () => {
-  const render = (needsYou: number): string =>
-    renderToStaticMarkup(
+describe('top bar', () => {
+  it('carries no needs-you counter: waiting work is counted once, on the Inbox', () => {
+    const html = renderToStaticMarkup(
       createElement(KeplerTopBar, {
         leftOpen: true,
         rightOpen: false,
@@ -40,8 +40,6 @@ describe('top bar needs-you counter', () => {
         browserOpen: false,
         centerMode: 'agent_thread',
         activePtyCount: 0,
-        needsYou,
-        onOpenNeedsYou: () => undefined,
         onExpandLeft: () => undefined,
         onToggleRight: () => undefined,
         onToggleTerminal: () => undefined,
@@ -50,14 +48,7 @@ describe('top bar needs-you counter', () => {
         onSetCenterMode: () => undefined,
       }),
     );
-
-  it('names itself with the count, so the words can give way on a phone', () => {
-    const html = render(3);
-    expect(html).toContain('aria-label="Needs you: 3"');
-    expect(html).toContain('class="kp-topbar-needs-label">Needs you</span>');
-  });
-
-  it('is absent when nobody is waiting', () => {
-    expect(render(0)).not.toContain('kp-topbar-needs');
+    expect(html).not.toContain('kp-topbar-needs');
+    expect(html).not.toContain('Needs you');
   });
 });

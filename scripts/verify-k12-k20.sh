@@ -307,7 +307,7 @@ description: Prove the skills registry end to end
 Run the verification.
 """
 print(json.dumps({"markdown": md, "author": "kepler-e2e", "license": "MIT",
-                  "source_repo": "StudioCentOS/kepler", "source_commit": "e2e"}))
+                  "source_repo": "autcir/kepler", "source_commit": "e2e"}))
 PY
 )"
 imported="$(curl -fsS -X POST "${API_URL}/api/v1/skills/import" \

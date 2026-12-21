@@ -9,6 +9,7 @@ pub mod agents;
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod auth_delegated;
 pub mod automations;
 pub mod autonomous;
 pub mod billing;

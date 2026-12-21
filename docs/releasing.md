@@ -27,7 +27,7 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 6. Build Mac and Windows by hand on the maintainer's machines and attach them to that draft. The commands are the ones in the workflow, with the same verify steps, from a checkout of the tag.
 7. Download the AppImage and check that it starts. On a machine with a display, run it and confirm the window opens and the Command Center loads against your control plane. `scripts/prove-appimage.mjs` was written for the standalone app and does not pass any more: the packaged app needs a configured control plane and the script has none to give it (it times out waiting for a local database). Bringing it up to date is an open item. A packaged build refuses `--remote-debugging-port` on purpose (`guard.ts`), so the proof has to use mouse and keyboard on a display.
 
-8. Check the attestation of what you downloaded: `gh attestation verify <file> --repo StudioCentOS/kepler`.
+8. Check the attestation of what you downloaded: `gh attestation verify <file> --repo autcir/kepler`.
 9. Read the draft, publish it. Publishing is the maintainer's decision, not the workflow's.
 
 The Linux job refuses to build when the tag does not match the version, when the manifests disagree, or when an unsigned package carries `app-update.yml`. An unsigned build must not install its own updates, and the in-app updater accepts only an AppImage whose build attestation verifies.

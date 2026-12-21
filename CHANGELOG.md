@@ -6,6 +6,25 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- A CircleCI configuration (`.circleci/config.yml`) with the same five checks as the GitHub workflow: hygiene, Rust control plane, landing page, desktop app and the PostgreSQL gates. Jobs halt as passed when nothing they cover changed against `dev`, the Cargo registry and `target` are cached by `Cargo.lock`, and PostgreSQL runs as a secondary container. It is a second, independent runner for the checks, so a pull request does not depend on hosted GitHub minutes.
+- A local gate. `.gate` lists the checks with the paths that trigger them, and `scripts/gate.sh` runs only the ones a branch touched, skips the rest out loud, fails a step whose required variable is missing, serializes heavy work, and records the result as a `local-gate` commit status on the exact sha. `scripts/gate.sh merge <pr>` merges only against that status and refuses when a CI job really ran and failed. It exists so a pull request does not wait on, or pay for, hosted CI minutes.
+
+### Changed
+
+- A refused plan is corrected once before the owner sees it: Kepler sends the reasons back to the model and plans from the corrected orders. A task shows `running` while its worker runs (the card read "Waiting" until the end), a report may name the paths it reads, and the chat topbar drops the "Project" and "Team" words and moves the repository and branch into the title tooltip.
+
+- The Orchestrator no longer refuses its own read-only plans. A `report` order needs no `files:` perimeter (the validator demanded one while the prompt said a report changes nothing), a refused step is marked rejected with no launch button instead of "Ready", and the prompt tells the model to say what it proposes, not that something is running or was created, since the plan card shows what happened.
+- The repository moved from the StudioCentOS organization to `autcir/kepler`. Links, the Arch package, the updater, the release attestation check and the landing page point to the new path. Releases signed before the move carry the old signer workflow.
+
+- The left sidebar is two entries and a tree. At the top, New chat and the Inbox, with one number on the Inbox for everything that waits for you. Then the projects, each one a name and a state dot, with its actions on hover. At the bottom Brain, Cloud, More (Automations, Task board, Market) and Settings. The Needs you counter in the top bar and the live text on every project row are gone, and the collapsed rail names its destinations instead of showing seven bare icons. The Inbox is a page of its own with one list: past decisions and new requests are folded away, and an empty signals panel is not shown. Sidebar rows are 30 px and 13 px text instead of 40 px and 14.5 px.
+- The worker model of an `auto` order is chosen per role. Each finished task now keeps the role of its order (its vertical, else its kind), and the router draws from that role's first-attempt history: the project's own numbers once it has three tasks of the role, the organization's numbers until then, and everything the project has done when the role has no history at all. One chain per role per dispatch, instead of one for the whole run.
+- Claude Code answers in the chat itself and decides by itself whether a request is small or big. A small one it does in a worktree of the conversation. A big one becomes numbered orders and Kepler starts the team on them, with no mode to choose and no command to type. The mode menu is gone from the composer.
+- A direct conversation with Claude Code now carries Kepler's own tools: runs, tasks, agents, projects, repositories, herdr sessions and the Brain, through `kepler-mcp` and a token that the server signs for the turn, that lives 15 minutes and acts as a member at most. The CLI is told it coordinates a team: do small jobs itself, split big ones into orders for workers, review before merging, read the project's lessons first and write a lesson when a run ends. Sign-in, billing and account tools are left out.
+- With Claude Code selected, the chat talks to Claude Code itself: it works with its own tools in a worktree of the conversation, and its text and tool steps stream into the normal thread as soon as they exist. Later messages resume the same CLI session. Nothing shows a terminal. The other CLIs still show their own screen in the thread until their output is read the same way.
+- The chat opens in "Direct with the CLI" by default: the CLI you pick (Claude Code, Codex, OpenCode and the others) is the conversation. Its screen streams in the thread, your next messages go to the same session, a question it asks becomes buttons (yes, no, enter, escape, up, down), and the conversation survives a reload. "Kepler Orchestrator" stays one tap away in the same menu.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added

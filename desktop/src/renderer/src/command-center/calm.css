@@ -19,20 +19,20 @@
   padding: 4px 16px 0;
 }
 
-/* Navigation: tall rows, one filled row for where you are. */
+/* Navigation: compact rows, one filled row for where you are. */
 .cc-root .kp-ag-nav-row {
-  min-height: 40px;
-  padding: 0 12px;
-  gap: 12px;
-  border-radius: 10px;
+  min-height: 30px;
+  padding: 0 8px;
+  gap: 8px;
+  border-radius: 7px;
   border-color: transparent;
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
 .cc-root .kp-ag-nav-row svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .cc-root .kp-ag-nav-row.active {
@@ -42,19 +42,69 @@
 }
 
 .cc-root .kp-ag-section {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .cc-root .kp-ag-section-head {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--cc-text-3);
 }
 
 .cc-root .kp-ag-tree button {
-  min-height: 36px;
-  border-radius: 10px;
-  font-size: 14px;
+  min-height: 30px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+/* The two entries at the top: talk, and see what waits for you. */
+.cc-root .kp-ag-nav-new {
+  color: var(--cc-text);
+  background: var(--cc-surface-2);
+}
+
+.cc-root .kp-ag-nav-new:hover {
+  background: var(--cc-surface-hover);
+}
+
+.cc-root .kp-ag-inbox-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--cc-accent);
+  color: var(--cc-on-accent, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.cc-root .kp-nav-item {
+  position: relative;
+}
+
+.cc-root .kp-nav-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+}
+
+/* More: closed by default, rows indented under it. */
+.cc-root .kp-ag-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.cc-root .kp-ag-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cc-root .kp-ag-more[open] > .kp-ag-nav-row {
+  padding-left: 24px;
 }
 
 .cc-root .kp-context-crumb {
@@ -143,6 +193,9 @@
   margin: 0 0 10px;
   font-size: 13.5px;
   color: var(--cc-text-2);
+  /* A report's answer has line breaks and lists. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .kp-decision-facts {
@@ -970,3 +1023,36 @@
 .kp-result-changes .is-add { color: var(--cc-ok); font-weight: 600; }
 .kp-result-changes .is-del { color: var(--cc-danger); font-weight: 600; }
 .kp-result-diff { max-height: 320px; margin: 0; padding: 12px; overflow: auto; border-radius: var(--cc-radius-md, 10px); background: var(--cc-bg); font: 12px/1.5 var(--cc-font-mono); white-space: pre; }
+
+/* A project row: its name and one state dot. The actions show on hover or focus, never all the time. */
+.cc-root .kp-ag-ws-row {
+  min-height: 30px;
+}
+
+.cc-root .kp-ag-ws-trigger {
+  min-height: 30px;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cc-root .kp-ag-ws-actions {
+  opacity: 0;
+  transition: opacity var(--cc-dur-fast, 120ms) ease;
+}
+
+.cc-root .kp-ag-ws-row:hover .kp-ag-ws-actions,
+.cc-root .kp-ag-ws-row:focus-within .kp-ag-ws-actions,
+.cc-root .kp-ag-ws-node.menu-open .kp-ag-ws-actions {
+  opacity: 1;
+}
+
+.cc-root .kp-inbox-history {
+  margin-top: 12px;
+}
+
+.cc-root .kp-inbox-history > summary {
+  cursor: pointer;
+  padding: 6px 2px;
+  color: var(--cc-text-3);
+  font-size: 12px;
+}

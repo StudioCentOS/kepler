@@ -5,7 +5,7 @@
 //! this module decides which agent runs each order, runs the cold review afterwards, and records
 //! the evidence and the verdict. A task reaches `done` only with passing evidence and an OK review.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,6 +26,7 @@ use crate::error::ApiError;
 use crate::state::AppState;
 use crate::swarm::attempts;
 use crate::swarm::models::{may_complete, CompletionGate};
+use crate::swarm::store::RoleModelHistory;
 use crate::teams::{member_for_order, reviewer_member, OrderRef, TeamMember};
 use crate::tool_outputs::ControlPlaneOutputSink;
 
@@ -118,6 +119,44 @@ fn default_worker(fixed: Option<&str>) -> Result<String, String> {
 
 pub fn launch_for_order(order: &Order) -> Result<AgentLaunch, String> {
     launch_for_model(&order.model)
+}
+
+/// Below this many tasks of a role in the project, the organization's history for that role is
+/// trusted instead: a project that has barely tried a role has not learned anything yet.
+const ROLE_MIN_PROJECT_TASKS: u64 = 3;
+
+/// The role an order was written for: its vertical, else its kind. It keys the outcome history.
+pub fn role_key(order: &Order) -> String {
+    order
+        .vertical
+        .as_deref()
+        .map(str::trim)
+        .filter(|vertical| !vertical.is_empty())
+        .unwrap_or_else(|| order.kind.trim())
+        .to_ascii_lowercase()
+}
+
+/// First-attempt records for one role. The project's own numbers win once it has enough of them;
+/// until then the organization's numbers for the role stand in. Empty means no history at all.
+pub fn role_records(history: &[RoleModelHistory]) -> Vec<ModelRecord> {
+    let project_total: u64 = history.iter().map(|entry| entry.project_tasks).sum();
+    let own = project_total >= ROLE_MIN_PROJECT_TASKS;
+    let clamp = |value: u64| value.min(u32::MAX as u64) as u32;
+    history
+        .iter()
+        .filter_map(|entry| {
+            let (tasks, passed) = if own {
+                (entry.project_tasks, entry.project_passed)
+            } else {
+                (entry.organization_tasks, entry.organization_passed)
+            };
+            (tasks > 0).then(|| ModelRecord {
+                model: entry.model.clone(),
+                passed_first_attempt: clamp(passed),
+                other: clamp(tasks.saturating_sub(passed)),
+            })
+        })
+        .collect()
 }
 
 /// Orders the configured `KEPLER_WORKER_MODEL` chain with Thompson sampling over the project's
@@ -454,62 +493,79 @@ pub async fn dispatch_run(
         None => Vec::new(),
     };
 
-    // The `auto` chain is ordered once per dispatch from this project's first-attempt outcomes.
-    let routed_auto = if orders
-        .iter()
-        .any(|order| is_worker_alias(order.model.trim()))
-    {
-        let stats = state
-            .swarm
-            .project_model_stats(run.project_id)
-            .await
-            .map_err(ApiError::internal)?;
-        let records: Vec<ModelRecord> = stats
+    // The `auto` chain is ordered per role from first-attempt outcomes: the role's history in this
+    // project, else in the organization, else everything this project has done.
+    let mut routed_by_role: HashMap<String, AgentLaunch> = HashMap::new();
+    let configured = std::env::var("KEPLER_WORKER_MODEL")
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    // Without the setting, keep the old fallback: a registered agent with its own model can still
+    // run, and an order left without any model fails with the validation error below.
+    if let Some(configured) = configured.as_deref() {
+        let mut project_wide: Option<Vec<ModelRecord>> = None;
+        for order in orders
             .iter()
-            .map(|stat| ModelRecord {
-                model: stat.model.clone(),
-                passed_first_attempt: stat.passed_first_attempt.min(u32::MAX as u64) as u32,
-                other: stat
-                    .tasks
-                    .saturating_sub(stat.passed_first_attempt)
-                    .min(u32::MAX as u64) as u32,
-            })
-            .collect();
-        let configured = std::env::var("KEPLER_WORKER_MODEL").ok();
-        // Without the setting, keep the old fallback: a registered agent with its own model can
-        // still run, and an order left without any model fails with the validation error below.
-        if configured
-            .as_deref()
-            .map(str::trim)
-            .is_some_and(|value| !value.is_empty())
+            .filter(|order| is_worker_alias(order.model.trim()))
         {
-            let mut rng = rand::thread_rng();
-            Some(
-                routed_worker_chain(configured.as_deref(), &records, &mut rng)
-                    .map_err(ApiError::validation)?,
-            )
-        } else {
-            None
+            let role = role_key(order);
+            if routed_by_role.contains_key(&role) {
+                continue;
+            }
+            let history = state
+                .swarm
+                .role_model_history(organization, run.project_id, &role)
+                .await
+                .map_err(ApiError::internal)?;
+            let mut records = role_records(&history);
+            if records.is_empty() {
+                if project_wide.is_none() {
+                    let stats = state
+                        .swarm
+                        .project_model_stats(run.project_id)
+                        .await
+                        .map_err(ApiError::internal)?;
+                    project_wide = Some(
+                        stats
+                            .iter()
+                            .map(|stat| ModelRecord {
+                                model: stat.model.clone(),
+                                passed_first_attempt: stat.passed_first_attempt.min(u32::MAX as u64)
+                                    as u32,
+                                other: stat
+                                    .tasks
+                                    .saturating_sub(stat.passed_first_attempt)
+                                    .min(u32::MAX as u64)
+                                    as u32,
+                            })
+                            .collect(),
+                    );
+                }
+                records = project_wide.clone().unwrap_or_default();
+            }
+            let launch = {
+                let mut rng = rand::thread_rng();
+                routed_worker_chain(Some(configured), &records, &mut rng)
+                    .map_err(ApiError::validation)?
+            };
+            routed_by_role.insert(role, launch);
         }
-    } else {
-        None
-    };
+    }
 
     let mut hints: Vec<Option<AgentLaunch>> = Vec::with_capacity(orders.len());
     let mut personas: Vec<String> = Vec::with_capacity(orders.len());
     for order in &orders {
-        let (hint, persona) =
-            match resolve_worker(state, &members, order, routed_auto.as_ref()).await {
-                Some((_, launch, persona)) => (Some(launch), persona),
-                None => (
-                    if is_worker_alias(order.model.trim()) {
-                        routed_auto.clone()
-                    } else {
-                        None
-                    },
-                    String::new(),
-                ),
-            };
+        let routed = routed_by_role.get(&role_key(order));
+        let (hint, persona) = match resolve_worker(state, &members, order, routed).await {
+            Some((_, launch, persona)) => (Some(launch), persona),
+            None => (
+                if is_worker_alias(order.model.trim()) {
+                    routed.cloned()
+                } else {
+                    None
+                },
+                String::new(),
+            ),
+        };
         hints.push(hint);
         // The worker also reads the approved Brain notes, its own included.
         let agent_id = member_for_order(
@@ -579,6 +635,18 @@ pub async fn dispatch_run(
                 None
             }
         };
+
+        // The row says what the worker is doing: left at `pending` until the end, the card read
+        // "Waiting" for the whole run while the swarm panel said "Working".
+        if attempt_id.is_some() {
+            if let Err(error) = state
+                .swarm
+                .update_task(task.id, "running".to_string(), None)
+                .await
+            {
+                tracing::warn!(%error, task = %task.id, "failed to mark the task as running");
+            }
+        }
 
         let stages = crate::evidence_stages::dispatched_stages();
         let record = DispatchedTask {
@@ -963,6 +1031,23 @@ async fn finalize_task(
             review.verdict.notes.join(" | ")
         ));
     }
+    if report_only && done {
+        // A report is its answer: without it the owner sees "Done" and nothing to read.
+        let full = match result.worker_output_id.as_deref() {
+            Some(handle) => state
+                .tool_outputs
+                .full_content(organization, handle)
+                .await
+                .ok()
+                .flatten(),
+            None => None,
+        };
+        let answer = report_answer(full.as_deref().unwrap_or(&result.worker_output));
+        if !answer.is_empty() {
+            summary.push_str(REPORT_MARK);
+            summary.push_str(&answer);
+        }
+    }
     let status = if done { "done" } else { "failed" };
     record_status(state, run_id, assignment, status, &summary, result).await;
     (done, cost)
@@ -1182,6 +1267,44 @@ fn bounded_test_report(result: &TaskReport) -> String {
     truncate_chars(&report, 8000)
 }
 
+/// Where a report's answer starts in a task summary; the card reads everything after it.
+const REPORT_MARK: &str = "; report: ";
+
+/// The worker's answer for a report order: the end of its output, where a CLI writes what it
+/// found, without colour codes or the handle line, cut at the start of a line and bounded so the
+/// summary stays a summary.
+fn report_answer(worker_output: &str) -> String {
+    const LIMIT: usize = 1500;
+    let mut clean = String::with_capacity(worker_output.len());
+    let mut chars = worker_output.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            for next in chars.by_ref() {
+                if next.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            clean.push(c);
+        }
+    }
+    let text = clean
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("[output "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = text.trim();
+    let total = text.chars().count();
+    if total <= LIMIT {
+        return text.to_string();
+    }
+    let tail: String = text.chars().skip(total - LIMIT).collect();
+    match tail.split_once('\n') {
+        Some((_, rest)) if !rest.trim().is_empty() => rest.trim().to_string(),
+        _ => tail,
+    }
+}
+
 fn summary_for(result: &TaskReport) -> String {
     match &result.outcome {
         TaskOutcome::Succeeded => format!(
@@ -1330,6 +1453,7 @@ async fn record_status(
             row.passed_first_attempt,
             row.seconds,
             row.cost_usd,
+            &role_key(&assignment.order),
         )
         .await
     {
@@ -1462,6 +1586,59 @@ mod tests {
     }
 
     #[test]
+    fn the_role_of_an_order_is_its_vertical_then_its_kind() {
+        let mut ordered = order("auto", &["a.rs"]);
+        assert_eq!(role_key(&ordered), "file");
+        ordered.vertical = Some(" V02-Backend ".to_string());
+        assert_eq!(role_key(&ordered), "v02-backend");
+        ordered.vertical = Some("  ".to_string());
+        assert_eq!(role_key(&ordered), "file");
+    }
+
+    fn history(model: &str, org: (u64, u64), project: (u64, u64)) -> RoleModelHistory {
+        RoleModelHistory {
+            model: model.to_string(),
+            organization_tasks: org.0,
+            organization_passed: org.1,
+            project_tasks: project.0,
+            project_passed: project.1,
+        }
+    }
+
+    #[test]
+    fn a_role_uses_the_project_numbers_once_the_project_has_enough_of_them() {
+        let rows = vec![
+            history("opencode/a", (20, 2), (2, 2)),
+            history("opencode/b", (20, 18), (1, 0)),
+        ];
+        let records = role_records(&rows);
+        let a = records.iter().find(|r| r.model == "opencode/a").expect("a");
+        let b = records.iter().find(|r| r.model == "opencode/b").expect("b");
+        // Three tasks of this role in the project: its own numbers decide, not the organization's.
+        assert_eq!((a.passed_first_attempt, a.other), (2, 0));
+        assert_eq!((b.passed_first_attempt, b.other), (0, 1));
+    }
+
+    #[test]
+    fn a_role_the_project_has_barely_tried_borrows_the_organization_numbers() {
+        let rows = vec![
+            history("opencode/a", (20, 2), (1, 1)),
+            history("opencode/b", (20, 18), (1, 1)),
+        ];
+        let records = role_records(&rows);
+        let a = records.iter().find(|r| r.model == "opencode/a").expect("a");
+        let b = records.iter().find(|r| r.model == "opencode/b").expect("b");
+        assert_eq!((a.passed_first_attempt, a.other), (2, 18));
+        assert_eq!((b.passed_first_attempt, b.other), (18, 2));
+    }
+
+    #[test]
+    fn a_role_without_any_history_gives_no_records() {
+        assert!(role_records(&[]).is_empty());
+        assert!(role_records(&[history("opencode/a", (0, 0), (0, 0))]).is_empty());
+    }
+
+    #[test]
     fn branch_prefixes_are_scoped_to_the_run() {
         let first = Uuid::from_u128(0x1111_2222_3333_4444_5555_6666_7777_8888);
         let second = Uuid::from_u128(0x9999_aaaa_bbbb_cccc_dddd_eeee_ffff_0000);
@@ -1492,6 +1669,23 @@ mod tests {
 
         assert!(launch_for_order(&order("opencode", &["src/a.rs"])).is_err());
         assert!(launch_for_order(&order("nope/x", &["src/a.rs"])).is_err());
+    }
+
+    #[test]
+    fn a_report_answer_is_the_clean_end_of_the_output() {
+        let output = "\u{1b}[0m> build\nsearching\n\u{1b}[0m$ \u{1b}[0mfind .\nThere are 42 Rust files.\n- core: 30\n[output out_abc123: 40 B; retrieve/search by id]";
+        assert_eq!(
+            report_answer(output),
+            "> build\nsearching\n$ find .\nThere are 42 Rust files.\n- core: 30"
+        );
+        assert_eq!(
+            report_answer("[output out_abc123: 0 B; retrieve/search by id]"),
+            ""
+        );
+        let long = format!("{}\nthe answer\nsecond line", "noise line\n".repeat(400));
+        let answer = report_answer(&long);
+        assert!(answer.chars().count() <= 1500, "{}", answer.chars().count());
+        assert!(answer.ends_with("the answer\nsecond line") && answer.starts_with("noise line"));
     }
 
     #[test]

@@ -5,10 +5,10 @@
   "private": true,
   "description": "Kepler, a workspace for engineering with coding agents.",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/StudioCentOS/kepler",
+  "homepage": "https://github.com/autcir/kepler",
   "repository": {
     "type": "git",
-    "url": "https://github.com/StudioCentOS/kepler.git"
+    "url": "https://github.com/autcir/kepler.git"
   },
   "desktopName": "kepler.desktop",
   "main": "./out/main/index.js",

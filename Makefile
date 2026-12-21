@@ -1,4 +1,4 @@
-.PHONY: help api web db up down fmt lint test contract contract-check check build smoke clean
+.PHONY: help api web db up down fmt lint test contract contract-check check gate build smoke clean
 
 help:
 	@printf '%s\n' \
@@ -53,6 +53,9 @@ contract-check:
 		exit 1; \
 	fi; \
 	rm -f $$tmp
+
+gate:
+	./scripts/gate.sh run
 
 check:
 	cargo fmt --all --check

@@ -270,8 +270,8 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
             icon={<Terminal size={14} />}
             label={cli.label}
             disabled
-            detail="Single agent only"
-            title="This CLI cannot answer Orchestrator turns. Switch to Single agent to use it."
+            detail="Direct mode only"
+            title="This CLI cannot answer Orchestrator turns. Switch to Direct with the CLI to use it."
             onClick={() => undefined}
           />
         ))}

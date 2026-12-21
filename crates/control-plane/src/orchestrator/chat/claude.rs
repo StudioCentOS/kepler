@@ -290,8 +290,52 @@ enum Line {
     /// A new block of text begins: after a tool call the answer continues in a new paragraph.
     TextBlock,
     Usage(Vec<UsageWindow>),
+    /// A tool the CLI started, finished or filled in: the chat shows it as a step of the answer.
+    Tool(Value),
     Finished(Result<Option<String>, String>),
     Other,
+}
+
+/// Marks a stream item that is a tool step and not text of the answer. A private-use character
+/// cannot start real text, so the answer is never mistaken for a step.
+const TOOL_MARK: char = '\u{E000}';
+
+/// The step a stream item carries, when it carries one.
+pub fn tool_step(item: &str) -> Option<Value> {
+    serde_json::from_str(item.strip_prefix(TOOL_MARK)?).ok()
+}
+
+/// One short line that says what a tool call does, from its input.
+fn tool_label(name: &str, input: &Value) -> String {
+    let pick = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|key| input[*key].as_str())
+            .map(|text| {
+                text.lines()
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .take(90)
+                    .collect::<String>()
+            })
+    };
+    let target = pick(&[
+        "file_path",
+        "path",
+        "command",
+        "pattern",
+        "url",
+        "query",
+        "description",
+    ]);
+    match target {
+        Some(target) if !target.is_empty() => format!("{name} {target}"),
+        _ => name.to_string(),
+    }
+}
+
+fn tool_item(trace: &Value) -> String {
+    format!("{TOOL_MARK}{trace}")
 }
 
 fn read_line(line: &str) -> Line {
@@ -312,6 +356,52 @@ fn read_line(line: &str) -> Line {
         {
             Line::TextBlock
         }
+        Some("stream_event")
+            if event["event"]["type"] == "content_block_start"
+                && event["event"]["content_block"]["type"] == "tool_use"
+                && event["event"]["content_block"]["id"].is_string() =>
+        {
+            let block = &event["event"]["content_block"];
+            let name = block["name"].as_str().unwrap_or("Tool");
+            Line::Tool(serde_json::json!({
+                "id": block["id"], "tool": name, "label": name,
+                "status": "running", "summary": "",
+            }))
+        }
+        Some("assistant") => event["message"]["content"]
+            .as_array()
+            .and_then(|blocks| blocks.iter().find(|block| block["type"] == "tool_use"))
+            .map_or(Line::Other, |block| {
+                let name = block["name"].as_str().unwrap_or("Tool");
+                let label = tool_label(name, &block["input"]);
+                Line::Tool(serde_json::json!({
+                    "id": block["id"], "tool": name, "label": label,
+                    "status": "running", "summary": label,
+                }))
+            }),
+        Some("user") => event["message"]["content"]
+            .as_array()
+            .and_then(|blocks| blocks.iter().find(|block| block["type"] == "tool_result"))
+            .map_or(Line::Other, |block| {
+                let failed = block["is_error"].as_bool().unwrap_or(false);
+                let output = match &block["content"] {
+                    Value::String(text) => text.clone(),
+                    other => other
+                        .as_array()
+                        .map(|parts| {
+                            parts
+                                .iter()
+                                .filter_map(|part| part["text"].as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default(),
+                };
+                Line::Tool(serde_json::json!({
+                    "id": block["tool_use_id"], "status": if failed { "error" } else { "ok" },
+                    "output": output.chars().take(2000).collect::<String>(),
+                }))
+            }),
         Some("rate_limit_event") => {
             let windows = event["rate_limit_info"]["unifiedWindows"]
                 .as_object()
@@ -373,7 +463,7 @@ struct Turn {
     model: Arc<OnceLock<String>>,
     wrote_text: bool,
     done: bool,
-    _prompt: PromptFile,
+    _files: Vec<PromptFile>,
 }
 
 /// Starts a turn. The returned cell holds the exact model name once the CLI has said it.
@@ -401,18 +491,152 @@ pub async fn open_stream(
         .await
         .map_err(|error| format!("the instructions could not be written: {error}"))?;
 
-    let mut command = Command::new(binary);
-    command
-        .args(arguments(
+    let (turn, model) = spawn_turn(
+        binary,
+        arguments(
             family,
             effort,
             &prompt_file.0.to_string_lossy(),
             project,
             picture_line.is_some(),
-        ))
+        ),
         // The project itself when the model may read it, else outside any project, so no
         // instruction file of a repository is picked up.
-        .current_dir(project.map_or_else(std::env::temp_dir, Path::to_path_buf))
+        project.map_or_else(std::env::temp_dir, Path::to_path_buf),
+        picture_line.unwrap_or_else(|| transcript(history)),
+        vec![prompt_file],
+    )?;
+    Ok((into_stream(turn), model))
+}
+
+/// How a direct conversation reaches its CLI session: the first turn opens it, later ones resume it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Session {
+    pub id: Uuid,
+    pub resume: bool,
+}
+
+/// The command line of a direct turn: the CLI as the owner would run it, with its own tools, in a
+/// folder of its own. Edits are accepted; the folder is a worktree, so the owner's checkout is
+/// never the one that changes.
+fn direct_arguments(
+    family: &str,
+    effort: Option<&str>,
+    system_prompt_file: &str,
+    session: Session,
+    mcp_config_file: Option<&str>,
+) -> Vec<String> {
+    let mut arguments: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--model",
+        family,
+        // No plugin servers and no user hooks: they cost about two seconds before the first word,
+        // and the repository's own instructions still apply.
+        "--strict-mcp-config",
+        "--setting-sources",
+        "project,local",
+        "--append-system-prompt-file",
+        system_prompt_file,
+        "--permission-mode",
+        "acceptEdits",
+        "--allowed-tools",
+        if mcp_config_file.is_some() {
+            "Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch,Task,TodoWrite,mcp__kepler"
+        } else {
+            "Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch,Task,TodoWrite"
+        },
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    arguments.extend([
+        if session.resume {
+            "--resume"
+        } else {
+            "--session-id"
+        }
+        .to_string(),
+        session.id.to_string(),
+    ]);
+    if let Some(file) = mcp_config_file {
+        arguments.extend(["--mcp-config".to_string(), file.to_string()]);
+    }
+    if let Some(effort) = effort.filter(|effort| EFFORTS.contains(effort)) {
+        arguments.extend(["--effort".to_string(), effort.to_string()]);
+    }
+    arguments
+}
+
+/// Starts a direct turn: Claude Code itself is the conversation. Tool steps come out of the stream
+/// as items that [`tool_step`] reads.
+pub async fn open_direct(
+    family: &str,
+    effort: Option<&str>,
+    system_prompt: &str,
+    history: &[ChatMessage],
+    folder: &Path,
+    session: Session,
+    mcp_config: Option<&str>,
+) -> Result<
+    (
+        impl Stream<Item = Result<String, String>>,
+        Arc<OnceLock<String>>,
+    ),
+    String,
+> {
+    let binary = binary().ok_or("Claude Code is not installed on this machine.")?;
+    let prompt_file = PromptFile::write(system_prompt)
+        .await
+        .map_err(|error| format!("the instructions could not be written: {error}"))?;
+    // A resumed session already holds the earlier turns: only the new message goes in.
+    let prompt = match (session.resume, history.last()) {
+        (true, Some(last)) => last.content.clone(),
+        _ => transcript(history),
+    };
+    // The tool server's settings carry a token: on disk for this turn only, readable by the owner.
+    let mcp_file = match mcp_config {
+        Some(config) => Some(
+            PromptFile::write(config)
+                .await
+                .map_err(|error| format!("the tool settings could not be written: {error}"))?,
+        ),
+        None => None,
+    };
+    let (turn, model) = spawn_turn(
+        binary,
+        direct_arguments(
+            family,
+            effort,
+            &prompt_file.0.to_string_lossy(),
+            session,
+            mcp_file
+                .as_ref()
+                .map(|file| file.0.to_string_lossy())
+                .as_deref(),
+        ),
+        folder.to_path_buf(),
+        prompt,
+        std::iter::once(prompt_file).chain(mcp_file).collect(),
+    )?;
+    Ok((into_stream(turn), model))
+}
+
+/// Starts the CLI process for one turn and hands it the prompt.
+fn spawn_turn(
+    binary: PathBuf,
+    args: Vec<String>,
+    cwd: PathBuf,
+    prompt: String,
+    files: Vec<PromptFile>,
+) -> Result<(Turn, Arc<OnceLock<String>>), String> {
+    let mut command = Command::new(binary);
+    command
+        .args(args)
+        .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -428,7 +652,6 @@ pub async fn open_stream(
         .map_err(|error| format!("Claude Code could not start: {error}"))?;
 
     let mut stdin = child.stdin.take().ok_or("Claude Code has no input")?;
-    let prompt = picture_line.unwrap_or_else(|| transcript(history));
     tokio::spawn(async move {
         let _ = stdin.write_all(prompt.as_bytes()).await;
         let _ = stdin.write_all(b"\n").await;
@@ -443,10 +666,13 @@ pub async fn open_stream(
         model: model.clone(),
         wrote_text: false,
         done: false,
-        _prompt: prompt_file,
+        _files: files,
     };
+    Ok((turn, model))
+}
 
-    let stream = futures::stream::unfold(turn, |mut turn| async move {
+fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
+    futures::stream::unfold(turn, |mut turn| async move {
         while !turn.done {
             let next = tokio::time::timeout_at(turn.deadline, turn.lines.next_line()).await;
             let line = match next {
@@ -496,6 +722,7 @@ pub async fn open_stream(
                         *usage = windows;
                     }
                 }
+                Line::Tool(step) => return Some((Ok(tool_item(&step)), turn)),
                 Line::Finished(result) => {
                     turn.done = true;
                     match result {
@@ -509,9 +736,7 @@ pub async fn open_stream(
             }
         }
         None
-    });
-
-    Ok((stream, model))
+    })
 }
 
 #[cfg(test)]
@@ -531,6 +756,65 @@ mod tests {
         assert!(arguments.iter().any(|item| item == "--strict-mcp-config"));
         assert_eq!(after("--model"), Some("opus"));
         assert_eq!(after("--effort"), Some("high"));
+    }
+
+    #[test]
+    fn a_direct_turn_gets_the_tools_of_the_cli_and_a_session_that_resumes() {
+        let id = Uuid::nil();
+        let first = direct_arguments(
+            "opus",
+            None,
+            "/tmp/p.md",
+            Session { id, resume: false },
+            None,
+        );
+        let later = direct_arguments(
+            "opus",
+            None,
+            "/tmp/p.md",
+            Session { id, resume: true },
+            Some("/tmp/m.json"),
+        );
+        let after = |arguments: &[String], flag: &str| {
+            let position = arguments.iter().position(|item| item == flag)?;
+            arguments.get(position + 1).cloned()
+        };
+        assert_eq!(after(&first, "--session-id"), Some(id.to_string()));
+        assert_eq!(after(&later, "--resume"), Some(id.to_string()));
+        assert!(!first
+            .iter()
+            .any(|item| item == "--tools" || item == "--safe-mode"));
+        assert!(after(&first, "--allowed-tools")
+            .is_some_and(|tools| tools.contains("Edit") && tools.contains("Bash")));
+        assert_eq!(
+            after(&first, "--permission-mode").as_deref(),
+            Some("acceptEdits")
+        );
+    }
+
+    #[test]
+    fn tool_calls_and_their_results_become_steps_and_text_stays_text() {
+        let started = read_line(
+            r#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"t1","name":"Edit"}}}"#,
+        );
+        assert!(
+            matches!(&started, Line::Tool(step) if step["status"] == "running" && step["tool"] == "Edit")
+        );
+        let filled = read_line(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"calc.py"}}]}}"#,
+        );
+        assert!(matches!(&filled, Line::Tool(step) if step["label"] == "Edit calc.py"));
+        let done = read_line(
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok","is_error":false}]}}"#,
+        );
+        assert!(matches!(&done, Line::Tool(step) if step["status"] == "ok" && step["id"] == "t1"));
+
+        let item = tool_item(&serde_json::json!({"id": "t1"}));
+        assert_eq!(
+            tool_step(&item).map(|step| step["id"].clone()),
+            Some(serde_json::json!("t1"))
+        );
+        assert_eq!(tool_step("an answer that begins like prose"), None);
     }
 
     #[test]

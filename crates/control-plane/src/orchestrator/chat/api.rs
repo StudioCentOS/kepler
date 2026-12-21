@@ -25,18 +25,20 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::claude;
 use super::codex;
 use super::model::{self, ModelConfig};
 use super::opencode;
 use super::store;
+use super::{claude, direct};
 use super::{
     ChatAttachment, ChatMessage, CreateMessagePayload, PlannedOrder, Turn, TurnEvent,
     ViolationSummary, MAX_IMAGES,
 };
 use crate::api::guards;
 use crate::error::ApiError;
-use crate::orchestrator::orders::{extract_orders, validate_order, Order};
+use crate::orchestrator::orders::{
+    extract_orders, refusal_prompt, refusal_reasons, validate_order, Order,
+};
 use crate::state::AppState;
 
 /// The desktop turns these lines into buttons, so an unclear request costs one click, not a guess.
@@ -384,6 +386,53 @@ pub(crate) async fn begin_turn(
         None => system_prompt,
     };
 
+    // A direct conversation: the CLI itself answers, with its own tools, in a worktree of this
+    // conversation. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
+    // runs with its team, so the owner never chooses between the two.
+    let (system_prompt, direct) = if payload.direct {
+        if !matches!(backend, Backend::Claude { .. }) {
+            return Err(ApiError::validation(
+                "Direct conversation is available for Claude Code for now.",
+            ));
+        }
+        let attached = match payload.project_id {
+            Some(project_id) => {
+                direct::repository_root(&state.db, context.organization.id, project_id).await
+            }
+            None => None,
+        };
+        let (Some(root), Some(conversation)) = (&attached, &conversation_id) else {
+            return Err(ApiError::validation(
+                "A direct conversation needs a project with a folder on this machine.",
+            ));
+        };
+        let folder = direct::worktree(root, conversation)
+            .await
+            .map_err(ApiError::validation)?;
+        let resume = history
+            .iter()
+            .any(|message| message.role == "assistant" && !message.content.trim().is_empty());
+        // Everything the Orchestrator knows (team, board, results, notes) stays; the CLI is also told
+        // it can do a small job itself, in this worktree.
+        let prompt = format!("{system_prompt}\n\n{}", direct::DIRECT_PROMPT);
+        let mcp = direct::mcp_binary().map(|binary| {
+            let token = crate::auth_delegated::mint(
+                context.user.id,
+                context.organization.id,
+                chrono::Utc::now().timestamp(),
+                // The turn ends within ten minutes; the rest is slack.
+                15 * 60,
+            );
+            direct::mcp_config(&binary, &direct::local_api_url(), &token)
+        });
+        (
+            prompt,
+            Some((folder, direct::session_for(conversation, resume), mcp)),
+        )
+    } else {
+        (system_prompt, None)
+    };
+
     let (tx, rx) = mpsc::channel::<(String, Value)>(64);
     let background = BackgroundTurn {
         state: (*state).clone(),
@@ -395,6 +444,7 @@ pub(crate) async fn begin_turn(
         history,
         backend,
         project_root,
+        direct,
         conversation_id,
         user_turn_id: user_turn.id,
         headers: headers.clone(),
@@ -520,6 +570,9 @@ fn conversation_id(value: Option<&str>) -> Option<String> {
 
 type Tokens = Pin<Box<dyn Stream<Item = Result<String, String>> + Send>>;
 
+/// Between the first answer and the correction of a refused plan.
+const DIVIDER: &str = "\n\n---\n\n";
+
 /// The model name to report. Claude says its exact one only once it has started.
 enum AnsweredBy {
     Configured(String),
@@ -552,6 +605,8 @@ struct BackgroundTurn {
     backend: Backend,
     /// The folder the model may read, when it is Claude and the project has one here.
     project_root: Option<std::path::PathBuf>,
+    /// A direct conversation: the worktree the CLI works in and the CLI session it keeps.
+    direct: Option<(std::path::PathBuf, claude::Session, Option<String>)>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
@@ -603,6 +658,12 @@ impl BackgroundTurn {
         let mut answer = String::new();
         while let Some(chunk) = stream.next().await {
             match chunk {
+                Ok(text) if claude::tool_step(&text).is_some() => {
+                    if let Some(step) = claude::tool_step(&text) {
+                        self.send("tool", json!({"turn_id": turn_id, "step": step}))
+                            .await;
+                    }
+                }
                 Ok(text) => {
                     answer.push_str(&text);
                     // Live tokens are not one database row each: the assembled answer is written
@@ -623,11 +684,23 @@ impl BackgroundTurn {
                 .await;
             return;
         }
+        // The dispatcher refuses an order that breaks a rule. The model gets the reasons once and
+        // corrects it before the owner sees a refused card; a direct conversation has no plan.
+        let mut plan_source = answer.clone();
+        if self.direct.is_none() {
+            let reasons = refusal_reasons(&answer);
+            if !reasons.is_empty() {
+                if let Some(second) = self.repair(&answer, &reasons, turn_id).await {
+                    plan_source = second.clone();
+                    answer.push_str(DIVIDER);
+                    answer.push_str(&second);
+                }
+            }
+        }
         self.finish(turn_id, &answer).await;
 
         self.run_actions(turn_id, &answer).await;
-
-        let plan = self.plan(turn_id, &answer).await;
+        let plan = self.plan(turn_id, &plan_source).await;
         let dispatched = self.dispatch(turn_id, &plan).await;
 
         let done = json!({
@@ -641,9 +714,34 @@ impl BackgroundTurn {
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
+        self.open_with(&self.history).await
+    }
+
+    async fn open_with(&self, history: &[ChatMessage]) -> Result<(Tokens, AnsweredBy), String> {
+        if let (Some((folder, session, mcp)), Backend::Claude { family, effort }) =
+            (&self.direct, &self.backend)
+        {
+            let (stream, model) = claude::open_direct(
+                family,
+                effort.as_deref(),
+                &self.system_prompt,
+                history,
+                folder,
+                *session,
+                mcp.as_deref(),
+            )
+            .await?;
+            return Ok((
+                Box::pin(stream),
+                AnsweredBy::Claude {
+                    family: family.clone(),
+                    model,
+                },
+            ));
+        }
         match &self.backend {
             Backend::Endpoint(config) => {
-                let stream = model::open_stream(config, &self.system_prompt, &self.history).await?;
+                let stream = model::open_stream(config, &self.system_prompt, history).await?;
                 Ok((
                     Box::pin(stream),
                     AnsweredBy::Configured(config.model.clone()),
@@ -654,7 +752,7 @@ impl BackgroundTurn {
                     family,
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                     self.project_root.as_deref(),
                 )
                 .await?;
@@ -671,7 +769,7 @@ impl BackgroundTurn {
                     model.as_deref(),
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                 )
                 .await?;
                 Ok((
@@ -687,7 +785,7 @@ impl BackgroundTurn {
                     model.as_deref(),
                     effort.as_deref(),
                     &self.system_prompt,
-                    &self.history,
+                    history,
                 )
                 .await?;
                 Ok((
@@ -699,6 +797,33 @@ impl BackgroundTurn {
                 ))
             }
         }
+    }
+
+    /// Asks the model once to correct the orders the dispatcher refused. Its answer is streamed
+    /// after a divider and returned without it; a model that fails here leaves the first answer.
+    async fn repair(&self, answer: &str, reasons: &[String], turn_id: Uuid) -> Option<String> {
+        let mut history = self.history.clone();
+        history.push(ChatMessage::text("assistant", answer));
+        history.push(ChatMessage::text("user", refusal_prompt(reasons)));
+        let (mut stream, _) = self.open_with(&history).await.ok()?;
+        self.send("token", json!({"turn_id": turn_id, "text": DIVIDER}))
+            .await;
+        let mut second = String::new();
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(text) if claude::tool_step(&text).is_some() => {}
+                Ok(text) => {
+                    second.push_str(&text);
+                    self.send("token", json!({"turn_id": turn_id, "text": text}))
+                        .await;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the correction of a refused plan failed");
+                    return None;
+                }
+            }
+        }
+        (!second.trim().is_empty()).then_some(second)
     }
 
     /// Reads the plan out of the answer. The plan is emitted only when the answer contained an
@@ -756,8 +881,20 @@ impl BackgroundTurn {
         turn_id: Uuid,
         plan: &Option<(Vec<PlannedOrder>, bool, Vec<Order>)>,
     ) -> usize {
-        let (Some(run_id), Some((_, true, orders))) = (self.run_id, plan) else {
+        let Some((_, true, orders)) = plan else {
             return 0;
+        };
+        // A direct conversation names no run: a valid plan gets one, so the team starts by itself.
+        let run_id = match self.run_id {
+            Some(run_id) => run_id,
+            None if self.direct.is_some() => match self.start_run().await {
+                Ok(run_id) => run_id,
+                Err(message) => {
+                    self.fail(turn_id, message).await;
+                    return 0;
+                }
+            },
+            None => return 0,
         };
 
         match super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await {
@@ -779,6 +916,33 @@ impl BackgroundTurn {
                 0
             }
         }
+    }
+
+    /// A run for the request of this turn, pinned to the project's current team, so its orders have
+    /// somewhere to go.
+    async fn start_run(&self) -> Result<Uuid, String> {
+        let project_id = self
+            .project_id
+            .ok_or("The plan needs a project to run in.")?;
+        let version = self
+            .state
+            .teams
+            .current_version(project_id)
+            .await
+            .map_err(|error| format!("The project's team could not be read: {error}"))?
+            .ok_or("This project has no team version to run the plan with.")?;
+        let goal = self
+            .history
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map_or_else(String::new, |message| message.content.clone());
+        self.state
+            .swarm
+            .create_run(project_id, goal, Some(version.id))
+            .await
+            .map(|run| run.id)
+            .map_err(|error| format!("The run could not be started: {error}"))
     }
 
     /// Runs the answer's server actions. Stopping workers runs now; the rest is recorded as pending
