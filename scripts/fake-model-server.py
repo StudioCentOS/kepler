@@ -20,6 +20,7 @@ files:
   - src/greet.rs
   - src/greet_test.rs
 read: src/lib.rs
+verify: cargo test
 ---
 GOAL: `greet` returns the name it is given.
 1. Create `src/greet.rs` with `pub fn greet(name: &str) -> String`.
@@ -34,6 +35,7 @@ kind: file
 files:
   - src/greet.rs
 read: src/lib.rs
+verify: cargo test
 ---
 GOAL: `greet` returns the name it is given.
 1. Create `src/greet.rs` with `pub fn greet(name: &str) -> String`."""
