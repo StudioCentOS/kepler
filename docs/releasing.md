@@ -10,9 +10,9 @@ deb, verifies them, writes `SHA256SUMS` and the SBOM, and stores them as artifac
 GitHub token. `.github/workflows/release.yml` is kept for when Actions comes back: it does the same and also
 attests the build provenance.
 
-A pull request that changes the release job can run it on its branch without a tag:
-`circleci run trigger --branch <branch> --param release_dry_run=true`. The packages are built and checked, and
-the five checks do not run in that pipeline.
+A branch named `lavoro/release-*` runs the release job on every push, without a tag: the packages are built,
+checked and stored, and nothing is staged. Use such a branch for a change to the release job, or to build the
+packages before tagging.
 
 ## One version, in one file
 

@@ -18,10 +18,6 @@ parameters:
   full:
     type: boolean
     default: false
-  # Runs the release job on a branch, without a tag: the packages are built and checked, nothing is staged.
-  release_dry_run:
-    type: boolean
-    default: false
 
 commands:
   skip_unless_changed:
@@ -226,8 +222,12 @@ jobs:
             version=$(node -p "require('./package.json').version")
             if [ -n "${CIRCLE_TAG:-}" ]; then
               test "$CIRCLE_TAG" = "v$version" || { echo "Tag $CIRCLE_TAG does not match package.json version $version."; exit 1; }
-            elif [ "<< pipeline.parameters.release_dry_run >>" != "true" ]; then
-              echo "Releases build from a v* tag."; exit 1
+            else
+              # A branch named lavoro/release-* runs the job to check it: it builds and stores, nothing is staged.
+              case "${CIRCLE_BRANCH:-}" in
+                lavoro/release-*) echo "Check run on $CIRCLE_BRANCH: the packages are built and stored, nothing is staged." ;;
+                *) echo "Releases build from a v* tag."; exit 1 ;;
+              esac
             fi
       - run:
           name: pnpm
@@ -287,7 +287,6 @@ jobs:
 workflows:
   ci:
     # A tag push runs only the release workflow: jobs without a tag filter do not run on tags.
-    unless: << pipeline.parameters.release_dry_run >>
     jobs:
       - hygiene
       - rust
@@ -301,8 +300,4 @@ workflows:
             tags:
               only: /^v[0-9]+\.[0-9]+\.[0-9]+$/
             branches:
-              ignore: /.*/
-  release_dry_run:
-    when: << pipeline.parameters.release_dry_run >>
-    jobs:
-      - release
+              only: /^lavoro\/release-.*/
