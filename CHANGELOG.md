@@ -15,6 +15,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- The release toolchain's `tar` is forced to 8.0.2 (override `tar@7`), which closes the 20 open node-tar advisories. It is used only by electron-builder and node-gyp at build time; the AppImage and the deb build with it. The `glob` and `minimatch` advisories stay open: the only patched lines (14 and 11) have another API than the copies electron-builder's asar loads, and they never run in the app.
+
 - The landing page and the README tour show the current interface: a real run (request, order, worker, checks, second-model review, diff, Merge), recorded on a throwaway project. The hero is that run, a new section shows Catppuccin Mocha and Latte side by side, and the single-column bento no longer overflows a 390 px phone.
 - The sidebar shows Automations, Task board and Market next to Brain, Cloud and Settings. The "More" group that hid them is gone, and so is its style. The collapsed rail carries the same destinations, and its Inbox icon now lights when the Inbox is open instead of when Automations is.
 
