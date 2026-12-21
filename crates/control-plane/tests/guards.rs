@@ -163,6 +163,75 @@ async fn server() -> Option<Server> {
 
 guarded_test! {
 #[tokio::test]
+async fn role_history_counts_the_project_and_the_organization_apart() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    let task_id: Uuid = work.task.parse().expect("task id");
+    let run_id: Uuid = work.run.parse().expect("run id");
+    server
+        .state
+        .swarm
+        .record_task_outcome(task_id, "opencode/a/one", 1, Some(0), true, true, 5.0, None, "v02-backend")
+        .await
+        .expect("record the backend outcome");
+    let second = server
+        .state
+        .swarm
+        .create_task(run_id, "auto".into(), "second".into(), Vec::new(), "c".into())
+        .await
+        .expect("second task");
+    server
+        .state
+        .swarm
+        .record_task_outcome(second.id, "opencode/a/one", 2, Some(1), false, false, 9.0, None, "v03-frontend")
+        .await
+        .expect("record the frontend outcome");
+
+    let project: Uuid = work.project.parse().expect("project id");
+    let organization = organization_of(&server, project).await;
+    let backend = server
+        .state
+        .swarm
+        .role_model_history(organization, project, "v02-backend")
+        .await
+        .expect("backend history");
+    assert_eq!(backend.len(), 1, "{backend:?}");
+    assert_eq!((backend[0].project_tasks, backend[0].project_passed), (1, 1));
+    // The same role asked from a project of nobody's: only the organization side counts.
+    let elsewhere = server
+        .state
+        .swarm
+        .role_model_history(organization, Uuid::new_v4(), "v02-backend")
+        .await
+        .expect("history from another project");
+    assert_eq!(
+        (elsewhere[0].organization_tasks, elsewhere[0].project_tasks),
+        (1, 0)
+    );
+    // A role with no outcome has no history, and the other role did not leak into this one.
+    let none = server
+        .state
+        .swarm
+        .role_model_history(organization, project, "v04-security")
+        .await
+        .expect("empty history");
+    assert!(none.is_empty());
+}
+}
+
+async fn organization_of(server: &Server, project: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+        .bind(project)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("organization of the project")
+}
+
+guarded_test! {
+#[tokio::test]
 async fn model_stats_return_pass_rate_per_model_and_project() {
     let Some(server) = server().await else {
         return;
@@ -183,6 +252,7 @@ async fn model_stats_return_pass_rate_per_model_and_project() {
             true,
             12.5,
             Some(0.25),
+            "",
         )
         .await
         .expect("record first outcome");
@@ -214,6 +284,7 @@ async fn model_stats_return_pass_rate_per_model_and_project() {
             false,
             27.5,
             None,
+            "",
         )
         .await
         .expect("record second outcome");
@@ -242,6 +313,7 @@ async fn model_stats_return_pass_rate_per_model_and_project() {
             false,
             3.0,
             Some(0.1),
+            "",
         )
         .await
         .expect("record third outcome");
@@ -285,6 +357,7 @@ async fn model_stats_return_pass_rate_per_model_and_project() {
             true,
             20.0,
             Some(0.5),
+            "",
         )
         .await
         .expect("update outcome");
