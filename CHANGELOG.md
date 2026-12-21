@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Two themes instead of nine: Catppuccin Mocha (dark) and Catppuccin Latte (light). A workspace that had saved one of the other seven opens in Mocha.
+
 - Dependencies: `reqwest` 0.13 (the control plane turns on its `form` feature), `tree-sitter` 0.25 with `tree-sitter-python` 0.25. `utoipa` stays on 5: version 6 rewrites nullable fields in `contracts/openapi.json`, so Dependabot no longer proposes its major bump.
 
 - A finished report is shown in the plan card as formatted text in a block that scrolls, instead of one long plain paragraph.
