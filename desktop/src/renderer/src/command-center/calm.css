@@ -198,6 +198,30 @@
   overflow-wrap: anywhere;
 }
 
+.kp-decision-report {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--cc-text-2);
+}
+
+.kp-decision-report > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cc-text-3, var(--cc-text-2));
+  margin-bottom: 6px;
+}
+
+.kp-decision-report-body {
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-border, rgba(255, 255, 255, 0.08));
+  border-radius: 10px;
+}
+
 .kp-decision-facts {
   display: flex;
   flex-wrap: wrap;

@@ -13,6 +13,14 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
+
+- Two themes instead of nine: Catppuccin Mocha (dark) and Catppuccin Latte (light). A workspace that had saved one of the other seven opens in Mocha.
+
+- Dependencies: `reqwest` 0.13 (the control plane turns on its `form` feature), `tree-sitter` 0.25 with `tree-sitter-python` 0.25. `utoipa` stays on 5: version 6 rewrites nullable fields in `contracts/openapi.json`, so Dependabot no longer proposes its major bump.
+
+- A finished report is shown in the plan card as formatted text in a block that scrolls, instead of one long plain paragraph.
+
 - A refused plan is corrected once before the owner sees it: Kepler sends the reasons back to the model and plans from the corrected orders. A task shows `running` while its worker runs (the card read "Waiting" until the end), a report may name the paths it reads, and the chat topbar drops the "Project" and "Team" words and moves the repository and branch into the title tooltip.
 
 - The Orchestrator no longer refuses its own read-only plans. A `report` order needs no `files:` perimeter (the validator demanded one while the prompt said a report changes nothing), a refused step is marked rejected with no launch button instead of "Ready", and the prompt tells the model to say what it proposes, not that something is running or was created, since the plan card shows what happened.

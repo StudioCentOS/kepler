@@ -2,6 +2,7 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { CheckCircle2, ChevronRight, FileText } from 'lucide-react';
 import type { EngineeringVertical } from '../../../../shared/commandCenter';
 import { readOrder } from '../planOrders';
+import { MarkdownView } from '../MarkdownView';
 import { AgentFace } from './AgentFace';
 import { ResultActions } from './ResultActions';
 import { RunActivityPanel } from './RunActivityPanel';
@@ -77,7 +78,18 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                   {now && <span className="kp-decision-status" data-status={now.status}>{STATUS_LABEL[now.status] ?? now.status}</span>}
                 </div>
                 <p className="kp-decision-goal">{withInlineCode(order.goal)}</p>
-                {now?.outcome && <p className="kp-decision-outcome">{now.outcome}</p>}
+                {now?.outcome && now.status === 'done' ? (
+                  // A report is the answer the owner asked for: it is read as formatted text, and a
+                  // long one scrolls inside the card instead of pushing the thread away.
+                  <details className="kp-decision-report" open>
+                    <summary>Report</summary>
+                    <div className="kp-decision-report-body">
+                      <MarkdownView markdown={now.outcome} />
+                    </div>
+                  </details>
+                ) : (
+                  now?.outcome && <p className="kp-decision-outcome">{now.outcome}</p>
+                )}
                 {now?.status === 'done' && now.branch && <ResultActions projectId={projectId} branch={now.branch} />}
                 <div className="kp-decision-facts">
                   {order.files.map((file) => (

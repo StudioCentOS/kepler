@@ -20,7 +20,7 @@ name = "kepler-hook"
 path = "src/bin/kepler-hook.rs"
 
 [dependencies]
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = "0.9"
