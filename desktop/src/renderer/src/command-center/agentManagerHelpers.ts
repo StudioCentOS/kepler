@@ -33,6 +33,23 @@ export interface WorkspaceGroup {
   missions: WorkspaceMissionItem[];
 }
 
+/**
+ * What pressing a project opens: its most recent chat, or a new conversation when it has none.
+ * Plans and workflows are not a chat, so they never stand in for one.
+ */
+export function projectChatTarget(group: WorkspaceGroup): { kind: 'chat'; id: string } | null {
+  let latest: WorkspaceMissionItem | undefined;
+  for (const mission of group.missions) {
+    if (mission.kind !== 'chat') continue;
+    const at = Date.parse(mission.timestamp);
+    const best = latest ? Date.parse(latest.timestamp) : Number.NEGATIVE_INFINITY;
+    if (!latest || (Number.isFinite(at) ? at : Number.NEGATIVE_INFINITY) > (Number.isFinite(best) ? best : Number.NEGATIVE_INFINITY)) {
+      latest = mission;
+    }
+  }
+  return latest ? { kind: 'chat', id: latest.id } : null;
+}
+
 export interface InboxSummary {
   attentionCount: number;
   awaitingWorkflows: ClosedLoopWorkflow[];

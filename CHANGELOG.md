@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
+
 - Two themes instead of nine: Catppuccin Mocha (dark) and Catppuccin Latte (light). A workspace that had saved one of the other seven opens in Mocha.
 
 - Dependencies: `reqwest` 0.13 (the control plane turns on its `form` feature), `tree-sitter` 0.25 with `tree-sitter-python` 0.25. `utoipa` stays on 5: version 6 rewrites nullable fields in `contracts/openapi.json`, so Dependabot no longer proposes its major bump.

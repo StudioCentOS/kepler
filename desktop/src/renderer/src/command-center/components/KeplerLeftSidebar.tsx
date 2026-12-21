@@ -48,6 +48,7 @@ import type {
 import { KeplerMarkSmall } from '../KeplerBrand';
 import {
   formatRelativeTime,
+  projectChatTarget,
   type WorkspaceGroup,
   type WorkspaceMissionItem,
 } from '../agentManagerHelpers';
@@ -549,14 +550,17 @@ export function KeplerLeftSidebar({
               type="button"
               className="kp-ag-ws-trigger"
               onClick={() => {
-                if (group.projectId) {
-                  onSelectProject(isFocused ? null : group.projectId);
-                }
+                if (!group.projectId) return;
+                // Pressing a project opens its chat: the latest one, or a new conversation.
+                onSelectProject(group.projectId);
+                const chat = projectChatTarget(group);
+                if (chat) onOpenMission(chat.kind, chat.id);
+                else onStartNewMission(group.projectId, group.repositoryId);
               }}
               onDoubleClick={() => {
                 if (group.projectId) onOpenProjectSpace(group.projectId);
               }}
-              title={`Focus project ${group.name} (double-click to open settings)`}
+              title={`Open the chat of ${group.name} (double-click to open settings)`}
             >
               {isCollapsed ? (
                 <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
