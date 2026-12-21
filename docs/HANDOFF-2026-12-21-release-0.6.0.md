@@ -38,6 +38,9 @@ built again in Rust.
 
 ## Open
 
+- `kepler-mcp` takes about 30 MB, and the OpenCode service starts one for every folder it opens and keeps it: with
+  a new folder for each order, memory fills up. The doctrine is on in Claude Code and off in OpenCode until
+  Kepler serves its tools over HTTP, one process for all.
 - #367, #368 and #371 were not started.
 - The "Why" button, in Rust.
 - The files behind the doctrine are read again only when someone runs the import.
