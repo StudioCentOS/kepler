@@ -91,7 +91,7 @@ jobs:
           command: cargo fmt --all --check
       - run:
           name: Clippy
-          command: cargo clippy --workspace --all-targets -- -D warnings
+          command: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run:
           name: Test
           command: cargo test --workspace
