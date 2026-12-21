@@ -9,6 +9,7 @@ import {
   formatRelativeTime,
   groupMissionsByWorkspace,
   groupPlanStepsByLane,
+  projectChatTarget,
   starterPromptsForVertical,
   toneForStatus,
 } from './agentManagerHelpers';
@@ -166,4 +167,29 @@ test('a project with an attached folder is one group, and its folder items land 
     groupMissionsByWorkspace(repos, [], [], 'local/salernos', projects).map((g) => g.name),
     ['salernos'],
   );
+});
+
+test('pressing a project opens its latest chat, never a plan, and nothing when it has no chat', () => {
+  const mission = (id: string, kind: 'chat' | 'plan' | 'workflow', timestamp: string) => ({
+    id,
+    kind,
+    title: id,
+    status: 'done',
+    subtitle: '',
+    timestamp,
+  });
+  const group = (missions: ReturnType<typeof mission>[]) => ({ id: 'g', name: 'Atlas', projectId: 'p', missions });
+  assert.deepEqual(
+    projectChatTarget(
+      group([
+        mission('old', 'chat', '2026-12-20T10:00:00Z'),
+        mission('plan-new', 'plan', '2026-12-21T10:00:00Z'),
+        mission('new', 'chat', '2026-12-21T09:00:00Z'),
+      ]),
+    ),
+    { kind: 'chat', id: 'new' },
+  );
+  assert.equal(projectChatTarget(group([mission('plan', 'plan', '2026-12-21T10:00:00Z')])), null);
+  assert.equal(projectChatTarget(group([])), null);
+  assert.deepEqual(projectChatTarget(group([mission('only', 'chat', 'not a date')])), { kind: 'chat', id: 'only' });
 });
