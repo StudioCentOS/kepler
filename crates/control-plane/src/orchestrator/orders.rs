@@ -336,6 +336,14 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
             "The order has no `CHECK:` item: nothing would prove the work.",
         ));
     }
+    // The dispatcher refuses an order without a command to run, so the plan must not look valid:
+    // the card would offer a launch that can only fail.
+    if order.verify.as_deref().unwrap_or("").trim().is_empty() {
+        violations.push(OrderViolation::new(
+            "verify",
+            "The order has no `verify:` command: name the command that proves the work.",
+        ));
+    }
 
     // One step names exactly one file of the perimeter. A step that names none, or two, leaves
     // the worker to decide where the work goes. With a single file there is nothing to decide: the
@@ -535,6 +543,7 @@ files:
   - src/greet.rs
   - src/greet_test.rs
 read: src/lib.rs
+verify: cargo test
 ---
 GOAL: `greet` returns the name it is given.
 1. Create `src/greet.rs` with `pub fn greet(name: &str) -> String`.
@@ -627,6 +636,17 @@ CHECK:
     }
 
     #[test]
+    fn rejects_an_order_without_a_verify_command() {
+        // The dispatcher refuses such an order at launch; a plan that carries one must not look
+        // valid, or the card offers a launch that can only fail.
+        let without = VALID.replace("verify: cargo test\n", "");
+        assert!(rules(&validate_order(&without).expect_err("no verify")).contains(&"verify"));
+        let blank = VALID.replace("verify: cargo test", "verify:");
+        assert!(rules(&validate_order(&blank).expect_err("blank verify")).contains(&"verify"));
+        validate_order(VALID).expect("the same order with a verify command is valid");
+    }
+
+    #[test]
     fn a_file_is_not_named_by_a_longer_path_that_ends_with_it() {
         // `calc.py` and `test_calc.py` are two files; a step on one of them names exactly one.
         let text = "---\nmodel: auto\nkind: file\nfiles:\n- calc.py\n- test_calc.py\nread:\n- calc.py\nverify: python -m pytest -q\n---\nGOAL: divide rejects zero.\n1. In `calc.py`, raise `ValueError` when the divisor is zero.\n2. In `test_calc.py`, add a test for the zero divisor.\nCHECK:\n- `python -m pytest -q` passes.";
@@ -663,7 +683,7 @@ CHECK:
     #[test]
     fn accepts_steps_that_leave_a_single_file_implicit() {
         // One file is not a choice: the perimeter already says where the work goes.
-        let single = "---\nmodel: coder\nkind: file\nfiles:\n- src/greet.rs\nread:\n- src/greet.rs\n---\nGOAL: `greet` returns the name it is given.\n1. Create the function with `pub fn greet(name: &str) -> String`.\n2. Add the doc comment above it.\nCHECK:\n- `cargo test` passes.\n";
+        let single = "---\nmodel: coder\nkind: file\nfiles:\n- src/greet.rs\nread:\n- src/greet.rs\nverify: cargo test\n---\nGOAL: `greet` returns the name it is given.\n1. Create the function with `pub fn greet(name: &str) -> String`.\n2. Add the doc comment above it.\nCHECK:\n- `cargo test` passes.\n";
         let order = validate_order(single).expect("a single-file order is unambiguous");
         assert_eq!(order.files, vec!["src/greet.rs".to_string()]);
     }
