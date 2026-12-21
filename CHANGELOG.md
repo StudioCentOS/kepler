@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- A finished report is shown in the plan card as formatted text in a block that scrolls, instead of one long plain paragraph.
+
 - A refused plan is corrected once before the owner sees it: Kepler sends the reasons back to the model and plans from the corrected orders. A task shows `running` while its worker runs (the card read "Waiting" until the end), a report may name the paths it reads, and the chat topbar drops the "Project" and "Team" words and moves the repository and branch into the title tooltip.
 
 - The Orchestrator no longer refuses its own read-only plans. A `report` order needs no `files:` perimeter (the validator demanded one while the prompt said a report changes nothing), a refused step is marked rejected with no launch button instead of "Ready", and the prompt tells the model to say what it proposes, not that something is running or was created, since the plan card shows what happened.
