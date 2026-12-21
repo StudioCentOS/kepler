@@ -35,6 +35,12 @@ pnpm build
 make contract-check
 ```
 
+`make gate` runs the same checks for what your branch changed and nothing else: it reads `.gate`, runs only the steps
+whose paths changed against `origin/dev`, reports the steps it skipped, and fails a step that needs a variable you have not
+set (the PostgreSQL tests need `KEPLER_TEST_DATABASE_URL`) instead of skipping it. `./scripts/gate.sh run --post` also
+records the result as the `local-gate` commit status, and `./scripts/gate.sh merge <pr>` merges only when that status is
+green for the exact head of the pull request.
+
 For a UI change, exercise the flow in a real browser on desktop and mobile and attach screenshots.
 For an API change, run `./scripts/smoke-api.sh` against a live server.
 
