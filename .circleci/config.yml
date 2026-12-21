@@ -58,6 +58,9 @@ jobs:
       - checkout
       - run: node scripts/check-repo.mjs
       - run:
+          name: Installer test
+          command: sh scripts/install.test.sh
+      - run:
           name: External provider manifest
           command: node scripts/provider-registry.mjs validate
       - run:

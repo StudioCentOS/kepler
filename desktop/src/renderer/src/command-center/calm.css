@@ -93,20 +93,6 @@
   background: var(--cc-accent);
 }
 
-/* More: closed by default, rows indented under it. */
-.cc-root .kp-ag-more > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.cc-root .kp-ag-more > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cc-root .kp-ag-more[open] > .kp-ag-nav-row {
-  padding-left: 24px;
-}
-
 .cc-root .kp-context-crumb {
   font-size: 13.5px;
 }

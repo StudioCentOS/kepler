@@ -8,10 +8,15 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- `scripts/install.sh`: one command installs the desktop app on Linux x86_64 (`curl -fsSL <raw URL> | sh`). It downloads the AppImage of the latest release, checks it against `SHA256SUMS`, installs it under `~/.local` without sudo, and writes nothing when the checksum differs. `scripts/install.test.sh` tests it against a fake release and runs in the hygiene job; the landing and the README show the command.
+
 - A CircleCI configuration (`.circleci/config.yml`) with the same five checks as the GitHub workflow: hygiene, Rust control plane, landing page, desktop app and the PostgreSQL gates. Jobs halt as passed when nothing they cover changed against `dev`, the Cargo registry and `target` are cached by `Cargo.lock`, and PostgreSQL runs as a secondary container. It is a second, independent runner for the checks, so a pull request does not depend on hosted GitHub minutes.
 - A local gate. `.gate` lists the checks with the paths that trigger them, and `scripts/gate.sh` runs only the ones a branch touched, skips the rest out loud, fails a step whose required variable is missing, serializes heavy work, and records the result as a `local-gate` commit status on the exact sha. `scripts/gate.sh merge <pr>` merges only against that status and refuses when a CI job really ran and failed. It exists so a pull request does not wait on, or pay for, hosted CI minutes.
 
 ### Changed
+
+- The landing page and the README tour show the current interface: a real run (request, order, worker, checks, second-model review, diff, Merge), recorded on a throwaway project. The hero is that run, a new section shows Catppuccin Mocha and Latte side by side, and the single-column bento no longer overflows a 390 px phone.
+- The sidebar shows Automations, Task board and Market next to Brain, Cloud and Settings. The "More" group that hid them is gone, and so is its style. The collapsed rail carries the same destinations, and its Inbox icon now lights when the Inbox is open instead of when Automations is.
 
 - Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
 
