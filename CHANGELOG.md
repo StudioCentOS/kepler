@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Fixed
+
+- `scripts/start-local.sh` names models that answer: the default chat and review model was no longer served, and the first worker model did not reply.
+
 ## 0.6.0 - 2026-12-21
 
 ### Added
