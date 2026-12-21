@@ -1201,6 +1201,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kepler-desktop-control"
+version = "0.5.0"
+
+[[package]]
 name = "kepler-knowledge-engine"
 version = "0.5.0"
 dependencies = [

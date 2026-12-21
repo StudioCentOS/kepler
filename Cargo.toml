@@ -15,6 +15,7 @@ members = [
     "crates/swarm-board",
     "crates/runner",
     "crates/mcp-server",
+    "crates/desktop-control",
 ]
 
 [workspace.package]
