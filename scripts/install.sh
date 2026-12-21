@@ -1,13 +1,13 @@
 #!/bin/sh
 # Installs the Kepler desktop app from a GitHub release, without sudo.
 #
-#   curl -fsSL https://kepler.studiocentos.com/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.sh | sh
 #
 # It downloads the AppImage of the latest release (or KEPLER_VERSION), checks it against the
 # release's SHA256SUMS, and puts it under ~/.local (or KEPLER_PREFIX). Nothing is written before
 # the checksum matches. Linux on x86_64 only: that is what the release builds today.
 #
-# Environment: KEPLER_VERSION (for example 0.4.0), KEPLER_PREFIX (default ~/.local),
+# Environment: KEPLER_VERSION (for example 0.5.0), KEPLER_PREFIX (default ~/.local),
 # KEPLER_RELEASE_URL (default https://github.com/autcir/kepler/releases, for mirrors and tests).
 #
 # The whole script is one function called on the last line, so a download cut short runs nothing.

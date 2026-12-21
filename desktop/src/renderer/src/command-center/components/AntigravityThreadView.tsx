@@ -640,6 +640,8 @@ export function PlanLaunch({
   onToast: (message: string) => void;
 }): ReactElement {
   const [busy, setBusy] = useState(false);
+  // A refused launch stays on the card: a toast disappears and left the plan looking untouched.
+  const [refused, setRefused] = useState<string | null>(null);
 
   async function launch(): Promise<void> {
     if (!projectId) {
@@ -647,11 +649,14 @@ export function PlanLaunch({
       return;
     }
     setBusy(true);
+    setRefused(null);
     try {
       const res = await api.launchPlan({ projectId, goal, orders });
       onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running', runId: res.runId })));
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to launch workers');
+      const message = err instanceof Error ? err.message : 'Failed to launch workers';
+      setRefused(message);
+      onToast(message);
     } finally {
       setBusy(false);
     }
@@ -667,10 +672,17 @@ export function PlanLaunch({
   }, [autoLaunch, projectId]);
 
   return (
-    <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
-      <Play size={12} aria-hidden="true" />
-      <span>{busy ? 'Launching…' : 'Launch workers'}</span>
-    </button>
+    <>
+      {refused && (
+        <p className="kp-decision-refused" role="alert">
+          The workers did not start: {refused}
+        </p>
+      )}
+      <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void launch()}>
+        <Play size={12} aria-hidden="true" />
+        <span>{busy ? 'Launching…' : 'Launch workers'}</span>
+      </button>
+    </>
   );
 }
 

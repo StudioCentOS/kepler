@@ -1046,9 +1046,9 @@ impl SwarmEngine {
         }
         if !execution.succeeded() {
             return Ok(Err(AttemptFailure::Rejected(format!(
-                "worker ended with status {:?} and exit code {:?}:\n{}",
+                "worker ended with status {:?} and {}:\n{}",
                 execution.status,
-                execution.exit_code,
+                exit_code_text(execution.exit_code),
                 output_preview(&execution.output, 2000, &worker_stored)
             ))));
         }
@@ -1360,8 +1360,22 @@ fn post_event(state: &BoardState, event: &SwarmEvent) {
     }
 }
 
+/// The exit code as a reader sees it: `exit code 127`, never the `Some(127)` of the debug format.
+fn exit_code_text(code: Option<i32>) -> String {
+    match code {
+        Some(code) => format!("exit code {code}"),
+        None => "no exit code".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_exit_code_reads_as_a_number_not_as_an_option() {
+        assert_eq!(super::exit_code_text(Some(127)), "exit code 127");
+        assert_eq!(super::exit_code_text(None), "no exit code");
+    }
+
     use super::*;
     use crate::testutil::{git_stdout, init_repo, unique_dir};
 

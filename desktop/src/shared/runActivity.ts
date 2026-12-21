@@ -125,11 +125,15 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
   if (kind === 'swarm_event') {
     const type = text(payload.type);
     if (type === 'task_started') {
+      // The engine sends one per attempt: the second one is the same worker trying again.
+      const attempt = typeof payload.attempt === 'number' ? payload.attempt : 1;
       return {
         key,
         tone: 'work',
-        title: 'Worker started',
-        detail: [shortId(payload.task_id), worker].filter(Boolean).join(' · ') || undefined,
+        title: attempt > 1 ? 'Worker retried' : 'Worker started',
+        detail:
+          [shortId(payload.task_id), worker, attempt > 1 ? `attempt ${attempt}` : ''].filter(Boolean).join(' · ') ||
+          undefined,
       };
     }
     if (type === 'model_downgraded') {
