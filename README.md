@@ -20,7 +20,7 @@
   <a href="#documentation">Documentation</a>
 </p>
 
-![The Kepler board with the cards of a demo project grouped by state](docs/assets/board.webp)
+![The Kepler home: a project, one box to type in, and four ways to start](docs/assets/home.webp)
 
 ## A change, from request to review
 
