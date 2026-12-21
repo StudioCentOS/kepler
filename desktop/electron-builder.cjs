@@ -14,7 +14,7 @@ const { appId } = require('./scripts/buildConfig.cjs');
 // check who made an update (the feed's sha512 comes from the same release), so they carry no app-update.yml and never
 // update themselves.
 const release = process.env.KEPLER_RELEASE === '1';
-const [owner, repo] = (process.env.KEPLER_RELEASE_REPO || process.env.GITHUB_REPOSITORY || 'StudioCentOS/kepler').split('/');
+const [owner, repo] = (process.env.KEPLER_RELEASE_REPO || process.env.GITHUB_REPOSITORY || 'autcir/kepler').split('/');
 const github = { provider: 'github', owner, repo, releaseType: 'release' };
 // One entry per extension: given both in one entry, electron-builder writes the Linux mime glob as "*.md,markdown".
 const markdown = ['md', 'markdown'].map((ext) => ({ ext, name: 'Markdown document', mimeType: 'text/markdown', role: 'Editor' }));

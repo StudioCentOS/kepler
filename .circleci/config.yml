@@ -1,0 +1,205 @@
+version: 2.1
+
+# The same five checks as .github/workflows/ci.yml, on CircleCI. Every job that does real work first looks at
+# what the branch changed against dev and halts as passed when none of its files changed; main and dev always run
+# everything. Credit rates: docker small 5, medium 10, large 20 per minute.
+
+executors:
+  node:
+    docker:
+      - image: cimg/node:22.24
+    resource_class: medium
+  rust:
+    docker:
+      - image: cimg/rust:1.100.1-node
+    resource_class: large
+
+parameters:
+  full:
+    type: boolean
+    default: false
+
+commands:
+  skip_unless_changed:
+    parameters:
+      pattern:
+        type: string
+    steps:
+      - run:
+          name: Halt when nothing relevant changed
+          command: |
+            case "${CIRCLE_BRANCH:-}" in main|dev) exit 0;; esac
+            [ "<< pipeline.parameters.full >>" = "true" ] && exit 0
+            git fetch -q origin dev:refs/remotes/origin/dev || exit 0
+            base="$(git merge-base origin/dev HEAD)" || exit 0
+            if ! git diff --name-only "$base" HEAD | grep -Eq '<< parameters.pattern >>'; then
+              echo "No changed file matches this job; it passes without running."
+              circleci-agent step halt
+            fi
+  cargo_cache_restore:
+    steps:
+      - restore_cache:
+          keys:
+            - cargo-v1-{{ arch }}-{{ checksum "Cargo.lock" }}
+            - cargo-v1-{{ arch }}-
+  cargo_cache_save:
+    steps:
+      - save_cache:
+          key: cargo-v1-{{ arch }}-{{ checksum "Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - target
+
+jobs:
+  hygiene:
+    executor: node
+    steps:
+      - checkout
+      - run: node scripts/check-repo.mjs
+      - run:
+          name: External provider manifest
+          command: node scripts/provider-registry.mjs validate
+      - run:
+          name: External provider registry tests
+          command: node --test scripts/provider-registry.test.mjs
+      - run:
+          name: OSV scanner and SBOM tests
+          command: node --test scripts/osv-scan.test.mjs scripts/sbom.test.mjs
+      - run:
+          name: Dependency vulnerabilities
+          command: node scripts/osv-scan.mjs --accepted .osv-accepted.json --fail-on-vulns
+
+  rust:
+    executor: rust
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(crates/|Cargo\.|migrations/|contracts/|rust-toolchain)'
+      - cargo_cache_restore
+      - run:
+          name: Toolchain
+          command: cargo --version && rustc --version && cargo fmt --version && cargo clippy --version
+      - run:
+          name: Format
+          command: cargo fmt --all --check
+      - run:
+          name: Clippy
+          command: cargo clippy --workspace --all-targets -- -D warnings
+      - run:
+          name: Test
+          command: cargo test --workspace
+      - run:
+          name: Contract is current
+          command: |
+            cargo run -q -p kepler-control-plane --bin export-openapi > /tmp/openapi.json
+            diff -u contracts/openapi.json /tmp/openapi.json
+      - cargo_cache_save
+
+  web:
+    executor: node
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(landing/|scripts/version\.mjs)'
+      - run:
+          name: One version
+          command: node scripts/version.mjs
+      - run:
+          name: Landing page
+          working_directory: landing
+          command: npm ci --no-audit --no-fund && npm run build && npm run check
+
+  desktop:
+    executor: node
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(desktop/|scripts/check-budgets)'
+      - run:
+          name: pnpm
+          command: sudo npm install -g pnpm@12.26.0
+      - run:
+          name: Install
+          working_directory: desktop
+          command: pnpm install --frozen-lockfile
+      - run:
+          name: Typecheck
+          working_directory: desktop
+          command: pnpm typecheck
+      - run:
+          name: Test
+          working_directory: desktop
+          command: pnpm exec vitest run
+      - run:
+          name: Web build
+          working_directory: desktop
+          command: pnpm build
+      - run:
+          name: Bundle budget
+          working_directory: desktop
+          command: node ../scripts/check-budgets.mjs
+      - run:
+          name: Electron build
+          working_directory: desktop
+          command: pnpm build:electron
+
+  postgres:
+    docker:
+      - image: cimg/rust:1.100.1-node
+        environment:
+          KEPLER_TEST_PORT: '18180'
+          KEPLER_ALLOW_SIGNUP: 'true'
+          DATABASE_URL: postgres://kepler:kepler@127.0.0.1:5432/kepler
+          KEPLER_TEST_DATABASE_URL: postgres://kepler:kepler@127.0.0.1:5432/kepler
+      - image: cimg/postgres:16.16
+        environment:
+          POSTGRES_USER: kepler
+          POSTGRES_PASSWORD: kepler
+          POSTGRES_DB: kepler
+    resource_class: large
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(crates/|Cargo\.|migrations/|contracts/|scripts/verify-)'
+      - cargo_cache_restore
+      - run:
+          name: Wait for PostgreSQL 16 on the TCP port
+          command: |
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+            for _ in $(seq 1 90); do
+              if PGPASSWORD=kepler psql -h 127.0.0.1 -U kepler -d kepler -tAc 'select 1' >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            PGPASSWORD=kepler psql -h 127.0.0.1 -U kepler -d kepler -tAc 'select version()'
+      - run:
+          name: Install the agent CLIs the gate scans for
+          command: |
+            npm install -g --prefix "$HOME/cli-bin" --allow-scripts=@anthropic-ai/claude-code,opencode-ai @anthropic-ai/claude-code @openai/codex opencode-ai
+            echo 'export PATH="$HOME/cli-bin/bin:$PATH"' >> "$BASH_ENV"
+            export PATH="$HOME/cli-bin/bin:$PATH"
+            claude --version && codex --version && opencode --version
+      - run:
+          name: Build the API once
+          command: cargo build -p kepler-control-plane --bin kepler-api -p kepler-cli --bin kepler
+      - run:
+          name: M3 runtime gate
+          command: ./scripts/verify-m3.sh
+      - run:
+          name: K12-K20 engines gate
+          environment:
+            KEPLER_TEST_PORT: '18081'
+          command: ./scripts/verify-k12-k20.sh
+      - run:
+          name: Lessons from a failed review write a draft
+          command: cargo test -p kepler-control-plane --lib brain::lessons -- --nocapture
+      - cargo_cache_save
+
+workflows:
+  ci:
+    jobs:
+      - hygiene
+      - rust
+      - web
+      - desktop
+      - postgres

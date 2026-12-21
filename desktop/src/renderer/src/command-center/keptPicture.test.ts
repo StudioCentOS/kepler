@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('a picture kept with an earlier message', () => {
   it('is fetched with the session and handed back as an address the page can show', async () => {
-    fetchMock.mockResolvedValue(new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 }));
+    fetchMock.mockResolvedValue(new Response(new Uint8Array([112, 110, 103]), { status: 200, headers: { 'content-type': 'image/png' } }));
     const { setSessionToken } = await import('./apiClient');
     const { fetchPictureUrl } = await import('./keptPicture');
     setSessionToken('token-1');

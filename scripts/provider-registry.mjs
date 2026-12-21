@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 export const DEFAULT_MANIFEST = resolve(import.meta.dirname, '..', 'config', 'external-providers.json');
 export const COMMERCIAL_USE = ['yes', 'restricted', 'no', 'unknown'];
 export const STALE_DAYS = 30;
-const USER_AGENT = 'Kepler-Provider-Registry/1 (+https://github.com/StudioCentOS/kepler)';
+const USER_AGENT = 'Kepler-Provider-Registry/1 (+https://github.com/autcir/kepler)';
 const REQUIRED_FIELDS = [
   'id',
   'baseUrl',

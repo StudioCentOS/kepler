@@ -3,8 +3,8 @@
 # Mac and Windows are built by hand on the maintainer's machine (docs/releasing.md), because signing
 # needs certificates that never go into a repository secret. This workflow only builds Linux, checks
 # the packages and stages them in a draft release, which the maintainer completes by hand. It runs on
-# hosted runners since the repository moved to the StudioCentOS organization, whose hosted runners
-# are not behind the personal account's billing lock.
+# GitHub-hosted runners, free for a public repository, so Actions must be enabled on the repository
+# and the owner account must have no billing lock.
 name: release
 
 on:
