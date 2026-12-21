@@ -18,6 +18,6 @@ kepler-agent-discovery = { path = "../../crates/agent-discovery" }
 kepler-agent-runtime = { path = "../../crates/agent-runtime" }
 kepler-mcp = { path = "../../crates/mcp-server" }
 kepler-terminal-engine = { path = "../../crates/terminal-engine" }
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 serde_json.workspace = true
 tokio.workspace = true

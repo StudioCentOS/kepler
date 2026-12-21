@@ -11,6 +11,11 @@ updates:
     groups:
       rust-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # utoipa 6 writes nullable fields as OpenAPI 3.1 (`type: null`), which changes the public
+      # contracts/openapi.json for no gain. Taken deliberately, with the contract, not by a bump.
+      - dependency-name: utoipa
+        update-types: [version-update:semver-major]
   - package-ecosystem: npm
     directories: [/, /desktop, /landing]
     target-branch: dev
