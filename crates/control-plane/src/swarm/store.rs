@@ -15,6 +15,16 @@ use super::models::{
 };
 use super::scheduler;
 
+/// What one worker model did on one role, in the project and in the whole organization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleModelHistory {
+    pub model: String,
+    pub organization_tasks: u64,
+    pub organization_passed: u64,
+    pub project_tasks: u64,
+    pub project_passed: u64,
+}
+
 const RUN_COLUMNS: &str = "id, project_id, goal, status, current_round, team_version_id, budget_reserved_cents, created_at, updated_at";
 const RUN_COLUMNS_QUALIFIED: &str = "r.id, r.project_id, r.goal, r.status, r.current_round, r.team_version_id, r.budget_reserved_cents, r.created_at, r.updated_at";
 const TASK_COLUMNS: &str = "id, run_id, agent, title, status, depends_on, acceptance_criteria, result_summary, created_at, updated_at, priority, \
@@ -579,18 +589,19 @@ impl SwarmStore {
         passed_first_attempt: bool,
         seconds: f64,
         cost_usd: Option<f64>,
+        role: &str,
     ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO task_model_outcomes \
-             (id, organization_id, project_id, run_id, task_id, worker_model, attempts, verify_exit_code, verify_passed, passed_first_attempt, seconds, cost_usd, created_at) \
-             SELECT $1, p.organization_id, r.project_id, r.id, t.id, $2, $3, $4, $5, $6, $7, $8, now() \
+             (id, organization_id, project_id, run_id, task_id, worker_model, attempts, verify_exit_code, verify_passed, passed_first_attempt, seconds, cost_usd, role, created_at) \
+             SELECT $1, p.organization_id, r.project_id, r.id, t.id, $2, $3, $4, $5, $6, $7, $8, $10, now() \
              FROM tasks t JOIN runs r ON r.id = t.run_id JOIN projects p ON p.id = r.project_id \
              WHERE t.id = $9 \
              ON CONFLICT (task_id) DO UPDATE SET \
                worker_model = EXCLUDED.worker_model, attempts = EXCLUDED.attempts, \
                verify_exit_code = EXCLUDED.verify_exit_code, verify_passed = EXCLUDED.verify_passed, \
                passed_first_attempt = EXCLUDED.passed_first_attempt, seconds = EXCLUDED.seconds, \
-               cost_usd = EXCLUDED.cost_usd, created_at = EXCLUDED.created_at",
+               cost_usd = EXCLUDED.cost_usd, role = EXCLUDED.role, created_at = EXCLUDED.created_at",
         )
         .bind(Uuid::new_v4())
         .bind(worker_model)
@@ -601,9 +612,47 @@ impl SwarmStore {
         .bind(seconds)
         .bind(cost_usd)
         .bind(task_id)
+        .bind(role)
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// First-attempt history of every worker model for one role, counted twice: inside the project
+    /// and across the whole organization. The router decides which of the two it trusts.
+    pub async fn role_model_history(
+        &self,
+        organization_id: Uuid,
+        project_id: Uuid,
+        role: &str,
+    ) -> anyhow::Result<Vec<RoleModelHistory>> {
+        let rows = sqlx::query(
+            "SELECT worker_model, \
+                    COUNT(*)::bigint, \
+                    COUNT(*) FILTER (WHERE passed_first_attempt)::bigint, \
+                    COUNT(*) FILTER (WHERE project_id = $2)::bigint, \
+                    COUNT(*) FILTER (WHERE project_id = $2 AND passed_first_attempt)::bigint \
+             FROM task_model_outcomes \
+             WHERE organization_id = $1 AND role = $3 \
+             GROUP BY worker_model \
+             ORDER BY worker_model",
+        )
+        .bind(organization_id)
+        .bind(project_id)
+        .bind(role)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut history = Vec::with_capacity(rows.len());
+        for row in rows {
+            history.push(RoleModelHistory {
+                model: row.try_get(0)?,
+                organization_tasks: row.try_get::<i64, _>(1)?.max(0) as u64,
+                organization_passed: row.try_get::<i64, _>(2)?.max(0) as u64,
+                project_tasks: row.try_get::<i64, _>(3)?.max(0) as u64,
+                project_passed: row.try_get::<i64, _>(4)?.max(0) as u64,
+            });
+        }
+        Ok(history)
     }
 
     /// Pass rate per worker model for one project, ordered by model name.
