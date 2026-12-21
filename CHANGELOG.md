@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Dependencies: `reqwest` 0.13 (the control plane turns on its `form` feature), `tree-sitter` 0.25 with `tree-sitter-python` 0.25. `utoipa` stays on 5: version 6 rewrites nullable fields in `contracts/openapi.json`, so Dependabot no longer proposes its major bump.
+
 - A finished report is shown in the plan card as formatted text in a block that scrolls, instead of one long plain paragraph.
 
 - A refused plan is corrected once before the owner sees it: Kepler sends the reasons back to the model and plans from the corrected orders. A task shows `running` while its worker runs (the card read "Waiting" until the end), a report may name the paths it reads, and the chat topbar drops the "Project" and "Team" words and moves the repository and branch into the title tooltip.
