@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- The landing page and the README tour show the current interface: a real run (request, order, worker, checks, second-model review, diff, Merge), recorded on a throwaway project. The hero is that run, a new section shows Catppuccin Mocha and Latte side by side, and the single-column bento no longer overflows a 390 px phone.
+
 - Pressing a project in the sidebar opens its chat, as in Antigravity: the latest chat linked to the project, or a new conversation when it has none. It used to only focus the project (and a second press unfocused it). Double-click still opens the project settings.
 
 - Two themes instead of nine: Catppuccin Mocha (dark) and Catppuccin Latte (light). A workspace that had saved one of the other seven opens in Mocha.
