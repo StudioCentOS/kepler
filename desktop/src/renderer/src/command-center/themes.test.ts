@@ -7,18 +7,18 @@ import {
   resolveThemeId,
 } from './themes';
 
-test('theme registry is the official Catppuccin pair plus the most-used IDE themes', () => {
-  assert.equal(AUTCIR_THEMES.length, 9);
+test('theme registry is the official Catppuccin pair and nothing else', () => {
+  assert.equal(AUTCIR_THEMES.length, 2);
   const ids = new Set(AUTCIR_THEMES.map((t) => t.id));
   assert.ok(ids.has('catppuccin-mocha'));
   assert.ok(ids.has('catppuccin-latte'));
-  assert.ok(ids.has('tokyo-night'));
-  assert.ok(ids.has('nord'));
-  assert.ok(ids.has('gruvbox-dark'));
-  assert.ok(ids.has('rose-pine'));
-  assert.ok(ids.has('dracula-pro'));
-  assert.ok(ids.has('one-dark-pro'));
-  assert.ok(ids.has('everforest'));
+  assert.ok(!ids.has('tokyo-night'));
+  assert.ok(!ids.has('nord'));
+  assert.ok(!ids.has('gruvbox-dark'));
+  assert.ok(!ids.has('rose-pine'));
+  assert.ok(!ids.has('dracula-pro'));
+  assert.ok(!ids.has('one-dark-pro'));
+  assert.ok(!ids.has('everforest'));
   assert.ok(!ids.has('kepler-night'));
   assert.ok(!ids.has('vdo-studio'));
   assert.ok(!ids.has('antigravity-dark'));
@@ -28,16 +28,17 @@ test('theme registry is the official Catppuccin pair plus the most-used IDE them
 
 test('resolveThemeId resolves explicit themes, the light pair, and falls back to the base palette', () => {
   assert.equal(resolveThemeId('catppuccin-mocha'), 'catppuccin-mocha');
-  assert.equal(resolveThemeId('tokyo-night'), 'tokyo-night');
+  // A theme that was removed falls back to the dark base instead of breaking the page.
+  assert.equal(resolveThemeId('tokyo-night'), 'catppuccin-mocha');
   assert.equal(resolveThemeId('light'), 'catppuccin-latte');
   assert.equal(resolveThemeId('unknown-theme'), 'catppuccin-mocha');
   assert.equal(resolveThemeId(null), 'catppuccin-mocha');
-  assert.equal(getThemeById('everforest').palette.accent, '#7fbbb3');
+  assert.equal(getThemeById('catppuccin-latte').mode, 'light');
 });
 
 test('filterThemesByCollection narrows by IDE theme collection and search query', () => {
   const omarchyThemes = filterThemesByCollection('omarchy');
-  assert.equal(omarchyThemes.length, 9);
+  assert.equal(omarchyThemes.length, 2);
   assert.ok(omarchyThemes.every((t) => t.family === 'Omarchy'));
 
   const editorialThemes = filterThemesByCollection('editorial');

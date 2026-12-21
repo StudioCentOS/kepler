@@ -18,17 +18,17 @@ describe('the theme picker', () => {
   });
 
   it('marks only the active theme', () => {
-    const html = render('tokyo-night');
+    const html = render('catppuccin-latte');
     const pressed = html.match(/<button[^>]*class="kp-theme"[^>]*aria-pressed="true"[^>]*>.*?<\/button>/g) ?? [];
     expect(pressed).toHaveLength(1);
-    expect(pressed[0]).toContain('Tokyo Night');
+    expect(pressed[0]).toContain('Catppuccin Latte');
     expect(html.match(/class="kp-theme" aria-pressed="false"/g)).toHaveLength(AUTCIR_THEMES.length - 1);
   });
 
   it('filters by tone and by the words typed', () => {
     expect(visibleThemes(AUTCIR_THEMES, 'light', '').every((theme) => theme.mode === 'light')).toBe(true);
     expect(visibleThemes(AUTCIR_THEMES, 'dark', '').length).toBe(AUTCIR_THEMES.filter((theme) => theme.mode === 'dark').length);
-    expect(visibleThemes(AUTCIR_THEMES, 'all', 'tokyo').map((theme) => theme.id)).toEqual(['tokyo-night']);
-    expect(visibleThemes(AUTCIR_THEMES, 'light', 'tokyo')).toEqual([]);
+    expect(visibleThemes(AUTCIR_THEMES, 'all', 'latte').map((theme) => theme.id)).toEqual(['catppuccin-latte']);
+    expect(visibleThemes(AUTCIR_THEMES, 'dark', 'latte')).toEqual([]);
   });
 });
