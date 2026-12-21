@@ -1,6 +1,6 @@
 //! A direct conversation: the CLI the owner picked is the conversation itself. It keeps one
-//! worktree and one CLI session per conversation, so a later message resumes where the last one
-//! stopped and nothing it edits lands in the owner's own checkout.
+//! CLI session per conversation, so a later message resumes where the last one stopped, and works in
+//! Claude Code's copy of the project, so nothing it edits lands in the owner's own checkout.
 
 use std::path::{Path, PathBuf};
 
@@ -11,10 +11,13 @@ use super::claude::Session;
 
 /// What the CLI is told on top of the Orchestrator's own instructions.
 pub const DIRECT_PROMPT: &str = "# This conversation\n\
-You are working inside Kepler, in a git worktree made for this conversation, and you have your own \
-tools there. The owner never picks a mode: you decide for each request.\n\
+You are working inside Kepler, in your own copy of the project, on its working branch (`dev`, or the \
+default branch when there is no `dev`), and you have your own tools there. The owner never picks a \
+mode: you decide for each request.\n\
 - A small job (one change, a fix, an answer that needs the code): do it yourself here. Edit, run the \
-checks, then say in plain words what you changed. This overrides \"you do not write code\" above.\n\
+checks, commit only the files you changed, then `git pull --rebase` and push to the working branch at \
+once; never make a branch. Say in plain words what you changed. This overrides \"you do not write \
+code\" above.\n\
 - A big job, or one with parts that can go in parallel: do not do it yourself. Write the orders in the \
 plan format above. Kepler makes the team, runs the orders in separate worktrees, reviews and keeps the \
 results. Say in one or two sentences what you split and why.\n\
@@ -103,51 +106,30 @@ pub async fn repository_root(pool: &PgPool, organization: Uuid, project: Uuid) -
     .ok()?
 }
 
-/// A folder and branch name that only hold letters, digits and dashes.
-fn slug(conversation: &str) -> String {
-    conversation
+/// The folder this conversation works in: Claude Code's one copy of the project, on the working
+/// branch. `repository` is the project's own checkout; it is only read, and gets no branch.
+///
+/// The CLI finds a session by the folder it started in, so a conversation that began in a worktree
+/// of its own, before copies existed, stays there.
+pub async fn working_copy(repository: &Path, conversation: &str) -> Result<PathBuf, String> {
+    let earlier = super::super::dispatch::worktree_base()
+        .and_then(|base| earlier_worktree(&base, conversation));
+    if let Some(folder) = earlier {
+        return Ok(folder);
+    }
+    crate::agent_copy::agent_copy(repository, "claude-code")
+        .await
+        .map(|copy| copy.path)
+}
+
+fn earlier_worktree(base: &Path, conversation: &str) -> Option<PathBuf> {
+    let name: String = conversation
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .take(36)
-        .collect()
-}
-
-/// The worktree of this conversation, made on the first message. `repository` is the project's own
-/// checkout; it is only read to branch from, never written.
-pub async fn worktree(repository: &Path, conversation: &str) -> Result<PathBuf, String> {
-    let name = slug(conversation);
-    if name.is_empty() {
-        return Err("This conversation has no id to name a worktree after.".into());
-    }
-    let base = super::super::dispatch::worktree_base()
-        .ok_or("HOME is not set, so the worktree folder cannot be chosen.")?
-        .join("chat");
-    let folder = base.join(&name);
-    if folder.join(".git").exists() {
-        return Ok(folder);
-    }
-    tokio::fs::create_dir_all(&base)
-        .await
-        .map_err(|error| format!("The worktree folder could not be made: {error}"))?;
-    let short: String = name.chars().take(8).collect();
-    let output = tokio::process::Command::new("git")
-        .arg("-C")
-        .arg(repository)
-        .args(["worktree", "add", "-q", "-b"])
-        .arg(format!("kepler/chat-{short}"))
-        .arg(&folder)
-        .arg("HEAD")
-        .output()
-        .await
-        .map_err(|error| format!("git could not start: {error}"))?;
-    if !output.status.success() {
-        let reason = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "The worktree could not be made: {}",
-            reason.lines().next().unwrap_or("git refused")
-        ));
-    }
-    Ok(folder)
+        .collect();
+    let folder = base.join("chat").join(&name);
+    (!name.is_empty() && folder.join(".git").exists()).then_some(folder)
 }
 
 #[cfg(test)]
@@ -185,8 +167,15 @@ mod tests {
     }
 
     #[test]
-    fn a_worktree_name_holds_only_safe_characters() {
-        assert_eq!(slug("../../etc/passwd"), "etcpasswd");
-        assert_eq!(slug("ab-12 cd"), "ab-12cd");
+    fn a_conversation_that_began_in_a_worktree_stays_there() {
+        let base = std::env::temp_dir().join(format!("kepler-chat-{}", Uuid::new_v4()));
+        let folder = base.join("chat/ab-12");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(earlier_worktree(&base, "ab-12"), None);
+        std::fs::write(folder.join(".git"), "gitdir: elsewhere").unwrap();
+        assert_eq!(earlier_worktree(&base, "../ab-12"), Some(folder));
+        assert_eq!(earlier_worktree(&base, "another"), None);
+        assert_eq!(earlier_worktree(&base, ""), None);
+        let _ = std::fs::remove_dir_all(base);
     }
 }

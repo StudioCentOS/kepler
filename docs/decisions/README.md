@@ -32,6 +32,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0025](0025-cloud-section.md) | Accepted | Cloud sidebar section; first slice read-only OVH status and configuration |
 | [0026](0026-cloud-store.md) | Accepted | Organization-scoped cloud store: resources, sealed credentials, GCP projects and deploy jobs |
 | [0027](0027-main-and-dev.md) | Accepted | Two long-lived branches: `dev` integrates, `main` holds released code |
+| [0028](0028-one-working-branch.md) | Accepted | One working branch, `dev`; each agent works in its own copy of it |
 
 
 Template:

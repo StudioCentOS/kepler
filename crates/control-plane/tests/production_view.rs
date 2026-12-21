@@ -178,7 +178,12 @@ async fn production_view_joins_incident_failed_run_agent_and_unknown_when_no_che
             .fetch_one(&server.state.db)
             .await
             .expect("org");
-    let owner_org: Uuid = sqlx::query_scalar("SELECT organization_id FROM memberships WHERE user_id = (SELECT id FROM users WHERE email LIKE 'hub-d-%' AND id <> $1 ORDER BY created_at LIMIT 1)").bind(viewer_id).fetch_optional(&server.state.db).await.expect("query").expect("owner org");
+    // From the project itself: the oldest user of the database may belong to an earlier run.
+    let owner_org: Uuid = sqlx::query_scalar("SELECT organization_id FROM projects WHERE id = $1")
+        .bind(project)
+        .fetch_one(&server.state.db)
+        .await
+        .expect("owner org");
     sqlx::query("UPDATE memberships SET organization_id = $2, role = 'viewer' WHERE user_id = $1")
         .bind(viewer_id)
         .bind(owner_org)

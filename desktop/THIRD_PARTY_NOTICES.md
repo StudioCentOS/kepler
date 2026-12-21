@@ -85,7 +85,7 @@ These packages ship in the Mac app. The first table is every production dependen
 
 <!-- notices:start -->
 
-### Production dependencies (215)
+### Production dependencies (201)
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ These packages ship in the Mac app. The first table is every production dependen
 | @codemirror/search | 6.7.3 | MIT | <https://code.haverbeke.berlin/codemirror/search> |
 | @codemirror/state | 6.7.6 | MIT | <https://code.haverbeke.berlin/codemirror/state> |
 | @codemirror/streamparser | 6.0.0 | MIT | <https://code.haverbeke.berlin/codemirror/streamparser> |
-| @codemirror/view | 6.44.2 | MIT | <https://code.haverbeke.berlin/codemirror/view> |
+| @codemirror/view | 6.44.3 | MIT | <https://code.haverbeke.berlin/codemirror/view> |
 | @floating-ui/core | 1.8.0 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/dom | 1.8.0 | MIT | <https://github.com/floating-ui/floating-ui> |
 | @floating-ui/utils | 0.2.12 | MIT | <https://github.com/floating-ui/floating-ui> |
@@ -118,40 +118,40 @@ These packages ship in the Mac app. The first table is every production dependen
 | @lezer/lr | 1.4.13 | MIT | <https://code.haverbeke.berlin/lezer/lr> |
 | @lezer/markdown | 1.8.3 | MIT | <https://code.haverbeke.berlin/lezer/markdown> |
 | @marijn/find-cluster-break | 1.0.4 | MIT | <https://code.haverbeke.berlin/marijn/find-cluster-break> |
-| @tiptap/core | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-blockquote | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-bold | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-bubble-menu | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-bullet-list | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-code | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-code-block | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-document | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-dropcursor | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-floating-menu | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-gapcursor | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-hard-break | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-heading | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-horizontal-rule | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-image | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-italic | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-link | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-list | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-list-item | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-list-keymap | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-ordered-list | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-paragraph | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-placeholder | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-strike | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-table | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-task-item | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-task-list | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-text | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extension-underline | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/extensions | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/pm | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/react | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/starter-kit | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
-| @tiptap/suggestion | 3.32.0 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/core | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-blockquote | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-bold | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-bubble-menu | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-bullet-list | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-code | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-code-block | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-document | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-dropcursor | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-floating-menu | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-gapcursor | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-hard-break | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-heading | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-horizontal-rule | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-image | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-italic | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-link | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-list | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-list-item | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-list-keymap | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-ordered-list | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-paragraph | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-placeholder | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-strike | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-table | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-task-item | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-task-list | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-text | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extension-underline | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/extensions | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/pm | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/react | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/starter-kit | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
+| @tiptap/suggestion | 3.35.2 | MIT | <https://github.com/ueberdosis/tiptap> |
 | @types/body-parser | 2.2.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/connect | 3.4.38 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/d3-color | 3.1.3 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
@@ -166,21 +166,19 @@ These packages ship in the Mac app. The first table is every production dependen
 | @types/node | 24.19.2 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/qs | 6.15.1 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/range-parser | 1.2.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
-| @types/react | 19.3.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
+| @types/react | 19.3.4 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/react-dom | 19.3.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/send | 1.2.1 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/serve-static | 2.2.0 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @types/use-sync-external-store | 0.0.6 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | @xterm/addon-fit | 0.11.0 | MIT | <https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit> |
 | @xterm/xterm | 6.0.0 | MIT | <https://github.com/xtermjs/xterm.js> |
-| @xyflow/react | 13.0.3 | MIT | <https://github.com/xyflow/xyflow> |
-| @xyflow/system | 1.0.1 | MIT | <https://github.com/xyflow/xyflow> |
+| @xyflow/react | 13.1.0 | MIT | <https://github.com/xyflow/xyflow> |
+| @xyflow/system | 1.0.2 | MIT | <https://github.com/xyflow/xyflow> |
 | accepts | 2.0.0 | MIT | <https://github.com/jshttp/accepts> |
-| argparse | 2.0.1 | Python-2.0 | <https://github.com/nodeca/argparse> |
 | body-parser | 2.4.0 | MIT | <https://github.com/expressjs/body-parser> |
 | border-beam | 1.4.1 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
 | bot-avatars | 0.2.2 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
-| builder-util-runtime | 9.7.0 | MIT | <https://github.com/electron-userland/electron-builder> |
 | bytes | 3.1.2 | MIT | <https://github.com/visionmedia/bytes.js> |
 | call-bind-apply-helpers | 1.0.2 | MIT | <https://github.com/ljharb/call-bind-apply-helpers> |
 | call-bound | 1.0.4 | MIT | <https://github.com/ljharb/call-bound> |
@@ -216,12 +214,10 @@ These packages ship in the Mac app. The first table is every production dependen
 | finalhandler | 2.1.1 | MIT | <https://github.com/pillarjs/finalhandler> |
 | forwarded | 0.2.0 | MIT | <https://github.com/jshttp/forwarded> |
 | fresh | 2.0.0 | MIT | <https://github.com/jshttp/fresh> |
-| fs-extra | 10.1.0 | MIT | <https://github.com/jprichardson/node-fs-extra> |
 | function-bind | 1.1.2 | MIT | <https://github.com/Raynos/function-bind> |
 | get-intrinsic | 1.3.0 | MIT | <https://github.com/ljharb/get-intrinsic> |
 | get-proto | 1.0.1 | MIT | <https://github.com/ljharb/get-proto> |
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd> |
-| graceful-fs | 4.2.11 | ISC | <https://github.com/isaacs/node-graceful-fs> |
 | has-flag | 4.0.0 | MIT | <https://github.com/sindresorhus/has-flag> |
 | has-symbols | 1.1.0 | MIT | <https://github.com/inspect-js/has-symbols> |
 | hasown | 2.0.4 | MIT | <https://github.com/inspect-js/hasOwn> |
@@ -231,14 +227,9 @@ These packages ship in the Mac app. The first table is every production dependen
 | inherits | 2.0.4 | ISC | <https://github.com/isaacs/inherits> |
 | ipaddr.js | 1.9.1 | MIT | <https://github.com/whitequark/ipaddr.js> |
 | is-promise | 4.0.0 | MIT | <https://github.com/then/is-promise> |
-| js-yaml | 4.3.2 | MIT | <https://github.com/nodeca/js-yaml> |
-| jsonfile | 6.2.1 | MIT | <https://github.com/jprichardson/node-jsonfile> |
-| lazy-val | 1.0.5 | MIT | <https://github.com/develar/lazy-val> |
 | linkifyjs | 4.3.3 | MIT | <https://github.com/nfrasser/linkifyjs> |
-| lodash.escaperegexp | 4.1.2 | MIT | <https://github.com/lodash/lodash> |
-| lodash.isequal | 4.5.0 | MIT | <https://github.com/lodash/lodash> |
-| lucide-react | 1.73.0 | ISC | <https://github.com/lucide-icons/lucide> |
-| marked | 16.4.2 | MIT | <https://github.com/markedjs/marked> |
+| lucide-react | 1.94.0 | ISC | <https://github.com/lucide-icons/lucide> |
+| marked | 18.4.2 | MIT | <https://github.com/markedjs/marked> |
 | math-intrinsics | 1.1.0 | MIT | <https://github.com/es-shims/math-intrinsics> |
 | media-typer | 1.1.1 | MIT | <https://github.com/jshttp/media-typer> |
 | merge-descriptors | 2.0.0 | MIT | <https://github.com/sindresorhus/merge-descriptors> |
@@ -272,15 +263,13 @@ These packages ship in the Mac app. The first table is every production dependen
 | qs | 6.17.1 | BSD-3-Clause | <https://github.com/ljharb/qs> |
 | range-parser | 1.3.0 | MIT | <https://github.com/jshttp/range-parser> |
 | raw-body | 3.0.2 | MIT | <https://github.com/stream-utils/raw-body> |
-| react | 19.3.0 | MIT | <https://github.com/react/react> |
+| react | 19.3.1 | MIT | <https://github.com/react/react> |
 | react-compiler-runtime | 1.0.0 | MIT | <https://github.com/facebook/react> |
-| react-dom | 19.3.0 | MIT | <https://github.com/react/react> |
+| react-dom | 19.3.1 | MIT | <https://github.com/react/react> |
 | rope-sequence | 1.3.4 | MIT | <https://github.com/marijnh/rope-sequence> |
 | router | 2.3.0 | MIT | <https://github.com/pillarjs/router> |
 | safer-buffer | 2.1.2 | MIT | <https://github.com/ChALkeR/safer-buffer> |
-| sax | 1.6.1 | BlueOak-1.0.0 | <https://github.com/isaacs/sax-js> |
 | scheduler | 0.28.0 | MIT | <https://github.com/react/react> |
-| semver | 7.7.4 | ISC | <https://github.com/npm/node-semver> |
 | send | 1.2.1 | MIT | <https://github.com/pillarjs/send> |
 | serve-static | 2.2.1 | MIT | <https://github.com/expressjs/serve-static> |
 | setprototypeof | 1.2.0 | ISC | <https://github.com/wesleytodd/setprototypeof> |
@@ -292,11 +281,9 @@ These packages ship in the Mac app. The first table is every production dependen
 | style-mod | 4.1.5 | MIT | <https://code.haverbeke.berlin/marijn/style-mod> |
 | supports-color | 7.2.0 | MIT | <https://github.com/chalk/supports-color> |
 | thinking-orbs | 0.3.2 | MIT | <https://github.com/Jakubantalik/Libraries.dev> |
-| tiny-typed-emitter | 2.1.0 | MIT | <https://github.com/binier/tiny-typed-emitter> |
 | toidentifier | 1.0.1 | MIT | <https://github.com/component/toidentifier> |
 | type-is | 2.1.0 | MIT | <https://github.com/jshttp/type-is> |
 | undici-types | 7.24.6 | MIT | <https://github.com/nodejs/undici> |
-| universalify | 2.0.1 | MIT | <https://github.com/RyanZim/universalify> |
 | unpipe | 1.0.0 | MIT | <https://github.com/stream-utils/unpipe> |
 | use-sync-external-store | 1.7.0 | MIT | <https://github.com/react/react> |
 | vary | 1.1.2 | MIT | <https://github.com/jshttp/vary> |
@@ -304,39 +291,12 @@ These packages ship in the Mac app. The first table is every production dependen
 | wrappy | 1.0.2 | ISC | <https://github.com/npm/wrappy> |
 | zustand | 5.1.0 | MIT | <https://github.com/pmndrs/zustand> |
 
-### Bundled from devDependencies (4)
+### Bundled from devDependencies (3)
 
 | Package | Version | License | Source |
 | --- | --- | --- | --- |
-| convex | 1.46.0 | Apache-2.0 | <https://github.com/get-convex/convex-backend> |
-| react | 19.3.0 | MIT | <https://github.com/react/react> |
-| react-dom | 19.3.0 | MIT | <https://github.com/react/react> |
+| react | 19.3.1 | MIT | <https://github.com/react/react> |
+| react-dom | 19.3.1 | MIT | <https://github.com/react/react> |
 | scheduler | 0.28.0 | MIT | <https://github.com/react/react> |
-
-### Shipped in resources/backend (21)
-
-| Package | Version | License | Source |
-| --- | --- | --- | --- |
-| @auth/core | 0.41.3 | ISC | <https://github.com/nextauthjs/next-auth> |
-| @convex-dev/auth | 0.0.98 | Apache-2.0 | <https://github.com/convex/convex-auth> |
-| @oslojs/asn1 | 1.0.0 | MIT | <https://github.com/oslo-project/asn1> |
-| @oslojs/binary | 1.0.0 | MIT | <https://github.com/oslo-project/binary> |
-| @oslojs/crypto | 1.0.1 | MIT | <https://github.com/oslo-project/crypto> |
-| @oslojs/encoding | 1.1.0 | MIT | <https://github.com/oslo-project/encoding> |
-| @panva/hkdf | 1.2.1 | MIT | <https://github.com/panva/hkdf> |
-| convex | 1.46.0 | Apache-2.0 | <https://github.com/get-convex/convex-backend> |
-| cookie | 1.1.1 | MIT | <https://github.com/jshttp/cookie> |
-| esbuild | 0.27.0 | MIT | <https://github.com/evanw/esbuild> |
-| is-network-error | 1.3.2 | MIT | <https://github.com/sindresorhus/is-network-error> |
-| jose | 5.10.0 | MIT | <https://github.com/panva/jose> |
-| jwt-decode | 4.0.0 | MIT | <https://github.com/auth0/jwt-decode> |
-| lucia | 3.2.2 | MIT | <https://github.com/pilcrowOnPaper/lucia> |
-| oauth4webapi | 3.8.8 | MIT | <https://github.com/panva/oauth4webapi> |
-| path-to-regexp | 6.3.0 | MIT | <https://github.com/pillarjs/path-to-regexp> |
-| preact | 10.24.3 | MIT | <https://github.com/preactjs/preact> |
-| preact-render-to-string | 6.5.11 | MIT | <https://github.com/preactjs/preact-render-to-string> |
-| prettier | 3.9.9 | MIT | <https://github.com/prettier/prettier> |
-| server-only | 0.0.1 | MIT | <https://reactjs.org/> |
-| ws | 8.21.0 | MIT | <https://github.com/websockets/ws> |
 
 <!-- notices:end -->

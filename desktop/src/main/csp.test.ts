@@ -6,7 +6,7 @@ import { deploymentSources, rendererCsp } from './csp';
 const parse = (policy: string) => new Map(policy.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...sources]) => [name!, sources]));
 const shipped = (url: string) => parse(rendererCsp(url));
 
-const DEPLOYMENTS = ['', 'https://kepler.example.com', 'https://kepler.studiocentos.com', 'https://convex.example.com:8443/', 'http://127.0.0.1:8080', 'http://localhost:8080', 'http://[::1]:8080'];
+const DEPLOYMENTS = ['', 'https://kepler.example.com', 'https://kepler.studiocentos.com', 'https://plane.example.com:8443/', 'http://127.0.0.1:8080', 'http://localhost:8080', 'http://[::1]:8080'];
 
 /** What each directive may hold besides the deployment's own origins: a source not listed here fails. */
 const ALLOWED: Record<string, string[]> = {
@@ -26,7 +26,7 @@ const ALLOWED: Record<string, string[]> = {
 };
 
 describe('the packaged renderer’s Content-Security-Policy', () => {
-  it('reaches the Convex deployment it is on, over https and wss, and no other host', () => {
+  it('reaches the control plane it is on, over https and wss, and no other host', () => {
     const policy = shipped('https://kepler.studiocentos.com');
     expect(policy.get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https://kepler.studiocentos.com', 'wss://kepler.studiocentos.com']);
     expect(policy.get('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:']);
@@ -34,7 +34,7 @@ describe('the packaged renderer’s Content-Security-Policy', () => {
   });
 
   it('reaches a self-hosted deployment at its own host and port, and one on this computer over http and ws', () => {
-    expect(shipped('https://convex.example.com:8443/').get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https://convex.example.com:8443', 'wss://convex.example.com:8443']);
+    expect(shipped('https://plane.example.com:8443/').get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https://plane.example.com:8443', 'wss://plane.example.com:8443']);
     const local = shipped('http://127.0.0.1:3210');
     expect(local.get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'http://127.0.0.1:3210', 'ws://127.0.0.1:3210']);
     expect(local.get('img-src')).toContain('http://127.0.0.1:3210');
@@ -71,7 +71,7 @@ describe('the packaged renderer’s Content-Security-Policy', () => {
     expect(rendererCsp("https://x.example.com; script-src 'unsafe-eval'")).toBe(rendererCsp(''));
   });
 
-  it('lets the development server reach Vite’s HMR websocket and a local Convex backend', () => {
+  it('lets the development server reach Vite’s HMR websocket and a local backend', () => {
     const dev = parse(rendererCsp('', { dev: true }));
     expect(dev.get('connect-src')).toEqual(["'self'", 'blob:', 'data:', 'https:', 'wss:', 'http://127.0.0.1:*', 'ws://127.0.0.1:*', 'http://localhost:*', 'ws://localhost:*']);
     expect(dev.has('frame-ancestors')).toBe(false);
@@ -91,8 +91,7 @@ function pageSources(): string[] {
 }
 
 /**
- * Every place the page's own code opens a request (the Convex client's websocket and its debug_event post go to the
- * deployment too). A new one fails here: point it at the deployment, or move it to the main process, before adding it.
+ * Every place the page's own code opens a request goes to the control plane too. A new one fails here: point it at the control plane, or move it to the main process, before adding it.
  */
 const REQUESTS: Record<string, string> = {
   'src/renderer/src/command-center/apiClient.ts': 'fetch: the web edition’s same-origin /api/v1; desktop uses the main-process bridge',

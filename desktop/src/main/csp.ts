@@ -1,6 +1,6 @@
 // Kepler's Content-Security-Policy. A packaged build sends it as a header on every app://kepler response (appProtocol.ts),
-// built from the Convex deployment this computer is on, so the page can talk to that deployment and nothing else: the
-// model providers, integrations, voice, uploads to other hosts and a Captain PDF's preview all go through the deployment
+// built from the control plane this computer is on, so the page can talk to that control plane and nothing else: the
+// model providers, integrations, voice, uploads to other hosts and a Captain PDF's preview all go through the control plane
 // or the main process. blob: and data: let the page read files it already holds. Images and
 // media may come from any https host, because documents, Kepler Agent replies, Slack bot icons and Capy's file links
 // name hosts no list can know. The development server writes the looser development policy into index.html instead
@@ -8,7 +8,7 @@
 
 const DEV_LOCAL = ['http://127.0.0.1:*', 'ws://127.0.0.1:*', 'http://localhost:*', 'ws://localhost:*'];
 
-/** The origins of the deployment at `url`: http(s) for uploads and the storage links, ws(s) for the Convex client. None for anything else. A self-hosted one on this computer is plain http and ws (session.ts allows that only on loopback), which img-src and media-src name on their own. */
+/** The origins of the deployment at `url`: http(s) for uploads and the storage links, ws(s) for its client. None for anything else. A self-hosted one on this computer is plain http and ws (session.ts allows that only on loopback), which img-src and media-src name on their own. */
 export function deploymentSources(url: string): string[] {
   let u: URL;
   try {

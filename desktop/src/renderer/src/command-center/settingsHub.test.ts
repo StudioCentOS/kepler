@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsHubView, type SettingsHubTab } from './views/SettingsHubView';
 
-// The views below rely on the connected store and Convex; stub what Settings itself reads.
+// Stub what Settings itself reads.
 vi.mock('../../shared/integrations', async (original) => ({
   ...(await original<typeof import('../../shared/integrations')>()),
   getIntegrationsSource: () => null,

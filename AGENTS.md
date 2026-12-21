@@ -11,7 +11,7 @@ Three ways to lose work or leak it:
 
 - The repository is public: no credentials, personal data, host names, addresses, client names or
   internal notes in code, commits, pull requests or documents. Name a secret by its variable only.
-- Never touch another session's worktree (`git worktree list`), and never push to `main` or `dev`: both change only by pull request. Work branches target `dev`; `main` holds released code ([decision 0027](docs/decisions/0027-main-and-dev.md)).
+- Never touch another agent's copy, and never push to `main`: it changes only by the release pull request. Work goes to `dev` from your own clone, with no branch of its own ([decision 0028](docs/decisions/0028-one-working-branch.md)).
 - Never stop or restart a running instance, and never run a migration against one, without being
   asked. A migration follows [decision 0019](docs/decisions/0019-migrations-gate.md).
 
@@ -29,7 +29,7 @@ Three ways to lose work or leak it:
   in a document and on a broken link.
 - New endpoints are written in Rust. The Node server in `desktop/server.ts` only receives fixes, and a
   route that moves to Rust is deleted from Node in the same change.
-- One branch and one worktree per piece of work, one pull request per delivery.
+- One clone of `dev` per agent, reused: commit only your files, `git pull --rebase`, push to `dev`. No work branch and no worktree.
 - A test counts only if it fails without the change.
 - A change to the interface is checked in a real browser, desktop and phone width, with no console
   errors.
