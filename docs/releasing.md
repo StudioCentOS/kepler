@@ -19,7 +19,7 @@ packages before tagging.
 `package.json` at the root owns the number. Two files follow it: `desktop/package.json` and `Cargo.toml` (`[workspace.package]`).
 
 ```
-node scripts/version.mjs            # print the four numbers, exit 1 when they disagree
+node scripts/version.mjs            # print the numbers, exit 1 when they disagree
 node scripts/version.mjs --set 0.2.0
 ```
 
@@ -28,7 +28,7 @@ CI runs the check in the Web job, so a pull request that changes one manifest an
 ## Cutting a release
 
 1. Merge everything on `dev` and wait for CI to be green on that commit. CI includes the dependency vulnerability gate (`scripts/osv-scan.mjs`); a risk accepted on purpose is listed with its reason in `.osv-accepted.json`.
-2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0` followed by `cargo update -w --offline` (so `Cargo.lock` carries the number too), and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree.
+2. Raise the number in one pull request, `node scripts/version.mjs --set 0.2.0` followed by `cargo update -w --offline` (so `Cargo.lock` carries the number too), and merge it. The number lives in three files: the root `package.json` owns it, `desktop/package.json` and the workspace `Cargo.toml` follow, and `node scripts/version.mjs` fails when they disagree or when a crate in `Cargo.lock` carries another number.
 3. Move the `Unreleased` entries of `CHANGELOG.md` under the new version and date.
 4. Open one pull request from `dev` to `main` and merge it with a merge commit when CI is green. Tag that merge commit on `main` and push the tag. `git tag v0.2.0 <sha> && git push origin v0.2.0`. Only the maintainer tags.
 5. The CircleCI `release` job builds the Linux packages, checks them, writes `SHA256SUMS` and an SPDX software bill of materials (`kepler-sbom.spdx.json`) and stores them as artifacts. Stage the draft from a machine signed in to `circleci` and `gh`: `sh scripts/release-stage.sh v0.2.0 <job-id>`. It downloads the artifacts, refuses them unless they were built from the tag's commit and match `SHA256SUMS`, and creates a draft release named after the tag. Without Actions there is no build attestation: the in-app updater accepts only an attested AppImage, so it refuses these builds, while `scripts/install.sh` checks `SHA256SUMS` and installs them.
