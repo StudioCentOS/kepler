@@ -273,9 +273,23 @@ review    second model reads the diff</code></pre>
 <section class="section alt" id="run" aria-labelledby="run-title">
   <div class="wrap">
     <div class="section-head">
-      <p class="kicker">Run it locally</p>
-      <h2 id="run-title">Three commands to a live workspace</h2>
-      <p class="section-lead">You need a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26, and Docker for PostgreSQL 16.</p>
+      <p class="kicker">Install or run it</p>
+      <h2 id="run-title">One command to install, three to build</h2>
+      <p class="section-lead">Install the desktop app with one command, or run the whole stack from source: a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26, and Docker for PostgreSQL 16.</p>
+    </div>
+    <div class="run-card run-install">
+      <div class="run-head"><h3>Only want the app? One command, Linux x86_64</h3></div>
+      <div class="code-wrap">
+        <div class="copyable">
+          <button class="copy-button" type="button" command="--copy" commandfor="code-install" aria-label="Copy the install command">
+            <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+            <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+          </button>
+          <span class="copy-tip" role="status"></span>
+        </div>
+<pre><code id="code-install">curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.sh | sh</code></pre>
+      </div>
+      <p class="note">It downloads the latest release, checks it against the published SHA256SUMS and installs it under <code>~/.local</code>, with no sudo. Nothing is written if the checksum differs.</p>
     </div>
     <div class="run-grid">
       <div class="run-card">

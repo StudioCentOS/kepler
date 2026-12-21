@@ -66,6 +66,19 @@ away.
 The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,439
 KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS today.
 
+## Install
+
+The desktop app, on Linux x86_64, with one command and no sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.sh | sh
+```
+
+[`scripts/install.sh`](scripts/install.sh) downloads the AppImage of the latest release (or the one in
+`KEPLER_VERSION`), checks it against the release's `SHA256SUMS`, and puts it in `~/.local/opt/kepler` with a
+`kepler-desktop` command in `~/.local/bin`. Nothing is written when the checksum differs.
+`sh scripts/install.test.sh` tests it against a fake release.
+
 ## Run it
 
 You need a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26 (the lockfile is written by pnpm 12), and Docker for PostgreSQL 16.
