@@ -2172,7 +2172,7 @@ export function MissionControlView({
       machineId={machineId}
       onChangeMachineId={setMachineId}
       projects={projects}
-      projectId={composerProjectId([activePlan?.projectId, repositories.find((r) => r.id === dockRepoId)?.projectId, dockProjectId, adaptiveContext.currentProject?.id, effectiveFocusedProjectId, activeProjects[0]?.id])}
+      projectId={chatProjectId}
       onSelectProject={handleSelectProjectContext}
       onOpenFolder={canManage ? (path) => void openFolder(path) : undefined}
       selectedVerticalId={selectedVerticalId}
@@ -2379,6 +2379,10 @@ export function MissionControlView({
     activeWorkflow,
     activeSession,
   });
+  // The composer, the thread and its plan cards act on one project: the one the composer shows. The thread
+  // read only the sidebar's current project, so a plan launched before pressing a project in the sidebar
+  // (always the case on a phone, where the sidebar is closed) was refused with "Choose a project".
+  const chatProjectId = composerProjectId([activePlan?.projectId, repositories.find((r) => r.id === dockRepoId)?.projectId, dockProjectId, adaptiveContext.currentProject?.id, effectiveFocusedProjectId, activeProjects[0]?.id]);
 
   const handleSelectProjectContext = (projectId: string | null) => {
     onSelectProject(projectId);
@@ -2994,7 +2998,7 @@ export function MissionControlView({
                         liveSwarmMessages={liveSwarmMessages}
                   liveDispatch={liveDispatch}
                         streamError={streamError}
-                        projectId={adaptiveContext.currentProject?.id}
+                        projectId={chatProjectId || undefined}
                         agents={agents.length > 0 ? agents : herdrAgents}
                         verticals={verticals}
                         modelRoutes={modelRoutes}

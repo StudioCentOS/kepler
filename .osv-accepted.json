@@ -33,5 +33,10 @@
     "id": "*",
     "package": "minimatch",
     "reason": "Same build tooling chain as tar. Not part of the shipped app."
+  },
+  {
+    "id": "GHSA-rwwr-mcmf-whxp",
+    "package": "plist",
+    "reason": "Build tool only: electron-builder reads binary property lists through @electron/osx-sign when it signs a macOS app. Kepler builds Linux packages only and never runs that code, and the fix is plist 5, a major version @electron/osx-sign does not take yet. Revisit when electron-builder moves to plist 5."
   }
 ]

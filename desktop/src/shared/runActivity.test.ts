@@ -40,6 +40,16 @@ describe('runActivityLine', () => {
     expect(started?.title).toBe('Worker started');
     expect(started?.detail).toBe('4f21c8a0 · worker-a');
 
+    // A second attempt of the same worker is a retry, not a second worker.
+    const retried = runActivityLine({
+      id: 5,
+      kind: 'swarm_event',
+      agent: 'worker-a',
+      payload: { type: 'task_started', task_id: TASK, attempt: 2 },
+    });
+    expect(retried?.title).toBe('Worker retried');
+    expect(retried?.detail).toBe('4f21c8a0 · worker-a · attempt 2');
+
     for (const type of ['wave_started', 'finished', 'task_finished']) {
       expect(runActivityLine({ id: 4, kind: 'swarm_event', payload: { type } })).toBeNull();
     }

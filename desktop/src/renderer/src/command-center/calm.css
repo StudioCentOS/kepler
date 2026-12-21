@@ -282,6 +282,14 @@
 
 .cc-root .kp-decision-foot .kp-ag-launch:hover { background: var(--cc-accent-hover); }
 
+/* A refused launch: its reason takes the whole row above the buttons, in the failure colour. */
+.kp-decision-foot p.kp-decision-refused {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cc-danger);
+  overflow-wrap: anywhere;
+}
+
 .kp-decision-secondary {
   min-height: 40px;
   padding: 0 18px;

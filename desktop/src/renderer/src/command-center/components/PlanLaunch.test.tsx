@@ -57,3 +57,15 @@ it('waits for the click when the owner only asked for a plan', async () => {
   await settle();
   expect(launchPlan).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the reason on the card when the launch is refused, and clears it on the next try', async () => {
+  launchPlan.mockRejectedValueOnce(new Error('Attach a local folder to this project before launching workers.'));
+  render(false);
+  act(() => host.querySelector('button')!.click());
+  await settle();
+  const alert = host.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain('Attach a local folder to this project before launching workers.');
+  act(() => host.querySelector('button')!.click());
+  await settle();
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
