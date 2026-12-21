@@ -9,7 +9,7 @@ Only the latest release line is supported.
 
 Use GitHub private vulnerability reporting:
 
-<https://github.com/StudioCentOS/kepler/security/advisories/new>
+<https://github.com/autcir/kepler/security/advisories/new>
 
 Do not open a public issue, and do not include tokens, personal data or private repository
 contents in a report. You will get an acknowledgement, a severity assessment and a remediation

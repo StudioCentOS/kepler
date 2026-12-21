@@ -62,7 +62,7 @@ export function workspaceToolsRouter(currentVersion = '', autoInstallSupported =
     if (!current || process.platform !== 'linux' || process.arch !== 'x64') {
       throw new Error('The update check is available in Linux x86_64 builds.');
     }
-    const response = await fetch('https://api.github.com/repos/StudioCentOS/kepler/releases?per_page=30', {
+    const response = await fetch('https://api.github.com/repos/autcir/kepler/releases?per_page=30', {
       headers: { Accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status} while checking releases.`);
@@ -80,7 +80,7 @@ export function workspaceToolsRouter(currentVersion = '', autoInstallSupported =
     }).sort((a, b) => compareReleaseVersions(b.comparable, a.comparable));
     const first = candidates[0];
     const update = first && compareReleaseVersions(first.comparable, current) > 0
-      ? { version: first.version, url: `https://github.com/StudioCentOS/kepler/releases/tag/v${first.version}`, verifiedInstallationAvailable: first.immutable } : undefined;
+      ? { version: first.version, url: `https://github.com/autcir/kepler/releases/tag/v${first.version}`, verifiedInstallationAvailable: first.immutable } : undefined;
     res.json({ current: currentVersion, autoInstallSupported, update });
   });
 
