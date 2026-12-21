@@ -14,7 +14,6 @@ import {
   Folder,
   FolderOpen,
   Inbox,
-  MoreHorizontal,
   GitFork,
   LayoutGrid,
   ListChecks,
@@ -463,7 +462,7 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
+            className={`kp-nav-item ${isNavActive('inbox') ? 'active' : ''}`}
             onClick={() => onNavigateView('inbox', 'queue')}
             aria-label={attentionCount > 0 ? `Inbox, ${attentionCount} waiting for you` : 'Inbox'}
             title="Inbox"
@@ -488,6 +487,33 @@ export function KeplerLeftSidebar({
             title="Cloud"
           >
             <Cloud size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('automations')}
+            aria-label="Automations"
+            title="Automations"
+          >
+            <Clock size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`kp-nav-item ${isNavActive('board') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('board')}
+            aria-label="Task board"
+            title="Task board"
+          >
+            <Columns3 size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`kp-nav-item ${isNavActive('plugins') ? 'active' : ''}`}
+            onClick={() => onSetCenterMode('plugins')}
+            aria-label="Market"
+            title="Market"
+          >
+            <LayoutGrid size={16} aria-hidden="true" />
           </button>
         </nav>
 
@@ -938,47 +964,39 @@ export function KeplerLeftSidebar({
             <span className="kp-ag-nav-row-label">Cloud</span>
           </span>
         </button>
-        <details className="kp-ag-more">
-          <summary className="kp-ag-nav-row">
-            <span className="kp-ag-nav-row-left">
-              <MoreHorizontal size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">More</span>
-            </span>
-          </summary>
-          <button
-            type="button"
-            className="kp-ag-nav-row"
-            onClick={() => onSetCenterMode('automations')}
-            title="Automations: work that starts on its own"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Clock size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Automations</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('board')}
-            title="Task board: kanban cards for every project and team"
-          >
-            <span className="kp-ag-nav-row-left">
-              <Columns3 size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Task board</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${isNavActive('plugins') ? 'active' : ''}`}
-            onClick={() => onSetCenterMode('plugins')}
-            title="Market: agents, plugins, runs and teams"
-          >
-            <span className="kp-ag-nav-row-left">
-              <LayoutGrid size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Market</span>
-            </span>
-          </button>
-        </details>
+        <button
+          type="button"
+          className={`kp-ag-nav-row ${isNavActive('automations') ? 'active' : ''}`}
+          onClick={() => onSetCenterMode('automations')}
+          title="Automations: work that starts on its own"
+        >
+          <span className="kp-ag-nav-row-left">
+            <Clock size={15} aria-hidden="true" />
+            <span className="kp-ag-nav-row-label">Automations</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`kp-ag-nav-row ${isNavActive('board') ? 'active' : ''}`}
+          onClick={() => onSetCenterMode('board')}
+          title="Task board: kanban cards for every project and team"
+        >
+          <span className="kp-ag-nav-row-left">
+            <Columns3 size={15} aria-hidden="true" />
+            <span className="kp-ag-nav-row-label">Task board</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`kp-ag-nav-row ${isNavActive('plugins') ? 'active' : ''}`}
+          onClick={() => onSetCenterMode('plugins')}
+          title="Market: agents, plugins, runs and teams"
+        >
+          <span className="kp-ag-nav-row-left">
+            <LayoutGrid size={15} aria-hidden="true" />
+            <span className="kp-ag-nav-row-label">Market</span>
+          </span>
+        </button>
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('settings') ? 'active' : ''}`}
