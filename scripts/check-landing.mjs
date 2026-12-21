@@ -126,7 +126,7 @@ if (css && existsSync(join(site, css.replace(/^\//, '')))) {
 }
 
 // GitHub links must point at real repository paths.
-for (const match of html.matchAll(/href="https:\/\/github\.com\/StudioCentOS\/kepler\/(?:blob|tree)\/main\/([^"#?]+)"/g)) {
+for (const match of html.matchAll(/href="https:\/\/github\.com\/autcir\/kepler\/(?:blob|tree)\/main\/([^"#?]+)"/g)) {
   const repoPath = decode(match[1]).replace(/\/$/, '');
   check(existsSync(join(root, repoPath)), `index.html: GitHub link path does not exist in repo: ${repoPath}`);
 }

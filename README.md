@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/StudioCentOS/kepler/releases/latest"><b>Releases</b></a>
+  <a href="https://github.com/autcir/kepler/releases/latest"><b>Releases</b></a>
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp;

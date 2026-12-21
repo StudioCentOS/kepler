@@ -65,7 +65,7 @@
           <li><a href="#architecture">Architecture</a></li>
           <li><a href="#run">Run it</a></li>
           <li><a href="#docs">Docs</a></li>
-          <li><a class="menu-github" href="https://github.com/StudioCentOS/kepler" rel="noopener">
+          <li><a class="menu-github" href="https://github.com/autcir/kepler" rel="noopener">
             <svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a></li>
           <li><a class="btn primary menu-cta" href="/app/">Open Kepler</a></li>
         </ul>
@@ -84,7 +84,7 @@
       <p class="lede">Describe a change. Kepler writes the orders, runs each one in its own git worktree, and has a second model review the diff. Nothing merges without you.</p>
       <div class="actions">
         <a class="btn primary" href="/app/">Open Kepler<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener">View the source</a>
+        <a class="btn ghost" href="https://github.com/autcir/kepler" rel="noopener">View the source</a>
       </div>
       <ul class="proof" aria-label="Key facts">
         <li><strong>0.02 s</strong><span>control plane ready</span></li>
@@ -285,7 +285,7 @@ KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</cod
       </div>
     </div>
     <p class="note">The first visit creates the owner account. The orchestrator talks to one OpenAI-compatible endpoint: set <code>KEPLER_MODEL_BASE_URL</code> and <code>KEPLER_MODEL</code>, plus <code>KEPLER_MODEL_API_KEY</code> when the provider needs one. Without them, sending a message answers 501 instead of inventing a reply.</p>
-    <p class="more-link"><a href="https://github.com/StudioCentOS/kepler#run-it" rel="noopener">Full setup, push notifications and sign-in options<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
+    <p class="more-link"><a href="https://github.com/autcir/kepler#run-it" rel="noopener">Full setup, push notifications and sign-in options<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
   </div>
 </section>
 
@@ -297,15 +297,15 @@ KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</cod
       <p class="section-lead">Architecture, settled decisions and the API contract live beside the code, not in a slide deck.</p>
     </div>
     <ul class="docs-grid">
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/ARCHITECTURE.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Architecture</strong><em>Processes, crates, data flow and invariants</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/GLOSSARY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Glossary</strong><em>The words used in code, reports and commits</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/tree/main/docs/decisions" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Decisions</strong><em>27 records of questions already settled</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/contracts/openapi.json" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>API contract</strong><em>OpenAPI generated from the Rust handlers</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/provider-registry.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Provider registry</strong><em>External APIs, commercial-use guard, terms check</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/osv-scanning.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>OSV scanning</strong><em>Lockfile advisories for Cargo and pnpm</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/CONTRIBUTING.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-nodes"/></svg></span><span><strong>Contributing</strong><em>Definition of done, contract workflow, conventions</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/docs/releasing.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg></span><span><strong>Releasing</strong><em>How versions and desktop packages ship</em></span></a></li>
-      <li><a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>Security</strong><em>How to report a vulnerability</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/ARCHITECTURE.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Architecture</strong><em>Processes, crates, data flow and invariants</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/GLOSSARY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Glossary</strong><em>The words used in code, reports and commits</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/tree/main/docs/decisions" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></span><span><strong>Decisions</strong><em>27 records of questions already settled</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/contracts/openapi.json" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>API contract</strong><em>OpenAPI generated from the Rust handlers</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/docs/provider-registry.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg></span><span><strong>Provider registry</strong><em>External APIs, commercial-use guard, terms check</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/docs/osv-scanning.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>OSV scanning</strong><em>Lockfile advisories for Cargo and pnpm</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/CONTRIBUTING.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-nodes"/></svg></span><span><strong>Contributing</strong><em>Definition of done, contract workflow, conventions</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/docs/releasing.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg></span><span><strong>Releasing</strong><em>How versions and desktop packages ship</em></span></a></li>
+      <li><a href="https://github.com/autcir/kepler/blob/main/SECURITY.md" rel="noopener"><span class="doc-icon"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg></span><span><strong>Security</strong><em>How to report a vulnerability</em></span></a></li>
     </ul>
   </div>
 </section>
@@ -318,7 +318,7 @@ KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</cod
     </div>
     <div class="actions">
       <a class="btn primary" href="/app/">Open Kepler<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      <a class="btn ghost" href="https://github.com/StudioCentOS/kepler" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
+      <a class="btn ghost" href="https://github.com/autcir/kepler" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
     </div>
   </div>
 </section>
@@ -331,7 +331,7 @@ KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1</cod
       <img src="/landing/logo.svg" alt="" width="26" height="26">
       <span>Kepler</span>
     </a>
-    <p>Kepler is Apache-2.0 and in beta. <a href="https://github.com/StudioCentOS/kepler" rel="noopener">Source</a> · <a href="https://github.com/StudioCentOS/kepler/blob/main/SECURITY.md" rel="noopener">Security</a></p>
+    <p>Kepler is Apache-2.0 and in beta. <a href="https://github.com/autcir/kepler" rel="noopener">Source</a> · <a href="https://github.com/autcir/kepler/blob/main/SECURITY.md" rel="noopener">Security</a></p>
     <p class="credit">ASCII animations by <a href="https://ascii.rest" rel="noopener">ascii.rest</a> (MIT), bundled with this page.</p>
     <p class="credit">Built by <a href="https://studiocentos.com" target="_blank" rel="noopener">StudioCentOS</a></p>
   </div>
