@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 chrono.workspace = true
-petgraph = "0.7"
+petgraph = "0.8"
 serde.workspace = true
 thiserror.workspace = true
 tree-sitter = "0.25"
