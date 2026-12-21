@@ -6,6 +6,12 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Fixed
+
+- A refused launch keeps its reason on the plan card ("The workers did not start: …") until the next try, instead of a toast that disappears while the card looks untouched.
+- A worker's second attempt reads "Worker retried · attempt 2" in the run activity, instead of a second "Worker started" line.
+- A failed worker reads "exit code 127", not the `Some(127)` of the Rust debug format.
+
 ## 0.5.0 - 2026-12-21
 
 ### Added
