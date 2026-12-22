@@ -420,36 +420,23 @@ pub(crate) async fn begin_turn(
         ),
         None => conversation_id.clone(),
     };
-    let lead_at_work = lead
-        && matches!(backend, Backend::Claude { .. })
-        && match payload.project_id {
-            Some(project_id) => {
-                direct::repository_root(&state.db, context.organization.id, project_id)
-                    .await
-                    .is_some()
-            }
-            None => false,
-        };
     // A direct conversation: the CLI itself answers, with its own tools, in its copy of the
     // project on the working branch. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
-    // runs with its team, so the owner never chooses between the two.
-    let direct = if payload.direct || lead_at_work {
-        if !matches!(backend, Backend::Claude { .. }) {
-            return Err(ApiError::validation(
-                "Direct conversation is available for Claude Code for now.",
-            ));
+    // runs with its team, so the owner never chooses between the two. A project with no folder here has
+    // nothing to work in: the Orchestrator answers there without tools, and still writes to the leads.
+    let claude = matches!(backend, Backend::Claude { .. });
+    if payload.direct && !claude {
+        return Err(ApiError::validation(
+            "Direct conversation is available for Claude Code for now.",
+        ));
+    }
+    let attached = match payload.project_id {
+        Some(project_id) if payload.direct || (lead && claude) => {
+            direct::repository_root(&state.db, context.organization.id, project_id).await
         }
-        let attached = match payload.project_id {
-            Some(project_id) => {
-                direct::repository_root(&state.db, context.organization.id, project_id).await
-            }
-            None => None,
-        };
-        let (Some(root), Some(conversation)) = (&attached, &conversation_id) else {
-            return Err(ApiError::validation(
-                "A direct conversation needs a project with a folder on this machine.",
-            ));
-        };
+        _ => None,
+    };
+    let direct = if let (Some(root), Some(conversation)) = (&attached, &conversation_id) {
         let folder = direct::working_copy(root, conversation)
             .await
             .map_err(ApiError::validation)?;

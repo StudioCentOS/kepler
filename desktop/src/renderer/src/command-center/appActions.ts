@@ -113,6 +113,7 @@ export function readAction(json: string): AppAction | null {
 const SERVER_KINDS: readonly string[] = [
   'stop_workers',
   'tell_lead',
+  'ask_owner',
   'merge_branch',
   'discard_branch',
   'approve',

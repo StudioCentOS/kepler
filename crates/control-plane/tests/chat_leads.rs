@@ -46,7 +46,9 @@ impl Server {
 
     async fn ask(&self, session: &str, project: &str, prompt: &str) {
         let body = json!({
-            "prompt": prompt, "sessionId": session, "projectId": project, "modelId": "claude:haiku"
+            "prompt": prompt, "sessionId": session, "projectId": project, "modelId": "claude:haiku",
+            // What the page sends, also for a project with no folder on this machine.
+            "direct": true
         });
         let answer = self.post("/api/v1/brain/stream", body).await;
         let _ = answer.text().await;

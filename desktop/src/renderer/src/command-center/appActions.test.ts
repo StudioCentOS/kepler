@@ -104,7 +104,7 @@ test('moving, deleting and stopping are read, and a delete waits for the owner',
   expect(describeAction(remove!)).toBe('Delete the card “Fix login” from the Task board of shop');
   // The server runs these for every client: the window neither reads nor shows them as plain JSON.
   expect(readAction('{"do":"stop_workers","project":"shop"}')).toBeNull();
-  const split = splitActions('Stopping.\nACTION: {"do":"stop_workers","project":"shop"}\nACTION: {"do":"merge_branch","project":"shop","branch":"work/a/b"}\nDone.');
+  const split = splitActions('Stopping.\nACTION: {"do":"stop_workers","project":"shop"}\nACTION: {"do":"merge_branch","project":"shop","branch":"work/a/b"}\nACTION: {"do":"tell_lead","project":"shop","text":"Fix it"}\nACTION: {"do":"ask_owner","about":"release","title":"Ship"}\nDone.');
   expect(split.actions).toEqual([]);
   expect(split.body).toBe('Stopping.\nDone.');
 });
