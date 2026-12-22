@@ -96,4 +96,22 @@ describe('left sidebar', () => {
     }
     expect(html).not.toContain('Orchestrator chat');
   });
+
+  it('puts under a project who works in it and its chats, and the line of agents only when somebody waits', () => {
+    const chat = (id: string) => ({ id, kind: 'chat' as const, title: `Chat ${id}`, status: '', subtitle: '', timestamp: '2026-12-22T10:00:00Z' });
+    const worker = { kind: 'worker' as const, label: 'Fix `greet`', projectId: 'p1', since: '2026-12-22T10:00:00Z' };
+    const over = {
+      projects: [{ id: 'p1', name: 'Alpha', status: 'active' }] as unknown as KeplerLeftSidebarProps['projects'],
+      workspaceGroups: [{ id: 'g1', name: 'Alpha', projectId: 'p1', missions: ['1', '2', '3', '4'].map(chat) }],
+      agentPlaces: { limit: 3, busy: 1, working: [worker], waiting: [] },
+    };
+    const html = render(over);
+    const under = html.slice(html.indexOf('kp-ag-ws-work'));
+    expect(under).toContain('Fix greet');
+    expect(under).toContain('Chat 3');
+    expect(under).not.toContain('Chat 4');
+    expect(under).toContain('Show all 4');
+    expect(html).not.toContain('kp-places');
+    expect(render({ ...over, agentPlaces: { ...over.agentPlaces, waiting: [worker] } })).toContain('kp-places');
+  });
 });

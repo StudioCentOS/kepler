@@ -51,11 +51,11 @@ import {
 } from '../apiClient';
 import { TurnWhyPanel } from './TurnWhyPanel';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
+import { planAttempts } from '../planAttempts';
 import { PlanDecisionCard } from './PlanDecisionCard';
 import { PlanCompare } from './PlanCompare';
 import { ServerActionCard } from './ServerActionCard';
 import { ResultActions } from './ResultActions';
-import { TaskProgressHeader } from './TaskProgressHeader';
 import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
@@ -540,12 +540,32 @@ export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
   // The worker succeeded and the reviewer refused: its reasons are why the task failed.
   const refused = summary.split('; review notes: ')[1];
-  if (task.status === 'failed' && refused) return refused.split('; not proven: ')[0]!;
-  if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
+  if (task.status === 'failed') return (refused ?? summary).split('; not proven: ')[0]!.split('; exit_code=')[0]!.replace(/^failed: /, '');
   // A finished branch is shown by the card with the buttons for it, not repeated here; a report
   // has no branch, so its answer is the result.
   const at = summary.indexOf(REPORT_MARK);
   return task.status === 'done' && at >= 0 ? summary.slice(at + REPORT_MARK.length) : '';
+}
+
+/** A message of the owner. A long one, such as pasted code, shows its start and opens on request. */
+export function UserText({ text }: { text: string }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 900 || text.split('\n').length > 10;
+  return (
+    <>
+      <p className="kp-ag-user-text" data-cut={(long && !open) || undefined}>{text}</p>
+      {long && (
+        <button type="button" className="kp-ag-user-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Where the tasks a plan launched are remembered. */
+function planKey(turnId: string | undefined, artifactId: string): string {
+  return `kp-plan:${turnId ?? ''}:${artifactId}`;
 }
 
 function readLaunched(key: string): LaunchedTask[] {
@@ -711,6 +731,7 @@ export function ArtifactCard({
   onOpenFile,
   onToast,
   autoLaunch = false,
+  attempt,
 }: {
   artifact: ClientBrainArtifact;
   verticals: EngineeringVertical[];
@@ -719,6 +740,8 @@ export function ArtifactCard({
   turnId?: string;
   /** The owner asked in chat to do the work now: the plan starts without a click. */
   autoLaunch?: boolean;
+  /** Which run of the same files this plan is, in this conversation. */
+  attempt?: { number: number; of: number };
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
   onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
@@ -743,7 +766,7 @@ export function ArtifactCard({
     lineText: string;
   } | null>(null);
   const [launched, setLaunched] = useLaunchedTasks(
-    `kp-plan:${turnId ?? ''}:${artifact.id}`,
+    planKey(turnId, artifact.id),
     (artifact.tasks ?? []).map((task) => ({ ...task, status: 'running' })),
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
@@ -802,13 +825,13 @@ export function ArtifactCard({
     const comparing = launched.some((task) => task.model);
     return (
       <>
-        <TaskProgressHeader tasks={launched} />
         {comparing && <CompareResults tasks={launched} projectId={projectId} />}
         {!comparing && <PlanDecisionCard
           orders={artifact.orders}
           verticals={verticals}
-          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t), unproven: taskUnproven(t) }))}
+          progress={launched.map((t) => ({ taskId: t.taskId, status: t.status, outcome: taskOutcome(t), branch: taskBranch(t), unproven: taskUnproven(t) }))}
           runId={runId}
+          attempt={attempt}
           projectId={projectId}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
           action={
@@ -1657,6 +1680,17 @@ export function AntigravityThreadView({
     }
   }
 
+  const attempts = planAttempts(
+    turns.flatMap((turn) =>
+      turn.artifacts
+        .filter((art) => art.kind === 'plan' && art.orders?.length)
+        .map((art) => {
+          const key = planKey(turn.id, art.id);
+          return { key, orders: art.orders ?? [], states: readLaunched(key).map((task) => task.status) };
+        }),
+    ),
+  );
+
   if (loading && turns.length === 0 && !streaming) {
     return <ViewSkeleton shape="thread" label="Loading conversation" />;
   }
@@ -1672,7 +1706,7 @@ export function AntigravityThreadView({
           >
             {turn.role === 'user' ? (
               <div className="kp-ag-user-msg">
-                <p className="kp-ag-user-text">{turn.content}</p>
+                <UserText text={turn.content} />
                 {turn.attachments && turn.attachments.length > 0 && (
                   <div className="kp-ag-attach-row">
                     {turn.attachments.map((att, i) => (
@@ -1749,6 +1783,7 @@ export function AntigravityThreadView({
                     projectId={projectId}
                     sessionId={sessionId}
                     turnId={turn.id}
+                    attempt={attempts.get(planKey(turn.id, art.id))}
                     autoLaunch={isFreshTurn(turn.createdAt) && splitActions(turn.content).actions.some((action) => action.do === 'launch')}
                     onDispatchStepToHerdr={onDispatchStepToHerdr}
                     onSteerWithComment={onSteerWithComment}

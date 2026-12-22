@@ -140,6 +140,14 @@ export interface KeplerLeftSidebarProps {
   onLogout?: () => void;
 }
 
+/** Chats a project shows before "Show all". */
+const CHATS_SHOWN = 3;
+
+/** The goal of a worker without the marks of code. */
+function plainWork(label: string): string {
+  return label.replaceAll('`', '');
+}
+
 export function KeplerLeftSidebar({
   open,
   width,
@@ -200,6 +208,7 @@ export function KeplerLeftSidebar({
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [projectRenameDraft, setProjectRenameDraft] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [allChats, setAllChats] = useState<Record<string, boolean>>({});
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
 
@@ -224,6 +233,8 @@ export function KeplerLeftSidebar({
     const seen = new Set<string>();
     const list: WorkspaceMissionItem[] = [];
     for (const g of workspaceGroups) {
+      // The chats of a project are under it.
+      if (g.projectId) continue;
       for (const m of g.missions) {
         if (m.kind === 'chat' && pinnedSessionIds?.has(m.id)) continue;
         const key = `${m.kind}:${m.id}`;
@@ -525,7 +536,7 @@ export function KeplerLeftSidebar({
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
-          {agentPlaces && (
+          {agentPlaces && agentPlaces.waiting.length > 0 && (
             <button
               type="button"
               className="kp-nav-item"
@@ -534,7 +545,7 @@ export function KeplerLeftSidebar({
               title={`Agents: ${placesLabel(agentPlaces)}`}
             >
               <Users size={16} aria-hidden="true" />
-              {agentPlaces.waiting.length > 0 && <span className="kp-nav-dot" aria-hidden="true" />}
+              <span className="kp-nav-dot" aria-hidden="true" />
             </button>
           )}
           <button
@@ -550,6 +561,41 @@ export function KeplerLeftSidebar({
       </aside>
     );
   }
+
+  /** Who works in the project now, then its latest chats. */
+  const renderProjectWork = (group: WorkspaceGroup): ReactElement | null => {
+    const working = (agentPlaces?.working ?? []).filter((item) => item.kind !== 'chat' && group.projectId && item.projectId === group.projectId);
+    const chats = group.missions.filter((item) => item.kind === 'chat');
+    const all = Boolean(allChats[group.id]);
+    const shown = all ? chats : chats.slice(0, CHATS_SHOWN);
+    if (working.length === 0 && chats.length === 0) return null;
+    return (
+      <div className="kp-ag-ws-work">
+        {working.map((item) => (
+          <button
+            key={`${item.kind}-${item.reference ?? item.label}-${item.since}`}
+            type="button"
+            className="kp-ag-conv-row kp-ag-at-work"
+            title={item.label}
+            onClick={() => {
+              const chat = projectChatTarget(group);
+              if (chat) onOpenMission(chat.kind, chat.id);
+            }}
+          >
+            <AttentionGlyph state="working" label="Working" />
+            <span className="kp-ag-truncate">{plainWork(item.label)}</span>
+            <span className="kp-ag-conv-meta">{item.kind === 'review' ? 'Review' : item.kind === 'worker' ? 'Worker' : 'Agent'}</span>
+          </button>
+        ))}
+        {shown.map((item) => renderConversationRow(item, 'project'))}
+        {chats.length > CHATS_SHOWN && (
+          <button type="button" className="kp-ag-conv-row kp-ag-all-chats" onClick={() => setAllChats((prev) => ({ ...prev, [group.id]: !all }))}>
+            {all ? 'Show less' : `Show all ${chats.length}`}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const renderProjectGroup = (group: WorkspaceGroup) => {
     const groupKey = group.projectId || group.id;
@@ -604,10 +650,7 @@ export function KeplerLeftSidebar({
                 if (chat) onOpenMission(chat.kind, chat.id);
                 else onStartNewMission(group.projectId, group.repositoryId);
               }}
-              onDoubleClick={() => {
-                if (group.projectId) onOpenProjectSpace(group.projectId);
-              }}
-              title={`Open the chat of ${group.name} (double-click to open settings)`}
+              title={`Open the chat of ${group.name}`}
             >
               {isCollapsed ? (
                 <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
@@ -638,14 +681,12 @@ export function KeplerLeftSidebar({
             <button
               type="button"
               className="kp-ag-ws-plus"
-              title={`Open ${group.name} workspace details`}
-              aria-label={`Open ${group.name} workspace details`}
-              onClick={() => {
-                if (group.projectId) onOpenProjectSpace(group.projectId);
-                else toggleWs();
-              }}
+              title={isCollapsed ? `Show the chats of ${group.name}` : `Hide the chats of ${group.name}`}
+              aria-label={isCollapsed ? `Show the chats of ${group.name}` : `Hide the chats of ${group.name}`}
+              aria-expanded={!isCollapsed}
+              onClick={toggleWs}
             >
-              <ChevronRight size={12} aria-hidden="true" />
+              {isCollapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
             </button>
             <button
               type="button"
@@ -658,6 +699,7 @@ export function KeplerLeftSidebar({
             </button>
           </div>
         </div>
+        {!isCollapsed && !isArchived && renderProjectWork(group)}
         {menuOpen && group.projectId && (
           <div
             className="kp-conv-popover kp-project-popover"
@@ -674,7 +716,7 @@ export function KeplerLeftSidebar({
               }}
             >
               <FolderOpen size={13} aria-hidden="true" />
-              <span>Open project</span>
+              <span>Project settings</span>
             </button>
             {onOpenLead && !isArchived && (
               <button
@@ -962,7 +1004,7 @@ export function KeplerLeftSidebar({
 
         {flatConversations.length > 0 && (
           <details className="kp-past-chats">
-            <summary>Past chats ({flatConversations.length})</summary>
+            <summary>Chats without a project ({flatConversations.length})</summary>
             <div className="kp-ag-tree">{flatConversations.slice(0, 30).map((item) => renderConversationRow(item, 'list'))}</div>
           </details>
         )}
@@ -971,7 +1013,8 @@ export function KeplerLeftSidebar({
 
       {/* Bottom: the places you go now and then, then Settings. */}
       <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
-        <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />
+        {/* Who works is under its project; the line is worth a place only when somebody waits in it. */}
+        {agentPlaces && agentPlaces.waiting.length > 0 && <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />}
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}

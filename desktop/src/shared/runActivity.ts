@@ -84,7 +84,7 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     const passed = payload.passed === true;
     const reviewer = text(payload.reviewer);
     const notes = list(payload.notes);
-    const who = reviewer ? ` by ${reviewer}` : '';
+    const who = reviewer ? ` by ${reviewer.split('/').pop()}` : '';
     return {
       key,
       tone: passed ? 'ok' : 'fail',

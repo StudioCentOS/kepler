@@ -80,7 +80,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
 
   return (
     <nav className="kp-context" aria-label="Project, team and agent">
-      {crumbs.filter((crumb) => agentPicker || crumb.id !== 'agent').map((crumb) => (
+      {crumbs.filter((crumb) => agentPicker || crumb.id === 'project').map((crumb) => (
         <button
           key={crumb.id}
           type="button"

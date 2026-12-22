@@ -131,28 +131,9 @@
   padding: 0 20px;
 }
 
-.kp-decision-item {
-  display: flex;
-  gap: 14px;
-  padding: 16px 0;
-}
 
-.kp-decision-item + .kp-decision-item {
-  border-top: 1px solid var(--cc-border);
-}
 
-.kp-decision-body {
-  flex: 1;
-  min-width: 0;
-}
 
-.kp-decision-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--cc-text-2);
-}
 
 .kp-decision-status {
   padding: 1px 10px;
@@ -169,12 +150,6 @@
 .kp-decision-status[data-status='failed'],
 .kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: var(--cc-danger); }
 
-.kp-decision-goal {
-  margin: 4px 0 10px;
-  font-size: 15.5px;
-  line-height: 1.55;
-  text-wrap: pretty;
-}
 
 .kp-decision-outcome {
   margin: 0 0 10px;
@@ -185,21 +160,7 @@
   overflow-wrap: anywhere;
 }
 
-.kp-decision-report {
-  margin: 0 0 10px;
-  font-size: 13.5px;
-  color: var(--cc-text-2);
-}
 
-.kp-decision-report > summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--cc-text-3, var(--cc-text-2));
-  margin-bottom: 6px;
-}
 
 .kp-decision-report-body {
   max-height: 260px;
@@ -209,23 +170,7 @@
   border-radius: 10px;
 }
 
-.kp-decision-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.kp-decision-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--cc-radius-pill);
-  background: var(--cc-bg);
-  font-size: 12.5px;
-  color: var(--cc-text-2);
-  overflow-wrap: anywhere;
-}
 
 .kp-decision-order summary {
   display: inline-flex;
@@ -319,43 +264,58 @@
 
 .kp-decision-ask input { flex: 1; min-width: 0; min-height: 40px; }
 
-/* A dispatched plan, read at a glance above its card. */
-.kp-task-progress { margin-top: 14px; }
-
-.kp-task-progress-track {
-  height: 4px;
-  background: var(--cc-border);
-}
-
-.kp-task-progress-track > span {
-  display: block;
-  height: 100%;
-  background: var(--cc-ok);
-}
-
-.kp-task-progress-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: var(--cc-space-2) var(--cc-space-3);
+/* One job of a plan: a line that opens. The marks of state are small, the goal is the text. */
+.kp-job > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 14px;
+  cursor: pointer;
   list-style: none;
 }
-
-.kp-task-progress-list > li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12.5px;
-  color: var(--cc-text-2);
+.kp-job > summary::-webkit-details-marker { display: none; }
+.kp-job > summary:focus-visible { border-radius: 8px; outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+.kp-decision-list > li + li { border-top: 1px solid var(--cc-border); }
+.kp-job-turn { color: var(--cc-text-3); transition: transform var(--cc-dur-fast, 120ms) ease; }
+.kp-job[open] > summary > .kp-job-turn { transform: rotate(90deg); }
+.kp-job-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-job[open] > summary > .kp-job-goal { white-space: normal; text-wrap: pretty; }
+.kp-job-goal code { font-family: var(--cc-font-mono); font-size: 0.92em; }
+.kp-job-facts { font-size: 12.5px; color: var(--cc-text-3); white-space: nowrap; }
+.kp-job-why { grid-column: 2 / -1; overflow: hidden; font-size: 12.5px; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.kp-job[open] > summary > .kp-job-why { display: none; }
+.kp-job-body { display: grid; gap: 12px; padding: 4px 0 16px 24px; }
+.kp-job-body .kp-decision-outcome { margin: 0; }
+.kp-job-steps { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 13px; color: var(--cc-text-2); list-style: none; }
+.kp-job-steps > li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
+.kp-job-steps > li::before { content: ''; position: absolute; top: 0.5em; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--cc-text-3); }
+.kp-job-steps > li[data-tone='ok']::before { background: var(--cc-ok); }
+.kp-job-steps > li[data-tone='fail']::before { background: var(--cc-danger); }
+.kp-job-details { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
+.kp-job-details dt { color: var(--cc-text-3); }
+.kp-job-details dd { display: grid; gap: 2px; margin: 0; min-width: 0; color: var(--cc-text-2); }
+.kp-job-details code { font-family: var(--cc-font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.kp-decision-place { display: grid; gap: 2px; margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--cc-border); font-size: 13px; color: var(--cc-text-2); overflow-wrap: anywhere; }
+.kp-decision-place[data-tone='fail'] { color: var(--cc-danger); }
+.kp-decision-place span { color: var(--cc-text-2); }
+/* A later try took over: this one stays readable, and steps back. */
+.kp-decision[data-replaced] { background: transparent; border: 1px solid var(--cc-border); opacity: 0.75; }
+@media (max-width: 640px) {
+  .kp-job > summary { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .kp-job-facts { grid-column: 2 / -1; grid-row: 2; }
+  .kp-job-goal { white-space: normal; }
 }
 
-.kp-task-progress-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.kp-ag-user-text[data-cut] { max-height: 12.5em; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.kp-ag-user-more { min-height: 32px; padding: 0; border: 0; background: none; color: var(--cc-accent); font: inherit; font-size: 13px; cursor: pointer; }
+
+/* What belongs to a project sits under it: who works, then its chats. */
+.kp-ag-ws-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-left: 14px; }
+.cc-root .kp-ag-ws-work button.kp-ag-at-work { color: var(--cc-text); }
+.cc-root .kp-ag-ws-work button.kp-ag-all-chats { font-size: 12px; color: var(--cc-text-3); }
 
 .kp-agents-nav {
   display: flex;
@@ -826,36 +786,7 @@
 .kp-market-actions { display: flex; align-items: center; gap: 4px; }
 
 /* What the run did after the plan left the chat: one line per fact, the last one still arriving. */
-.kp-run-activity { padding: 4px 20px 16px; }
-.kp-run-activity-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 13px; color: var(--cc-text-2); }
-.kp-run-activity-empty { margin: 0; font-size: 12.5px; color: var(--cc-text-3); }
-.kp-run-activity-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.kp-run-activity-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--cc-text-2); }
-.kp-run-activity-line > svg { position: relative; top: 2px; flex: none; }
-.kp-run-activity-line[data-tone='work'] > svg { color: var(--cc-accent); }
-.kp-run-activity-line[data-tone='ok'] > svg { color: var(--cc-ok); }
-.kp-run-activity-line[data-tone='fail'] > svg { color: var(--cc-danger); }
-.kp-run-activity-line[data-tone='info'] > svg { color: var(--cc-text-3); }
-.kp-run-activity-title { flex: none; color: var(--cc-text); }
-.kp-run-activity-detail { min-width: 0; overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
 /* Why it failed, why it is not proven and where the work is must be readable to the end. */
-.kp-run-activity-line:is([data-tone='fail'], [data-tone='info']) { flex-wrap: wrap; row-gap: 2px; }
-.kp-run-activity-line:is([data-tone='fail'], [data-tone='info']) > .kp-run-activity-title { flex: 0 1 auto; max-width: calc(100% - 21px); overflow-wrap: anywhere; }
-.kp-run-activity-line:is([data-tone='fail'], [data-tone='info']) > .kp-run-activity-detail { flex: 1 1 240px; padding-left: 21px; white-space: normal; overflow-wrap: anywhere; }
-.kp-waterfall-wrap { margin: 2px 0 8px; }
-.kp-waterfall-summary { font-size: 11.5px; color: var(--cc-text-3); padding-bottom: 4px; }
-.kp-waterfall { display: grid; gap: 3px; }
-.kp-waterfall-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.kp-waterfall-label { flex: none; width: 92px; overflow: hidden; font-size: 11px; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
-.kp-waterfall-track { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--cc-border); opacity: 0.55; }
-.kp-waterfall-bar { position: absolute; top: 2px; height: 6px; border-radius: 3px; background: var(--cc-accent); transition: left var(--cc-dur-normal), width var(--cc-dur-normal); }
-.kp-waterfall-bar[data-tone='ok'] { background: var(--cc-ok); }
-.kp-waterfall-bar[data-tone='fail'] { background: var(--cc-danger); }
-.kp-waterfall-bar[data-tone='info'],
-.kp-waterfall-marker[data-tone='info'] { background: var(--cc-warn); }
-.kp-waterfall-marker { position: absolute; top: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--cc-ok); transform: translateX(-50%); }
-.kp-waterfall-marker[data-tone='fail'] { background: var(--cc-danger); }
-.kp-waterfall-more { font-size: 11px; color: var(--cc-text-3); }
 
 /* Shared attention badges, task action, needs-you queue and guided setup. */
 .kp-attention-badge {
@@ -1020,13 +951,6 @@
   .kp-task-inspector-bar, .kp-hb-detail-actions { align-items: flex-start; }
 }
 
-.kp-decision-goal code {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--cc-surface-2);
-  font-family: var(--cc-font-mono);
-  font-size: 0.88em;
-}
 .kp-act-head { margin: 0; font-size: 13px; font-weight: 600; color: var(--cc-text-2); }
 .kp-act-note { margin: 0; font-size: 13px; color: var(--cc-text-3); }
 .kp-act details { margin-top: 2px; }
