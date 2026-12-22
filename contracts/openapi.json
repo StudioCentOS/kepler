@@ -8031,6 +8031,68 @@
         }
       }
     },
+    "/api/v1/brain/stream/sessions/{session_id}/stop": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "summary": "Stops the answer being written in a conversation: the model, its CLI and the commands it runs end\non the server, and what was written so far stays in the thread.",
+        "operationId": "stop_stream_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Answers asked to stop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopStreamSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/stream/sessions/{session_id}/turns": {
       "get": {
         "tags": [
@@ -40196,6 +40258,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          },
           "id": {
             "type": "string"
           },
@@ -40218,6 +40287,13 @@
           },
           "sessionId": {
             "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where an answer stands: `running`, `done`, `stopped` or `failed`. Absent on a message."
           },
           "toolCalls": {
             "type": "array",
@@ -41217,7 +41293,8 @@
           "lastTurnAt",
           "turnCount",
           "preview",
-          "pinned"
+          "pinned",
+          "running"
         ],
         "properties": {
           "lastTurnAt": {
@@ -41236,6 +41313,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether an answer is being written in it now."
           },
           "sessionId": {
             "type": "string"
@@ -41811,6 +41892,19 @@
           "run": {
             "type": "object",
             "description": "The stopped run: Command Center `AgentRun` fields plus the swarm `Run` fields."
+          }
+        }
+      },
+      "StopStreamSessionResponse": {
+        "type": "object",
+        "required": [
+          "stopped"
+        ],
+        "properties": {
+          "stopped": {
+            "type": "integer",
+            "description": "How many answers were at work and were asked to stop.",
+            "minimum": 0
           }
         }
       },

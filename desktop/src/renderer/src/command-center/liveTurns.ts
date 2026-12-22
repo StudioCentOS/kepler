@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SwarmBoardMessage, SwarmSubagentProgress } from '../../../shared/storeCatalog';
 import type { AgentRow } from './agentStatus';
-import type { ClientBrainArtifact, ClientBrainToolTrace, ClientRichBrainTurn, StreamBrainDispatch } from './apiClient';
+import type { ClientBrainArtifact, ClientBrainSessionSummary, ClientBrainToolTrace, ClientRichBrainTurn, StreamBrainDispatch } from './apiClient';
 
 export interface LiveTurn {
   projectId?: string;
@@ -25,20 +25,14 @@ export const NO_LIVE_TURN: LiveTurn = {
   startedAt: '', streaming: false, thinking: '', tools: [], delta: '', artifacts: [], subagents: [], messages: [], dispatch: null, error: null,
 };
 
-/** A direct turn ends within ten minutes on the server; past that an empty answer is a lost one. */
-export const TURN_LIMIT_MS = 11 * 60 * 1000;
-
 /** Replaces the item with the same id, or adds it at the end. */
 export function upsert<T extends { id: string }>(items: T[], item: T): T[] {
   return items.some((known) => known.id === item.id) ? items.map((known) => (known.id === item.id ? item : known)) : [...items, item];
 }
 
-/** An answer the server is still writing: it exists, it is empty, and it is recent. */
-export function isUnfinished(turn: ClientRichBrainTurn | undefined, now = Date.now()): boolean {
-  return Boolean(
-    turn && turn.role === 'assistant' && !turn.content.trim() && !turn.metrics && turn.artifacts.length === 0 &&
-    now - Date.parse(turn.createdAt) < TURN_LIMIT_MS,
-  );
+/** An answer the server is still writing. */
+export function isUnfinished(turn: ClientRichBrainTurn | undefined): boolean {
+  return turn?.role === 'assistant' && turn.state === 'running';
 }
 
 /** The thread without the empty answer that the live view already draws. */
@@ -133,10 +127,13 @@ export function refreshQueue(refresh: (withTurns: boolean) => void): { push: (wi
   };
 }
 
-/** The conversations being answered, as rows of the project they belong to. */
-export function chatRows(turns: LiveTurns, waiting?: ClientRichBrainTurn): AgentRow[] {
+/** The conversations being answered, as rows of the project they belong to: the ones this page follows,
+ * and the ones the server says are at work, asked from another page or before a reload. */
+export function chatRows(turns: LiveTurns, sessions: ClientBrainSessionSummary[] = []): AgentRow[] {
   const row = (key: string, projectId: string, at: string): AgentRow =>
     ({ key: `chat:${key}`, state: 'working', name: 'Orchestrator', faceId: 'orchestrator', projectId, detail: 'Answering in chat', at });
-  const rows = Object.entries(turns).flatMap(([id, turn]) => (turn.streaming && turn.projectId ? [row(id, turn.projectId, turn.startedAt)] : []));
-  return waiting?.projectId ? [...rows, row(waiting.sessionId, waiting.projectId, waiting.createdAt)] : rows;
+  return [
+    ...Object.entries(turns).flatMap(([id, turn]) => (turn.streaming && turn.projectId ? [row(id, turn.projectId, turn.startedAt)] : [])),
+    ...sessions.flatMap((item) => (item.running && item.projectId && !turns[item.sessionId] ? [row(item.sessionId, item.projectId, item.lastTurnAt)] : [])),
+  ];
 }

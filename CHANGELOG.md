@@ -17,6 +17,9 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
 - A terminal with a program in it is never ended by Kepler, neither to make room for a new one nor after a silence. At the limit (12 per person, or less than 1 GiB of free memory) the new terminal is refused and the open ones are listed with their project and a button to end each.
+- Stop ends the answer on the server too: the model, its CLI and the commands it runs. What was written stays in the chat.
+- A failed answer says why at once, also after a reload, instead of looking at work for eleven minutes. An answer cut by a restart says so.
+- After a reload the sidebar still knows which projects are answering. A new, changed or deleted card and the start and end of an answer reach every open page.
 - A page reloaded while an answer is being written shows it at work, then its text, instead of an empty answer.
 - While one conversation answers, the other projects keep updating and accept messages. The sidebar shows a state for every open project.
 - Keys typed quickly in the web terminal no longer change order.

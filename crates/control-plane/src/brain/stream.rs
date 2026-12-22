@@ -51,6 +51,10 @@ pub fn router() -> Router<AppState> {
             post(fork_stream_session),
         )
         .route(
+            "/api/v1/brain/stream/sessions/{session_id}/stop",
+            post(stop_stream_session),
+        )
+        .route(
             "/api/v1/brain/stream/sessions/{session_id}/checkpoints",
             get(list_session_checkpoints),
         )
@@ -107,6 +111,8 @@ pub struct SessionSummaryRecord {
     pub pinned: bool,
     #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
     pub project_id: Option<Uuid>,
+    /// Whether an answer is being written in it now.
+    pub running: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -163,9 +169,11 @@ async fn load_stream_sessions(
     .bind(organization_id)
     .fetch_all(&state.db)
     .await?;
+    let live = state.live_answers.conversations(organization_id);
     Ok(rows
         .into_iter()
         .map(|row| SessionSummaryRecord {
+            running: live.contains(&row.session_id),
             session_id: row.session_id,
             last_turn_at: row.last_at,
             turn_count: row.cnt,
@@ -227,6 +235,12 @@ pub struct RichBrainTurnRecord {
     /// The pictures the owner attached, each with the address that serves its bytes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Value>,
+    /// Where an answer stands: `running`, `done`, `stopped` or `failed`. Absent on a message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Why it failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
 }
@@ -261,6 +275,33 @@ struct StoredEvent {
     kind: String,
     payload: Value,
     created_at: DateTime<Utc>,
+}
+
+/// Where an answer stands, and why it failed. `live` says the conversation has one at work. An empty
+/// answer that nobody is writing was cut by a restart of the server: it is said at once.
+fn answer_state(
+    events: &[StoredEvent],
+    content: &str,
+    live: bool,
+) -> (&'static str, Option<String>) {
+    let last = |kind: &str| events.iter().rev().find(|event| event.kind == kind);
+    if let Some(error) = last("error") {
+        let message = error.payload.get("message").and_then(Value::as_str);
+        return (
+            "failed",
+            Some(message.unwrap_or("The turn failed").to_string()),
+        );
+    }
+    match last("done") {
+        Some(done) if done.payload.get("stopped") == Some(&json!(true)) => ("stopped", None),
+        Some(_) => ("done", None),
+        None if live => ("running", None),
+        None if content.trim().is_empty() => (
+            "failed",
+            Some("The answer was interrupted: Kepler restarted while it was being written.".into()),
+        ),
+        None => ("done", None),
+    }
 }
 
 /// One plan artifact from a `plan` event payload, with the turn's `dispatch`
@@ -554,6 +595,12 @@ pub async fn list_stream_turns(
         payload: Value,
         created_at: DateTime<Utc>,
     }
+    // Read before the rows: an answer that ends in between shows as at work for one more reading, and
+    // never as interrupted.
+    let live = state
+        .live_answers
+        .conversations(context.organization.id)
+        .contains(&session_id);
     let turn_rows = match sqlx::query_as::<_, TurnRow>(
         "SELECT id, project_id, role, content, created_at FROM orchestrator_turns \
          WHERE organization_id = $1 AND conversation_id = $2 \
@@ -626,8 +673,19 @@ pub async fn list_stream_turns(
     }
 
     let mut turns: Vec<RichBrainTurnRecord> = Vec::with_capacity(turn_rows.len());
+    let last_id = turn_rows.last().map(|row| row.id);
     for row in &turn_rows {
         let events = events_by_turn.get(&row.id);
+        let (standing, error) = if row.role == "assistant" {
+            let (standing, error) = answer_state(
+                events.map(Vec::as_slice).unwrap_or_default(),
+                &row.content,
+                live && last_id == Some(row.id),
+            );
+            (Some(standing.to_string()), error)
+        } else {
+            (None, None)
+        };
         let mut model: Option<String> = None;
         let mut metrics: Option<Value> = None;
         let mut context = None;
@@ -680,6 +738,8 @@ pub async fn list_stream_turns(
             metrics,
             context,
             attachments: attachments_by_turn.remove(&row.id).unwrap_or_default(),
+            state: standing,
+            error,
             created_at: row.created_at,
         });
     }
@@ -699,6 +759,49 @@ pub async fn list_stream_turns(
         turns,
         checkpoints: checkpoint_list,
         telemetry,
+    })
+    .into_response()
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StopStreamSessionResponse {
+    /// How many answers were at work and were asked to stop.
+    pub stopped: usize,
+}
+
+/// Stops the answer being written in a conversation: the model, its CLI and the commands it runs end
+/// on the server, and what was written so far stays in the thread.
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream/sessions/{session_id}/stop",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    responses(
+        (status = 200, description = "Answers asked to stop", body = StopStreamSessionResponse),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn stop_stream_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "docs:write") {
+        return response;
+    }
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    Json(StopStreamSessionResponse {
+        stopped: state
+            .live_answers
+            .stop(context.organization.id, &session_id),
     })
     .into_response()
 }
@@ -1736,6 +1839,7 @@ pub async fn stream_turn(
         let mut artifacts: Vec<Value> = Vec::new();
         let mut started = false;
         let mut failed = false;
+        let mut stopped = false;
         // Tool steps arrive in pieces (started, filled in, finished); the client takes whole traces.
         let mut steps: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
         let mut step_started: std::collections::HashMap<String, std::time::Instant> =
@@ -1871,6 +1975,7 @@ pub async fn stream_turn(
                     .await;
                 }
                 "done" => {
+                    stopped = payload.get("stopped") == Some(&json!(true));
                     if let Some(text) = payload.get("model").and_then(Value::as_str) {
                         model = Some(text.to_string());
                     }
@@ -1905,7 +2010,7 @@ pub async fn stream_turn(
         }
         if !failed {
             let content = answer.trim().to_string();
-            if content.is_empty() {
+            if content.is_empty() && !stopped {
                 send(
                     "error",
                     &json!({ "error": "The Orchestrator ended the turn without any text." }),
@@ -1922,6 +2027,7 @@ pub async fn stream_turn(
                     "toolCalls": [],
                     "artifacts": artifacts,
                     "metrics": metrics,
+                    "state": if stopped { "stopped" } else { "done" },
                     "createdAt": Utc::now(),
                 });
                 if let Some(project_raw) = &project_raw_for_turn {
@@ -1956,6 +2062,24 @@ mod tests {
             payload,
             created_at: chrono::Utc::now() - chrono::Duration::seconds(age_seconds),
         }
+    }
+
+    #[test]
+    fn an_answer_says_at_once_whether_it_works_ended_or_failed() {
+        let error = event("error", json!({"message": "No model"}), 1);
+        let done = event("done", json!({}), 1);
+        let stopped = event("done", json!({"stopped": true}), 1);
+        assert_eq!(answer_state(&[], "", true), ("running", None));
+        assert_eq!(
+            answer_state(&[error], "", true),
+            ("failed", Some("No model".to_string()))
+        );
+        assert_eq!(answer_state(&[done], "Hi", false), ("done", None));
+        assert_eq!(answer_state(&[stopped], "Hal", false), ("stopped", None));
+        // Nobody is writing it any more: no waiting for a limit to pass.
+        assert_eq!(answer_state(&[], "", false).0, "failed");
+        // Answers written before the closing event was kept.
+        assert_eq!(answer_state(&[], "Old", false), ("done", None));
     }
 
     #[test]

@@ -8,7 +8,7 @@
 
 use std::convert::Infallible;
 use std::pin::Pin;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::{
     extract::{Path, Query, State},
@@ -26,6 +26,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::codex;
+use super::live::LiveAnswer;
 use super::model::{self, ModelConfig};
 use super::opencode;
 use super::store;
@@ -254,6 +255,10 @@ pub(crate) async fn begin_turn(
     .map_err(ApiError::internal)?;
 
     let conversation_id = conversation_id(payload.conversation_id.as_deref());
+    // At work from here: a Stop pressed while the answer is being prepared is not lost.
+    let live = state
+        .live_answers
+        .start(context.organization.id, conversation_id.as_deref());
     if let Some(conversation) = &conversation_id {
         store::set_conversation(&state.db, user_turn.id, conversation)
             .await
@@ -440,7 +445,7 @@ pub(crate) async fn begin_turn(
         headers: headers.clone(),
         tx,
     };
-    tokio::spawn(background.run());
+    tokio::spawn(background.run(live));
 
     Ok(BegunTurn {
         user_turn_id: user_turn.id,
@@ -607,7 +612,16 @@ struct BackgroundTurn {
 }
 
 impl BackgroundTurn {
-    async fn run(self) {
+    /// Writes the answer, then tells every page of the organization that this conversation moved.
+    async fn run(self, live: LiveAnswer) {
+        self.answer(&live).await;
+        drop(live);
+        self.state
+            .realtime
+            .changed(self.organization_id, self.project_id, "chat_answered");
+    }
+
+    async fn answer(&self, live: &LiveAnswer) {
         let assistant_turn = match store::create_turn(
             &self.state.db,
             Uuid::new_v4(),
@@ -639,56 +653,37 @@ impl BackgroundTurn {
             }
         }
 
-        let (mut stream, answered_by) = match self.open().await {
-            Ok(opened) => opened,
-            Err(error) => {
+        self.state
+            .realtime
+            .changed(self.organization_id, self.project_id, "chat_started");
+
+        // Stop drops the model's stream, and with it the CLI and the commands it was running. Once the
+        // answer is written its orders start whole: they have their own Stop.
+        let written = Mutex::new(String::new());
+        let outcome = tokio::select! {
+            biased;
+            () = live.stopped() => None,
+            outcome = self.write(turn_id, &written) => Some(outcome),
+        };
+        let answer = written
+            .into_inner()
+            .unwrap_or_else(|error| error.into_inner());
+        let (answered_by, plan_source) = match outcome {
+            Some(Ok(written)) => written,
+            Some(Err(error)) => {
+                if !answer.trim().is_empty() {
+                    self.finish(turn_id, &answer).await;
+                }
                 self.fail(turn_id, error).await;
                 return;
             }
+            None => {
+                self.finish(turn_id, &answer).await;
+                self.note("done", json!({"turn_id": turn_id, "stopped": true}))
+                    .await;
+                return;
+            }
         };
-
-        let mut answer = String::new();
-        while let Some(chunk) = stream.next().await {
-            match chunk {
-                Ok(text) if claude::tool_step(&text).is_some() => {
-                    if let Some(step) = claude::tool_step(&text) {
-                        self.send("tool", json!({"turn_id": turn_id, "step": step}))
-                            .await;
-                    }
-                }
-                Ok(text) => {
-                    answer.push_str(&text);
-                    // Live tokens are not one database row each: the assembled answer is written
-                    // once, when the turn ends.
-                    self.send("token", json!({"turn_id": turn_id, "text": text}))
-                        .await;
-                }
-                Err(error) => {
-                    self.finish(turn_id, &answer).await;
-                    self.fail(turn_id, error).await;
-                    return;
-                }
-            }
-        }
-
-        if answer.trim().is_empty() {
-            self.fail(turn_id, "The model ended the turn without any text.".into())
-                .await;
-            return;
-        }
-        // The dispatcher refuses an order that breaks a rule. The model gets the reasons once and
-        // corrects it before the owner sees a refused card; a direct conversation has no plan.
-        let mut plan_source = answer.clone();
-        if self.direct.is_none() {
-            let reasons = refusal_reasons(&answer);
-            if !reasons.is_empty() {
-                if let Some(second) = self.repair(&answer, &reasons, turn_id).await {
-                    plan_source = second.clone();
-                    answer.push_str(DIVIDER);
-                    answer.push_str(&second);
-                }
-            }
-        }
         self.finish(turn_id, &answer).await;
 
         self.run_actions(turn_id, &answer).await;
@@ -704,6 +699,52 @@ impl BackgroundTurn {
             "context": self.turn_context,
         });
         self.note("done", done).await;
+    }
+
+    /// Streams the answer into `written`. Returns who wrote it and the text the plan is read from.
+    async fn write(
+        &self,
+        turn_id: Uuid,
+        written: &Mutex<String>,
+    ) -> Result<(AnsweredBy, String), String> {
+        let add = |text: &str| {
+            written
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push_str(text);
+        };
+        let (mut stream, answered_by) = self.open().await?;
+        let mut answer = String::new();
+        while let Some(chunk) = stream.next().await {
+            let text = chunk?;
+            if let Some(step) = claude::tool_step(&text) {
+                self.send("tool", json!({"turn_id": turn_id, "step": step}))
+                    .await;
+                continue;
+            }
+            answer.push_str(&text);
+            add(&text);
+            // Live tokens are not one database row each: the assembled answer is written once, when
+            // the turn ends.
+            self.send("token", json!({"turn_id": turn_id, "text": text}))
+                .await;
+        }
+        if answer.trim().is_empty() {
+            return Err("The model ended the turn without any text.".into());
+        }
+        // The dispatcher refuses an order that breaks a rule. The model gets the reasons once and
+        // corrects it before the owner sees a refused card; a direct conversation has no plan.
+        if self.direct.is_none() {
+            let reasons = refusal_reasons(&answer);
+            if !reasons.is_empty() {
+                if let Some(second) = self.repair(&answer, &reasons, turn_id).await {
+                    add(DIVIDER);
+                    add(&second);
+                    answer = second;
+                }
+            }
+        }
+        Ok((answered_by, answer))
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {

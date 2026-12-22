@@ -132,6 +132,17 @@ impl RealtimeBus {
         event
     }
 
+    /// Tells the pages of an organization that something of a project changed, whichever project they
+    /// are looking at.
+    pub fn changed(&self, organization_id: Uuid, project_id: Option<Uuid>, what: &str) {
+        self.publish_to(
+            organization_id,
+            "workspace:updated",
+            project_id.map(|id| format!("project:{id}")),
+            Some(json!({ "action": what, "projectId": project_id })),
+        );
+    }
+
     /// Subscribes and mints the welcome frame Node sends first, carrying the
     /// subscriber count after this client joined.
     fn subscribe(&self) -> (broadcast::Receiver<BusMessage>, RealtimeEvent) {

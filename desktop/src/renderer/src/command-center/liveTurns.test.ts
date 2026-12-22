@@ -59,16 +59,22 @@ describe('answers of several projects', () => {
 });
 
 describe('an answer this page is not streaming', () => {
-  it('is at work while it is empty and recent, and not when it is written or old', () => {
-    expect(isUnfinished(turn({}))).toBe(true);
-    expect(isUnfinished(turn({ content: 'done' }))).toBe(false);
+  it('is at work only while the server says so, however old or empty it is', () => {
+    expect(isUnfinished(turn({ state: 'running', createdAt: '2026-01-01T00:00:00Z' }))).toBe(true);
+    expect(isUnfinished(turn({ state: 'failed', error: 'No model' }))).toBe(false);
+    expect(isUnfinished(turn({ state: 'stopped' }))).toBe(false);
     expect(isUnfinished(turn({ role: 'user' }))).toBe(false);
-    expect(isUnfinished(turn({ createdAt: '2026-01-01T00:00:00Z' }))).toBe(false);
-    expect(chatRows({}, turn({ projectId: 'beta' })).map((row) => row.projectId)).toEqual(['beta']);
+  });
+
+  it('shows after a reload which other projects are answering, each once', () => {
+    const session = (sessionId: string, projectId: string, running: boolean) => ({ sessionId, projectId, running, lastTurnAt: '', turnCount: 1, preview: '', pinned: false });
+    act(() => { live.start('chat-a', 'alpha'); });
+    const rows = chatRows(live.all, [session('chat-a', 'alpha', true), session('chat-b', 'beta', true), session('chat-c', 'gamma', false)]);
+    expect(rows.map((row) => row.projectId)).toEqual(['alpha', 'beta']);
   });
 
   it('is not drawn twice, and its final text replaces the empty one', () => {
-    const turns = [turn({ id: 'u', role: 'user', content: 'hi' }), turn({ id: 'a' })];
+    const turns = [turn({ id: 'u', role: 'user', content: 'hi' }), turn({ id: 'a', state: 'running' })];
     expect(settledTurns(turns, true).map((item) => item.id)).toEqual(['u']);
     expect(settledTurns(turns, false)).toHaveLength(2);
     expect(upsert(turns, turn({ id: 'a', content: 'ok' })).map((item) => item.content)).toEqual(['hi', 'ok']);

@@ -16,6 +16,7 @@ use tokio::process::{Child, Command};
 use tokio::time::Instant;
 
 use super::{claude, ChatMessage};
+use crate::processes::ProcessTree;
 
 /// The reasoning efforts `model_reasoning_effort` accepts.
 pub const EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
@@ -85,6 +86,8 @@ fn read_line(line: &str) -> Line {
 }
 
 struct Turn {
+    /// Before `child`: its programs are looked up while the CLI is still there.
+    tree: ProcessTree,
     child: Child,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     deadline: Instant,
@@ -122,6 +125,7 @@ pub async fn open_stream(
     let stdout = child.stdout.take().ok_or("Codex has no output")?;
 
     let turn = Turn {
+        tree: ProcessTree::new(child.id()),
         child,
         lines: BufReader::new(stdout).lines(),
         deadline: Instant::now() + TURN_LIMIT,
@@ -166,6 +170,7 @@ pub async fn open_stream(
                 }
                 Line::Finished(result) => {
                     turn.done = true;
+                    turn.tree.release();
                     if let Err(error) = result {
                         return Some((Err(error), turn));
                     }

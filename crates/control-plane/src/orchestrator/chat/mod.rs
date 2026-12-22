@@ -13,6 +13,7 @@ pub mod codex;
 pub mod context;
 mod direct;
 mod examples;
+pub mod live;
 pub mod model;
 pub mod opencode;
 pub mod options;

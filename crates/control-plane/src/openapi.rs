@@ -242,6 +242,7 @@ use crate::{
         brain::stream::patch_stream_session,
         brain::stream::delete_stream_session,
         brain::stream::fork_stream_session,
+        brain::stream::stop_stream_session,
         brain::stream::list_session_checkpoints,
         brain::stream::restore_checkpoint_handler,
         brain::stream::update_hunk_status,

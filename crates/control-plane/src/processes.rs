@@ -48,6 +48,42 @@ impl Processes {
     }
 }
 
+/// A CLI started for one answer. Dropped before `release`, it ends the CLI and everything the CLI
+/// started: a command left running would go on after its answer was stopped.
+pub struct ProcessTree(Option<u32>);
+
+impl ProcessTree {
+    pub fn new(pid: Option<u32>) -> Self {
+        Self(pid)
+    }
+
+    /// The program ended by itself: what it chose to leave running stays.
+    pub fn release(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        let Some(root) = self.0 else { return };
+        let mut pids = vec![root];
+        pids.extend(Processes::read().below(root).unwrap_or_default());
+        kill(&pids);
+    }
+}
+
+/// Through the shell's own `kill`: a slim image has no such program.
+#[cfg(unix)]
+fn kill(pids: &[u32]) {
+    let _ = std::process::Command::new("/bin/sh")
+        .args(["-c", "kill -9 \"$@\" 2>/dev/null", "sh"])
+        .args(pids.iter().map(u32::to_string))
+        .status();
+}
+
+#[cfg(not(unix))]
+fn kill(_pids: &[u32]) {}
+
 #[cfg(target_os = "linux")]
 fn read_table() -> Option<Vec<Process>> {
     let entries = std::fs::read_dir("/proc").ok()?;
@@ -143,17 +179,18 @@ mod tests {
             table.shell_is_busy(idle.id()),
             table.shell_is_busy(busy.id()),
         );
-        for pid in table.below(busy.id()).unwrap_or_default() {
-            let _ = std::process::Command::new("/bin/sh")
-                .args(["-c", &format!("kill {pid}")])
-                .status();
-        }
+        let below = table.below(busy.id()).unwrap_or_default();
         for child in [&mut idle, &mut busy] {
-            let _ = child.kill();
+            drop(ProcessTree::new(Some(child.id())));
             let _ = child.wait();
         }
         assert!(!idle_is_busy);
         assert!(busy_is_busy);
+        // The whole tree ended, not only the shell.
+        assert!(!below.is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let after = Processes::read().0.expect("process table");
+        assert!(!after.iter().any(|process| below.contains(&process.pid)));
     }
 
     #[test]

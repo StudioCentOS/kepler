@@ -319,11 +319,14 @@ export function MissionControlView({
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
   // Every conversation being answered keeps its own live state, so another project can be looked at meanwhile.
   const liveTurns = useLiveTurns();
+  /** The failed answer whose reason the owner has read. */
+  const [dismissedTurn, setDismissedTurn] = useState<string | null>(null);
   const live = liveTurns.of(activeStreamSessionId);
-  // After a reload the live view is gone while the server still writes: the empty answer says so.
+  // After a reload the live view is gone while the server still writes: the thread says so.
   const awaitingAnswer = !live.streaming && !live.error && isUnfinished(streamTurns.at(-1));
   const streaming = live.streaming || awaitingAnswer;
-  const streamError = live.error;
+  const lastTurn = streamTurns.at(-1);
+  const streamError = live.error ?? (!streaming && lastTurn?.id !== dismissedTurn && lastTurn?.state === 'failed' ? (lastTurn.error ?? 'The answer failed.') : null);
   const activeSessionRef = useRef(activeStreamSessionId);
   activeSessionRef.current = activeStreamSessionId;
   /** The conversation asked for last: a slower one that arrives after it is not shown. */
@@ -729,7 +732,7 @@ export function MissionControlView({
       ) {
         // While an answer is being written the other projects still move, at a calmer pace.
         const delay = liveTurns.isStreaming(activeStreamSessionId) ? 1500 : evt.type === 'herdr:pty' ? 250 : 450;
-        refresh.push(evt.type === 'brain:updated' || evt.type === 'herdr:updated', delay);
+        refresh.push(evt.type === 'brain:updated' || evt.type === 'herdr:updated' || Boolean(evt.detail?.action?.startsWith('chat_')), delay);
       }
     }, setRealtimeStatus);
     return () => {
@@ -899,8 +902,8 @@ export function MissionControlView({
 
   // The sidebar tells which projects are at work: their agents, and the conversations being answered.
   const projectRows = useMemo(
-    () => [...agentStates, ...chatRows(liveTurns.all, awaitingAnswer ? streamTurns.at(-1) : undefined)],
-    [agentStates, liveTurns.all, awaitingAnswer, streamTurns],
+    () => [...agentStates, ...chatRows(liveTurns.all, streamSessionMeta)],
+    [agentStates, liveTurns.all, streamSessionMeta],
   );
 
   const workspaceGroups = useMemo(() => {
@@ -2160,9 +2163,19 @@ export function MissionControlView({
       onSelectRepoId={setDockRepoId}
       onSubmit={(p) => dispatchMission(p)}
       onStopStream={() => {
-        if (activeStreamSessionId) liveTurns.stop(activeStreamSessionId);
+        const sessionId = activeStreamSessionId;
         setBusy(false);
-        onToast('Stopped response stream.');
+        if (!sessionId) return;
+        // The server ends the model and the commands it runs. Only then the view lets go.
+        void api.stopStreamSession(sessionId).then(
+          async () => {
+            liveTurns.stop(sessionId);
+            const thread = await api.listStreamTurns(sessionId).catch(() => null);
+            if (thread && activeSessionRef.current === sessionId) setStreamTurns(thread.turns);
+            onToast('Stopped. What was written stays in the chat.');
+          },
+          (error: unknown) => onToast(`Could not stop the answer: ${error instanceof Error ? error.message : 'the server did not reply'}`),
+        );
       }}
       onSpawnSquad={handleSpawnParallelSquad}
       onProbeCapabilities={handleProbeCapabilities}
@@ -2984,6 +2997,7 @@ export function MissionControlView({
                         }}
                         onDismissError={() => {
                           if (activeStreamSessionId) liveTurns.forget(activeStreamSessionId);
+                          setDismissedTurn(lastTurn?.id ?? null);
                         }}
                         onSteerWithComment={(steerPrompt) => {
                           setComposerMode('planning');

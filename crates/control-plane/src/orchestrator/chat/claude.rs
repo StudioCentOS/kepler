@@ -22,6 +22,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::ChatMessage;
+use crate::processes::ProcessTree;
 
 /// The model identifiers this backend answers to. The CLI resolves each family to its newest model.
 pub const MODELS: [(&str, &str); 3] = [
@@ -457,6 +458,8 @@ impl Drop for PromptFile {
 }
 
 struct Turn {
+    /// Before `child`: its programs are looked up while the CLI is still there.
+    tree: ProcessTree,
     child: Child,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     deadline: Instant,
@@ -660,6 +663,7 @@ fn spawn_turn(
 
     let model = Arc::new(OnceLock::new());
     let turn = Turn {
+        tree: ProcessTree::new(child.id()),
         child,
         lines: BufReader::new(stdout).lines(),
         deadline: Instant::now() + TURN_LIMIT,
@@ -725,6 +729,7 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
                 Line::Tool(step) => return Some((Ok(tool_item(&step)), turn)),
                 Line::Finished(result) => {
                     turn.done = true;
+                    turn.tree.release();
                     match result {
                         Err(error) => return Some((Err(error), turn)),
                         // A turn that sent no partial text still has its answer here.

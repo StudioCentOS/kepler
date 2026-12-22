@@ -704,6 +704,9 @@ pub async fn create_card(
         return ApiError::internal(error).into_response();
     }
 
+    state
+        .realtime
+        .changed(context.organization.id, Some(project_id), "task_created");
     if let Some(assignee) = assignee_user_id {
         if assignee != context.user.id {
             let severity = if priority == "critical" {
@@ -1010,6 +1013,11 @@ pub(crate) async fn patch_card_response(
     if let Err(error) = tx.commit().await {
         return ApiError::internal(error).into_response();
     }
+    state.realtime.changed(
+        context.organization.id,
+        Some(current.project_id),
+        "task_updated",
+    );
     match load_card(state, context.organization.id, current.id).await {
         Ok(Some(record)) => Json(CardResponse { task: record }).into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
@@ -1192,6 +1200,9 @@ pub async fn move_card(
     if let Err(error) = tx.commit().await {
         return ApiError::internal(error).into_response();
     }
+    state
+        .realtime
+        .changed(context.organization.id, Some(project_id), "task_moved");
     match load_card(&state, context.organization.id, card_id).await {
         Ok(Some(record)) => Json(CardResponse { task: record }).into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
@@ -1255,7 +1266,12 @@ pub async fn delete_card(
         return ApiError::internal(error).into_response();
     }
     match tx.commit().await {
-        Ok(()) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
+        Ok(()) => {
+            state
+                .realtime
+                .changed(context.organization.id, None, "task_deleted");
+            Json(crate::api::auth::OkResponse { ok: true }).into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -1447,6 +1463,9 @@ pub(crate) async fn sync_card_for_task(state: &AppState, task_id: Uuid) -> anyho
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    state
+        .realtime
+        .changed(card.organization_id, Some(card.project_id), "task_updated");
     let updated = load_card(state, card.organization_id, card.id)
         .await?
         .expect("card still exists after sync");

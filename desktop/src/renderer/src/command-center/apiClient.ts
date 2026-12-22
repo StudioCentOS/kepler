@@ -1476,6 +1476,10 @@ export const api = {
   listStreamSessions: () =>
     request<{ sessions: ClientBrainSessionSummary[] }>('/brain/stream/sessions'),
 
+  /** Ends the answer on the server: the model and the commands it runs. */
+  stopStreamSession: (sessionId: string) =>
+    request<{ stopped: number }>(`/brain/stream/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' }),
+
   updateStreamSessionMeta: (sessionId: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
     request<{ ok: boolean; sessionId: string }>(`/brain/stream/sessions/${encodeURIComponent(sessionId)}`, {
       method: 'PATCH',
@@ -1821,6 +1825,8 @@ export interface ClientBrainSessionSummary {
   title?: string;
   pinned: boolean;
   projectId?: string;
+  /** An answer is being written in it now. */
+  running?: boolean;
 }
 
 export interface ClientGitWorktree {
@@ -1853,6 +1859,9 @@ export interface ClientRichBrainTurn {
   attachments?: Array<{ name: string; mimeType: string; sizeBytes: number; url?: string }>;
   metrics?: ClientBrainTurnMetrics;
   context?: ClientTurnContext;
+  /** Where an answer stands on the server; `error` says why it failed. */
+  state?: 'running' | 'done' | 'stopped' | 'failed';
+  error?: string;
   createdAt: string;
 }
 
@@ -2161,7 +2170,7 @@ export async function streamRunEvents(
 }
 
 export function connectRealtimeStream(
-  onEvent: (event: { id: string; type: string; timestamp: string; scope?: string }) => void,
+  onEvent: (event: { id: string; type: string; timestamp: string; scope?: string; detail?: { action?: string } }) => void,
   onStatus?: (status: RealtimeStatus) => void,
 ): () => void {
   let disposed = false;
