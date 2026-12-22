@@ -565,10 +565,7 @@ export function BrainView({
     <div className="kp-view-page">
       <header className="kp-view-header">
         <div>
-          <h1 className="kp-view-title">Central Brain</h1>
-          <p className="kp-view-subtitle">
-            Orchestrate parallel multi-vertical plans, isolated worktrees, automated review gates, and project intelligence.
-          </p>
+          <p className="kp-view-subtitle">Plans of the project, step by step, with their reviews.</p>
         </div>
         <div className="kp-view-actions">
           <div className="cc-brain-selector-group">

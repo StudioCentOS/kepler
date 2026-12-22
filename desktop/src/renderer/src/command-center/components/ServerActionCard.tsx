@@ -58,10 +58,10 @@ export function ServerActionCard({
       {message && <p className="kp-action-message">{message}</p>}
       {state === 'pending' && turnId && index !== undefined && (
         <div className="kp-action-buttons">
-          <button type="button" className="kp-ag-mini-btn accent kp-ag-launch kp-touch-btn" disabled={busy} onClick={() => void decide('confirm')}>
+          <button type="button" className="cc-btn cc-btn-primary" disabled={busy} onClick={() => void decide('confirm')}>
             Confirm
           </button>
-          <button type="button" className="kp-decision-secondary" disabled={busy} onClick={() => void decide('cancel')}>
+          <button type="button" className="cc-btn" disabled={busy} onClick={() => void decide('cancel')}>
             Cancel
           </button>
         </div>

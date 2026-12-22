@@ -1,8 +1,9 @@
 import { WORKSPACE_AUTO_UPDATE_KEY } from '../../../../shared/workspaceTools';
 import { OpenVsxCatalog } from './OpenVsxCatalog';
 import { useId, useState, type FormEvent } from 'react';
+import { Surface } from '../components/Surface';
 import { api } from '../apiClient';
-import { ConfirmDialog, EmptyStateCard, ErrorStateCard } from '../components/UiStates';
+import { ConfirmDialog, ErrorStateCard } from '../components/UiStates';
 import type { DockerContainer, GitHubWorkspace, WorkspaceUpdateInfo } from '../../../../shared/workspaceTools';
 
 function githubUrl(value: string): string | undefined {
@@ -136,9 +137,9 @@ export function WorkspaceToolsView({
         </header>
       )}
       {!desktop ? (
-        <EmptyStateCard
-          title="Desktop runtime required"
-          description="Open Kepler desktop to connect to your local GitHub CLI, AppImage updater, and Docker daemon."
+        <Surface
+          title={section === 'updates' ? 'Updates' : 'GitHub and Docker of this computer'}
+          note={section === 'updates' ? 'The desktop app looks for them. In the browser, reload the page after an update.' : 'Open the Kepler desktop app to use them.'}
         />
       ) : (
         <>

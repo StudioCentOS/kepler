@@ -8,19 +8,18 @@ import {
   GitCommit,
   GitPullRequest,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
   CheckCircle2,
   XCircle,
-  UserPlus,
-  UserMinus,
 } from 'lucide-react';
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
+import { formatRelativeTime } from '../agentManagerHelpers';
 import { useFolderChoice } from '../components/useFolderChoice';
 import { ProjectIntelligencePanel } from './ProjectIntelligencePanel';
 
@@ -37,6 +36,22 @@ interface ProjectsReposViewProps {
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
   hideHeader?: boolean;
+}
+
+/** One value of a project, written by hand and saved with its own button. */
+function TextSetting({ id, name, label, note, value, placeholder, onSubmit }: { id: string; name: string; label: string; note: string; value: string; placeholder: string; onSubmit: (e: FormEvent<HTMLFormElement>) => void }): ReactElement {
+  return (
+    <form className="kp-sf-field" onSubmit={onSubmit}>
+      <div>
+        <label htmlFor={id}>{label}</label>
+        <p id={`${id}-note`}>{note}</p>
+      </div>
+      <div className="kp-sf-line">
+        <input id={id} name={name} className="cc-input" defaultValue={value} placeholder={placeholder} autoComplete="off" spellCheck={false} aria-describedby={`${id}-note`} />
+        <button type="submit" className="cc-btn">Save</button>
+      </div>
+    </form>
+  );
 }
 
 export function ProjectsReposView({
@@ -361,6 +376,7 @@ export function ProjectsReposView({
 
     return (
       <div className="kp-view-page">
+        {folderChoice.sheet}
         {!hideHeader ? (
           <header className="kp-view-header">
             <div>
@@ -386,13 +402,13 @@ export function ProjectsReposView({
                     onClick={() => setProjectSubView('intelligence')}
                   >
                     <Cpu size={13} aria-hidden="true" />
-                    <span>Architecture &amp; files</span>
+                    <span>Architecture and files</span>
                   </button>
                 </div>
               )}
               <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowProjectForm(true)}>
                 <Plus size={14} aria-hidden="true" />
-                <span>New Project</span>
+                <span>New project</span>
               </button>
             </div>
           </header>
@@ -414,13 +430,13 @@ export function ProjectsReposView({
                   onClick={() => setProjectSubView('intelligence')}
                 >
                   <Cpu size={13} aria-hidden="true" />
-                  <span>Architecture &amp; files</span>
+                  <span>Architecture and files</span>
                 </button>
               </div>
             ) : <span />}
             <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowProjectForm(true)}>
               <Plus size={14} aria-hidden="true" />
-              <span>New Project</span>
+              <span>New project</span>
             </button>
           </div>
         )}
@@ -492,13 +508,14 @@ export function ProjectsReposView({
           />
         ) : (
         <>
+          {(projects.length > 8 || hasProjectQuery) && (
           <div className="kp-view-toolbar">
             <label className="kp-search-field">
               <Search size={14} aria-hidden="true" />
               <input
                 type="search"
                 aria-label="Search projects"
-                placeholder="Search projects by key, name, or environment..."
+                placeholder="Search projects"
                 value={projSearch}
                 onChange={(e) => setProjSearch(e.target.value)}
               />
@@ -515,13 +532,11 @@ export function ProjectsReposView({
               ]}
             />
           </div>
+          )}
 
           {!(activeProjects.length === 0 && !hasProjectQuery) && (
           <div className="cc-grid-main-side">
-            <div className="cc-panel">
-              <div className="cc-panel-head">
-                <h2 className="cc-panel-title">Projects ({listedProjects.length})</h2>
-              </div>
+            <Surface title={`All projects (${listedProjects.length})`}>
               {projSlice.visible.length === 0 ? (
                 <EmptyStateCard
                   title={projects.length === 0 ? 'No projects created yet' : 'No projects match this filter'}
@@ -541,50 +556,23 @@ export function ProjectsReposView({
                 />
               ) : (
                 <>
-                  <div className="kp-table-wrap">
-                    <table className="cc-table">
-                      <thead>
-                        <tr>
-                          <th>Key</th>
-                          <th>Name</th>
-                          <th>Environment</th>
-                          <th>Repos</th>
-                          <th>Open Tasks</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {projSlice.visible.map((p) => {
-                          const rCount = repositories.filter((r) => r.projectId === p.id).length;
-                          const tCount = tasks.filter((t) => t.projectId === p.id && t.status !== 'done').length;
-                          return (
-                            <tr
-                              key={p.id}
-                              onClick={() => setSelectedProjectId(p.id)}
-                              style={{ cursor: 'pointer', background: activeProject?.id === p.id ? 'var(--cc-accent-subtle)' : undefined }}
-                            >
-                              <td data-label="Key" className="cc-mono" style={{ fontWeight: 600 }}>{p.key}</td>
-                              <td data-label="Name">
-                                <div style={{ fontWeight: 500 }}>{p.name}</div>
-                                {p.description && <div className="cc-row-meta">{p.description}</div>}
-                              </td>
-                              <td data-label="Environment">{p.environment}</td>
-                              <td data-label="Repos" className="cc-num">{rCount}</td>
-                              <td data-label="Open Tasks" className="cc-num">{tCount}</td>
-                              <td data-label="Status">
-                                <span
-                                  className={`cc-status ${p.status === 'active' ? 'ok' : p.status === 'paused' ? 'warn' : ''}`}
-                                >
-                                  <span className="cc-status-dot" aria-hidden="true" />
-                                  {p.status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ul className="kp-sf-rows">
+                    {projSlice.visible.map((p) => {
+                      const rCount = repositories.filter((r) => r.projectId === p.id).length;
+                      const tCount = tasks.filter((t) => t.projectId === p.id && t.status !== 'done').length;
+                      return (
+                        <SurfaceRow
+                          key={p.id}
+                          title={p.name}
+                          note={`${p.key} · ${p.environment} · ${rCount} ${rCount === 1 ? 'repository' : 'repositories'} · ${tCount} open ${tCount === 1 ? 'task' : 'tasks'}`}
+                          active={activeProject?.id === p.id}
+                          onOpen={() => setSelectedProjectId(p.id)}
+                        >
+                          <StatePill state={p.status === 'active' ? 'ok' : 'off'}>{p.status}</StatePill>
+                        </SurfaceRow>
+                      );
+                    })}
+                  </ul>
                   <ListShowMore
                     remaining={projSlice.remaining}
                     total={projSlice.total}
@@ -592,249 +580,169 @@ export function ProjectsReposView({
                   />
                 </>
               )}
-            </div>
+            </Surface>
 
-            <div className="cc-panel">
-              <div className="cc-panel-head">
-                <h2 className="cc-panel-title">{activeProject ? `${activeProject.key} · ${activeProject.name}` : 'Project Details'}</h2>
-              {activeProject && (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <select
-                    className="cc-select"
-                    style={{ width: 112, padding: '3px 6px', fontSize: 12 }}
-                    value={activeProject.status}
-                    onChange={(e) => void handleUpdateProjectStatus(activeProject.id, e.target.value as Project['status'])}
-                  >
-                    <option value="active">active</option>
-                    <option value="paused">paused</option>
-                    <option value="archived">archived</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn-sm cc-btn-danger"
-                    onClick={() => void handleDeleteProject(activeProject)}
-                    title="Delete project"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
-            </div>
             {activeProject ? (
-              <div className="cc-panel-body">
-                <div className="cc-row-meta" style={{ marginBottom: 12 }}>
-                  Environment: {activeProject.environment} · Status: {activeProject.status} · Updated {new Date(activeProject.updatedAt).toLocaleString()}
-                </div>
-                <p style={{ margin: '0 0 14px', color: 'var(--cc-text-2)' }}>
-                  {activeProject.description || 'No project description provided.'}
-                </p>
-
-                <form
-                  key={`${activeProject.id}:${activeProject.workBranch ?? ''}`}
-                  onSubmit={(e) => void handleUpdateWorkBranch(e, activeProject.id)}
-                  style={{ margin: '0 0 14px' }}
-                >
-                  <label htmlFor="project-work-branch" style={{ display: 'block', fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
-                    Working branch
-                  </label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      id="project-work-branch"
-                      name="workBranch"
-                      className="cc-input cc-mono"
-                      style={{ minWidth: 0 }}
-                      defaultValue={activeProject.workBranch ?? ''}
-                      placeholder="dev"
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-describedby="project-work-branch-note"
-                    />
-                    <button type="submit" className="cc-btn cc-btn-sm">Save</button>
-                  </div>
-                  <p id="project-work-branch-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
-                    Accepted work is saved and pushed here. It must be on the remote already: if it is not, no work starts.
-                  </p>
-                </form>
-
-                <form
-                  key={`build:${activeProject.id}:${activeProject.buildHost ?? ''}`}
-                  onSubmit={(e) => void handleUpdateBuildHost(e, activeProject.id)}
-                  style={{ margin: '0 0 14px' }}
-                >
-                  <label htmlFor="project-build-host" style={{ display: 'block', fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
-                    Where Rust is compiled
-                  </label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      id="project-build-host"
-                      name="buildHost"
-                      className="cc-input cc-mono"
-                      style={{ minWidth: 0 }}
-                      defaultValue={activeProject.buildHost ?? ''}
-                      placeholder="This computer"
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-describedby="project-build-host-note"
-                    />
-                    <button type="submit" className="cc-btn cc-btn-sm">Save</button>
-                  </div>
-                  <p id="project-build-host-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
-                    Empty is this computer. For a server, write user@host. Kepler sends the files there and runs the check in a sandbox without the network. The server needs bwrap, and the user must be one made only for builds.
-                  </p>
-                </form>
-
-                {onProjectAction && <div className="vdo-workspace-actions" role="group" aria-label="Project actions">
-                  <button className="cc-btn cc-btn-primary" type="button" onClick={() => onProjectAction(activeProject.id, 'mission_control')}>Start agent mission</button>
-                  <button className="cc-btn" type="button" onClick={() => onProjectAction(activeProject.id, 'brain')}>Open Brain</button>
-                  <button className="cc-btn" type="button" onClick={() => onProjectAction(activeProject.id, 'workflows')}>Open workflows</button>
-                </div>}
-                <section aria-label="Project documents">
-                  <h3>Project documents</h3>
-                  {projectDocs.length === 0 ? <p>No project documents yet.</p> : projectDocs.slice(0, 8).map((doc) => (
-                    <details key={doc.id}>
-                      <summary>{doc.title}</summary>
-                      <p className="cc-row-meta">{doc.sourceOfTruth} · {new Date(doc.updatedAt).toLocaleDateString()}</p>
-                      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{doc.contentMarkdown}</pre>
-                    </details>
-                  ))}
-                </section>
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
-                  Project Access Members ({activeProject.memberIds.length})
-                </div>
-                <div style={{ marginBottom: 10 }}>
-                  {activeProject.memberIds.map((uid) => {
-                    const m = members.find((u) => u.id === uid);
-                    const isOwner = activeProject.ownerId === uid;
-                    return (
-                      <div key={uid} style={{ padding: '5px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>{m ? `${m.name || m.email || uid} (${m.role})` : uid}{isOwner ? ' · owner' : ''}</span>
-                        {!isOwner && (
-                          <button
-                            type="button"
-                            className="cc-btn cc-btn-sm cc-btn-ghost"
-                            onClick={() => void handleRemoveProjectMember(activeProject.id, uid)}
-                            title="Remove member"
-                          >
-                            <UserMinus size={12} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {members.some((m) => !activeProject.memberIds.includes(m.id)) && (
-                  <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-                    <select className="cc-select" value={memberToAdd} onChange={(e) => setMemberToAdd(e.target.value)}>
-                      <option value="">Assign team member...</option>
-                      {members
-                        .filter((m) => !activeProject.memberIds.includes(m.id))
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>{m.name} ({m.role})</option>
-                        ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm"
-                      disabled={!memberToAdd}
-                      onClick={() => void handleAddProjectMember(activeProject.id)}
-                    >
-                      <UserPlus size={12} /> Add
-                    </button>
-                  </div>
-                )}
-
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span>Linked Repositories ({projectRepos.length})</span>
-                  <div style={{ display: 'inline-flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm"
-                      disabled={busy}
-                      onClick={() => void handleQuickAttachLocalToProject(activeProject.id)}
-                    >
-                      <FolderGit2 size={12} /> Attach Local
-                    </button>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm"
-                      disabled={studyingRepoId === activeProject.id}
-                      onClick={() => void handleStudyProjectRepo(activeProject.id)}
-                    >
-                      <BookOpen size={12} /> {studyingRepoId === activeProject.id ? 'Studying…' : 'Study Workspace'}
-                    </button>
-                  </div>
-                </div>
-                <form
-                  className="kp-inline-form"
-                  style={{ marginBottom: 10 }}
-                  onSubmit={(e) => void handleQuickConnectProjectRepo(e, activeProject.id)}
-                >
-                  <input
-                    aria-label="Connect GitHub repository to project"
-                    className="cc-input cc-mono"
-                    placeholder="Connect GitHub repo (owner/repo or URL)…"
-                    value={quickRepoSlug}
-                    onChange={(e) => setQuickRepoSlug(e.target.value)}
-                  />
-                  <button type="submit" className="cc-btn cc-btn-primary cc-btn-sm" disabled={busy || !quickRepoSlug.trim()}>
-                    <Plus size={12} /> Connect
-                  </button>
-                </form>
-                <form
-                  className="kp-inline-form"
-                  style={{ marginBottom: 10 }}
-                  onSubmit={(e) => void handleCreateProjectWorktree(e, activeProject.id)}
-                >
-                  <input
-                    aria-label="Create isolated git worktree branch for project"
-                    className="cc-input cc-mono"
-                    placeholder="New isolated worktree (e.g. feat/agent-workspace)…"
-                    value={quickWorktreeBranch}
-                    onChange={(e) => setQuickWorktreeBranch(e.target.value)}
-                  />
-                  <button type="submit" className="cc-btn cc-btn-sm" disabled={worktreeBusy || !quickWorktreeBranch.trim()}>
-                    <GitBranch size={12} /> Create Worktree
-                  </button>
-                </form>
-                {projectRepos.length === 0 ? (
-                  <div className="cc-row-meta" style={{ marginBottom: 14 }}>No repositories attached yet. Connect GitHub or attach a local folder above.</div>
-                ) : (
-                  <div style={{ marginBottom: 14 }}>
-                    {projectRepos.map((r) => (
-                      <div key={r.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span>
-                          <span className="cc-mono">{r.fullName}</span> · {r.defaultBranch} · {r.syncStatus}
-                        </span>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm"
-                          disabled={studyingRepoId === r.id}
-                          onClick={() => void handleStudyProjectRepo(activeProject.id, r.id)}
-                        >
-                          <BookOpen size={11} /> {studyingRepoId === r.id ? 'Studying…' : 'Study Repo'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <section aria-label="Project tasks">
-                <h3>Tasks ({projectTasks.length})</h3>
-                {projectTasks.length === 0 ? (
-                  <div className="cc-row-meta">No tasks tracked under this project yet.</div>
-                ) : (
-                  projectTasks.slice(0, 6).map((t) => (
-                    <div key={t.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between' }}>
-                      <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 6 }}>{t.key}</span>{t.title}</span>
-                      <span className="cc-row-meta">{t.status.replace('_', ' ')}</span>
+              <div className="kp-settings-shell">
+                <Surface
+                  title={activeProject.name}
+                  note={`${activeProject.key} · ${activeProject.environment} · updated ${formatRelativeTime(activeProject.updatedAt)}`}
+                  side={
+                    <div className="kp-sf-line">
+                      <select
+                        className="cc-select"
+                        aria-label={`Status of ${activeProject.name}`}
+                        value={activeProject.status}
+                        onChange={(e) => void handleUpdateProjectStatus(activeProject.id, e.target.value as Project['status'])}
+                      >
+                        <option value="active">Active</option>
+                        <option value="paused">Paused</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => void handleDeleteProject(activeProject)}>
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
                     </div>
-                  ))
+                  }
+                >
+                  {activeProject.description && <p className="kp-sf-none">{activeProject.description}</p>}
+                  <TextSetting
+                    key={`branch:${activeProject.id}:${activeProject.workBranch ?? ''}`}
+                    id="project-work-branch"
+                    name="workBranch"
+                    label="Working branch"
+                    note="Accepted work is saved and pushed here. If the remote does not have it, no work starts."
+                    value={activeProject.workBranch ?? ''}
+                    placeholder="dev"
+                    onSubmit={(e) => void handleUpdateWorkBranch(e, activeProject.id)}
+                  />
+                  <TextSetting
+                    key={`build:${activeProject.id}:${activeProject.buildHost ?? ''}`}
+                    id="project-build-host"
+                    name="buildHost"
+                    label="Where Rust is compiled"
+                    note="Empty is this computer. For a server write user@host: it needs bwrap and a user made only for builds."
+                    value={activeProject.buildHost ?? ''}
+                    placeholder="This computer"
+                    onSubmit={(e) => void handleUpdateBuildHost(e, activeProject.id)}
+                  />
+                  {onProjectAction && (
+                    <div className="kp-sf-line kp-sf-foot" role="group" aria-label="Project actions">
+                      <button className="cc-btn cc-btn-primary cc-btn-sm" type="button" onClick={() => onProjectAction(activeProject.id, 'mission_control')}>Open the chat</button>
+                      <button className="cc-btn cc-btn-sm" type="button" onClick={() => onProjectAction(activeProject.id, 'brain')}>Brain</button>
+                      <button className="cc-btn cc-btn-sm" type="button" onClick={() => onProjectAction(activeProject.id, 'workflows')}>Workflows</button>
+                    </div>
+                  )}
+                </Surface>
+
+                <Surface
+                  title={`Repositories (${projectRepos.length})`}
+                  side={
+                    <div className="kp-sf-line">
+                      <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => void handleQuickAttachLocalToProject(activeProject.id)}>
+                        <FolderGit2 size={13} aria-hidden="true" /> Attach a folder
+                      </button>
+                      <button type="button" className="cc-btn cc-btn-sm" disabled={studyingRepoId === activeProject.id} onClick={() => void handleStudyProjectRepo(activeProject.id)}>
+                        <BookOpen size={13} aria-hidden="true" /> {studyingRepoId === activeProject.id ? 'Studying…' : 'Study all'}
+                      </button>
+                    </div>
+                  }
+                >
+                  <ul className="kp-sf-rows">
+                    {projectRepos.map((r) => (
+                      <SurfaceRow key={r.id} title={r.fullName} note={r.defaultBranch}>
+                        <StatePill state={r.syncStatus === 'synced' ? 'ok' : r.syncStatus === 'error' ? 'bad' : 'plain'}>{r.syncStatus}</StatePill>
+                        <button type="button" className="cc-btn cc-btn-sm" disabled={studyingRepoId === r.id} onClick={() => void handleStudyProjectRepo(activeProject.id, r.id)}>
+                          {studyingRepoId === r.id ? 'Studying…' : 'Study'}
+                        </button>
+                      </SurfaceRow>
+                    ))}
+                  </ul>
+                  <form className="kp-sf-line kp-sf-foot" onSubmit={(e) => void handleQuickConnectProjectRepo(e, activeProject.id)}>
+                    <input
+                      aria-label="Connect GitHub repository to project"
+                      className="cc-input"
+                      placeholder="GitHub owner/repo or its address"
+                      value={quickRepoSlug}
+                      onChange={(e) => setQuickRepoSlug(e.target.value)}
+                    />
+                    <button type="submit" className="cc-btn" disabled={busy || !quickRepoSlug.trim()}>Connect</button>
+                  </form>
+                  <details className="kp-sf-more">
+                    <summary>New isolated worktree</summary>
+                    <form className="kp-sf-line kp-sf-foot" onSubmit={(e) => void handleCreateProjectWorktree(e, activeProject.id)}>
+                      <input
+                        aria-label="Create isolated git worktree branch for project"
+                        className="cc-input"
+                        placeholder="Name of the branch"
+                        value={quickWorktreeBranch}
+                        onChange={(e) => setQuickWorktreeBranch(e.target.value)}
+                      />
+                      <button type="submit" className="cc-btn" disabled={worktreeBusy || !quickWorktreeBranch.trim()}>Create</button>
+                    </form>
+                  </details>
+                </Surface>
+
+                <Surface title={`People (${activeProject.memberIds.length})`}>
+                  <ul className="kp-sf-rows">
+                    {activeProject.memberIds.map((uid) => {
+                      const m = members.find((u) => u.id === uid);
+                      const name = m?.name || m?.email || uid;
+                      return (
+                        <SurfaceRow key={uid} title={name} note={m?.role}>
+                          {activeProject.ownerId === uid ? (
+                            <StatePill state="plain">owner</StatePill>
+                          ) : (
+                            <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} onClick={() => void handleRemoveProjectMember(activeProject.id, uid)}>Remove</button>
+                          )}
+                        </SurfaceRow>
+                      );
+                    })}
+                  </ul>
+                  {members.some((m) => !activeProject.memberIds.includes(m.id)) && (
+                    <div className="kp-sf-line kp-sf-foot">
+                      <select className="cc-select" aria-label="Person to add" value={memberToAdd} onChange={(e) => setMemberToAdd(e.target.value)}>
+                        <option value="">Add a person</option>
+                        {members
+                          .filter((m) => !activeProject.memberIds.includes(m.id))
+                          .map((m) => (
+                            <option key={m.id} value={m.id}>{m.name} ({m.role})</option>
+                          ))}
+                      </select>
+                      <button type="button" className="cc-btn" disabled={!memberToAdd} onClick={() => void handleAddProjectMember(activeProject.id)}>Add</button>
+                    </div>
+                  )}
+                </Surface>
+
+                {projectTasks.length > 0 && (
+                  <Surface title={`Tasks (${projectTasks.length})`}>
+                    <ul className="kp-sf-rows">
+                      {projectTasks.slice(0, 6).map((t) => (
+                        <SurfaceRow key={t.id} title={t.title} note={t.key}>
+                          <StatePill state={t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'plain'}>{t.status.replace('_', ' ')}</StatePill>
+                        </SurfaceRow>
+                      ))}
+                    </ul>
+                  </Surface>
                 )}
-                </section>
+
+                {projectDocs.length > 0 && (
+                  <Surface title={`Documents (${projectDocs.length})`}>
+                    {projectDocs.slice(0, 8).map((doc) => (
+                      <details key={doc.id} className="kp-sf-more">
+                        <summary>{doc.title}</summary>
+                        <div className="kp-sf-body">
+                          <p className="cc-row-meta">{doc.sourceOfTruth} · {new Date(doc.updatedAt).toLocaleDateString()}</p>
+                          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{doc.contentMarkdown}</pre>
+                        </div>
+                      </details>
+                    ))}
+                  </Surface>
+                )}
               </div>
             ) : (
-              <div className="cc-empty">Select a project to inspect linked repositories and tasks.</div>
+              <Surface title="No project chosen" note="Choose one from the list to see its repositories and people." />
             )}
-          </div>
           </div>
           )}
           {archivedProjects.length > 0 && !hasProjectQuery && (
@@ -877,11 +785,11 @@ export function ProjectsReposView({
           <div className="kp-view-actions">
             <button type="button" className="cc-btn" disabled={busy || projects.length === 0} onClick={() => void handleAttachLocalWorkspaceRepo()}>
               <FolderGit2 size={14} aria-hidden="true" />
-              <span>Attach Local Workspace</span>
+              <span>Attach a folder</span>
             </button>
             <button type="button" className="cc-btn cc-btn-primary" onClick={() => setShowRepoForm(true)}>
               <Plus size={14} aria-hidden="true" />
-              <span>Connect GitHub Repo</span>
+              <span>Connect from GitHub</span>
             </button>
           </div>
         </header>
@@ -889,11 +797,11 @@ export function ProjectsReposView({
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="cc-btn cc-btn-sm" disabled={busy || projects.length === 0} onClick={() => void handleAttachLocalWorkspaceRepo()}>
             <FolderGit2 size={14} aria-hidden="true" />
-            <span>Attach Local Workspace</span>
+            <span>Attach a folder</span>
           </button>
           <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowRepoForm(true)}>
             <Plus size={14} aria-hidden="true" />
-            <span>Connect GitHub Repo</span>
+            <span>Connect from GitHub</span>
           </button>
         </div>
       )}
@@ -942,6 +850,7 @@ export function ProjectsReposView({
         </form>
       </SideSheet>
 
+      {(repositories.length > 8 || repoSearch || repoFilter !== 'all') && (
       <div className="kp-view-toolbar">
         <label className="kp-search-field">
           <Search size={14} aria-hidden="true" />
@@ -965,12 +874,10 @@ export function ProjectsReposView({
           ]}
         />
       </div>
+      )}
 
       <div className="cc-grid-main-side">
-        <div className="cc-panel">
-          <div className="cc-panel-head">
-            <h2 className="cc-panel-title">Connected Repositories ({filteredRepos.length})</h2>
-          </div>
+        <Surface title={`Repositories (${filteredRepos.length})`}>
           {repoSlice.visible.length === 0 ? (
             <EmptyStateCard
               title={repositories.length === 0 ? 'No repositories connected' : 'No repositories match this filter'}
@@ -990,79 +897,46 @@ export function ProjectsReposView({
             />
           ) : (
             <>
-              <div className="kp-table-wrap">
-                <table className="cc-table">
-                  <thead>
-                    <tr>
-                      <th>Repository</th>
-                      <th>Branch</th>
-                      <th>Open PRs</th>
-                      <th>Sync Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {repoSlice.visible.map((repo) => {
-                      const openPrs = repo.snapshot?.pullRequests.filter((p) => p.state === 'open').length ?? 0;
-                      return (
-                        <tr
-                          key={repo.id}
-                          onClick={() => setSelectedRepoId(repo.id)}
-                          style={{ cursor: 'pointer', background: activeRepo?.id === repo.id ? 'var(--cc-accent-subtle)' : undefined }}
-                        >
-                          <td data-label="Repository">
-                            <div className="cc-mono" style={{ fontWeight: 600 }}>{repo.fullName}</div>
-                            <div className="cc-row-meta">
-                              {repo.provider} · {repo.visibility}
-                              {repo.indexedCommitSha ? ` · idx:${repo.indexedCommitSha.slice(0, 8)} (${repo.indexStatus ?? 'indexed'})` : ` · ${repo.indexStatus ?? 'not_indexed'}`}
-                            </div>
-                          </td>
-                          <td data-label="Branch" className="cc-mono">{repo.defaultBranch}</td>
-                          <td data-label="Open PRs" className="cc-num">{openPrs}</td>
-                          <td data-label="Sync Status">
-                            <span className={`cc-status ${repo.syncStatus === 'synced' ? 'ok' : repo.syncStatus === 'error' ? 'danger' : ''}`}>
-                              <span className="cc-status-dot" aria-hidden="true" />
-                              {repo.syncStatus}
-                            </span>
-                          </td>
-                          <td data-label="Actions">
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                className="cc-btn cc-btn-sm cc-btn-primary"
-                                onClick={() => void handleIndexRepo(repo.id)}
-                                disabled={indexingId === repo.id || !repo.localPath}
-                                title={repo.localPath ? 'Run incremental AST & architecture indexing' : 'Attach a local folder to index this repository'}
-                              >
-                                <Cpu size={12} aria-hidden="true" /> {indexingId === repo.id ? 'Indexing' : 'Index'}
-                              </button>
-                              {repo.provider === 'github' && (
-                                <button
-                                  type="button"
-                                  className="cc-btn cc-btn-sm"
-                                  onClick={() => void handleSyncRepo(repo.id)}
-                                  disabled={syncingId === repo.id}
-                                >
-                                  <RefreshCw size={12} aria-hidden="true" /> {syncingId === repo.id ? 'Syncing' : 'Sync'}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="cc-btn cc-btn-sm cc-btn-ghost"
-                                onClick={() => void handleDisconnectRepo(repo.id, repo.fullName)}
-                                aria-label={`Disconnect ${repo.fullName}`}
-                                title="Disconnect repository"
-                              >
-                                <Trash2 size={12} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="kp-sf-rows">
+                {repoSlice.visible.map((repo) => {
+                  const openPrs = repo.snapshot?.pullRequests.filter((p) => p.state === 'open').length ?? 0;
+                  const indexed = repo.indexedCommitSha ? `indexed at ${repo.indexedCommitSha.slice(0, 8)}` : 'not indexed';
+                  return (
+                    <SurfaceRow
+                      key={repo.id}
+                      title={repo.fullName}
+                      note={`${repo.defaultBranch} · ${repo.provider} · ${repo.visibility} · ${indexed}${repo.provider === 'github' ? ` · ${openPrs} open PRs` : ''}`}
+                      active={activeRepo?.id === repo.id}
+                      onOpen={() => setSelectedRepoId(repo.id)}
+                    >
+                      <StatePill state={repo.syncStatus === 'synced' ? 'ok' : repo.syncStatus === 'error' ? 'bad' : 'plain'}>{repo.syncStatus}</StatePill>
+                      <button
+                        type="button"
+                        className="cc-btn cc-btn-sm"
+                        onClick={() => void handleIndexRepo(repo.id)}
+                        disabled={indexingId === repo.id || !repo.localPath}
+                        title={repo.localPath ? 'Read what changed in the code' : 'Attach a local folder to index this repository'}
+                      >
+                        {indexingId === repo.id ? 'Indexing…' : 'Index'}
+                      </button>
+                      {repo.provider === 'github' && (
+                        <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleSyncRepo(repo.id)} disabled={syncingId === repo.id}>
+                          {syncingId === repo.id ? 'Syncing…' : 'Sync'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="cc-btn cc-btn-sm"
+                        onClick={() => void handleDisconnectRepo(repo.id, repo.fullName)}
+                        aria-label={`Disconnect ${repo.fullName}`}
+                        title="Disconnect repository"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </SurfaceRow>
+                  );
+                })}
+              </ul>
               <ListShowMore
                 remaining={repoSlice.remaining}
                 total={repoSlice.total}
@@ -1070,7 +944,7 @@ export function ProjectsReposView({
               />
             </>
           )}
-        </div>
+        </Surface>
 
         <div className="cc-panel">
           <div className="cc-panel-head">
@@ -1082,7 +956,7 @@ export function ProjectsReposView({
                 </span>
               )}
             </div>
-            {activeRepo && (
+            {activeRepo?.provider === 'github' && (
               <a href={activeRepo.url} target="_blank" rel="noopener noreferrer" className="cc-btn cc-btn-sm">
                 GitHub <ArrowUpRight size={12} />
               </a>
@@ -1179,7 +1053,7 @@ export function ProjectsReposView({
                       <div className="cc-row-item" key={r.id} style={{ padding: '8px 0' }}>
                         <div>
                           <div className="cc-row-title">
-                            <a href={r.url} target="_blank" rel="noopener noreferrer" className="cc-link">{r.tagName} — {r.name}</a>
+                            <a href={r.url} target="_blank" rel="noopener noreferrer" className="cc-link">{r.tagName} · {r.name}</a>
                           </div>
                           <div className="cc-row-meta">{r.publishedAt ? new Date(r.publishedAt).toLocaleDateString() : 'Draft'}</div>
                         </div>

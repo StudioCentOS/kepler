@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { Activity, Cpu, FolderKanban, LogOut, Palette, ShieldCheck, X } from 'lucide-react';
 import type {
   AuditEvent,
@@ -14,7 +14,7 @@ import type {
   Task,
   UserPublic,
 } from '../../../../shared/commandCenter';
-import { StepStateBadge } from '../components/UiStates';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
 import { describeDaemon, describeRealtime, describeRoutes, type Diagnosis } from '../runtimeDiagnostics';
@@ -52,6 +52,7 @@ interface SettingsHubViewProps {
   policies: GovernancePolicy[];
   budgets: BudgetLimit[];
   auditLogs: AuditEvent[];
+  onGovernanceOpen?: (open: boolean) => void;
   runtime: MissionRuntimeBridge;
   onOpenHerdrClis: () => void;
   onLogout?: () => void;
@@ -100,6 +101,7 @@ export function SettingsHubView({
   policies,
   budgets,
   auditLogs,
+  onGovernanceOpen,
   runtime,
   onOpenHerdrClis,
   onLogout,
@@ -112,27 +114,34 @@ export function SettingsHubView({
   const realtime = describeRealtime(runtime.realtimeConnected, runtime.realtime);
   const routes = describeRoutes(runtime.storageStats?.llm.configuredModelRoutes ?? 0);
 
+  const governance = activeTab === 'governance';
+  useEffect(() => {
+    if (!governance) return undefined;
+    onGovernanceOpen?.(true);
+    return () => onGovernanceOpen?.(false);
+  }, [governance, onGovernanceOpen]);
+
+  // On a phone the tabs are a strip that scrolls: the open one must be in view.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [activeTab]);
+
   const contentBody = (
     <>
       {activeTab === 'appearance' && (
         <div className="kp-settings-shell">
-          <section className="cc-panel" aria-label="Workspace identity">
-            <div className="cc-panel-head">
-              <div>
-                <h2 className="cc-panel-title">Workspace &amp; Account</h2>
-                <span className="cc-panel-sub">
-                  {organizationName} · Signed in as {currentUser.name} (<span className="cc-mono">{currentUser.role}</span>)
-                </span>
-              </div>
-              {/* The dialog already has Sign out in its menu; the page has no menu, so it keeps this one. */}
-              {onLogout && variant !== 'dialog' && (
-                <button type="button" className="cc-btn cc-btn-sm" onClick={onLogout}>
-                  <LogOut size={13} aria-hidden="true" />
-                  <span>Sign out</span>
-                </button>
-              )}
-            </div>
-          </section>
+          <Surface
+            title={currentUser.name}
+            note={`${organizationName} · ${currentUser.role}`}
+            // The dialog already has Sign out in its menu; the page has no menu, so it keeps this one.
+            side={onLogout && variant !== 'dialog' && (
+              <button type="button" className="cc-btn cc-btn-sm" onClick={onLogout}>
+                <LogOut size={13} aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            )}
+          />
 
           <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
 
@@ -156,20 +165,22 @@ export function SettingsHubView({
             onRefresh={onRefresh}
             onToast={onToast}
           />
-          <ProjectsReposView
-            mode="repositories"
-            hideHeader
-            projects={projects}
-            focusedProjectId={focusedProjectId}
-            onProjectAction={onProjectAction}
-            repositories={repositories}
-            tasks={tasks}
-            documents={documents}
-            members={members}
-            verticals={verticals}
-            onRefresh={onRefresh}
-            onToast={onToast}
-          />
+          <Advanced title="Repositories of every project">
+            <ProjectsReposView
+              mode="repositories"
+              hideHeader
+              projects={projects}
+              focusedProjectId={focusedProjectId}
+              onProjectAction={onProjectAction}
+              repositories={repositories}
+              tasks={tasks}
+              documents={documents}
+              members={members}
+              verticals={verticals}
+              onRefresh={onRefresh}
+              onToast={onToast}
+            />
+          </Advanced>
         </div>
       )}
 
@@ -217,18 +228,9 @@ export function SettingsHubView({
 
       {activeTab === 'governance' && (
         <div className="kp-settings-shell">
-          <GovernorView
-            section="governance"
-            hideHeader
-            projects={projects}
-            verticals={verticals}
-            currentUser={currentUser}
-            onRefresh={onRefresh}
-            onToast={onToast}
-          />
           <DocumentsGovernanceView
             mode="governance"
-            allowedGovTabs={['policies', 'audit', 'team']}
+            allowedGovTabs={['team', 'policies', 'audit']}
             hideHeader
             documents={documents}
             memoryEntries={memoryEntries}
@@ -245,173 +247,98 @@ export function SettingsHubView({
             onRefresh={onRefresh}
             onToast={onToast}
           />
+          <Advanced title="Decisions, security scans and traces">
+            <GovernorView
+              section="governance"
+              hideHeader
+              projects={projects}
+              verticals={verticals}
+              currentUser={currentUser}
+              onRefresh={onRefresh}
+              onToast={onToast}
+            />
+          </Advanced>
         </div>
       )}
 
       {activeTab === 'runtime' && (
         <div className="kp-settings-shell">
-          <section className="cc-panel" aria-label="Continuity Daemon and Crash Recovery">
-            <div className="cc-panel-head">
-              <div>
-                <h2 className="cc-panel-title">Autonomous Continuity Daemon</h2>
-                <span className="cc-panel-sub">
-                  Background mandate scheduler, signal detector, and workspace recovery supervisor
-                </span>
-              </div>
-              <DiagnosticBadge diagnosis={daemon} />
-            </div>
-            <div className="cc-panel-body cc-stack-md">
-              <p className="cc-panel-sub">{daemon.reason}</p>
-              <div className="cc-kpi-grid">
-                <div className="cc-kpi">
-                  <div className="cc-kpi-label">Active Mandates</div>
-                  <div className="cc-kpi-value cc-num">{activeMandatesCount}</div>
-                  <div className="cc-kpi-sub cc-num">{(runtime.mandates ?? []).length} total configured</div>
-                </div>
-                <div className="cc-kpi">
-                  <div className="cc-kpi-label">Processed Keys</div>
-                  <div className="cc-kpi-value cc-num">
-                    {runtime.daemonState?.processedIdempotencyKeysCount ?? 0}
-                  </div>
-                  <div className="cc-kpi-sub">Idempotent cycles recorded</div>
-                </div>
-                <div className="cc-kpi">
-                  <div className="cc-kpi-label">Realtime SSE</div>
-                  <div className="cc-kpi-value">{realtime.label}</div>
-                  <div className="cc-kpi-sub">{realtime.reason}</div>
-                  <div className="cc-kpi-sub cc-num">
-                    {runtime.storageStats?.realtime.connectedClients ?? 0} active stream client(s)
-                  </div>
-                </div>
-                <div className="cc-kpi">
-                  <div className="cc-kpi-label">Storage Engine</div>
-                  <div className="cc-kpi-value cc-mono">
-                    {runtime.storageStats?.storage.engine ?? 'sqlite-wal'}
-                  </div>
-                  <div className="cc-kpi-sub cc-num">
-                    {runtime.storageStats?.storage.auditRows ?? 0} audit rows ·{' '}
-                    {runtime.storageStats?.storage.streamTurns ?? 0} turns
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {runtime.canGovern && (
-                  <>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-primary cc-btn-sm"
-                      disabled={runtime.busy}
-                      onClick={() =>
-                        void runtime.onDaemonControl({ enabled: !runtime.daemonState?.enabled })
-                      }
-                    >
-                      {runtime.daemonState?.enabled ? 'Pause Daemon' : 'Enable Daemon'}
-                    </button>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm"
-                      disabled={runtime.busy}
-                      onClick={() => void runtime.onDaemonControl({ action: 'tick', forceDue: true })}
-                    >
-                      Run Tick Now
-                    </button>
-                  </>
-                )}
+          <Surface title="Background work" note={daemon.reason} side={<DiagnosticBadge diagnosis={daemon} />}>
+            <ul className="kp-sf-rows">
+              <SurfaceRow title="Mandates" note={`${activeMandatesCount} active of ${(runtime.mandates ?? []).length}`}>
+                <button type="button" className="cc-btn cc-btn-sm" onClick={runtime.onOpenMandates}>Manage</button>
+              </SurfaceRow>
+              <SurfaceRow title="Cycles done" note="Each one is recorded once, also after a restart">
+                <b className="cc-num">{runtime.daemonState?.processedIdempotencyKeysCount ?? 0}</b>
+              </SurfaceRow>
+              <SurfaceRow title="Recovery" note="Looks for work a crash left half done">
+                <button type="button" className="cc-btn cc-btn-sm" disabled={runtime.busy} onClick={() => void runtime.onCrashRecovery()}>Check now</button>
+              </SurfaceRow>
+              <SurfaceRow title="Agents and command lines" note="The programs Kepler can start on this computer">
+                <button type="button" className="cc-btn cc-btn-sm" onClick={onOpenHerdrClis}>Open</button>
+              </SurfaceRow>
+            </ul>
+            {runtime.canGovern && (
+              <div className="kp-sf-line kp-sf-foot">
+                <button
+                  type="button"
+                  className="cc-btn cc-btn-primary cc-btn-sm"
+                  disabled={runtime.busy}
+                  onClick={() => void runtime.onDaemonControl({ enabled: !runtime.daemonState?.enabled })}
+                >
+                  {runtime.daemonState?.enabled ? 'Pause' : 'Turn on'}
+                </button>
                 <button
                   type="button"
                   className="cc-btn cc-btn-sm"
                   disabled={runtime.busy}
-                  onClick={() => void runtime.onCrashRecovery()}
+                  onClick={() => void runtime.onDaemonControl({ action: 'tick', forceDue: true })}
                 >
-                  Run Crash Recovery Check
-                </button>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn-sm"
-                  onClick={runtime.onOpenMandates}
-                >
-                  Manage Mandates
-                </button>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn-sm"
-                  onClick={onOpenHerdrClis}
-                >
-                  Custom Agents &amp; Herdr CLIs
+                  Run one cycle now
                 </button>
               </div>
-            </div>
-          </section>
+            )}
+          </Surface>
 
-          {runtime.storageStats && (
-            <section className="cc-panel" aria-label="Host runtime telemetry">
-              <div className="cc-panel-head">
-                <div>
-                  <h2 className="cc-panel-title">Server Runtime &amp; Vault Security</h2>
-                  <span className="cc-panel-sub">
-                    LLM configuration, vault encryption mode, and stdio MCP pool
-                  </span>
-                </div>
-              </div>
-              <div className="cc-panel-body">
-                <div className="cc-row-list">
-                  <div className="cc-row-item">
-                    <div>
-                      <div className="cc-row-title">LLM Gateway</div>
-                      <div className="cc-row-meta cc-num">{routes.reason}</div>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <DiagnosticBadge diagnosis={routes} />
-                      {routes.opensModels && (
-                        <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>
-                          Open Models &amp; Keys
-                        </button>
-                      )}
-                      <StepStateBadge
-                        status={runtime.storageStats.llm.geminiConfigured ? 'verified' : 'waiting_machine'}
-                        detail={runtime.storageStats.llm.geminiConfigured ? 'Gemini Configured' : 'API Key Missing'}
-                      />
-                    </div>
-                  </div>
-                  <div className="cc-row-item">
-                    <div>
-                      <div className="cc-row-title">Vault Master Key Mode</div>
-                      <div className="cc-row-meta">AES-256-GCM credential encryption</div>
-                    </div>
-                    <StepStateBadge
-                      status={runtime.storageStats.vaultKeyMode === 'persistent' ? 'verified' : 'waiting_machine'}
-                      detail={runtime.storageStats.vaultKeyMode ?? 'ephemeral'}
-                    />
-                  </div>
+          <Surface title="Server" note="What this Kepler is running on">
+            <ul className="kp-sf-rows">
+              <SurfaceRow title="Live updates" note={realtime.reason}>
+                <DiagnosticBadge diagnosis={realtime} />
+              </SurfaceRow>
+              {runtime.storageStats && (
+                <>
+                  <SurfaceRow title="Database" note={`${runtime.storageStats.storage.auditRows ?? 0} events · ${runtime.storageStats.storage.streamTurns ?? 0} chat turns`}>
+                    <span className="cc-mono">{runtime.storageStats.storage.engine}</span>
+                  </SurfaceRow>
+                  <SurfaceRow title="Models" note={routes.reason}>
+                    <DiagnosticBadge diagnosis={routes} />
+                    {routes.opensModels && (
+                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>Open Models &amp; Keys</button>
+                    )}
+                  </SurfaceRow>
+                  <SurfaceRow title="Gemini key">
+                    <StatePill state={runtime.storageStats.llm.geminiConfigured ? 'ok' : 'off'}>{runtime.storageStats.llm.geminiConfigured ? 'Set' : 'Not set'}</StatePill>
+                  </SurfaceRow>
+                  <SurfaceRow title="Vault key" note="Encrypts the saved credentials (AES-256-GCM)">
+                    <StatePill state={runtime.storageStats.vaultKeyMode === 'persistent' ? 'ok' : 'bad'}>
+                      {runtime.storageStats.vaultKeyMode === 'persistent' ? 'Kept on disk' : 'Lost at restart'}
+                    </StatePill>
+                  </SurfaceRow>
                   {runtime.storageStats.mcpStdioPool && (
-                    <div className="cc-row-item">
-                      <div>
-                        <div className="cc-row-title">MCP Stdio Pool</div>
-                        <div className="cc-row-meta cc-num">
-                          {runtime.storageStats.mcpStdioPool.activeConnections} /{' '}
-                          {runtime.storageStats.mcpStdioPool.maxConnections} active connection(s)
-                        </div>
-                      </div>
-                      <StepStateBadge
-                        status="verified"
-                        detail={`${runtime.storageStats.mcpStdioPool.entries.length} entries`}
-                      />
-                    </div>
+                    <SurfaceRow title="Local MCP servers" note={`${runtime.storageStats.mcpStdioPool.entries.length} known`}>
+                      <span className="cc-num">{runtime.storageStats.mcpStdioPool.activeConnections} of {runtime.storageStats.mcpStdioPool.maxConnections} open</span>
+                    </SurfaceRow>
                   )}
-                </div>
-                <details className="cc-advanced">
-                  <summary>Advanced diagnostics</summary>
-                  <div className="cc-row-item">
-                    <div>
-                      <div className="cc-row-title">Database Path</div>
-                      <div className="cc-row-meta cc-mono">{runtime.storageStats.storage.dbPath}</div>
-                    </div>
-                  </div>
-                </details>
-              </div>
-            </section>
-          )}
+                </>
+              )}
+            </ul>
+            {runtime.storageStats && (
+              <details className="kp-sf-more">
+                <summary>Where the data is</summary>
+                <p className="kp-sf-none cc-mono">{runtime.storageStats.storage.dbPath}</p>
+              </details>
+            )}
+          </Surface>
 
           <WorkspaceToolsView desktop={desktop} section="github_docker" hideHeader />
           <Advanced title="Autonomy gate and repository signals">
@@ -425,7 +352,7 @@ export function SettingsHubView({
   if (variant === 'dialog') {
     return (
       <>
-        <nav className="kp-settings-nav" aria-label="Settings sections">
+        <nav ref={navRef} className="kp-settings-nav" aria-label="Settings sections">
           <div className="kp-settings-nav-title">Settings</div>
           <button
             type="button"

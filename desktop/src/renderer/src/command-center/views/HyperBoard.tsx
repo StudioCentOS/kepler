@@ -397,7 +397,8 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   return (
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
-        {project && <span className="kp-hb-scope" title="The board of the project chosen at the top">{projectName(project)}</span>}
+        <h1 className="kp-view-title">Task board</h1>
+        {project && <span className="kp-hb-scope">{projectName(project)}</span>}
         <div className="kp-hb-seg" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
           <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Tree</button>

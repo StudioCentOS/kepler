@@ -42,7 +42,7 @@
 }
 
 .cc-root .kp-ag-section {
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 .cc-root .kp-ag-section-head {
@@ -341,9 +341,15 @@
 /* Around a reply, the tools stay quiet until the reply is being read or a key reaches them. */
 .cc-root .kp-ag-turn-actions { border-top: 0; }
 
+.cc-root .kp-ag-turn-action-row { gap: 2px; margin-left: -7px; }
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn { width: 28px; height: 28px; padding: 0; }
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn.active { background: var(--cc-surface-2); color: var(--cc-text); }
+@media (pointer: coarse) {
+  .cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn { width: var(--cc-touch-min); height: var(--cc-touch-min); }
+}
+
 .cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn,
 .cc-root .kp-ag-parity-strip > .kp-ag-subtle-btn {
-  width: auto;
   border-color: transparent;
   background: transparent;
   color: var(--cc-text-3);
@@ -657,7 +663,7 @@
 .kp-state[data-state='working'] { background: var(--cc-warn); animation: kp-beat 1.2s ease-in-out infinite; }
 .kp-state[data-state='waiting'] { background: #89b4fa; }
 .kp-state[data-state='done'] { background: var(--cc-ok); }
-.kp-state[data-state='idle'] { background: var(--cc-text-3); }
+.kp-state[data-state='idle'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-text-3); }
 .kp-ag-ws-trigger .kp-state { margin-left: auto; }
 @keyframes kp-beat { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .kp-state { animation: none !important; } }
@@ -978,7 +984,9 @@
 
 /* A project row: its name and one state dot. The actions show on hover or focus, never all the time. */
 .cc-root .kp-ag-ws-row {
+  position: relative;
   min-height: 30px;
+  padding-right: 7px;
 }
 
 .cc-root .kp-ag-ws-trigger {
@@ -987,7 +995,13 @@
   font-size: 13px;
 }
 
+/* They lie over the end of the row, so the state dot keeps its place under the times of the chats. */
 .cc-root .kp-ag-ws-actions {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
   opacity: 0;
   transition: opacity var(--cc-dur-fast, 120ms) ease;
 }
@@ -996,6 +1010,14 @@
 .cc-root .kp-ag-ws-row:focus-within .kp-ag-ws-actions,
 .cc-root .kp-ag-ws-node.menu-open .kp-ag-ws-actions {
   opacity: 1;
+}
+
+/* A finger cannot hover: there the actions sit beside the dot, always in view. */
+@media (pointer: coarse) {
+  .cc-root .kp-ag-ws-actions { position: static; background: none; opacity: 1; }
+  .cc-root .kp-ag-ws-actions .kp-ag-ws-plus { width: 36px; }
+  .cc-root .kp-ag-left .kp-ag-tree button,
+  .cc-root .kp-ag-left .kp-ag-nav-row { min-height: var(--cc-touch-min); }
 }
 
 .cc-root .kp-inbox-history {
@@ -1010,5 +1032,6 @@
 }
 
 /* The project that was opened comes before the list of all of them. */
+.kp-settings-projects .kp-view-page { padding: 0 0 var(--cc-space-5); }
 .kp-settings-projects .cc-grid-main-side { grid-template-columns: minmax(0, 1fr); }
 .kp-settings-projects .cc-grid-main-side > :last-child { order: -1; }

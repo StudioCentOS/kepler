@@ -48,6 +48,7 @@ import {
   type ArtifactComment,
 } from '../agentManagerHelpers';
 import { composerProjectId } from '../composerProject';
+import { useConversationProject } from '../useConversationProject';
 import { followBottom, isPinned } from '../threadScroll';
 import { INITIAL_REALTIME_STATUS, realtimeDetail, type RealtimeStatus } from '../realtimeStatus';
 import { AUTCIR_THEMES, getThemeById, type AutCirThemeId } from '../themes';
@@ -137,6 +138,8 @@ interface Props {
   members: UserPublic[];
   policies: GovernancePolicy[];
   auditLogs: AuditEvent[];
+  /** True while Team & Governance is on screen: its policies and audit log are loaded then. */
+  onGovernanceOpen?: (open: boolean) => void;
   appModelRoutes: ModelRoute[];
   hubTabs: {
     automations: AutomationsTab;
@@ -236,6 +239,7 @@ export function MissionControlView({
   members,
   policies,
   auditLogs,
+  onGovernanceOpen,
   appModelRoutes,
   hubTabs,
   onChangeHubTab,
@@ -496,7 +500,8 @@ export function MissionControlView({
   const needsYouCount = agentStates.filter((row) => row.state === 'needs_you').length;
   const workingCount = agentStates.filter((row) => row.state === 'working').length;
   useOpenOnNewWork(needsYouCount + workingCount, !loading, () => {
-    if (!browserOpen && !rightIsOverlay()) showWhoIsWorking();
+    // The board already shows the work: the panel would only take half of it.
+    if (!browserOpen && !rightIsOverlay() && centerMode !== 'board') showWhoIsWorking();
   });
   const setInspectorOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setBrowserOpen(false);
@@ -1960,10 +1965,6 @@ export function MissionControlView({
     if (kind === 'chat') {
       setSelectedWorkflowId(null);
       setSelectedPlanId(null);
-      const session = brainSessions.find((s) => s.id === id);
-      if (session?.projectId) {
-        setDockProjectId(session.projectId);
-      }
       setActiveStreamSessionId(id);
       onNavigate('mission_control');
       void loadPersistedThreadTurns(id);
@@ -2391,6 +2392,7 @@ export function MissionControlView({
     );
     setLayoutPrefs((prev) => ({ ...prev, focusedProjectId: projectId }));
   };
+  useConversationProject(activeStreamSessionId, brainSessions, handleSelectProjectContext);
 
   // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
   useEffect(() => {
@@ -3951,6 +3953,7 @@ export function MissionControlView({
           policies={policies}
           budgets={budgets}
           auditLogs={auditLogs}
+          onGovernanceOpen={onGovernanceOpen}
           runtime={runtimeBridge}
           onOpenHerdrClis={() => {
             setSettingsDialogOpen(false);

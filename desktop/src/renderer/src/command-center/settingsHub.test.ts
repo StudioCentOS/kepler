@@ -148,6 +148,17 @@ describe('settings hub', () => {
     expect(container.querySelector('details')?.textContent).toContain('/tmp/db');
   });
 
+  it('asks for the policies and the audit log only while Team & Governance is on screen', () => {
+    const asked: boolean[] = [];
+    const onGovernanceOpen = (open: boolean) => asked.push(open);
+    act(() => root.render(createElement(SettingsHubView, { ...base, onGovernanceOpen, activeTab: 'runtime' } as never)));
+    expect(asked).toEqual([]);
+    act(() => root.render(createElement(SettingsHubView, { ...base, onGovernanceOpen, activeTab: 'governance' } as never)));
+    expect(asked).toEqual([true]);
+    act(() => root.render(createElement(SettingsHubView, { ...base, onGovernanceOpen, activeTab: 'runtime' } as never)));
+    expect(asked).toEqual([true, false]);
+  });
+
   it('gives a reason for a stream that is reconnecting', () => {
     const offline = { ...runtime, realtimeConnected: false } as unknown as typeof runtime;
     act(() => root.render(createElement(SettingsHubView, { ...base, runtime: offline, activeTab: 'runtime' } as never)));

@@ -1,83 +1,23 @@
-import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Check, Palette, Search } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { AUTCIR_THEMES, type AutCirThemeDefinition, type AutCirThemeId } from '../themes';
-import { EmptyStateCard, FilterChipBar } from '../components/UiStates';
+import { Surface } from '../components/Surface';
 
 export interface ThemeStudioViewProps {
   activeThemeId: AutCirThemeId;
   onSelectTheme: (themeId: AutCirThemeId) => void;
 }
 
-type ThemeFilterId = 'all' | 'dark' | 'light';
-
-/** The themes that match the tone filter and the words typed in the search box. */
-export function visibleThemes(themes: readonly AutCirThemeDefinition[], filterId: ThemeFilterId, query: string): AutCirThemeDefinition[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return themes.filter((theme) => {
-    if (filterId !== 'all' && theme.mode !== filterId) return false;
-    const haystack = `${theme.name} ${theme.inspiration} ${theme.mode}`.toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
-}
-
+/** The themes, all in view: there are two, so there is nothing to search. */
 export function ThemeStudioView({ activeThemeId, onSelectTheme }: ThemeStudioViewProps) {
-  const [filterId, setFilterId] = useState<ThemeFilterId>('all');
-  const [query, setQuery] = useState('');
-
-  const counts = useMemo(
-    () => ({
-      all: AUTCIR_THEMES.length,
-      dark: AUTCIR_THEMES.filter((theme) => theme.mode === 'dark').length,
-      light: AUTCIR_THEMES.filter((theme) => theme.mode === 'light').length,
-    }),
-    [],
-  );
-  const shown = useMemo(() => visibleThemes(AUTCIR_THEMES, filterId, query), [filterId, query]);
-
   return (
-    <section className="kp-themes" aria-label="Workspace theme">
-      <div className="kp-themes-bar">
-        <label className="kp-themes-search">
-          <Search size={14} aria-hidden="true" />
-          <input
-            aria-label="Search themes"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search themes"
-          />
-        </label>
-        <FilterChipBar
-          ariaLabel="Filter themes by tone"
-          selectedId={filterId}
-          onSelect={(id) => setFilterId(id as ThemeFilterId)}
-          options={[
-            { id: 'all', label: 'All', count: counts.all },
-            { id: 'dark', label: 'Dark', count: counts.dark },
-            { id: 'light', label: 'Light', count: counts.light },
-          ]}
-        />
+    <Surface title="Theme">
+      <div className="kp-themes-grid">
+        {AUTCIR_THEMES.map((theme) => (
+          <ThemeCard key={theme.id} theme={theme} active={theme.id === activeThemeId} onSelect={() => onSelectTheme(theme.id)} />
+        ))}
       </div>
-
-      {shown.length === 0 ? (
-        <EmptyStateCard
-          icon={<Palette size={20} />}
-          title="No matching themes"
-          description="Clear the search or show all themes."
-          actionLabel="Show all themes"
-          onAction={() => {
-            setQuery('');
-            setFilterId('all');
-          }}
-        />
-      ) : (
-        <div className="kp-themes-grid">
-          {shown.map((theme) => (
-            <ThemeCard key={theme.id} theme={theme} active={theme.id === activeThemeId} onSelect={() => onSelectTheme(theme.id)} />
-          ))}
-        </div>
-      )}
-    </section>
+    </Surface>
   );
 }
 

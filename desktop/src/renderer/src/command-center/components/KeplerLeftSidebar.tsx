@@ -369,7 +369,7 @@ export function KeplerLeftSidebar({
           )}
           <span className="kp-ag-truncate">{item.title}</span>
           {item.title !== 'Lead' && projects.some((project) => isLead(item.id, project.id)) && <span className="kp-ag-lead">Lead</span>}
-          <span className="kp-ag-conv-meta cc-num">{formatRelativeTime(item.timestamp)}</span>
+          <span className="kp-ag-conv-meta cc-num">{formatRelativeTime(item.timestamp).replace(' ago', '')}</span>
         </button>
 
         {item.kind === 'chat' && (

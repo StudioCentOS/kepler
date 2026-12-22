@@ -579,7 +579,7 @@ function readLaunched(key: string): LaunchedTask[] {
 }
 
 /** The tasks a plan card launched, kept across reloads so the same plan is not launched twice. */
-function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[], (next: LaunchedTask[]) => void] {
+export function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[], (next: LaunchedTask[]) => void] {
   const [saved, setTasks] = useState<LaunchedTask[]>(() => readLaunched(key));
   // Work the engine started by itself counts as launched, also before anything was saved here.
   const tasks = saved.length ? saved : started;
@@ -598,7 +598,7 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
   const pending = tasks.filter((t) => !FINISHED_TASK.test(t.status)).map((t) => t.taskId).join(',');
   useEffect(() => {
     if (!pending) return;
-    const timer = setInterval(() => {
+    const read = (): void => {
       api
         .planTasks(pending.split(','))
         .then((r) => {
@@ -611,7 +611,10 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
           );
         })
         .catch(() => undefined);
-    }, 4000);
+    };
+    // At once: a card opened hours later said Working until the first turn of the clock.
+    read();
+    const timer = setInterval(read, 4000);
     return () => clearInterval(timer);
     // `started` is rebuilt on every render from the same plan; `pending` already tracks it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1262,40 +1265,47 @@ function AssistantTurnActions({
           <button
             type="button"
             className={`kp-ag-subtle-btn ${repromptOpen ? 'active' : ''}`}
+            title="Ask again with another model"
+            aria-label="Ask again with another model"
+            aria-expanded={repromptOpen}
             onClick={() => {
               setRepromptOpen((v) => !v);
               setLessonOpen(false);
               setWhyOpen(false);
             }}
           >
-            <RefreshCw size={11} />
-            <span>Reprompt with…</span>
+            <RefreshCw size={14} aria-hidden="true" />
           </button>
         )}
         <button
           type="button"
           className={`kp-ag-subtle-btn ${lessonOpen ? 'active' : ''}`}
+          title="Save as a lesson"
+          aria-label="Save as a lesson"
+          aria-expanded={lessonOpen}
           onClick={openLessonDrawer}
         >
-          <Lightbulb size={11} />
-          <span>Save Lesson / Best Practice</span>
+          <Lightbulb size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
           className="kp-ag-subtle-btn"
+          title={copied ? 'Copied' : 'Copy the answer'}
+          aria-label={copied ? 'Copied' : 'Copy the answer'}
           onClick={() => {
             void navigator.clipboard?.writeText(turn.content);
             setCopied(true);
             setTimeout(() => setCopied(false), 1400);
           }}
         >
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
         </button>
         {turn.context && (
           <button
             type="button"
             className={`kp-ag-subtle-btn ${whyOpen ? 'active' : ''}`}
+            title="Why this answer"
+            aria-label="Why this answer"
             aria-expanded={whyOpen}
             onClick={() => {
               setWhyOpen((v) => !v);
@@ -1303,8 +1313,7 @@ function AssistantTurnActions({
               setLessonOpen(false);
             }}
           >
-            <CircleHelp size={11} />
-            <span>Why</span>
+            <CircleHelp size={14} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1816,7 +1825,7 @@ export function AntigravityThreadView({
           <div className="kp-ag-assistant-msg">
             <div className="kp-ag-assistant-head">
               <Loader2 size={13} className="kp-spin" style={{ color: 'var(--cc-accent)' }} />
-              <span>Kepler Central Brain</span>
+              <span>Orchestrator</span>
               <span className="cc-mono kp-ag-badge live">{inLine >= 0 ? 'In line' : 'Streaming'}</span>
             </div>
             {inLine >= 0 && (
@@ -1962,7 +1971,7 @@ export function AntigravityThreadView({
           }}
         >
           <GitBranch size={12} />
-          <span>{webDrawerOpen ? 'Hide Workspace Diff & Checks' : 'Inspect Git Diff & Checks'}</span>
+          <span>{webDrawerOpen ? 'Hide changes and checks' : 'Changes and checks'}</span>
         </button>
 
         {webDrawerOpen && (

@@ -17,13 +17,21 @@ export function Surface({ title, note, side, children }: { title: string; note?:
   );
 }
 
-export function SurfaceRow({ title, note, children }: { title: string; note?: string; children?: ReactNode }): ReactElement {
+/** One line of a block. With onOpen its name is a button, and `active` marks the one that is open. */
+export function SurfaceRow({ title, note, active, onOpen, children }: { title: string; note?: string; active?: boolean; onOpen?: () => void; children?: ReactNode }): ReactElement {
+  const text = (
+    <>
+      <strong>{title}</strong>
+      {note && <small title={note}>{note}</small>}
+    </>
+  );
   return (
-    <li className="kp-sf-row">
-      <span className="kp-sf-row-main">
-        <strong>{title}</strong>
-        {note && <small title={note}>{note}</small>}
-      </span>
+    <li className={`kp-sf-row${active ? ' is-active' : ''}`}>
+      {onOpen ? (
+        <button type="button" className="kp-sf-row-main" aria-pressed={active} onClick={onOpen}>{text}</button>
+      ) : (
+        <span className="kp-sf-row-main">{text}</span>
+      )}
       {children}
     </li>
   );

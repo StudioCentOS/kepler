@@ -158,6 +158,14 @@
 
 /* Catppuccin Latte */
 [data-cc-theme='catppuccin-latte'] {
+  --kp-project-1: #8839ef;
+  --kp-project-2: #1e66f5;
+  --kp-project-3: #40a02b;
+  --kp-project-4: #fe640b;
+  --kp-project-5: #ea76cb;
+  --kp-project-6: #179299;
+  --kp-project-7: #df8e1d;
+  --kp-project-8: #209fb5;
   color-scheme: light;
   --cc-bg: #eff1f5;
   --cc-surface: #e6e9ef;
@@ -955,10 +963,10 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: var(--cc-surface-2);
+  background: color-mix(in srgb, var(--cc-text) 6%, transparent);
   border: 1px solid var(--cc-border);
-  border-radius: 6px;
-  padding: 2px;
+  border-radius: 9px;
+  padding: 3px;
 }
 
 .cc-tab {
@@ -970,17 +978,20 @@
   border: none;
   background: transparent;
   color: var(--cc-text-2);
-  padding: 5px 10px;
-  border-radius: 4px;
-  font-size: 12px;
+  min-height: 26px;
+  padding: 0 13px;
+  border-radius: 6px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .cc-tab.active {
-  background: var(--cc-surface);
+  background: var(--cc-surface-2);
   color: var(--cc-text);
 }
+
+[data-cc-theme='catppuccin-latte'] .cc-tab.active { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
 /* Board Columns */
 .cc-board {
@@ -3963,7 +3974,7 @@
   max-width: 62rem;
 }
 
-.vdo-workspace-tools-view > section {
+.vdo-workspace-tools-view > section:not(.kp-sf) {
   border-top: 1px solid var(--cc-border);
   padding-block: 0.75rem;
 }
@@ -4311,7 +4322,8 @@
   .cc-btn,
   .cc-input,
   .cc-select { min-height: var(--cc-control-md); }
-  .cc-btn-sm { min-height: var(--cc-control-sm); }
+  .cc-btn-sm,
+  .kp-filter-chip { min-height: var(--cc-control-sm); }
 }
 
 /* Dense table rows may stay compact when another primary target exists */
@@ -5309,7 +5321,8 @@
   flex-wrap: wrap;
 }
 
-.kp-view-title {
+.kp-view-title,
+.kp-ag-cust-title {
   margin: 0;
   font-size: var(--cc-fs-xl);
   font-weight: 650;
@@ -6233,6 +6246,12 @@
     padding-left: var(--cc-space-3);
     padding-right: var(--cc-space-3);
   }
+
+  /* The dialog already has its margin, and its tabs are a strip under the thumb: no title in front of them. */
+  .kp-settings-body .kp-settings-shell { padding-left: 0; padding-right: 0; }
+  .kp-settings-body-scroll { padding-inline: var(--cc-space-4); }
+  .kp-settings-nav-title { display: none; }
+  .kp-settings-nav-foot { margin: 0 0 0 auto; padding-top: 0; }
 
   .cc-kpi-grid,
   .kp-market-grid {

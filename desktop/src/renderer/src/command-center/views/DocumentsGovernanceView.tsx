@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
-import { CheckCircle2, Copy, Download, MailPlus, Plus, RefreshCw, Save, Search, Shield, Trash2, Unplug } from 'lucide-react';
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  MailPlus,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+  Unplug,
+} from 'lucide-react';
 import type {
   AuditEvent,
   AuditVerifyResult,
@@ -23,6 +34,7 @@ import type {
   TeamInvite,
   UserPublic,
 } from '../../../../shared/commandCenter';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { api } from '../apiClient';
 import { ModelRoutesPanel } from './ModelRoutesPanel';
 import { MarkdownView } from '../MarkdownView';
@@ -1020,10 +1032,10 @@ export function DocumentsGovernanceView({
 
   const govTabLabels: Record<'integrations' | 'team' | 'router' | 'policies' | 'audit', string> = {
     integrations: 'Integrations',
-    team: `Team & RBAC (${members.length})`,
+    team: `People (${members.length})`,
     router: `Model Router (${modelRoutes.length})`,
-    policies: 'Policies & Budgets',
-    audit: `Audit Log (${auditLogs.length})`,
+    policies: 'Policies and budgets',
+    audit: `Audit log (${auditLogs.length})`,
   };
 
   return (
@@ -1049,7 +1061,7 @@ export function DocumentsGovernanceView({
           )}
         </header>
       ) : !hideGovTabs ? (
-        <div style={{ display: 'flex', justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+        <div className="kp-gov-tabs">
           <div className="cc-tabs">
             {visibleGovTabs.map((tabId) => (
               <button key={tabId} type="button" className={`cc-tab ${govTab === tabId ? 'active' : ''}`} onClick={() => setGovTab(tabId)}>
@@ -1274,161 +1286,82 @@ export function DocumentsGovernanceView({
 
       {govTab === 'team' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Workspace Members ({members.length})</h2>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddMemberSheet(true)}>
-                <Shield size={13} aria-hidden="true" /> Add Team Member
+          <Surface
+            title={`People (${members.length})`}
+            side={
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowAddMemberSheet(true)}>
+                <Plus size={13} aria-hidden="true" /> Add a person
               </button>
-            </div>
-            <div className="kp-table-wrap">
-              <table className="cc-table">
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Role (RBAC)</th>
-                    <th>Status</th>
-                    <th>Last Login</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((m) => (
-                    <tr key={m.id}>
-                      <td data-label="Member">
-                        <div style={{ fontWeight: 500 }}>{m.name}</div>
-                        <div className="cc-row-meta">{m.email}</div>
-                      </td>
-                      <td data-label="Role (RBAC)">
-                        <select
-                          className="cc-select"
-                          style={{ width: 135, padding: '3px 6px' }}
-                          value={m.role}
-                          disabled={m.id === currentUser.id}
-                          onChange={(e) => void handleRoleChange(m.id, e.target.value as Role)}
-                          aria-label={`Role for ${m.name}`}
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>{r}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td data-label="Status">{m.status}</td>
-                      <td data-label="Last Login" className="cc-row-meta">{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'Never'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <div>
-                <h2 className="cc-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MailPlus size={14} /> Single-Use Team Invites ({invites.length})
-                </h2>
-                <span className="cc-panel-sub">
-                  SHA-256 hashed 72-hour invite tokens redeemed on the Sign-In screen. Tokens are shown once at creation.
-                </span>
-              </div>
-            </div>
-            <div className="cc-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <form
-                onSubmit={(e) => void handleCreateInvite(e)}
-                style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}
-              >
-                <div className="cc-field" style={{ margin: 0, flex: '1 1 220px' }}>
-                  <label className="cc-label" htmlFor="cc-invite-email">Invitee Email</label>
-                  <input
-                    id="cc-invite-email"
-                    type="email"
-                    className="cc-input"
-                    placeholder="teammate@company.com"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="cc-field" style={{ margin: 0, width: 160 }}>
-                  <label className="cc-label" htmlFor="cc-invite-role">RBAC Role</label>
+            }
+          >
+            <ul className="kp-sf-rows">
+              {members.map((m) => (
+                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'never'}`}>
+                  <StatePill state={m.status === 'active' ? 'ok' : 'off'}>{m.status}</StatePill>
                   <select
-                    id="cc-invite-role"
-                    className="cc-select"
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as Role)}
+                    className="cc-select kp-sf-pick"
+                    value={m.role}
+                    disabled={m.id === currentUser.id}
+                    onChange={(e) => void handleRoleChange(m.id, e.target.value as Role)}
+                    aria-label={`Role for ${m.name}`}
                   >
                     {ROLES.map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
-                </div>
-                <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !inviteEmail.trim()}>
-                  <MailPlus size={13} /> Generate Invite Token
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
+
+          <Surface title="Invite someone" note="The code works once, for 72 hours, on the sign in page. You see it only once.">
+            <form className="kp-sf-line kp-sf-foot" onSubmit={(e) => void handleCreateInvite(e)}>
+              <input
+                type="email"
+                className="cc-input"
+                aria-label="Email of the person to invite"
+                placeholder="teammate@company.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                required
+              />
+              <select className="cc-select" aria-label="Role of the person to invite" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as Role)}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !inviteEmail.trim()}>
+                <MailPlus size={13} aria-hidden="true" /> Create the code
+              </button>
+            </form>
+            {createdInviteToken && (
+              <div className="kp-sf-line kp-sf-foot" role="status">
+                <code className="cc-mono" style={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>{createdInviteToken}</code>
+                <button
+                  type="button"
+                  className="cc-btn cc-btn-sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(createdInviteToken);
+                    onToast('Invite code copied');
+                  }}
+                >
+                  <Copy size={13} aria-hidden="true" /> Copy
                 </button>
-              </form>
-
-              {createdInviteToken && (
-                <div className="cc-alert ok" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <strong>One-Time Invite Token:</strong>{' '}
-                    <code className="cc-mono" style={{ wordBreak: 'break-all' }}>{createdInviteToken}</code>
-                  </div>
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(createdInviteToken);
-                      onToast('Invite token copied to clipboard');
-                    }}
-                  >
-                    <Copy size={11} /> Copy Token
-                  </button>
-                </div>
-              )}
-
-              {invites.length > 0 && (
-                <div className="kp-table-wrap">
-                  <table className="cc-table">
-                    <thead>
-                      <tr>
-                        <th>Email</th>
-                        <th>Role</th>
-                        <th>Status</th>
-                        <th>Expires</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {invites.map((inv) => (
-                        <tr key={inv.id}>
-                          <td data-label="Email" className="cc-mono">{inv.email}</td>
-                          <td data-label="Role">{inv.role}</td>
-                          <td data-label="Status">
-                            <span className={`cc-status ${inv.status === 'pending' ? 'warn' : inv.status === 'accepted' ? 'ok' : 'danger'}`}>
-                              <span className="cc-status-dot" />
-                              {inv.status}
-                            </span>
-                          </td>
-                          <td data-label="Expires" className="cc-row-meta">{new Date(inv.expiresAt).toLocaleString()}</td>
-                          <td data-label="Actions">
-                            <button
-                              type="button"
-                              className="cc-btn cc-btn-sm cc-btn-ghost"
-                              disabled={busy}
-                              aria-label={`Revoke invite for ${inv.email}`}
-                              onClick={() => void handleRevokeInvite(inv)}
-                            >
-                              <Trash2 size={12} /> Revoke
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
+            {invites.length > 0 && (
+              <ul className="kp-sf-rows">
+                {invites.map((inv) => (
+                  <SurfaceRow key={inv.id} title={inv.email} note={`${inv.role} · until ${new Date(inv.expiresAt).toLocaleString()}`}>
+                    <StatePill state={inv.status === 'accepted' ? 'ok' : inv.status === 'pending' ? 'plain' : 'bad'}>{inv.status}</StatePill>
+                    <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Revoke invite for ${inv.email}`} onClick={() => void handleRevokeInvite(inv)}>
+                      Revoke
+                    </button>
+                  </SurfaceRow>
+                ))}
+              </ul>
+            )}
+          </Surface>
         </div>
       )}
 
@@ -1451,90 +1384,53 @@ export function DocumentsGovernanceView({
       )}
 
       {govTab === 'policies' && (
-        <div className="cc-grid-2">
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Governance Policies ({policies.length})</h2>
-            </div>
-            <div className="cc-row-list">
-              {policies.map((p) => (
-                <div className="cc-row-item" key={p.id}>
-                  <div>
-                    <div className="cc-row-title">{p.name}</div>
-                    <div className="cc-row-meta">{p.description}</div>
-                    <div className="cc-row-meta">Gates: {p.requireApprovalFor.join(', ') || 'None'}</div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className={`cc-status ${p.enforcement === 'enforce' ? 'ok' : 'warn'}`}>
-                      <span className="cc-status-dot" />
-                      {p.enforcement}
-                    </span>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm cc-btn-ghost"
-                      onClick={() => void handleDeletePolicy(p.id)}
-                      title="Delete policy"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Agent &amp; Workspace Budgets ({budgets.length})</h2>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddBudgetSheet(true)}>
-                <Plus size={13} aria-hidden="true" /> Add Budget Limit
+        <div className="kp-settings-shell">
+          <Surface
+            title={`Budgets (${budgets.length})`}
+            note="The most a workspace, a project or an agent can spend in a month"
+            side={
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowAddBudgetSheet(true)}>
+                <Plus size={13} aria-hidden="true" /> Add a budget
               </button>
-            </div>
-            <div className="cc-panel-body">
-              {budgets.length === 0 ? (
-                <EmptyStateCard
-                  title="No budget limits set"
-                  description="Configure monthly compute caps per organization, project, or agent."
-                  actionLabel="Add Budget Limit"
-                  onAction={() => setShowAddBudgetSheet(true)}
-                />
-              ) : (
-                budgets.map((b) => (
-                  <div key={b.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontWeight: 500 }}>{b.scopeName}</div>
-                      <div className="cc-row-meta">{b.scope} · Alert at {b.alertThresholdPct}%</div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="cc-mono">
-                        ${b.spentUsd.toFixed(2)} / ${b.monthlyLimitUsd.toFixed(2)}
-                      </span>
-                      <button
-                        type="button"
-                        className="cc-btn cc-btn-sm cc-btn-ghost"
-                        onClick={() => void handleDeleteBudget(b.id)}
-                        title="Delete budget"
-                        aria-label={`Delete budget ${b.scopeName}`}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+            }
+          >
+            <ul className="kp-sf-rows">
+              {budgets.map((b) => (
+                <SurfaceRow key={b.id} title={b.scopeName} note={`${b.scope} · warns at ${b.alertThresholdPct}%`}>
+                  <span className="cc-num">
+                    ${b.spentUsd.toFixed(2)} of ${b.monthlyLimitUsd.toFixed(2)}
+                  </span>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete budget" aria-label={`Delete budget ${b.scopeName}`} onClick={() => void handleDeleteBudget(b.id)}>
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
+
+          <Surface title={`Policies (${policies.length})`} note="What stops and waits for a person">
+            <ul className="kp-sf-rows">
+              {policies.map((p) => (
+                <SurfaceRow key={p.id} title={p.name} note={`${p.description} · asks for: ${p.requireApprovalFor.join(', ') || 'nothing'}`}>
+                  <StatePill state={p.enforcement === 'enforce' ? 'ok' : 'off'}>{p.enforcement}</StatePill>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete policy" aria-label={`Delete policy ${p.name}`} onClick={() => void handleDeletePolicy(p.id)}>
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
         </div>
       )}
 
       {govTab === 'audit' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="kp-view-toolbar">
+          {auditLogs.length > 0 && <div className="kp-view-toolbar">
             <label className="kp-search-field">
               <Search size={14} aria-hidden="true" />
               <input
                 type="search"
-                placeholder="Search audit events by actor, action, or details..."
+                placeholder="Search by person, action or detail"
                 value={auditQuery}
                 onChange={(e) => {
                   setAuditQuery(e.target.value);
@@ -1556,23 +1452,22 @@ export function DocumentsGovernanceView({
                 { id: 'denied', label: 'Denied', count: auditLogs.filter((e) => e.outcome !== 'success').length },
               ]}
             />
-          </div>
+          </div>}
 
-          <div className="cc-panel">
-            <div className="cc-panel-head" style={{ flexWrap: 'wrap' }}>
-              <div>
-                <h2 className="cc-panel-title">Tamper-Evident Audit Log ({filteredAuditLogs.length} events)</h2>
-                <span className="cc-panel-sub">SHA-256 hash-chained append-only trail with secret redaction</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Surface
+            title={`Audit log (${filteredAuditLogs.length})`}
+            note="Every action, in a chain of hashes that shows if a line was changed. Secrets are hidden."
+            side={
+              <div className="kp-sf-line">
                 <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => void handleExportBackup()}>
-                  <Download size={12} aria-hidden="true" /> Export Redacted Backup
+                  <Download size={13} aria-hidden="true" /> Export
                 </button>
                 <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleVerifyAuditChain()}>
-                  <CheckCircle2 size={12} aria-hidden="true" /> Verify Hash Chain
+                  <CheckCircle2 size={13} aria-hidden="true" /> Verify the chain
                 </button>
               </div>
-            </div>
+            }
+          >
             {auditVerify && (
               <div className="cc-panel-body" style={{ paddingBottom: 0 }}>
                 <div className={`cc-alert ${auditVerify.valid ? 'ok' : 'error'}`}>
@@ -1583,50 +1478,28 @@ export function DocumentsGovernanceView({
               </div>
             )}
             {filteredAuditLogs.length === 0 ? (
-              <EmptyStateCard
-                title={auditLogs.length === 0 ? 'No audit events recorded' : 'No matching audit events'}
-                description={
-                  auditLogs.length === 0
-                    ? 'Audit records appear here once actions are executed or when your role includes audit:read.'
-                    : 'Clear the search query or outcome filter to view all recorded events.'
-                }
-                actionLabel={auditLogs.length > 0 ? 'Clear filters' : undefined}
-                onAction={() => {
-                  setAuditQuery('');
-                  setAuditOutcomeFilter('all');
-                }}
-              />
+              auditLogs.length === 0 ? (
+                <p className="kp-sf-none">Nothing recorded, or your role cannot read the log.</p>
+              ) : (
+                <EmptyStateCard
+                  title="Nothing matches"
+                  description="Clear the search or the filter to see every line."
+                  actionLabel="Clear filters"
+                  onAction={() => {
+                    setAuditQuery('');
+                    setAuditOutcomeFilter('all');
+                  }}
+                />
+              )
             ) : (
               <>
-                <div className="kp-table-wrap">
-                  <table className="cc-table">
-                    <thead>
-                      <tr>
-                        <th>Timestamp</th>
-                        <th>Actor</th>
-                        <th>Action</th>
-                        <th>Outcome</th>
-                        <th>Details</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {auditSlice.visible.map((ev) => (
-                        <tr key={ev.id}>
-                          <td data-label="Timestamp" className="cc-mono" style={{ fontSize: 11 }}>{new Date(ev.timestamp).toLocaleString()}</td>
-                          <td data-label="Actor">
-                            <div>{ev.actorEmail}</div>
-                            <div className="cc-row-meta">{ev.actorRole}</div>
-                          </td>
-                          <td data-label="Action" className="cc-mono">{ev.action}</td>
-                          <td data-label="Outcome">
-                            <StepStateBadge status={ev.outcome === 'success' ? 'completed' : 'blocked'} detail={ev.outcome} />
-                          </td>
-                          <td data-label="Details" style={{ color: 'var(--cc-text-2)' }}>{ev.details}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ul className="kp-sf-rows">
+                  {auditSlice.visible.map((ev) => (
+                    <SurfaceRow key={ev.id} title={ev.action} note={`${new Date(ev.timestamp).toLocaleString()} · ${ev.actorEmail} (${ev.actorRole}) · ${ev.details}`}>
+                      <StatePill state={ev.outcome === 'success' ? 'ok' : 'bad'}>{ev.outcome}</StatePill>
+                    </SurfaceRow>
+                  ))}
+                </ul>
                 {auditSlice.hasMore && (
                   <ListShowMore
                     remaining={auditSlice.remaining}
@@ -1636,7 +1509,7 @@ export function DocumentsGovernanceView({
                 )}
               </>
             )}
-          </div>
+          </Surface>
         </div>
       )}
     </div>

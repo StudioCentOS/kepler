@@ -652,19 +652,10 @@ export function GovernorView({
         <ViewSkeleton shape="cards" />
       ) : null}
 
-      {/* 5 Permanent Brain Responsibilities Strip */}
-      {(section === 'all' || section === 'governance') && (
-        <div className="cc-kpi-grid">
-          {RESPONSIBILITIES.map((r) => (
-            <div key={r.id} className="cc-kpi">
-              <div className="cc-kpi-label cc-mono">{r.label}</div>
-              <div style={{ fontSize: 12, fontWeight: 500, marginTop: 4 }}>{r.desc}</div>
-              <div className="cc-kpi-sub">
-                {decisions.filter((d) => d.responsibility === r.id).length} registered decision(s)
-              </div>
-            </div>
-          ))}
-        </div>
+      {decisions.length > 0 && (section === 'all' || section === 'governance') && (
+        <p className="cc-row-meta" style={{ margin: '0 0 12px' }}>
+          Decisions: {RESPONSIBILITIES.map((r) => `${r.label.replace(/^\d+\. /, '').toLowerCase()} ${decisions.filter((d) => d.responsibility === r.id).length}`).join(' · ')}
+        </p>
       )}
 
       {/* Main 5-Domain Tab Switcher */}
@@ -681,7 +672,7 @@ export function GovernorView({
                 onClick={() => setActiveTab('decisions')}
               >
                 <Scale size={13} />
-                <span>Decision &amp; Policy Register ({metrics.totalDecisions})</span>
+                <span>Decisions ({metrics.totalDecisions})</span>
               </button>
               {section === 'all' && (
                 <button
@@ -718,7 +709,7 @@ export function GovernorView({
                 onClick={() => setActiveTab('continuous')}
               >
                 <PackageSearch size={13} />
-                <span>Continuous Engineering &amp; SBOM</span>
+                <span>Security scans</span>
               </button>
               <button
                 type="button"
@@ -729,7 +720,7 @@ export function GovernorView({
                 onClick={() => setActiveTab('traces')}
               >
                 <Activity size={13} />
-                <span>OTel Traces ({telemetrySpans.length})</span>
+                <span>Traces ({telemetrySpans.length})</span>
               </button>
             </div>
             {hideHeader && activeTab === 'decisions' && (
@@ -738,7 +729,7 @@ export function GovernorView({
                   <RefreshCw size={13} aria-hidden="true" /> Refresh
                 </button>
                 <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowDecisionForm(true)}>
-                  <Plus size={13} aria-hidden="true" /> Propose Decision
+                  <Plus size={13} aria-hidden="true" /> Propose a decision
                 </button>
               </div>
             )}

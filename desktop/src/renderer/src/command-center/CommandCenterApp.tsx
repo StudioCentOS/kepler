@@ -400,6 +400,7 @@ export function CommandCenterApp(): ReactElement {
   const [policies, setPolicies] = useState<GovernancePolicy[]>([]);
   const [budgets, setBudgets] = useState<BudgetLimit[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEvent[]>([]);
+  const [governanceOpen, setGovernanceOpen] = useState(false);
   const [verticals, setVerticals] = useState<EngineeringVertical[]>([]);
   const [brainSessions, setBrainSessions] = useState<BrainSession[]>([]);
   const [orchestrationPlans, setOrchestrationPlans] = useState<OrchestrationPlan[]>([]);
@@ -507,7 +508,8 @@ export function CommandCenterApp(): ReactElement {
         api.getNotifications().then((result) => setNotifications(result.notifications)),
       );
     }
-    if (activeView === 'settings') {
+    // The settings open over any view, so what counts is that the page is on screen.
+    if (activeView === 'settings' || governanceOpen) {
       requests.push(
         api.getPolicies().then((result) => setPolicies(result.policies)),
         api.getAuditLogs().then((result) => setAuditLogs(result.auditLogs)),
@@ -523,7 +525,7 @@ export function CommandCenterApp(): ReactElement {
     } else if (error) {
       showToast(error instanceof Error ? error.message : 'Failed to load workspace data');
     }
-  }, [activeView, user, loadAuthStatus, showToast]);
+  }, [activeView, governanceOpen, user, loadAuthStatus, showToast]);
 
   useEffect(() => {
     if (user) void refreshAll();
@@ -640,6 +642,8 @@ export function CommandCenterApp(): ReactElement {
     <>
       {activeView === 'brain' && (
         <div className="kp-brain-shell">
+          <header className="kp-ag-auto-top">
+          <h1 className="kp-view-title">Brain</h1>
           <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
             {(['notes', 'plans'] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
@@ -647,6 +651,7 @@ export function CommandCenterApp(): ReactElement {
               </button>
             ))}
           </div>
+          </header>
           {brainTab === 'notes' ? (
             <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
@@ -723,6 +728,7 @@ export function CommandCenterApp(): ReactElement {
         members={members}
         policies={policies}
         auditLogs={auditLogs}
+        onGovernanceOpen={setGovernanceOpen}
         appModelRoutes={modelRoutes}
         hubTabs={{
           automations: automationsTab,

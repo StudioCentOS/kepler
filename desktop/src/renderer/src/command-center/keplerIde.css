@@ -2613,6 +2613,7 @@ button.kp-list-row:hover {
 
 .kp-ag-user-text {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--cc-fs-md);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -4997,8 +4998,8 @@ button.kp-list-row:hover {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 44px 48px;
-  max-width: 1020px;
+  padding: var(--cc-space-5) var(--cc-space-6) var(--cc-space-10);
+  max-width: 1160px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -5012,15 +5013,6 @@ button.kp-list-row:hover {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-}
-
-.kp-ag-cust-title {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  color: var(--cc-text);
-  line-height: 1.25;
 }
 
 .kp-ag-cust-subtitle {
@@ -5063,7 +5055,7 @@ button.kp-list-row:hover {
   padding: 3px;
   border-radius: 9px;
   border: 1px solid var(--cc-border);
-  background: rgba(0, 0, 0, 0.14);
+  background: color-mix(in srgb, var(--cc-text) 6%, transparent);
   gap: 2px;
 }
 
@@ -5089,6 +5081,9 @@ button.kp-list-row:hover {
   color: var(--cc-text);
   border: 0;
 }
+
+/* On light the chosen one is the bright one. */
+[data-cc-theme='catppuccin-latte'] .kp-ag-seg-btn.active { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
 .kp-ag-cust-search {
   display: flex;
@@ -5210,12 +5205,12 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-cust-tag.warn {
-  background: rgba(217, 119, 6, 0.18);
-  color: #e39b3d;
+  background: color-mix(in srgb, var(--cc-warn) 16%, transparent);
+  color: var(--cc-warn);
 }
 
 .kp-ag-cust-tag.muted {
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--cc-text) 7%, transparent);
   color: var(--cc-text-3);
 }
 
@@ -5416,14 +5411,13 @@ button.kp-list-row:hover {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 44px 14px;
-  border-bottom: 1px solid var(--cc-border);
-  background: transparent;
+  /* The same column as every other page, while what is under it can use the whole width. */
+  padding: var(--cc-space-5) max(var(--cc-space-6), calc((100% - 1160px) / 2 + var(--cc-space-6))) var(--cc-space-4);
 }
 
 @media (max-width: 767px) {
   .kp-ag-auto-top {
-    padding: 12px 18px;
+    padding: var(--cc-space-4) var(--cc-space-3) var(--cc-space-3);
   }
 }
 
@@ -7175,54 +7169,11 @@ button.kp-list-row:hover {
 }
 
 /* Settings > Appearance: a quiet picker. One miniature per theme, drawn from its own palette. */
-.kp-themes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cc-space-3);
-  min-width: 0;
-}
-
-.kp-themes-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--cc-space-2) var(--cc-space-3);
-}
-
-.kp-themes-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 220px;
-  max-width: 340px;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--cc-border);
-  border-radius: var(--cc-radius-md);
-  background: var(--cc-surface);
-  color: var(--cc-text-3);
-}
-
-.kp-themes-search:focus-within {
-  border-color: var(--cc-accent);
-  box-shadow: var(--cc-focus-ring);
-}
-
-.kp-themes-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--cc-text);
-  font: inherit;
-  font-size: var(--cc-fs-xs);
-  outline: none;
-}
-
 .kp-themes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--cc-space-3);
+  padding: 0 var(--cc-space-4) var(--cc-space-4);
 }
 
 .kp-theme {

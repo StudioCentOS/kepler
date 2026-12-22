@@ -176,7 +176,7 @@ export function AgentsWorkspace({ projects, tasks, focusedProjectId, verticals, 
           return (
             <section key={section.id || 'organisation'}>
               <button type="button" className="kp-ws-project" aria-expanded={expanded} onClick={() => setOpen({ ...open, [section.id]: !expanded })}>
-                <i style={{ background: projectColor(projects, section.id), color: '#11111b' }} aria-hidden="true">{section.name.charAt(0).toUpperCase()}</i>
+                <i style={{ background: projectColor(projects, section.id), color: 'var(--cc-bg)' }} aria-hidden="true">{section.name.charAt(0).toUpperCase()}</i>
                 <strong>{section.name}</strong>
                 <small>{all || ''}</small>
                 <ChevronRight size={14} aria-hidden="true" />
