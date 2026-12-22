@@ -164,10 +164,9 @@ async fn cloud_ovh_status_and_config_are_read_only_and_authenticated() {
         "git_email", "default_branch", "git_editor", "mirror_country",
     ] {
         assert!(
-            value[field].is_string() || value[field].is_null(),
+            value[field].is_string(),
             "missing config field {field}: {value}"
         );
-        assert!(value.get(field).is_some(), "{field} is said even when nobody set it: {value}");
     }
 }
 }

@@ -75,7 +75,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
   const crumbs: Array<{ id: Crumb; kind: string; value: string; dot: string }> = [
     { id: 'project', kind: 'Project', value: project.name, dot: 'project' },
     { id: 'team', kind: 'Team', value: team === undefined ? '…' : team?.length ? `${team.length} agents` : 'Not set up', dot: 'team' },
-    { id: 'agent', kind: 'Agent', value: agent?.name ?? (team === undefined ? '…' : 'None'), dot: 'agent' },
+    { id: 'agent', kind: 'Agent', value: agent?.name ?? 'None', dot: 'agent' },
   ];
 
   return (
@@ -84,7 +84,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
         <button
           key={crumb.id}
           type="button"
-          className={`kp-context-crumb is-${crumb.id}`}
+          className="kp-context-crumb"
           aria-haspopup="menu"
           aria-expanded={open?.crumb === crumb.id}
           title={`${crumb.kind}: ${crumb.value}`}

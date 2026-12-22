@@ -6,8 +6,6 @@ export interface MenuNode {
   checked?: boolean;
   danger?: boolean;
   dot?: 'owner' | 'project' | 'team' | 'agent';
-  /** Replaces the colour of the dot. */
-  color?: string;
   shortcut?: string;
   children?: MenuNode[];
   onSelect?: () => void;

@@ -37561,67 +37561,48 @@
       },
       "OvhConfig": {
         "type": "object",
-        "description": "What the environment says about the OVH server. A value nobody set is null: a made-up host name\nor time zone reads as a fact.",
+        "required": [
+          "hostname",
+          "timezone",
+          "locale",
+          "username",
+          "ssh_key_path",
+          "git_username",
+          "git_email",
+          "default_branch",
+          "git_editor",
+          "mirror_country"
+        ],
         "properties": {
           "default_branch": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "git_editor": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "git_email": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "git_username": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "hostname": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "locale": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "mirror_country": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "ssh_key_path": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "username": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           }
         }
       },

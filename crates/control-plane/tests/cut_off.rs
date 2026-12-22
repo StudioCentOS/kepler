@@ -2,7 +2,7 @@
 //!
 //! Runs only with `KEPLER_TEST_DATABASE_URL`. It is its own test binary because it sets where the copies are.
 
-use kepler_control_plane::orchestrator::{chat::lead, cut_off};
+use kepler_control_plane::orchestrator::cut_off;
 use kepler_control_plane::state::AppState;
 use kepler_control_plane::swarm::attempts;
 use sqlx::Connection;
@@ -93,27 +93,6 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     let folder = kept.join("task-login").display().to_string();
     assert!(said[0].contains(&folder), "{said:?}");
     assert!(!said[0].contains("task-review-login"), "{said:?}");
-
-    // The lead reads it the next time it answers, and only that time.
-    let note = lead::cut_off_note(&state.db, project).await.expect("note");
-    assert!(note.contains("- Fix the login"), "{note}");
-    assert!(!note.contains("Fix the menu"), "{note}");
-    assert!(note.contains(&folder), "{note}");
-    let agent = state.agents.ensure_orchestrator(organization).await;
-    let agent = agent.expect("orchestrator");
-    sqlx::query(
-        "INSERT INTO orchestrator_turns \
-           (id, organization_id, agent_id, project_id, conversation_id, role, content) \
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'assistant', 'They were cut off.')",
-    )
-    .bind(organization)
-    .bind(agent.id)
-    .bind(project)
-    .bind(project.to_string())
-    .execute(&state.db)
-    .await
-    .expect("answer");
-    assert_eq!(lead::cut_off_note(&state.db, project).await, None);
 
     sqlx::query("DELETE FROM organizations WHERE id = $1")
         .bind(organization)

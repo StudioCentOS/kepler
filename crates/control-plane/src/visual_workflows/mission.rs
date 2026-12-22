@@ -3,13 +3,12 @@
 //! through two files in a per-grant directory: the pane writes `input.json`
 //! (atomically, by temp file + rename), the control plane consumes it,
 //! starts the run and reports status into `result.json` (also atomic, mode
-//! 0600 on Unix). The grant row keeps the directory, which is
-//! `<base>/kepler-mission-grants/<org8>/<grant>/`: `<base>` is the private
-//! runtime directory of this user, or the temp dir where there is none, and
-//! `<org8>` is the first eight characters of the organization id. The temp
-//! dir is shared with every user of the machine, so the directories are
-//! readable by their owner only and one that somebody else prepared is
-//! refused. Input confinement mirrors Node: symlinks and
+//! 0600 on Unix). Node minted the directory with `mkdtemp` under the OS
+//! temp dir; the Rust slice persists the grant row and derives the
+//! directory as `<temp>/kepler-mission-grants/<org8>/<grant>/`, where
+//! `<temp>` is `std::env::temp_dir()` (honouring `TMPDIR` exactly as Node's
+//! `tmpdir()` does) and `<org8>` is the first eight characters of the
+//! organization id. Input confinement mirrors Node: symlinks and
 //! non-regular files are refused and removed, the size cap is 8 KB read
 //! through a bounded take, and malformed JSON answers Node's strings.
 
@@ -46,50 +45,9 @@ pub fn mailbox_dir(base: &Path, organization_id: Uuid, grant_id: &str) -> Result
     Ok(dir)
 }
 
-/// Where the mailboxes live: the runtime directory of this user, or the temp dir without one.
-pub fn mailbox_base() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute() && dir.is_dir())
-        .unwrap_or_else(std::env::temp_dir)
-}
-
-/// Create the mailbox of a grant under `base`, open to its owner only.
-///
-/// Another user of the machine can create `kepler-mission-grants` in a shared temp dir first, or
-/// leave a link there, and then read or replace what the pane writes. A directory on the way that
-/// is a link or belongs to somebody else is refused.
-pub fn open_mailbox(base: &Path, organization_id: Uuid, grant_id: &str) -> Result<PathBuf, String> {
-    let dir = mailbox_dir(base, organization_id, grant_id)?;
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(&dir).map_err(|error| error.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        // The directory just made is ours: its owner is the one every directory above must have.
-        let owner = std::fs::symlink_metadata(&dir)
-            .map_err(|error| error.to_string())?
-            .uid();
-        let above = dir.ancestors().skip(1).take(2);
-        for folder in above {
-            let metadata = std::fs::symlink_metadata(folder).map_err(|error| error.to_string())?;
-            if !metadata.is_dir() || metadata.uid() != owner {
-                let _ = std::fs::remove_dir(&dir);
-                return Err(format!("{} is not ours", folder.display()));
-            }
-            if metadata.mode() & 0o077 != 0 {
-                std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-    }
-    Ok(dir)
+/// The mailbox directory for a grant under the process temp dir.
+pub fn grant_mailbox_dir(organization_id: Uuid, grant_id: &str) -> Result<PathBuf, String> {
+    mailbox_dir(&std::env::temp_dir(), organization_id, grant_id)
 }
 
 pub fn input_path(dir: &Path) -> PathBuf {
@@ -274,38 +232,6 @@ mod tests {
                 "grant id {bad:?} refused"
             );
         }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_open_mailbox_is_readable_by_its_owner_only() {
-        use std::os::unix::fs::PermissionsExt;
-        let base = scratch_dir("private");
-        // An older version left the first directory open to everybody.
-        let root = base.join("kepler-mission-grants");
-        std::fs::create_dir(&root).expect("root");
-        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("open root");
-        let dir = open_mailbox(&base, Uuid::new_v4(), "grant-1").expect("mailbox");
-        for folder in [dir.as_path(), dir.parent().expect("organization"), &root] {
-            let mode = std::fs::metadata(folder)
-                .expect("folder")
-                .permissions()
-                .mode()
-                & 0o777;
-            assert_eq!(mode, 0o700, "{}", folder.display());
-        }
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_link_in_the_place_of_the_mailboxes_is_refused() {
-        let base = scratch_dir("link");
-        let elsewhere = scratch_dir("elsewhere");
-        std::os::unix::fs::symlink(&elsewhere, base.join("kepler-mission-grants")).expect("link");
-        assert!(open_mailbox(&base, Uuid::new_v4(), "grant-1").is_err());
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(&elsewhere);
     }
 
     #[test]

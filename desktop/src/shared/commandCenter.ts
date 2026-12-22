@@ -2176,16 +2176,16 @@ export interface CloudOvhStatus {
 }
 
 export interface CloudOvhConfig {
-  hostname: string | null;
-  timezone: string | null;
-  locale: string | null;
-  username: string | null;
-  ssh_key_path: string | null;
-  git_username: string | null;
-  git_email: string | null;
-  default_branch: string | null;
-  git_editor: string | null;
-  mirror_country: string | null;
+  hostname: string;
+  timezone: string;
+  locale: string;
+  username: string;
+  ssh_key_path: string;
+  git_username: string;
+  git_email: string;
+  default_branch: string;
+  git_editor: string;
+  mirror_country: string;
 }
 
 export interface CloudResource {

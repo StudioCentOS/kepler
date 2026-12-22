@@ -292,7 +292,7 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
           <hr />
           <MenuItem
             icon={<KeyRound size={14} />}
-            label="Model settings"
+            label="Models & Keys"
             onClick={() => {
               onClose();
               onOpenModelSettings();

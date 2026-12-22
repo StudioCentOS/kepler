@@ -272,69 +272,6 @@ fn compose_unproven(titles: &[String]) -> String {
     )
 }
 
-/// The orders of a project that a restart of Kepler cut off since its lead last answered. The server that
-/// ends them has nobody's permissions, so it cannot write to the lead: the lead reads it here, the next
-/// time someone writes to it. Without this it believes that its orders are still at work.
-pub async fn cut_off_note(pool: &PgPool, project_id: Uuid) -> Option<String> {
-    let since = "COALESCE((SELECT max(o.created_at) FROM orchestrator_turns o \
-        WHERE o.conversation_id = $1::text AND o.role = 'assistant' AND o.content <> ''), '-infinity')";
-    let orders: Result<Vec<String>, sqlx::Error> = sqlx::query_scalar(&format!(
-        "SELECT t.title FROM tasks t JOIN runs r ON r.id = t.run_id \
-         WHERE r.project_id = $1 AND t.status = 'failed' AND t.result_summary = $2 \
-           AND t.updated_at > {since} ORDER BY t.created_at"
-    ))
-    .bind(project_id)
-    .bind(crate::orchestrator::cut_off::REASON)
-    .fetch_all(pool)
-    .await;
-    let kept: Result<Vec<serde_json::Value>, sqlx::Error> = sqlx::query_scalar(&format!(
-        "SELECT e.payload->'folders' FROM events e JOIN runs r ON r.id = e.run_id \
-         WHERE r.project_id = $1 AND e.kind = 'work_kept' AND e.payload->>'cut_off' = 'true' \
-           AND e.created_at > {since} ORDER BY e.created_at"
-    ))
-    .bind(project_id)
-    .fetch_all(pool)
-    .await;
-    match (orders, kept) {
-        (Ok(orders), Ok(kept)) => {
-            let folders: Vec<String> = kept
-                .into_iter()
-                .filter_map(|folders| serde_json::from_value::<Vec<String>>(folders).ok())
-                .flatten()
-                .collect();
-            compose_cut_off(&orders, &folders)
-        }
-        (Err(error), _) | (_, Err(error)) => {
-            tracing::warn!(%error, %project_id, "failed to read the orders a restart cut off");
-            None
-        }
-    }
-}
-
-fn compose_cut_off(orders: &[String], folders: &[String]) -> Option<String> {
-    if orders.is_empty() {
-        return None;
-    }
-    let mut out = String::from(
-        "Kepler restarted while these orders of yours were at work, so they did not end. Nobody \
-         refused them and none of them is still running:\n",
-    );
-    for title in orders {
-        out.push_str(&format!("- {}\n", title.trim()));
-    }
-    if !folders.is_empty() {
-        out.push_str(&format!(
-            "What they had written is kept in {}.\n",
-            folders.join(" and ")
-        ));
-    }
-    out.push_str(
-        "Say so in your answer. When the message asks you to go on with that work, send the same \
-         orders again.",
-    );
-    Some(out)
-}
-
 /// Starts the lead of a project on a message that says who it is from. It answers on its own: the caller
 /// does not wait for it. Boxed because the lead's answer runs through the code that calls this.
 pub fn tell<'a>(
@@ -501,15 +438,6 @@ mod tests {
             title_from("From Kepler: Fix it. Now").as_deref(),
             Some("Fix it")
         );
-    }
-
-    #[test]
-    fn orders_cut_off_by_a_restart_are_told_as_cut_off_and_not_as_refused() {
-        assert_eq!(compose_cut_off(&[], &["/work/a".into()]), None);
-        let text = compose_cut_off(&["Fix the login".into()], &["/work/a".into()]).expect("note");
-        assert!(text.contains("- Fix the login\n"), "{text}");
-        assert!(text.contains("kept in /work/a."), "{text}");
-        assert!(text.contains("Nobody refused them"), "{text}");
     }
 
     #[test]

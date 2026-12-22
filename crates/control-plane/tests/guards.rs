@@ -14606,7 +14606,7 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
         "{listed}"
     );
 
-    let mailbox = kepler_control_plane::visual_workflows::mission::mailbox_base()
+    let mailbox = std::env::temp_dir()
         .join("kepler-mission-grants")
         .join(org8)
         .join(&grant_id);

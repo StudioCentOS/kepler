@@ -852,20 +852,18 @@ pub struct OvhStatus {
     pub username: String,
 }
 
-/// What the environment says about the OVH server. A value nobody set is null: a made-up host name
-/// or time zone reads as a fact.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhConfig {
-    pub hostname: Option<String>,
-    pub timezone: Option<String>,
-    pub locale: Option<String>,
-    pub username: Option<String>,
-    pub ssh_key_path: Option<String>,
-    pub git_username: Option<String>,
-    pub git_email: Option<String>,
-    pub default_branch: Option<String>,
-    pub git_editor: Option<String>,
-    pub mirror_country: Option<String>,
+    pub hostname: String,
+    pub timezone: String,
+    pub locale: String,
+    pub username: String,
+    pub ssh_key_path: String,
+    pub git_username: String,
+    pub git_email: String,
+    pub default_branch: String,
+    pub git_editor: String,
+    pub mirror_country: String,
 }
 
 #[utoipa::path(
@@ -1003,18 +1001,17 @@ pub(crate) fn parse_os_release(contents: &Option<String>) -> Option<String> {
 }
 
 fn ovh_config_from(lookup: &impl Fn(&str) -> Option<String>) -> OvhConfig {
-    let set = |key: &str| lookup(key).filter(|value| !value.trim().is_empty());
     OvhConfig {
-        hostname: set("OVH_HOSTNAME"),
-        timezone: set("OVH_TIMEZONE"),
-        locale: set("OVH_LOCALE"),
-        username: set("OVH_USERNAME"),
-        ssh_key_path: set("OVH_SSH_KEY_PATH"),
-        git_username: set("OVH_GIT_USERNAME"),
-        git_email: set("OVH_GIT_EMAIL"),
-        default_branch: set("OVH_DEFAULT_BRANCH"),
-        git_editor: set("OVH_GIT_EDITOR"),
-        mirror_country: set("OVH_MIRROR_COUNTRY"),
+        hostname: lookup("OVH_HOSTNAME").unwrap_or_else(|| "archvps-production".into()),
+        timezone: lookup("OVH_TIMEZONE").unwrap_or_else(|| "Europe/Rome".into()),
+        locale: lookup("OVH_LOCALE").unwrap_or_else(|| "en_US.UTF-8".into()),
+        username: lookup("OVH_USERNAME").unwrap_or_else(|| "admin".into()),
+        ssh_key_path: lookup("OVH_SSH_KEY_PATH").unwrap_or_else(|| "~/.ssh/id_ed25519".into()),
+        git_username: lookup("OVH_GIT_USERNAME").unwrap_or_default(),
+        git_email: lookup("OVH_GIT_EMAIL").unwrap_or_default(),
+        default_branch: lookup("OVH_DEFAULT_BRANCH").unwrap_or_else(|| "main".into()),
+        git_editor: lookup("OVH_GIT_EDITOR").unwrap_or_else(|| "nano".into()),
+        mirror_country: lookup("OVH_MIRROR_COUNTRY").unwrap_or_else(|| "Italy".into()),
     }
 }
 
@@ -1412,18 +1409,16 @@ mod tests {
     }
 
     #[test]
-    fn ovh_config_says_what_is_set_and_nothing_else() {
+    fn ovh_config_uses_env_with_sensible_defaults() {
         let cfg = ovh_config_from(&|key| match key {
             "OVH_HOSTNAME" => Some("kepler-node".into()),
             "OVH_USERNAME" => Some("root".into()),
-            "OVH_LOCALE" => Some(" ".into()),
             _ => None,
         });
-        assert_eq!(cfg.hostname.as_deref(), Some("kepler-node"));
-        assert_eq!(cfg.username.as_deref(), Some("root"));
-        assert_eq!(cfg.timezone, None);
-        assert_eq!(cfg.locale, None);
-        assert_eq!(cfg.default_branch, None);
+        assert_eq!(cfg.hostname, "kepler-node");
+        assert_eq!(cfg.username, "root");
+        assert_eq!(cfg.timezone, "Europe/Rome");
+        assert_eq!(cfg.git_username, "");
     }
 
     #[test]

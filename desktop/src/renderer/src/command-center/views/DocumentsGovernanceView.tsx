@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
-import { formatRelativeTime } from '../agentManagerHelpers';
 import {
   CheckCircle2,
   Copy,
@@ -458,51 +457,51 @@ export function DocumentsGovernanceView({
           onClose={() => setShowNewMem(false)}
         >
           <form onSubmit={handleCreateMemory} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label className="cc-field">
-              <span className="cc-label">Memory Title</span>
+            <div className="cc-field">
+              <label className="cc-label">Memory Title</label>
               <input className="cc-input" placeholder="ADR: All production rollouts require V04 Security Gate" value={memTitle} onChange={(e) => setMemTitle(e.target.value)} required />
-            </label>
+            </div>
             <div className="cc-grid-2">
-              <label className="cc-field">
-                <span className="cc-label">Memory Type</span>
+              <div className="cc-field">
+                <label className="cc-label">Memory Type</label>
                 <select className="cc-select" value={memType} onChange={(e) => setMemType(e.target.value as MemoryType)}>
                   {MEMORY_TYPES.map((t) => (
                     <option key={t} value={t}>{t.replace('_', ' ')}</option>
                   ))}
                 </select>
-              </label>
-              <label className="cc-field">
-                <span className="cc-label">Decision Status</span>
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Decision Status</label>
                 <select className="cc-select" value={memStatus} onChange={(e) => setMemStatus(e.target.value as MemoryStatus)}>
                   <option value="active">Active Knowledge</option>
                   <option value="approved_decision">Approved Decision (immutable, supersede only)</option>
                 </select>
-              </label>
+              </div>
             </div>
-            <label className="cc-field">
-              <span className="cc-label">Project Scope (isolated per project)</span>
+            <div className="cc-field">
+              <label className="cc-label">Project Scope (isolated per project)</label>
               <select className="cc-select" value={memProjectId} onChange={(e) => setMemProjectId(e.target.value)}>
                 <option value="">Organization-wide</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.key}: {p.name}</option>)}
               </select>
-            </label>
+            </div>
             <div className="cc-grid-2">
-              <label className="cc-field">
-                <span className="cc-label">Vertical</span>
+              <div className="cc-field">
+                <label className="cc-label">Vertical</label>
                 <select className="cc-select" value={memVerticalId} onChange={(e) => setMemVerticalId(e.target.value)}>
                   <option value="">No specific vertical</option>
                   {verticals.map((v) => <option key={v.id} value={v.id}>{v.code} {v.name}</option>)}
                 </select>
-              </label>
-              <label className="cc-field">
-                <span className="cc-label">Source Provenance</span>
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Source Provenance</label>
                 <input className="cc-input" placeholder="e.g. ADR-012 / PR #44" value={memSource} onChange={(e) => setMemSource(e.target.value)} />
-              </label>
+              </div>
             </div>
-            <label className="cc-field">
-              <span className="cc-label">Content (secrets are automatically redacted server-side)</span>
+            <div className="cc-field">
+              <label className="cc-label">Content (secrets are automatically redacted server-side)</label>
               <textarea className="cc-textarea" style={{ minHeight: 110 }} value={memContent} onChange={(e) => setMemContent(e.target.value)} required />
-            </label>
+            </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Save Memory Entry</button>
               <button type="button" className="cc-btn" onClick={() => setShowNewMem(false)}>Cancel</button>
@@ -517,13 +516,13 @@ export function DocumentsGovernanceView({
           onClose={() => setShowNewDoc(false)}
         >
           <form onSubmit={handleCreateDoc} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label className="cc-field">
-              <span className="cc-label">Document Title</span>
+            <div className="cc-field">
+              <label className="cc-label">Document Title</label>
               <input className="cc-input" placeholder="ADR-014: Control Plane Cutover" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} required />
-            </label>
+            </div>
             <div className="cc-grid-2">
-              <label className="cc-field">
-                <span className="cc-label">Category</span>
+              <div className="cc-field">
+                <label className="cc-label">Category</label>
                 <select className="cc-select" value={docCategory} onChange={(e) => setDocCategory(e.target.value as DocumentCategory)}>
                   <option value="adr">ADR</option>
                   <option value="runbook">Runbook</option>
@@ -531,40 +530,40 @@ export function DocumentsGovernanceView({
                   <option value="deployment_notes">Deployment Notes</option>
                   <option value="checklist">Operational Checklist</option>
                 </select>
-              </label>
-              <label className="cc-field">
-                <span className="cc-label">Official Source of Truth</span>
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Official Source of Truth</label>
                 <select className="cc-select" value={docSource} onChange={(e) => setDocSource(e.target.value as DocumentSourceOfTruth)}>
                   <option value="repository">Git Repository</option>
                   <option value="eros">EROS Control Plane</option>
                   <option value="local">Local Workspace</option>
                 </select>
-              </label>
+              </div>
             </div>
             <div className="cc-grid-2">
-              <label className="cc-field">
-                <span className="cc-label">Project (optional)</span>
+              <div className="cc-field">
+                <label className="cc-label">Project (optional)</label>
                 <select className="cc-select" value={docProjectId} onChange={(e) => setDocProjectId(e.target.value)}>
                   <option value="">No project</option>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.key}</option>)}
                 </select>
-              </label>
-              <label className="cc-field">
-                <span className="cc-label">Repository (optional)</span>
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Repository (optional)</label>
                 <select className="cc-select" value={docRepoId} onChange={(e) => setDocRepoId(e.target.value)}>
                   <option value="">No repo</option>
                   {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
                 </select>
-              </label>
+              </div>
             </div>
-            <label className="cc-field">
-              <span className="cc-label">Canonical Source URL (optional)</span>
+            <div className="cc-field">
+              <label className="cc-label">Canonical Source URL (optional)</label>
               <input className="cc-input" placeholder="https://github.com/org/repo/blob/main/docs/adr-014.md" value={docSourceUrl} onChange={(e) => setDocSourceUrl(e.target.value)} />
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Markdown Content</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Markdown Content</label>
               <textarea className="cc-textarea cc-mono" style={{ minHeight: 160 }} value={docContent} onChange={(e) => setDocContent(e.target.value)} />
-            </label>
+            </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create Document</button>
               <button type="button" className="cc-btn" onClick={() => setShowNewDoc(false)}>Cancel</button>
@@ -1081,26 +1080,26 @@ export function DocumentsGovernanceView({
         onClose={() => setShowAddMemberSheet(false)}
       >
         <form onSubmit={handleAddMember} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cc-field">
-            <span className="cc-label">Full Name</span>
+          <div className="cc-field">
+            <label className="cc-label">Full Name</label>
             <input className="cc-input" value={memName} onChange={(e) => setMemName(e.target.value)} required />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Work Email</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Work Email</label>
             <input type="email" className="cc-input" value={memEmail} onChange={(e) => setMemEmail(e.target.value)} required />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Initial Password (min. 10 chars)</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Initial Password (min. 10 chars)</label>
             <input type="password" className="cc-input" minLength={10} value={memPass} onChange={(e) => setMemPass(e.target.value)} required />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">RBAC Role</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">RBAC Role</label>
             <select className="cc-select" value={memRole} onChange={(e) => setMemRole(e.target.value as Role)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>{r}</option>
               ))}
             </select>
-          </label>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create Member</button>
             <button type="button" className="cc-btn" onClick={() => setShowAddMemberSheet(false)}>Cancel</button>
@@ -1115,13 +1114,13 @@ export function DocumentsGovernanceView({
         onClose={() => setShowAddRouteSheet(false)}
       >
         <form onSubmit={handleCreateModelRoute} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cc-field">
-            <span className="cc-label">Route Name</span>
+          <div className="cc-field">
+            <label className="cc-label">Route Name</label>
             <input className="cc-input" placeholder="Primary Architecture & Security Route" value={rtName} onChange={(e) => setRtName(e.target.value)} required />
-          </label>
+          </div>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Provider</span>
+            <div className="cc-field">
+              <label className="cc-label">Provider</label>
               <select className="cc-select" value={rtProvider} onChange={(e) => setRtProvider(e.target.value as ModelRouteProvider)}>
                 <option value="openhands">OpenHands Runtime</option>
                 <option value="eros">EROS Control Plane</option>
@@ -1130,24 +1129,24 @@ export function DocumentsGovernanceView({
                 <option value="anthropic_compatible">Anthropic-Compatible BFF</option>
                 <option value="gemini_compatible">Gemini-Compatible BFF</option>
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Model Identifier</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Model Identifier</label>
               <input className="cc-input cc-mono" placeholder="provider-configured-model-id" value={rtModelId} onChange={(e) => setRtModelId(e.target.value)} required />
-            </label>
+            </div>
           </div>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Complexity</span>
+            <div className="cc-field">
+              <label className="cc-label">Complexity</label>
               <select className="cc-select" value={rtComplexity} onChange={(e) => setRtComplexity(e.target.value as 'any' | 'low' | 'medium' | 'high')}>
                 <option value="any">Any</option>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Cost / Latency</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Cost / Latency</label>
               <div style={{ display: 'flex', gap: 6 }}>
                 <select className="cc-select" value={rtCostTier} onChange={(e) => setRtCostTier(e.target.value as 'low' | 'medium' | 'high')}>
                   <option value="low">Low $</option>
@@ -1160,15 +1159,15 @@ export function DocumentsGovernanceView({
                   <option value="deep">Deep</option>
                 </select>
               </div>
-            </label>
+            </div>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Fallback Route (optional)</span>
+          <div className="cc-field">
+            <label className="cc-label">Fallback Route (optional)</label>
             <select className="cc-select" value={rtFallbackId} onChange={(e) => setRtFallbackId(e.target.value)}>
               <option value="">None</option>
               {modelRoutes.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.modelId})</option>)}
             </select>
-          </label>
+          </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={rtConfigured} onChange={(e) => setRtConfigured(e.target.checked)} />
             Provider credentials are configured in backend runtime
@@ -1188,23 +1187,23 @@ export function DocumentsGovernanceView({
       >
         <form onSubmit={handleCreateBudget} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Scope</span>
+            <div className="cc-field">
+              <label className="cc-label">Scope</label>
               <select className="cc-select" value={bdgScope} onChange={(e) => setBdgScope(e.target.value as 'organization' | 'project' | 'agent')}>
                 <option value="organization">Organization</option>
                 <option value="project">Project</option>
                 <option value="agent">Agent</option>
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Monthly Limit (USD)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Monthly Limit (USD)</label>
               <input type="number" min="1" className="cc-input cc-mono" value={bdgLimit} onChange={(e) => setBdgLimit(e.target.value)} required />
-            </label>
+            </div>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Budget Name</span>
+          <div className="cc-field">
+            <label className="cc-label">Budget Name</label>
             <input className="cc-input" placeholder="OpenHands Monthly Compute" value={bdgName} onChange={(e) => setBdgName(e.target.value)} required />
-          </label>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Add Budget Limit</button>
             <button type="button" className="cc-btn" onClick={() => setShowAddBudgetSheet(false)}>Cancel</button>
@@ -1237,15 +1236,15 @@ export function DocumentsGovernanceView({
                   {!isNotImpl && (
                     <>
                       {item.id !== 'github' && (
-                        <label className="cc-field">
-                          <span className="cc-label">Endpoint URL (HTTPS; SSRF-checked)</span>
+                        <div className="cc-field">
+                          <label className="cc-label">Endpoint URL (HTTPS; SSRF-checked)</label>
                           <input
                             className="cc-input cc-mono"
                             placeholder="https://..."
                             value={draft.endpointUrl}
                             onChange={(e) => setIntEdits((p) => ({ ...p, [item.id]: { ...draft, endpointUrl: e.target.value } }))}
                           />
-                        </label>
+                        </div>
                       )}
                       <div className="cc-field">
                         <label className="cc-label">
@@ -1298,7 +1297,7 @@ export function DocumentsGovernanceView({
           >
             <ul className="kp-sf-rows">
               {members.map((m) => (
-                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? formatRelativeTime(m.lastLoginAt) : 'never'}`}>
+                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'never'}`}>
                   <StatePill state={m.status === 'active' ? 'ok' : 'off'}>{m.status}</StatePill>
                   <select
                     className="cc-select kp-sf-pick"

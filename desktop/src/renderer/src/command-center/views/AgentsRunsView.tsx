@@ -264,12 +264,12 @@ export function AgentsRunsView({
           onClose={() => setShowRegister(false)}
         >
           <form onSubmit={handleRegisterAgent} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <label className="cc-field">
-              <span className="cc-label">Agent Name</span>
+            <div className="cc-field">
+              <label className="cc-label">Agent Name</label>
               <input className="cc-input" placeholder="OpenHands Release Engineer" value={agentName} onChange={(e) => setAgentName(e.target.value)} required />
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Execution Provider</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Execution Provider</label>
               <select className="cc-select" value={agentProvider} onChange={(e) => setAgentProvider(e.target.value as AgentProvider)}>
                 <option value="openhands">OpenHands Agent Server (P0)</option>
                 <option value="eros">EROS Control Plane Orchestrator (P0)</option>
@@ -277,10 +277,10 @@ export function AgentsRunsView({
                 <option value="claude_code">Claude Code (NOT IMPLEMENTED)</option>
                 <option value="codex">Codex (NOT IMPLEMENTED)</option>
               </select>
-            </label>
+            </div>
             <div className="cc-grid-2">
-              <label className="cc-field">
-                <span className="cc-label">Agent Role / Type</span>
+              <div className="cc-field">
+                <label className="cc-label">Agent Role / Type</label>
                 <select className="cc-select" value={agentType} onChange={(e) => setAgentType(e.target.value as AgentType)}>
                   <option value="coding">Coding</option>
                   <option value="devops">DevOps / Release</option>
@@ -288,29 +288,29 @@ export function AgentsRunsView({
                   <option value="mcp">MCP Tool Runner</option>
                   <option value="orchestrator">Orchestrator</option>
                 </select>
-              </label>
-              <label className="cc-field">
-                <span className="cc-label">Model Identifier</span>
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Model Identifier</label>
                 <input className="cc-input cc-mono" placeholder="Configured on runtime server" value={agentModel} onChange={(e) => setAgentModel(e.target.value)} />
-              </label>
+              </div>
             </div>
-            <label className="cc-field">
-              <span className="cc-label">Capabilities (comma separated)</span>
+            <div className="cc-field">
+              <label className="cc-label">Capabilities (comma separated)</label>
               <input className="cc-input" value={agentCaps} onChange={(e) => setAgentCaps(e.target.value)} />
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Supported Tools (comma separated)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Supported Tools (comma separated)</label>
               <input className="cc-input cc-mono" value={agentTools} onChange={(e) => setAgentTools(e.target.value)} />
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Scoped Project (optional, leave empty for workspace access)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Scoped Project (optional, leave empty for workspace access)</label>
               <select className="cc-select" value={agentProjectId} onChange={(e) => setAgentProjectId(e.target.value)}>
                 <option value="">All authorized projects</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>{p.key}: {p.name}</option>
                 ))}
               </select>
-            </label>
+            </div>
             <div className="cc-field">
               <label className="cc-label">Assigned Engineering Verticals</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -564,8 +564,8 @@ export function AgentsRunsView({
         onClose={() => setShowDispatch(false)}
       >
         <form onSubmit={handleDispatchRun} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cc-field">
-            <span className="cc-label">Project</span>
+          <div className="cc-field">
+            <label className="cc-label">Project</label>
             <select
               className="cc-select"
               value={dispatchProjectId}
@@ -581,44 +581,44 @@ export function AgentsRunsView({
                 <option key={p.id} value={p.id}>{p.key}: {p.name}</option>
               ))}
             </select>
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Target Agent</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Target Agent</label>
             <select className="cc-select" value={runAgentId || agents[0]?.id || ''} onChange={(e) => setRunAgentId(e.target.value)} required>
               {agents.length === 0 && <option value="">Register an agent first</option>}
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>{a.name} ({a.provider}, {a.adapterStatus})</option>
               ))}
             </select>
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Repository (optional)</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Repository (optional)</label>
             <select className="cc-select" value={runRepoId} onChange={(e) => setRunRepoId(e.target.value)}>
               <option value="">None</option>
               {dispatchRepos.map((r) => (
                 <option key={r.id} value={r.id}>{r.fullName}</option>
               ))}
             </select>
-          </label>
+          </div>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Linked Task (optional)</span>
+            <div className="cc-field">
+              <label className="cc-label">Linked Task (optional)</label>
               <select className="cc-select" value={runTaskId} onChange={(e) => setRunTaskId(e.target.value)}>
                 <option value="">None</option>
                 {dispatchTasks.map((t) => (
                   <option key={t.id} value={t.id}>{t.key}: {t.title}</option>
                 ))}
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Branch (optional)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Branch (optional)</label>
               <input className="cc-input cc-mono" placeholder="main" value={runBranch} onChange={(e) => setRunBranch(e.target.value)} />
-            </label>
+            </div>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Run Objective / Instructions</span>
+          <div className="cc-field">
+            <label className="cc-label">Run Objective / Instructions</label>
             <textarea className="cc-textarea" placeholder="Run integration tests and generate remediation patch proposal" value={runSummary} onChange={(e) => setRunSummary(e.target.value)} required />
-          </label>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || agents.length === 0 || projects.length === 0}>Dispatch to Runtime</button>
             <button type="button" className="cc-btn" onClick={() => setShowDispatch(false)}>Cancel</button>

@@ -493,8 +493,8 @@ export function GovernorView({
         onClose={() => setShowDecisionForm(false)}
       >
         <form onSubmit={handleCreateDecision} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cc-field">
-            <span className="cc-label">Decision Title</span>
+          <div className="cc-field">
+            <label className="cc-label">Decision Title</label>
             <input
               className="cc-input"
               required
@@ -502,18 +502,18 @@ export function GovernorView({
               value={decTitle}
               onChange={(e) => setDecTitle(e.target.value)}
             />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Responsibility</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Responsibility</label>
             <select className="cc-select" value={decResp} onChange={(e) => setDecResp(e.target.value as BrainResponsibility)}>
               {RESPONSIBILITIES.map((r) => (
                 <option key={r.id} value={r.id}>{r.label}: {r.desc}</option>
               ))}
             </select>
-          </label>
+          </div>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Proposing Actor</span>
+            <div className="cc-field">
+              <label className="cc-label">Proposing Actor</label>
               <select
                 className="cc-select"
                 value={decProposedBy}
@@ -523,29 +523,29 @@ export function GovernorView({
                 <option value="model">Model Proposal (Inkling-2-Mini candidate)</option>
                 <option value="human">Human Engineering Lead</option>
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Project Scope</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Project Scope</label>
               <select className="cc-select" value={decProjectId} onChange={(e) => setDecProjectId(e.target.value)}>
                 <option value="">Portfolio-wide</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>{p.key}: {p.name}</option>
                 ))}
               </select>
-            </label>
+            </div>
           </div>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Risk Level</span>
+            <div className="cc-field">
+              <label className="cc-label">Risk Level</label>
               <select className="cc-select" value={decRisk} onChange={(e) => setDecRisk(e.target.value as RiskLevel)}>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High (Requires Human Gate)</option>
                 <option value="critical">Critical (Strict Human Gate)</option>
               </select>
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Priority &amp; Budget Limit (USD)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Priority &amp; Budget Limit (USD)</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <select className="cc-select" value={decPriority} onChange={(e) => setDecPriority(e.target.value as TaskPriority)}>
                   <option value="critical">Critical</option>
@@ -562,10 +562,10 @@ export function GovernorView({
                   onChange={(e) => setDecBudget(e.target.value)}
                 />
               </div>
-            </label>
+            </div>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Objective &amp; Acceptance Standard</span>
+          <div className="cc-field">
+            <label className="cc-label">Objective &amp; Acceptance Standard</label>
             <textarea
               className="cc-textarea"
               required
@@ -574,16 +574,16 @@ export function GovernorView({
               value={decObjective}
               onChange={(e) => setDecObjective(e.target.value)}
             />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Requested Tools (comma-separated from Capability Registry)</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Requested Tools (comma-separated from Capability Registry)</label>
             <input
               className="cc-input cc-mono"
               value={decTools}
               onChange={(e) => setDecTools(e.target.value)}
               placeholder="github.get_tree, openhands.dispatch_sandbox_run"
             />
-          </label>
+          </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={decDestructive} onChange={(e) => setDecDestructive(e.target.checked)} />
             Destructive / Irreversible Operation (triggers mandatory human confirmation)
@@ -606,8 +606,8 @@ export function GovernorView({
         onClose={() => setShowIngestSkill(false)}
       >
         <form onSubmit={handleIngestSkill} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="cc-field">
-            <span className="cc-label">Slug</span>
+          <div className="cc-field">
+            <label className="cc-label">Slug</label>
             <input
               className="cc-input cc-mono"
               required
@@ -615,9 +615,9 @@ export function GovernorView({
               value={ingSlug}
               onChange={(e) => setIngSlug(e.target.value)}
             />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Display Name</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Display Name</label>
             <input
               className="cc-input"
               required
@@ -625,9 +625,9 @@ export function GovernorView({
               value={ingName}
               onChange={(e) => setIngName(e.target.value)}
             />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">SKILL.md Content</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">SKILL.md Content</label>
             <textarea
               className="cc-textarea cc-mono"
               required
@@ -636,7 +636,7 @@ export function GovernorView({
               value={ingMarkdown}
               onChange={(e) => setIngMarkdown(e.target.value)}
             />
-          </label>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
               Scan &amp; Ingest Skill
@@ -892,16 +892,16 @@ export function GovernorView({
                       {challengeTargetId === dec.id && (
                         <form onSubmit={handleSubmitChallenge} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
                           <div className="cc-grid-2">
-                            <label className="cc-field">
-                              <span className="cc-label">Challenging Vertical</span>
+                            <div className="cc-field">
+                              <label className="cc-label">Challenging Vertical</label>
                               <select className="cc-select" value={chgVertical} onChange={(e) => setChgVertical(e.target.value)}>
                                 {verticals.map((v) => (
                                   <option key={v.id} value={v.id}>{v.name}</option>
                                 ))}
                               </select>
-                            </label>
-                            <label className="cc-field">
-                              <span className="cc-label">Category & Severity</span>
+                            </div>
+                            <div className="cc-field">
+                              <label className="cc-label">Category & Severity</label>
                               <div style={{ display: 'flex', gap: 6 }}>
                                 <select className="cc-select" value={chgCategory} onChange={(e) => setChgCategory(e.target.value as DecisionChallenge['category'])}>
                                   <option value="architecture">Architecture</option>
@@ -916,10 +916,10 @@ export function GovernorView({
                                   <option value="critical">Critical</option>
                                 </select>
                               </div>
-                            </label>
+                            </div>
                           </div>
-                          <label className="cc-field">
-                            <span className="cc-label">Defect / Architectural Objection</span>
+                          <div className="cc-field">
+                            <label className="cc-label">Defect / Architectural Objection</label>
                             <input
                               className="cc-input"
                               required
@@ -927,9 +927,9 @@ export function GovernorView({
                               value={chgObjection}
                               onChange={(e) => setChgObjection(e.target.value)}
                             />
-                          </label>
-                          <label className="cc-field">
-                            <span className="cc-label">Required Corrective Action</span>
+                          </div>
+                          <div className="cc-field">
+                            <label className="cc-label">Required Corrective Action</label>
                             <input
                               className="cc-input"
                               required
@@ -937,7 +937,7 @@ export function GovernorView({
                               value={chgAction}
                               onChange={(e) => setChgAction(e.target.value)}
                             />
-                          </label>
+                          </div>
                           <div style={{ display: 'flex', gap: 6 }}>
                             <button type="submit" className="cc-btn cc-btn-sm cc-btn-primary" disabled={busy}>
                               Submit Challenge
@@ -1140,18 +1140,18 @@ export function GovernorView({
 
                       {updateSkillId === selectedSkill.id && (
                         <form onSubmit={handleProposeSkillUpdate} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
-                          <label className="cc-field">
-                            <span className="cc-label">Target Version</span>
+                          <div className="cc-field">
+                            <label className="cc-label">Target Version</label>
                             <input className="cc-input cc-mono" required value={updVersion} onChange={(e) => setUpdVersion(e.target.value)} />
-                          </label>
-                          <label className="cc-field">
-                            <span className="cc-label">Rationale</span>
+                          </div>
+                          <div className="cc-field">
+                            <label className="cc-label">Rationale</label>
                             <input className="cc-input" required placeholder="Why this skill requires improvement" value={updRationale} onChange={(e) => setUpdRationale(e.target.value)} />
-                          </label>
-                          <label className="cc-field">
-                            <span className="cc-label">New Directive / Verification Criteria</span>
+                          </div>
+                          <div className="cc-field">
+                            <label className="cc-label">New Directive / Verification Criteria</label>
                             <textarea className="cc-textarea" required style={{ minHeight: 58 }} value={updDelta} onChange={(e) => setUpdDelta(e.target.value)} />
-                          </label>
+                          </div>
                           <button type="submit" className="cc-btn cc-btn-sm cc-btn-primary" disabled={busy}>
                             Submit for Human Approval
                           </button>
@@ -1296,24 +1296,24 @@ export function GovernorView({
 
                     {editingRouteId === route.id && (
                       <form onSubmit={handleSaveModelRoute} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
-                        <label className="cc-field">
-                          <span className="cc-label">Remote vLLM / SGLang OpenAI-Compatible Endpoint URL</span>
+                        <div className="cc-field">
+                          <label className="cc-label">Remote vLLM / SGLang OpenAI-Compatible Endpoint URL</label>
                           <input
                             className="cc-input cc-mono"
                             placeholder="https://vllm.autcir.internal/v1"
                             value={editEndpoint}
                             onChange={(e) => setEditEndpoint(e.target.value)}
                           />
-                        </label>
+                        </div>
                         <div className="cc-grid-2">
-                          <label className="cc-field">
-                            <span className="cc-label">Model ID</span>
+                          <div className="cc-field">
+                            <label className="cc-label">Model ID</label>
                             <input className="cc-input cc-mono" value={editModelId} onChange={(e) => setEditModelId(e.target.value)} />
-                          </label>
-                          <label className="cc-field">
-                            <span className="cc-label">Tool Call Parser</span>
+                          </div>
+                          <div className="cc-field">
+                            <label className="cc-label">Tool Call Parser</label>
                             <input className="cc-input cc-mono" value={editParser} onChange={(e) => setEditParser(e.target.value)} />
-                          </label>
+                          </div>
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button type="submit" className="cc-btn cc-btn-sm cc-btn-primary" disabled={busy}>Save Route</button>

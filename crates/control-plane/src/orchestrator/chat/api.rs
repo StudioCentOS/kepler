@@ -392,12 +392,6 @@ pub(crate) async fn begin_turn(
             "Lead of the project",
             Some(super::lead::LEAD_PROMPT.to_string()),
         );
-        if let Some(project_id) = payload.project_id {
-            instructions.add(
-                "Orders cut off by a restart",
-                super::lead::cut_off_note(&state.db, project_id).await,
-            );
-        }
     } else {
         instructions.add(
             "Projects and their leads",

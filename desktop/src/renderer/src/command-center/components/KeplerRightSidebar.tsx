@@ -7,11 +7,12 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { showsWorkflowProperties } from '../rightPanelRules';
 import { ArrowLeft, ArrowUp, Loader2, Maximize2, MessageSquarePlus, Minimize2, PanelRightClose } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { AgentRow } from '../agentStatus';
 import { api, streamBrainTurn } from '../apiClient';
-import type { AdaptiveRightContext } from '../workspaceLayout';
+import type { AdaptiveRightContext, RightSidebarTab } from '../workspaceLayout';
 import { SwarmPanel } from './SwarmPanel';
 import { TeamSwarmSection } from './TeamSwarmSection';
 import { useTeamSwarm } from '../useTeamSwarm';
@@ -22,7 +23,10 @@ export type RightPanelView = 'home' | 'review' | 'side_question';
 export interface KeplerRightSidebarProps {
   open: boolean;
   width: number;
+  activeTab: RightSidebarTab;
+  centerMode: string;
   browserOpen: boolean;
+  workflowsOpened: boolean;
   context: AdaptiveRightContext;
   projects: Project[];
   /** Every agent worth a row, for all projects: the same rows the project dots are drawn from. */
@@ -34,6 +38,7 @@ export interface KeplerRightSidebarProps {
   sideQuestionTrigger?: { text: string; rev: number } | null;
   inspectorContent: ReactNode;
   browserContent: ReactNode;
+  setWorkflowPropertiesHost: (el: HTMLDivElement | null) => void;
   onToggleFullscreen?: () => void;
   onClose: () => void;
   onCloseBrowser?: () => void;
@@ -51,7 +56,10 @@ interface SideQuestionMessage {
 export function KeplerRightSidebar({
   open,
   width,
+  activeTab,
+  centerMode,
   browserOpen,
+  workflowsOpened,
   context,
   projects,
   agentRows,
@@ -62,6 +70,7 @@ export function KeplerRightSidebar({
   sideQuestionTrigger,
   inspectorContent,
   browserContent,
+  setWorkflowPropertiesHost,
   onToggleFullscreen,
   onClose,
   onCloseBrowser,
@@ -81,6 +90,12 @@ export function KeplerRightSidebar({
   const lastViewRevRef = useRef<number | undefined>(panelViewRevision);
   const wasOpenRef = useRef(open);
 
+  // The Workflows canvas keeps its properties in this panel; leaving it brings back who is working.
+  useEffect(() => {
+    if (workflowsOpened && activeTab === 'inspector') setPanelView('review');
+    else if (!workflowsOpened) setPanelView((view) => (view === 'review' ? 'home' : view));
+  }, [workflowsOpened, activeTab]);
+
   useEffect(() => {
     if (panelViewRevision !== undefined && panelViewRevision !== lastViewRevRef.current) {
       lastViewRevRef.current = panelViewRevision;
@@ -94,14 +109,16 @@ export function KeplerRightSidebar({
     if (!open && wasOpenRef.current) {
       setLocalFullscreen(false);
     } else if (open && !wasOpenRef.current && !browserOpen) {
-      if (requestedPanelView && panelViewRevision !== lastViewRevRef.current) {
+      if (workflowsOpened) {
+        setPanelView('review');
+      } else if (requestedPanelView && panelViewRevision !== lastViewRevRef.current) {
         setPanelView(requestedPanelView);
       } else {
         setPanelView('home');
       }
     }
     wasOpenRef.current = open;
-  }, [open, browserOpen, requestedPanelView, panelViewRevision]);
+  }, [open, browserOpen, workflowsOpened, requestedPanelView, panelViewRevision]);
 
 
   useEffect(() => {
@@ -217,8 +234,9 @@ export function KeplerRightSidebar({
   }
 
   // Hooks first: the browser branch below returns early, and a hook after it would be skipped.
+  const showWorkflowProperties = showsWorkflowProperties({ workflowsOpened, centerMode, panelView });
   // TeamSwarm is asked only while its section can be seen: panel open, on its home, browser not covering it.
-  const teamSwarm = useTeamSwarm(open && panelView === 'home' && !browserOpen);
+  const teamSwarm = useTeamSwarm(open && panelView === 'home' && !browserOpen && !showWorkflowProperties);
 
   if (browserOpen && open) {
     const enhancedBrowser = isValidElement(browserContent)
@@ -304,8 +322,17 @@ export function KeplerRightSidebar({
         </div>
       </div>
 
+      {/* Workflow Properties Portal Host (Automations Workflow Studio) */}
+      {workflowsOpened && (
+        <div
+          className="kp-right-scroll kepler-properties-dock"
+          hidden={!showWorkflowProperties}
+          ref={setWorkflowPropertiesHost}
+        />
+      )}
+
       {/* HOME: who is working, for every project */}
-      {panelView === 'home' && (
+      {panelView === 'home' && !showWorkflowProperties && (
         <div className="kp-ag-launcher-scroll">
           <SwarmPanel rows={agentRows} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard}>
             {teamSwarm && <TeamSwarmSection view={teamSwarm} />}
@@ -314,7 +341,7 @@ export function KeplerRightSidebar({
       )}
 
       {/* REVIEW & ARTIFACTS INSPECTOR */}
-      {panelView === 'review' && (
+      {panelView === 'review' && !showWorkflowProperties && (
         <div className="kp-right-inspector-host">{inspectorContent}</div>
       )}
 

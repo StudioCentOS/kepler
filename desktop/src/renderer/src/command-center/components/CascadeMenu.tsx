@@ -163,7 +163,7 @@ export function CascadeMenu({ anchor, label, nodes, onClose, searchLabel }: Prop
                   onPointerEnter={() => hover(level, node)}
                   onClick={() => choose(level, node)}
                 >
-                  {node.dot && <span className={`kp-cascade-dot is-${node.dot}`} style={node.color ? { background: node.color } : undefined} aria-hidden="true" />}
+                  {node.dot && <span className={`kp-cascade-dot is-${node.dot}`} aria-hidden="true" />}
                   <span className="kp-cascade-label">
                     {node.label}
                     {node.hint && <span className="kp-cascade-hint">{node.hint}</span>}

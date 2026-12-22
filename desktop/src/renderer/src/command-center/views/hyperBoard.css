@@ -391,11 +391,7 @@
 /* The project chip only repeats the sidebar, so it gives way when the bar is tight. */
 /* Narrow: the search takes what is left of the row, never a fixed width. */
 @media (max-width: 700px) {
-  .kp-hb-bar .kp-hb-search { flex-basis: 100%; max-width: none; margin-left: 0; }
-  .kp-hb-seg { flex: 1 1 100%; }
-  .kp-hb-seg button { flex: 1; justify-content: center; height: 36px; }
-  .kp-hb .kp-hb-btn, .kp-hb .kp-goals button { min-height: 36px; }
-  .kp-hb-colname button { min-width: 36px; min-height: 36px; }
+  .kp-hb-bar .kp-hb-search { max-width: none; margin-left: 0; }
 }
 
 .kp-hb-colname { white-space: nowrap; }

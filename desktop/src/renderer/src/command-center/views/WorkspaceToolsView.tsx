@@ -192,8 +192,8 @@ export function WorkspaceToolsView({
             <section className="cc-panel" aria-labelledby="vdo-updates-heading">
               <div className="cc-panel-head">
                 <div>
-                  <h2 id="vdo-updates-heading" className="cc-panel-title">Updates</h2>
-                  <span className="cc-panel-sub">Kepler installs only a release it can verify.</span>
+                  <h2 id="vdo-updates-heading" className="cc-panel-title">Desktop Updates</h2>
+                  <span className="cc-panel-sub">Verify signed AppImage releases and manage automatic updates.</span>
                 </div>
                 <button type="button" className="cc-btn cc-btn-sm" onClick={() => void checkUpdates()}>
                   Check for updates
@@ -216,7 +216,7 @@ export function WorkspaceToolsView({
                   </label>
                 )}
                 <p className="cc-row-meta" role="status">
-                  {updateMessage || 'Look for a newer version on GitHub.'}
+                  {updateMessage || 'Check GitHub Releases for newer Kepler builds.'}
                 </p>
                 {updates?.update && (
                   <div className="vdo-workspace-actions">

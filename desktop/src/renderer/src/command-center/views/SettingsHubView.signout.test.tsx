@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SettingsHubView } from './SettingsHubView';
 
 describe('settings sign out', () => {
-  it('offers one Sign out, in the settings', () => {
+  it('offers one Sign out, not one in the header and one in the menu', () => {
     const noop = () => undefined;
     const props = {
       activeTab: 'appearance',
@@ -30,6 +30,9 @@ describe('settings sign out', () => {
       onRefresh: async () => undefined,
       onToast: noop,
     } as unknown as Parameters<typeof SettingsHubView>[0];
-    expect(renderToStaticMarkup(<SettingsHubView {...props} />).match(/Sign out/g)?.length).toBe(1);
+    for (const variant of ['page', 'dialog'] as const) {
+      const html = renderToStaticMarkup(<SettingsHubView {...props} variant={variant} />);
+      expect(html.match(/Sign out/g)?.length, variant).toBe(1);
+    }
   });
 });

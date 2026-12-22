@@ -243,27 +243,27 @@ export function VerticalsView({
       >
         <form onSubmit={handleCreateVertical} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="cc-grid-2">
-            <label className="cc-field">
-              <span className="cc-label">Vertical Name</span>
+            <div className="cc-field">
+              <label className="cc-label">Vertical Name</label>
               <input className="cc-input" placeholder="Platform Observability & FinOps" value={newName} onChange={(e) => setNewName(e.target.value)} required />
-            </label>
-            <label className="cc-field">
-              <span className="cc-label">Code (optional, e.g. V13)</span>
+            </div>
+            <div className="cc-field">
+              <label className="cc-label">Code (optional, e.g. V13)</label>
               <input className="cc-input cc-mono" placeholder="V13" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
-            </label>
+            </div>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Mission</span>
+          <div className="cc-field">
+            <label className="cc-label">Mission</label>
             <textarea className="cc-textarea" style={{ minHeight: 72 }} placeholder="Define operational scope, ownership, and quality guarantees..." value={newMission} onChange={(e) => setNewMission(e.target.value)} required />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Authorized Tools (comma separated)</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Authorized Tools (comma separated)</label>
             <input className="cc-input cc-mono" value={newTools} onChange={(e) => setNewTools(e.target.value)} />
-          </label>
-          <label className="cc-field">
-            <span className="cc-label">Routing Keywords (comma separated)</span>
+          </div>
+          <div className="cc-field">
+            <label className="cc-label">Routing Keywords (comma separated)</label>
             <input className="cc-input" placeholder="finops, billing, cost, metrics" value={newKeywords} onChange={(e) => setNewKeywords(e.target.value)} />
-          </label>
+          </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={newCanBlock} onChange={(e) => setNewCanBlock(e.target.checked)} />
             Grant blocking authority on high-risk operations (Security Gate)
@@ -515,51 +515,51 @@ export function VerticalsView({
                 {detailTab === 'config' && (
                   <form onSubmit={handleSaveConfig}>
                     <div className="cc-grid-2">
-                      <label className="cc-field">
-                        <span className="cc-label">Operational Status</span>
+                      <div className="cc-field">
+                        <label className="cc-label">Operational Status</label>
                         <select className="cc-select" value={editStatus} onChange={(e) => setEditStatus(e.target.value as 'active' | 'paused')}>
                           <option value="active">Active (eligible for Brain routing)</option>
                           <option value="paused">Paused</option>
                         </select>
-                      </label>
+                      </div>
                       <div className="cc-grid-2">
-                        <label className="cc-field">
-                          <span className="cc-label">Max Concurrent Runs</span>
+                        <div className="cc-field">
+                          <label className="cc-label">Max Concurrent Runs</label>
                           <input type="number" min="1" max="20" className="cc-input cc-mono" value={editMaxRuns} onChange={(e) => setEditMaxRuns(e.target.value)} />
-                        </label>
-                        <label className="cc-field">
-                          <span className="cc-label">Max Cost / Run (USD)</span>
+                        </div>
+                        <div className="cc-field">
+                          <label className="cc-label">Max Cost / Run (USD)</label>
                           <input type="number" min="1" max="500" className="cc-input cc-mono" value={editMaxCost} onChange={(e) => setEditMaxCost(e.target.value)} />
-                        </label>
+                        </div>
                       </div>
                     </div>
-                    <label className="cc-field">
-                      <span className="cc-label">Mission</span>
+                    <div className="cc-field">
+                      <label className="cc-label">Mission</label>
                       <textarea className="cc-textarea" style={{ minHeight: 60 }} value={editMission} onChange={(e) => setEditMission(e.target.value)} required />
-                    </label>
-                    <label className="cc-field">
-                      <span className="cc-label">Operating Instructions</span>
+                    </div>
+                    <div className="cc-field">
+                      <label className="cc-label">Operating Instructions</label>
                       <textarea className="cc-textarea" style={{ minHeight: 72 }} value={editInstructions} onChange={(e) => setEditInstructions(e.target.value)} />
-                    </label>
-                    <div className="cc-grid-2">
-                      <label className="cc-field">
-                        <span className="cc-label">Authorized Tools (comma separated)</span>
-                        <input className="cc-input cc-mono" value={editTools} onChange={(e) => setEditTools(e.target.value)} />
-                      </label>
-                      <label className="cc-field">
-                        <span className="cc-label">Routing Keywords (comma separated)</span>
-                        <input className="cc-input" value={editKeywords} onChange={(e) => setEditKeywords(e.target.value)} />
-                      </label>
                     </div>
                     <div className="cc-grid-2">
-                      <label className="cc-field">
-                        <span className="cc-label">Completion Criteria (one per line)</span>
+                      <div className="cc-field">
+                        <label className="cc-label">Authorized Tools (comma separated)</label>
+                        <input className="cc-input cc-mono" value={editTools} onChange={(e) => setEditTools(e.target.value)} />
+                      </div>
+                      <div className="cc-field">
+                        <label className="cc-label">Routing Keywords (comma separated)</label>
+                        <input className="cc-input" value={editKeywords} onChange={(e) => setEditKeywords(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="cc-grid-2">
+                      <div className="cc-field">
+                        <label className="cc-label">Completion Criteria (one per line)</label>
                         <textarea className="cc-textarea" style={{ minHeight: 72 }} value={editCriteria} onChange={(e) => setEditCriteria(e.target.value)} />
-                      </label>
-                      <label className="cc-field">
-                        <span className="cc-label">Escalation Rules (one per line)</span>
+                      </div>
+                      <div className="cc-field">
+                        <label className="cc-label">Escalation Rules (one per line)</label>
                         <textarea className="cc-textarea" style={{ minHeight: 72 }} value={editEscalation} onChange={(e) => setEditEscalation(e.target.value)} />
-                      </label>
+                      </div>
                     </div>
                     <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
                       <Save size={13} aria-hidden="true" /> Save Vertical Configuration

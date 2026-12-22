@@ -8,7 +8,7 @@ function read(key: string): unknown {
   catch { return null; }
 }
 
-export function remember(key: string, value: unknown): void {
+function write(key: string, value: unknown): void {
   try { sessionStorage.setItem(PREFIX + key, JSON.stringify(value)); }
   catch { /* A window that refuses storage starts from the beginning. */ }
 }
@@ -26,7 +26,7 @@ export function useTabState<T>(key: string, initial: T, accepts: (value: unknown
     const saved = read(key);
     return accepts(saved) ? saved : initial;
   });
-  useEffect(() => remember(key, value), [key, value]);
+  useEffect(() => write(key, value), [key, value]);
   return [value, setValue];
 }
 
@@ -44,6 +44,6 @@ export function useReopenedConversation(userId: string, sessionId: string | null
     // The first value is only "not opened yet": it must not erase what is about to be opened.
     if (last.current === sessionId) return;
     last.current = sessionId;
-    remember(key, sessionId);
+    write(key, sessionId);
   }, [key, sessionId]);
 }

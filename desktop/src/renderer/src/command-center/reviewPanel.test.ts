@@ -14,17 +14,21 @@ beforeAll(() => {
 
 const nothing = (): void => undefined;
 
-const panel = (open: boolean) =>
+const panel = (open: boolean, workflowsOpened: boolean) =>
   createElement(KeplerRightSidebar, {
     open,
     width: 400,
+    activeTab: 'inspector',
+    centerMode: 'automations',
     browserOpen: false,
+    workflowsOpened,
     context: {} as never,
     projects: [],
     agentRows: [],
     selectedVerticalId: '',
     inspectorContent: createElement('div', { id: 'review' }),
     browserContent: null,
+    setWorkflowPropertiesHost: nothing,
     onClose: nothing,
     onOpenAgents: nothing,
     onOpenBoard: nothing,
@@ -33,8 +37,8 @@ const panel = (open: boolean) =>
 it('does not swap who is working for a review on the Automations screen', () => {
   const host = document.createElement('div');
   const root = createRoot(host);
-  act(() => root.render(panel(false)));
-  act(() => root.render(panel(true)));
+  act(() => root.render(panel(false, false)));
+  act(() => root.render(panel(true, false)));
   expect(host.querySelector('#review')).toBeNull();
   expect(host.textContent).toContain('Nobody is working');
   act(() => root.unmount());

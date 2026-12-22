@@ -48,7 +48,6 @@ import {
   type ArtifactComment,
 } from '../agentManagerHelpers';
 import { composerProjectId } from '../composerProject';
-import { hashOf, showAddress } from '../place';
 import { useReopenedConversation, useTabState } from '../tabMemory';
 import { useConversationProject } from '../useConversationProject';
 import { followBottom, isPinned } from '../threadScroll';
@@ -100,6 +99,7 @@ import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
 import { isLead, chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
+import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
 import { AgentManagerInspector } from './AgentManagerInspector';
@@ -314,6 +314,8 @@ export function MissionControlView({
   const agentStates = useAgentRows(tasks, projects, repositories, verticals, runs, agents);
   useAgentAlerts(agentStates, onToast);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
+  const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsHubTab>('appearance');
   const [terminalTab, setTerminalTab] = useState<'shell' | 'herdr'>('shell');
   const [herdrRenderMode, setHerdrRenderMode] = useState<'xterm' | 'log'>('xterm');
   const [composerAttachments, setComposerAttachments] = useState<ClientBrainAttachment[]>([]);
@@ -355,7 +357,7 @@ export function MissionControlView({
     if (box && followBottom(box, threadPinned.current)) setThreadAway(false);
   }, [streamTurns, live, streaming]);
   const [storageStats, setStorageStats] = useState<{
-    storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+    storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
     llm: { geminiConfigured: boolean; configuredModelRoutes: number };
     vaultKeyMode?: 'persistent' | 'ephemeral';
@@ -466,10 +468,7 @@ export function MissionControlView({
   const [traceOpen, setTraceOpen] = useState(true);
   const [onBoard, setOnBoard] = useTabState('board', false, (value): value is boolean => typeof value === 'boolean');
   const [centerMode, setCenterMode] = useState<CenterMode>(requestedView !== 'mission_control' ? requestedView : onBoard ? 'board' : 'agent_thread');
-  useEffect(() => {
-    setOnBoard(centerMode === 'board');
-    if (centerMode === 'board' || centerMode === 'agent_thread') showAddress(hashOf(centerMode, false));
-  }, [centerMode, setOnBoard]);
+  useEffect(() => setOnBoard(centerMode === 'board'), [centerMode, setOnBoard]);
   const [workflowsOpened, setWorkflowsOpened] = useState(
     requestedView === 'workflows' || requestedView === 'automations',
   );
@@ -533,6 +532,8 @@ export function MissionControlView({
     setBrowserOpen(true);
     setRightOpen(true);
   }, [setRightOpen, setSidebarOpen]);
+  const [workflowLibraryHost, setWorkflowLibraryHost] = useState<HTMLDivElement | null>(null);
+  const [workflowPropertiesHost, setWorkflowPropertiesHost] = useState<HTMLDivElement | null>(null);
   const [sidebarFilter, setSidebarFilter] = useState('');
 
   const [selectedVerticalId, setSelectedVerticalId] = useState<string>('');
@@ -794,11 +795,11 @@ export function MissionControlView({
         setTerminalOpen((v) => !v);
       } else if (action === 'toggleThemes') {
         e.preventDefault();
-        onNavigate('settings', 'appearance');
+        setSettingsDialogTab('appearance');
+        setSettingsDialogOpen(true);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === ',') {
         e.preventDefault();
-        // The same keys that open the settings lead back to the work.
-        onNavigate(requestedView === 'settings' ? 'mission_control' : 'settings');
+        setSettingsDialogOpen((v) => !v);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setActiveStreamSessionId(null);
@@ -817,7 +818,7 @@ export function MissionControlView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setSidebarOpen, setRightOpen, setTerminalOpen, sidebarOpen, rightOpen, requestedView, onNavigate]);
+  }, [setSidebarOpen, setRightOpen, setTerminalOpen, sidebarOpen, rightOpen, onNavigate]);
 
   // Split Pane Drag Handlers
   const startLeftResize = (e: ReactMouseEvent) => {
@@ -2194,7 +2195,10 @@ export function MissionControlView({
       onSpawnSquad={handleSpawnParallelSquad}
       onProbeCapabilities={handleProbeCapabilities}
       onOpenAgentStudio={openAgentStudio}
-      onOpenModelSettings={() => onNavigate('settings', 'models')}
+      onOpenModelSettings={() => {
+        setSettingsDialogTab('models');
+        setSettingsDialogOpen(true);
+      }}
       onOpenRepoStudy={() => onNavigate('plugins', 'skills_rules')}
       onOpenMandateForm={() => onNavigate('automations', 'mandates')}
       onOpenBrowser={(url) => openBrowserPanel(url)}
@@ -2356,6 +2360,7 @@ export function MissionControlView({
     return activeProjects;
   }, [activeProjects, projects, effectiveFocusedProjectId]);
   // The node library and properties belong to the workflow canvas only; board and routines take the width.
+  const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2532,10 +2537,12 @@ export function MissionControlView({
         busy={busy}
         canGovern={canGovern}
         canManage={canManage}
+        workflowsOpened={workflowsOpened && workflowCanvasUp}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={onGoBack}
         onGoForward={onGoForward}
+        setWorkflowLibraryHost={setWorkflowLibraryHost}
         onCollapse={() => setSidebarOpen(false)}
         onExpand={() => setSidebarOpen(true)}
         onSelectProject={handleSelectProjectContext}
@@ -2589,8 +2596,8 @@ export function MissionControlView({
         }}
         onOpenProjectSpace={(projectId) => {
           onSelectProject(projectId);
-          onNavigate('settings', 'projects');
-          if (leftIsOverlay()) setSidebarOpen(false);
+          setSettingsDialogTab('projects');
+          setSettingsDialogOpen(true);
         }}
         onOpenLead={(projectId) => {
           handleSelectProjectContext(projectId);
@@ -2616,6 +2623,11 @@ export function MissionControlView({
         onSpawnSquad={() => void handleSpawnParallelSquad()}
         onOpenAgentStudio={(mode) => {
           openAgentStudio(mode);
+          if (leftIsOverlay()) setSidebarOpen(false);
+        }}
+        onOpenSettingsDialog={(tab) => {
+          if (tab) setSettingsDialogTab(tab);
+          setSettingsDialogOpen(true);
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenWorkspaceOnboarding={() => {
@@ -2762,6 +2774,8 @@ export function MissionControlView({
                   repositories={repositories}
                   focusedProjectId={effectiveFocusedProjectId ?? undefined}
                   missions={herdrSessions}
+                  libraryHost={workflowLibraryHost}
+                  propertiesHost={workflowPropertiesHost}
                   initialBrief={workflowBrief}
                   onBrain={onWorkflowBrain}
                   approvals={approvals}
@@ -2909,7 +2923,10 @@ export function MissionControlView({
                   onSelectTheme={onSelectTheme}
                   focusedProjectId={focusedProjectId}
                   tasks={tasks}
-                  onProjectAction={onProjectAction}
+                  onProjectAction={(projectId, action) => {
+                    setSettingsDialogOpen(false);
+                    onProjectAction(projectId, action);
+                  }}
                   projects={projects}
                   repositories={repositories}
                   verticals={verticals}
@@ -2921,7 +2938,6 @@ export function MissionControlView({
                   policies={policies}
                   budgets={budgets}
                   auditLogs={auditLogs}
-                  onGovernanceOpen={onGovernanceOpen}
                   runtime={runtimeBridge}
                   onOpenHerdrClis={() => onNavigate('plugins', 'custom_agents')}
                   onLogout={onLogout}
@@ -3073,7 +3089,7 @@ export function MissionControlView({
                       <div className="ag-dag-strip" aria-label="Parallel execution DAG lanes">
                         <div className="ag-dag-head">
                           <span style={{ fontWeight: 600 }}>Parallel DAG Swimlanes</span>
-                          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
                             {activePlanLanes.length} lanes · click node to run on Herdr CLI
                           </span>
                         </div>
@@ -3456,8 +3472,6 @@ export function MissionControlView({
                   style={{ height: terminalHeight }}
                   aria-label="Workspace Terminal & Herdr PTY Drawer"
                 >
-                  {/* With no agent at work there is one terminal, and its own head says all. */}
-                  {missionSessions.length > 0 && (
                   <div className="ag-terminal-bar">
                     <div className="ag-terminal-tabs" role="tablist" aria-label="Terminal views">
                       <button
@@ -3488,7 +3502,7 @@ export function MissionControlView({
 
                     {terminalTab === 'herdr' && activeSession && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)', marginRight: 4 }}>
+                        <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)', marginRight: 4 }}>
                           {activeSession.machineLabel ? `@${activeSession.machineLabel} · ` : ''}
                           {activeSession.branchName ? `${activeSession.branchName} · ` : ''}
                           ${(activeSession.costUsd ?? 0).toFixed(4)}
@@ -3554,7 +3568,6 @@ export function MissionControlView({
                       </div>
                     )}
                   </div>
-                  )}
 
                   {terminalTab === 'shell' || !activeSession ? (
                     <LiveWebTerminal
@@ -3597,7 +3610,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 11, marginLeft: 'auto' }}
+                            style={{ padding: '1px 7px', fontSize: 10.5, marginLeft: 'auto' }}
                             onClick={() => setHerdrRenderMode((m) => (m === 'xterm' ? 'log' : 'xterm'))}
                           >
                             {herdrRenderMode === 'xterm' ? 'ANSI xterm' : 'Log View'}
@@ -3759,7 +3772,10 @@ export function MissionControlView({
           <KeplerRightSidebar
             open={rightOpen}
             width={inspectorWidth}
+            activeTab={rightTab}
+            centerMode={centerMode}
             browserOpen={browserOpen}
+            workflowsOpened={workflowsOpened && workflowCanvasUp}
             fullscreen={rightFullscreen}
             requestedPanelView={requestedPanelView}
             panelViewRevision={panelViewRevision}
@@ -3768,6 +3784,7 @@ export function MissionControlView({
             projects={projects}
             agentRows={agentStates}
             selectedVerticalId={selectedVerticalId}
+            setWorkflowPropertiesHost={setWorkflowPropertiesHost}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {
               setBrowserOpen(false);
@@ -3906,6 +3923,51 @@ export function MissionControlView({
         }}
         onToast={onToast}
       />
+
+      {/* CENTERED ANTIGRAVITY SETTINGS DIALOG (Cmd/Ctrl+,) */}
+      <SettingsDialog
+        open={settingsDialogOpen}
+        hideCloseButton
+        onClose={() => setSettingsDialogOpen(false)}
+      >
+        <SettingsHubView
+          variant="dialog"
+          onClose={() => setSettingsDialogOpen(false)}
+          activeTab={settingsDialogTab}
+          onTabChange={setSettingsDialogTab}
+          desktop={desktop}
+          organizationName={organizationName}
+          currentUser={currentUser}
+          themeId={themeId}
+          onSelectTheme={onSelectTheme}
+          focusedProjectId={focusedProjectId}
+          tasks={tasks}
+          onProjectAction={(projectId, action) => {
+            setSettingsDialogOpen(false);
+            onProjectAction(projectId, action);
+          }}
+          projects={projects}
+          repositories={repositories}
+          verticals={verticals}
+          documents={documents}
+          memoryEntries={memoryEntries}
+          modelRoutes={appModelRoutes.length > 0 ? appModelRoutes : modelRoutes}
+          members={members}
+          integrations={integrations}
+          policies={policies}
+          budgets={budgets}
+          auditLogs={auditLogs}
+          onGovernanceOpen={onGovernanceOpen}
+          runtime={runtimeBridge}
+          onOpenHerdrClis={() => {
+            setSettingsDialogOpen(false);
+            onNavigate('plugins', 'custom_agents');
+          }}
+          onLogout={onLogout}
+          onRefresh={onRefresh}
+          onToast={onToast}
+        />
+      </SettingsDialog>
 
       {newProjectOpen && (
         <TeamDialog

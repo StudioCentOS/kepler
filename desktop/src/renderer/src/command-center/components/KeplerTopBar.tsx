@@ -13,6 +13,7 @@ import {
   Search,
   Terminal,
 } from 'lucide-react';
+import { KeplerMarkSmall } from '../KeplerBrand';
 
 export interface KeplerTopBarProps {
   /** Project, team and agent switcher. */
@@ -83,6 +84,7 @@ export function KeplerTopBar({
       <div className="kp-topbar-left">
         {!leftOpen && (
           <div className="kp-ag-topbar-nav">
+            <KeplerMarkSmall size={19} className="kp-ag-topbar-brand" />
             <button
               type="button"
               className="ag-icon-btn kp-topbar-btn"
@@ -219,7 +221,7 @@ export function KeplerTopBar({
             title="Search / Command Palette (Ctrl+K)"
           >
             <Search size={14} aria-hidden="true" />
-            <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys={/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'} aria-hidden="true" />
+            <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
           </button>
         )}
 

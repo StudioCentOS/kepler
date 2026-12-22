@@ -1355,7 +1355,7 @@ export const api = {
   // Phase 12 — SQLite Stats, Streaming LLM Brain, Web-Electron Parity, & Full Agent/Vertical CRUD
   getStorageStats: () =>
     request<{
-      storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+      storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
       realtime: { connectedClients: number };
       llm: { geminiConfigured: boolean; configuredModelRoutes: number };
       vaultKeyMode?: 'persistent' | 'ephemeral';
