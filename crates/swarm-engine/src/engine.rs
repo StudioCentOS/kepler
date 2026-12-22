@@ -142,6 +142,10 @@ fn global_npm_configs(home: &str) -> Vec<String> {
         .collect()
 }
 
+/// The packages of a copy are a link to those of the project. pnpm sees another folder and installs them
+/// again before any command: without a network that never ends, and with one it writes in the shared folder.
+const PNPM_NO_INSTALL: &str = "pnpm_config_verify_deps_before_run";
+
 /// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
 fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
@@ -205,6 +209,7 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
         ("TERM", "dumb"),
         ("CI", "1"),
         ("CARGO_NET_OFFLINE", "true"),
+        (PNPM_NO_INSTALL, "false"),
     ] {
         push(&["--setenv", name, value]);
     }
@@ -1401,6 +1406,10 @@ impl SwarmEngine {
         agent: Option<&str>,
     ) -> Result<Execution, SwarmError> {
         let mut launch = launch.clone();
+        launch
+            .env
+            .entry(PNPM_NO_INSTALL.to_string())
+            .or_insert_with(|| "false".to_string());
         if let (Some(dir), Some(agent)) = (&self.config.board_dir, agent) {
             launch
                 .env
@@ -2149,6 +2158,28 @@ mod tests {
             assert_eq!(!report.tasks[0].succeeded(), refused, "{report:?}");
             teardown(&repo, &root);
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn pnpm_never_installs_again_in_a_copy() {
+        let off = "test \"$pnpm_config_verify_deps_before_run\" = false";
+        let (engine, repo, root) = setup(config(None, 0));
+        let mut worker = task("a", &format!("{off} && echo x > a.txt"), &[], &["a.txt"]);
+        worker.verify = Some(off.to_string());
+        let report = engine
+            .run(SwarmPlan {
+                goal: "packages".to_string(),
+                tasks: vec![worker],
+            })
+            .await
+            .expect("swarm runs");
+        assert!(report.tasks[0].succeeded(), "{report:?}");
+        teardown(&repo, &root);
+        // The sandbox starts from an empty environment, so it says it again.
+        let inside = sandbox_args(Path::new("/copy"), "/home/x", &[]);
+        assert!(inside
+            .windows(2)
+            .any(|pair| pair == [PNPM_NO_INSTALL, "false"]));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
