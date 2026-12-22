@@ -966,12 +966,18 @@ impl SwarmEngine {
                     feedback = Some(reason);
                 }
                 Err(AttemptFailure::Silenced) => {
-                    // Fencing: the silent worker may have written a partial file before dying.
-                    // Throw its work away before another worker touches the same worktree.
-                    self.worktrees
-                        .reset_clean(&worktree, &attempt_start)
-                        .await?;
-                    report.changed_files.clear();
+                    // A silent worker may have ended its work, or left a file half written. The check of
+                    // the order says which: work that passes stays, the rest is copied to a patch and
+                    // taken away before another worker touches the same worktree.
+                    let label = format!("attempt-{attempt}");
+                    self.worktrees.keep_copy(&worktree, &label).await?;
+                    let kept = self.silent_work_passes(task, &worktree).await?;
+                    if !kept {
+                        self.worktrees
+                            .reset_clean(&worktree, &attempt_start)
+                            .await?;
+                        report.changed_files.clear();
+                    }
                     if chain_index + 1 < chain.len() {
                         let from = chain[chain_index].clone();
                         chain_index += 1;
@@ -983,9 +989,14 @@ impl SwarmEngine {
                             to,
                             reason: "silence".to_string(),
                         });
-                        let mut next =
+                        let mut next = if kept {
+                            "The previous worker stopped before it said it had ended. Its work is in the \
+                             files and passes the check. Read it against the task, finish what is missing \
+                             and do not start again."
+                        } else {
                             "The previous worker wrote nothing and was terminated. Do the same task."
-                                .to_string();
+                        }
+                        .to_string();
                         if let Some(rejection) = &rejection {
                             next.push_str(
                                 " The attempt before it was rejected and its work is still here: ",
@@ -994,6 +1005,15 @@ impl SwarmEngine {
                         }
                         feedback = Some(next);
                         report.outcome = TaskOutcome::Failed("silent worker".to_string());
+                    } else if kept {
+                        // Nobody is left to look at it here: the review reads it against the order.
+                        report.outcome = match self.settle(task, &worktree, &before, report).await?
+                        {
+                            Ok(()) => TaskOutcome::Succeeded,
+                            Err(AttemptFailure::Rejected(reason)) => TaskOutcome::Failed(reason),
+                            Err(_) => TaskOutcome::Failed("silent worker".to_string()),
+                        };
+                        return Ok(());
                     } else {
                         let mut reason =
                             "the worker was silent and the model chain is exhausted".to_string();
@@ -1106,6 +1126,40 @@ impl SwarmEngine {
             ))));
         }
 
+        self.settle(task, worktree, before, report).await
+    }
+
+    /// Whether what a silent worker left is inside the perimeter and passes the check of its order.
+    async fn silent_work_passes(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+    ) -> Result<bool, SwarmError> {
+        let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) else {
+            return Ok(false);
+        };
+        let changed = self.worktrees.worktree_changes(worktree).await?;
+        let owned = |file: &String| {
+            task.owned_paths.is_empty() || task.owned_paths.iter().any(|o| path_is_owned(file, o))
+        };
+        if task.read_only || changed.is_empty() || !changed.iter().all(owned) {
+            return Ok(false);
+        }
+        let launch = self.verify_launch(&worktree.path);
+        let check = self
+            .run_agent(&launch, command, &worktree.path, None)
+            .await?;
+        Ok(check.succeeded())
+    }
+
+    /// What Kepler does with the files of a worker that ended: the perimeter, the commit, the check.
+    async fn settle(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+        before: &str,
+        report: &mut TaskReport,
+    ) -> Result<Result<(), AttemptFailure>, SwarmError> {
         let changed = self.worktrees.worktree_changes(worktree).await?;
         report.changed_files = changed.clone();
 
@@ -2144,6 +2198,49 @@ mod tests {
 
         teardown(&repo, &root);
         let _ = std::fs::remove_dir_all(&marker);
+    }
+
+    /// Runs `script` once as the only model of a chain that gives up after a second of silence.
+    async fn silent_run(script: &str) -> (TaskReport, PathBuf, PathBuf) {
+        let mut config = config(None, 0);
+        config.silence_secs = Some(1);
+        config.task_timeout_secs = Some(30);
+        let (engine, repo, root) = setup(config);
+        let mut task = task("a", script, &[], &["a.txt"]);
+        task.verify = Some("grep -q done a.txt".to_string());
+        let plan = SwarmPlan {
+            goal: "silence".to_string(),
+            tasks: vec![task],
+        };
+        let mut report = engine.run(plan).await.expect("swarm runs");
+        (report.tasks.remove(0), repo, root)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_worker_that_waits_for_its_command_is_not_silent() {
+        // The shell under the worker is the open command: quiet for longer than the limit.
+        let (report, repo, root) = silent_run("sh -c 'sleep 3; true'; echo done > a.txt").await;
+        assert!(report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn finished_work_of_a_silent_worker_goes_to_the_review_and_half_work_is_copied() {
+        let (report, repo, root) = silent_run("echo done > a.txt; sleep 20").await;
+        assert!(report.succeeded(), "{report:?}");
+        assert!(report.commit_sha.is_some(), "{report:?}");
+        assert_eq!(report.changed_files, vec!["a.txt".to_string()]);
+        teardown(&repo, &root);
+
+        let (report, repo, root) = silent_run("echo half > a.txt; sleep 20").await;
+        assert!(!report.succeeded(), "{report:?}");
+        let worktree = report.worktree_path.as_ref().expect("worktree");
+        assert!(!worktree.join("a.txt").exists());
+        let mut copy = worktree.file_name().expect("name").to_os_string();
+        copy.push(".attempt-1.patch");
+        let copy = std::fs::read_to_string(worktree.with_file_name(copy)).expect("a copy");
+        assert!(copy.contains("+half"), "{copy}");
+        teardown(&repo, &root);
     }
 
     #[test]

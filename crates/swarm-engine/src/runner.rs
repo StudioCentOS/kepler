@@ -87,9 +87,89 @@ pub(crate) async fn spawn_agent(
         .await
 }
 
+/// How long an agent may print nothing while a command it started is open: a compiler can be quiet for
+/// minutes, a command that waits for input would be quiet for ever.
+const OPEN_COMMAND_LIMIT: Duration = Duration::from_secs(900);
+
+/// Every process as `(pid, parent, name)`. Empty when `ps` cannot be run.
+async fn processes() -> Vec<(u32, u32, String)> {
+    let listed = tokio::process::Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,comm="])
+        .output()
+        .await;
+    let Ok(listed) = listed else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (pid, rest) = line.trim().split_once(char::is_whitespace)?;
+            let (parent, name) = rest.trim().split_once(char::is_whitespace)?;
+            let name = name.trim().rsplit('/').next().unwrap_or_default();
+            Some((
+                pid.parse().ok()?,
+                parent.parse().ok()?,
+                name.trim_start_matches('-').to_string(),
+            ))
+        })
+        .collect()
+}
+
+/// The processes under `root`, without it.
+fn descendants(all: &[(u32, u32, String)], root: u32) -> Vec<(u32, u32, String)> {
+    let mut found: Vec<(u32, u32, String)> = Vec::new();
+    let mut parents = vec![root];
+    while let Some(parent) = parents.pop() {
+        for process in all.iter().filter(|process| process.1 == parent) {
+            if process.0 != root && !found.iter().any(|seen| seen.0 == process.0) {
+                parents.push(process.0);
+                found.push(process.clone());
+            }
+        }
+    }
+    found
+}
+
+/// Whether the agent `root` has a command open: a shell under it, or what a terminal helper such as
+/// `opencode-pty` runs. Its tool servers are neither, and stay open for its whole life.
+fn has_open_command(all: &[(u32, u32, String)], root: u32) -> bool {
+    let under = descendants(all, root);
+    under.iter().any(|(_, parent, name)| {
+        matches!(name.as_str(), "sh" | "bash" | "dash" | "zsh" | "fish")
+            || under
+                .iter()
+                .any(|(pid, _, helper)| pid == parent && helper.ends_with("-pty"))
+    })
+}
+
+/// Ends a session with everything under it. A command can live in a process group of its own, and
+/// would go on alone after its agent.
+async fn end(
+    manager: &AgentRuntimeManager,
+    id: Uuid,
+    pid: Option<u32>,
+) -> Result<(), RuntimeError> {
+    let under = match pid {
+        Some(pid) => descendants(&processes().await, pid),
+        None => Vec::new(),
+    };
+    manager.terminate(id).await?;
+    if !under.is_empty() {
+        let pids = under.iter().map(|(pid, _, _)| pid.to_string());
+        let _ = tokio::process::Command::new("kill")
+            .arg("-KILL")
+            .args(pids)
+            .stderr(std::process::Stdio::null())
+            .status()
+            .await;
+    }
+    Ok(())
+}
+
 /// Polls a session until it leaves `Running`. It is terminated after `limit`, or after `silence`
 /// without a single output chunk. Silence is measured from the last chunk, not from the start, so
-/// a worker that keeps talking is never killed for being slow.
+/// a worker that keeps talking is never killed for being slow. A worker with a command open is not
+/// silent: it waits for that command, up to `OPEN_COMMAND_LIMIT`.
 pub(crate) async fn wait_for(
     manager: &AgentRuntimeManager,
     session_id: Uuid,
@@ -99,6 +179,7 @@ pub(crate) async fn wait_for(
     let started = tokio::time::Instant::now();
     let mut last_output = tokio::time::Instant::now();
     let mut events = manager.stream_output(session_id).await?;
+    let mut next_look = started;
     loop {
         while let Ok(event) = events.try_recv() {
             if event.chunk.is_some() {
@@ -118,15 +199,24 @@ pub(crate) async fn wait_for(
                 stop: StopReason::Finished,
             });
         }
-        let stop = if silence.is_some_and(|budget| last_output.elapsed() >= budget) {
-            Some(StopReason::Silence)
-        } else if started.elapsed() >= limit {
+        let silent = silence.is_some_and(|budget| last_output.elapsed() >= budget)
+            && tokio::time::Instant::now() >= next_look
+            && match snapshot.pid {
+                Some(pid) if last_output.elapsed() < OPEN_COMMAND_LIMIT => {
+                    next_look = tokio::time::Instant::now() + Duration::from_secs(1);
+                    !has_open_command(&processes().await, pid)
+                }
+                _ => true,
+            };
+        let stop = if started.elapsed() >= limit {
             Some(StopReason::Deadline)
+        } else if silent {
+            Some(StopReason::Silence)
         } else {
             None
         };
         if let Some(stop) = stop {
-            manager.terminate(session_id).await?;
+            end(manager, session_id, snapshot.pid).await?;
             let captured = manager.read_output(session_id).await?;
             return Ok(Execution {
                 session_id,
@@ -144,6 +234,29 @@ pub(crate) async fn wait_for(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shell_or_a_terminal_child_is_an_open_command_and_a_tool_server_is_not() {
+        let process = |pid, parent, name: &str| (pid, parent, name.to_string());
+        let mut all = vec![
+            process(10, 1, "opencode"),
+            process(11, 10, "opencode"),
+            process(12, 11, "node"),
+            process(13, 11, "opencode-pty"),
+            // A command of somebody else.
+            process(20, 1, "opencode-pty"),
+            process(21, 20, "bash"),
+        ];
+        assert!(!has_open_command(&all, 10));
+        all.push(process(14, 13, "cargo"));
+        assert!(has_open_command(&all, 10));
+        all.pop();
+        all.push(process(15, 11, "bash"));
+        assert!(has_open_command(&all, 10));
+        assert_eq!(descendants(&all, 10).len(), 4);
+    }
+
     #[test]
     fn preview_keeps_the_beginning_and_end_of_long_text() {
         let text = format!("START{}END", "x".repeat(100));

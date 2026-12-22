@@ -479,7 +479,9 @@ impl AgentAdapter for OpenCodeAdapter {
             return Err(AdapterError::EmptyPrompt);
         }
         let mut args = req.base_args.clone();
-        args.push("run".into());
+        // Without its own server the commands of the agent run in the user's background service:
+        // outside the unit and its memory limit, and still running after the agent was ended.
+        args.extend(["run".into(), "--standalone".into()]);
         if let Some(model) = &req.model {
             args.push("-m".into());
             args.push(model.clone());
@@ -504,7 +506,12 @@ impl AgentAdapter for OpenCodeAdapter {
             return Err(AdapterError::EmptySessionId);
         }
         let mut args = req.base_args.clone();
-        args.extend(["run".into(), "-s".into(), req.native_session_id.clone()]);
+        args.extend([
+            "run".into(),
+            "--standalone".into(),
+            "-s".into(),
+            req.native_session_id.clone(),
+        ]);
         if let Some(prompt) = &req.prompt {
             if !prompt.trim().is_empty() {
                 args.push(prompt.clone());

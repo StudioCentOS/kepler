@@ -318,6 +318,26 @@ impl WorktreeManager {
         Ok(())
     }
 
+    /// Writes what the worktree has on top of `HEAD` to a patch beside it, so work that is about to be
+    /// thrown away can still be read. `None` when there is nothing.
+    pub async fn keep_copy(
+        &self,
+        worktree: &Worktree,
+        label: &str,
+    ) -> Result<Option<PathBuf>, WorktreeError> {
+        git(&worktree.path, &["add", "-A"]).await?;
+        let patch = git(&worktree.path, &["diff", "--cached", "--binary", "HEAD"]).await?;
+        git(&worktree.path, &["reset", "-q"]).await?;
+        if patch.is_empty() {
+            return Ok(None);
+        }
+        let mut name = worktree.path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{label}.patch"));
+        let file = worktree.path.with_file_name(name);
+        tokio::fs::write(&file, patch).await?;
+        Ok(Some(file))
+    }
+
     /// Merges `branch` into the worktree. A conflict is aborted and reported as `MergeConflict`.
     pub async fn merge(&self, worktree: &Worktree, branch: &str) -> Result<(), WorktreeError> {
         let source = self
