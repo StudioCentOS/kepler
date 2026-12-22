@@ -326,6 +326,31 @@ Page agents run in an isolated world named `agy_page_agent`
 | `dist/ideInstall/` | — | IDE installation |
 | `dist/vendor/`, `dist/proto/` | 168 KB | third-party code and protobuf |
 
+## Two projects at work, side by side
+
+Tried on 2026-12-22 with two empty folders as projects and a `sleep` in the terminal of each, looking at
+the process list after every step. Nothing was sent to a model, so the answers in chat were not compared.
+Only behaviour is described here: no code is taken from it.
+
+| What happens | Antigravity 2.39 | Kepler (`dev`) | Kepler is |
+|---|---|---|---|
+| Another project is chosen while a program runs | The program goes on | The program goes on | equal |
+| Back to the first project | Its terminal is there, with its text | The same | equal |
+| The window is reloaded | Terminal and program found again | The same | equal |
+| A terminal with a program in it is closed | The tab goes without a question and the program was still alive seconds later | "Hide" leaves it running and reachable, "End" stops it | ahead |
+| The app is closed and opened again | The programs go on alone; the terminal is not found again | The server is a separate process: closing the window changes nothing. When the server stops, programs end with it | ahead |
+| Seeing from the sidebar where work goes on | A project with only a terminal at work is not in the sidebar | Each project shows working, waiting for you or idle, and the agents in line are listed | ahead |
+| More than one terminal in a project | Tabs, with a button for a new one | One terminal for each project in the panel | **behind** |
+| Knowing what runs in a terminal | The tab takes the name of the program | The folder name | **behind** |
+| The side panel when the project changes | Each project remembers whether it was open | One state for all the projects | **behind** |
+
+Not tried there: how many terminals it allows, and what it does with many agents together. Its method list
+names one stream of updates for all the projects (`ProjectUpdatesStream`) and a list of background tasks
+(`ListBackgroundTasks`); how they behave was not seen.
+
+The three rows where Kepler is behind are acceptance points 11 to 13 of
+[decision 0030](../decisions/0030-many-projects-at-once.md).
+
 ## Declared unknowns
 
 - Static analysis coverage: **partial**. 38 sources that load Electron were not fully examined; 143 sources have unresolved semantics.
