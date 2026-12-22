@@ -50,13 +50,6 @@ export function projectChatTarget(group: WorkspaceGroup): { kind: 'chat'; id: st
   return latest ? { kind: 'chat', id: latest.id } : null;
 }
 
-export interface InboxSummary {
-  attentionCount: number;
-  awaitingWorkflows: ClosedLoopWorkflow[];
-  pendingApprovals: Approval[];
-  recentSignals: PortfolioSignal[];
-}
-
 export interface SlashWorkflowItem {
   command: string;
   title: string;
@@ -463,22 +456,6 @@ export function starterPromptsForVertical(
       prompt: `Inspect the test suite and build pipeline in ${target} and identify any regressions or missing coverage.`,
     },
   ];
-}
-
-export function computeInboxSummary(
-  workflows: ClosedLoopWorkflow[],
-  approvals: Approval[],
-  signals: PortfolioSignal[],
-): InboxSummary {
-  const awaitingWorkflows = workflows.filter((w) => w.currentStage === 'awaiting_authorization');
-  const pendingApprovals = approvals.filter((a) => a.status === 'pending');
-  const recentSignals = [...signals].slice(0, 10);
-  return {
-    attentionCount: awaitingWorkflows.length + pendingApprovals.length,
-    awaitingWorkflows,
-    pendingApprovals,
-    recentSignals,
-  };
 }
 
 export function groupMissionsByWorkspace(

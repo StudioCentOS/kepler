@@ -2,7 +2,6 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   buildPlanArtifactSections,
-  computeInboxSummary,
   detectComposerTrigger,
   filterMentions,
   filterSlashWorkflows,
@@ -97,21 +96,6 @@ test('starterPromptsForVertical returns security-specific prompts for V04 Securi
   const prompts = starterPromptsForVertical(secVertical);
   assert.equal(prompts.length, 3);
   assert.match(prompts[0].label, /Security/i);
-});
-
-test('computeInboxSummary aggregates awaiting workflows and pending approvals', () => {
-  const workflows = [
-    { id: 'wf-1', currentStage: 'awaiting_authorization' },
-    { id: 'wf-2', currentStage: 'completed' },
-  ] as ClosedLoopWorkflow[];
-  const approvals = [
-    { id: 'apr-1', status: 'pending' },
-    { id: 'apr-2', status: 'approved' },
-  ] as Approval[];
-  const signals = [{ id: 'sig-1' }] as PortfolioSignal[];
-
-  const summary = computeInboxSummary(workflows, approvals, signals);
-  assert.equal(summary.attentionCount, 2);
 });
 
 test('groupMissionsByWorkspace assigns workflows and plans into matching repositories and fallback workspace', () => {

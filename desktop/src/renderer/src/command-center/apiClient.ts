@@ -153,6 +153,17 @@ export interface AgentPlace {
   reference?: string;
   since: string;
 }
+/** Something an answer in chat proposed, or a lead asked, that waits for a person. */
+export interface PendingAction {
+  turnId: string;
+  index: number;
+  title: string;
+  detail: string;
+  projectId?: string | null;
+  conversationId?: string | null;
+  createdAt: string;
+}
+
 export interface AgentPlacesView { limit: number; busy: number; working: AgentPlace[]; waiting: AgentPlace[] }
 
 export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; program?: string; createdAt: string }
@@ -716,6 +727,8 @@ export const api = {
   getRuns: () => request<{ runs: AgentRun[] }>('/runs'),
   dispatchRun: (body: Record<string, unknown>) =>
     request<{ run: AgentRun }>('/runs', { method: 'POST', body: JSON.stringify(body) }),
+  /** What answers in chat proposed and wait for a person, from every project. */
+  listPendingActions: () => request<{ actions: PendingAction[] }>('/orchestrator/pending-actions'),
   /** The owner's own answer to a change the Orchestrator proposed: run it (`confirm`) or drop it (`cancel`). */
   confirmChatAction: (turnId: string, index: number, decision: 'confirm' | 'cancel') =>
     request<{ ok: boolean; message: string }>(

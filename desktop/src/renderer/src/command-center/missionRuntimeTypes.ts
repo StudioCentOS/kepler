@@ -19,6 +19,7 @@ import type {
   InstalledPlugin,
   RepoStudyReportRecord,
 } from '../../../shared/storeCatalog';
+import type { PendingAction } from './apiClient';
 
 export interface MissionRuntimeBridge {
   busy: boolean;
@@ -57,6 +58,8 @@ export interface MissionRuntimeBridge {
   readiness: PortfolioReadinessReport | null;
   signals: PortfolioSignal[];
   workflows: ClosedLoopWorkflow[];
+  /** Asked in chat and waiting for a yes or a no, from every project. */
+  pendingActions?: PendingAction[];
   selectedPlanIdForRoute: string;
   setSelectedPlanIdForRoute: (planId: string) => void;
   planRoutingPreview: HerdrRoutingRecommendation[];

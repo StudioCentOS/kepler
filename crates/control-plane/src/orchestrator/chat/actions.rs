@@ -30,8 +30,29 @@ use crate::state::AppState;
 
 /// One answer may carry this many actions; the rest are not run.
 const MAX_ACTIONS: usize = 40;
-/// How long a pending action can still be confirmed.
+/// How long a pending action can still be confirmed: the owner is there and has just asked.
 const CONFIRM_WINDOW_SECONDS: i64 = 600;
+/// A lead works while nobody looks, so what it asks waits in the Inbox.
+const LEAD_WINDOW_SECONDS: i64 = 14 * 24 * 3600;
+
+/// How long this pending action can be confirmed, from the event that recorded it.
+pub fn confirm_window(pending: &Value) -> i64 {
+    if pending["lead"] == json!(true) {
+        LEAD_WINDOW_SECONDS
+    } else {
+        CONFIRM_WINDOW_SECONDS
+    }
+}
+
+/// What a lead may ask its owner for. The rest it does by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnerMatter {
+    Release,
+    Money,
+    Customer,
+    Deletion,
+}
 
 /// The answer an action comes from, and the model that wrote it.
 #[derive(Debug, Clone, Default)]
@@ -52,6 +73,13 @@ pub enum ServerAction {
     /// Gives the lead of a project its part of a request.
     TellLead {
         project: String,
+        text: String,
+    },
+    /// A lead asks for a yes to something only a person decides. The answer goes back to the lead.
+    AskOwner {
+        about: OwnerMatter,
+        title: String,
+        #[serde(default)]
         text: String,
     },
     MergeBranch {
@@ -114,6 +142,15 @@ impl ServerAction {
         match self {
             Self::StopWorkers { project } => format!("Stop every worker running in {project}"),
             Self::TellLead { project, .. } => format!("Write to the lead of {project}"),
+            Self::AskOwner { about, title, .. } => {
+                let matter = match about {
+                    OwnerMatter::Release => "Release",
+                    OwnerMatter::Money => "Money",
+                    OwnerMatter::Customer => "Customer",
+                    OwnerMatter::Deletion => "Deletion",
+                };
+                format!("{matter}: {title}")
+            }
             Self::MergeBranch { project, branch } => {
                 format!("Merge the branch {branch} of {project} into the main branch")
             }
@@ -179,7 +216,7 @@ pub async fn run_action(
                 asker,
                 project_id,
                 project,
-                text,
+                &format!("From the Orchestrator: {}", text.trim()),
             )
             .await
         }
@@ -214,6 +251,8 @@ pub async fn run_action(
             }
             Ok(format!("Stopped {} run(s) in {project}.", live.len()))
         }
+        // Answered in `confirm`, which knows the project and gives the lead the answer.
+        ServerAction::AskOwner { .. } => Err("Only the owner answers this.".into()),
         ServerAction::MergeBranch { project, branch } => {
             let project_id = project_by_name(state, organization_id, project).await?;
             let path = worktree_of(state, headers, project_id, branch).await?;
@@ -497,6 +536,86 @@ async fn check(response: Response) -> Result<Value, String> {
     Err(message.to_string())
 }
 
+/// Something an answer proposed and that waits for a person.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingAction {
+    pub turn_id: Uuid,
+    /// The position of the action in the answer, for the confirm call.
+    pub index: i64,
+    pub title: String,
+    /// Why it is asked, when the lead said it.
+    pub detail: String,
+    pub project_id: Option<Uuid>,
+    pub conversation_id: Option<String>,
+    pub created_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingActionsResponse {
+    pub actions: Vec<PendingAction>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/orchestrator/pending-actions",
+    tag = "orchestrator",
+    responses(
+        (status = 200, description = "What waits for a person, from every project the caller can open", body = PendingActionsResponse),
+        (status = 401, description = "Unauthorized", body = ApiError)
+    )
+)]
+pub async fn list_pending_actions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<PendingActionsResponse>, ApiError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        turn_id: Uuid,
+        payload: Value,
+        project_id: Option<Uuid>,
+        conversation_id: Option<String>,
+        created_at: chrono::DateTime<Utc>,
+    }
+    let context = require_auth(&state, &headers).await?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT e.turn_id, e.payload, t.project_id, t.conversation_id, e.created_at \
+         FROM orchestrator_events e JOIN orchestrator_turns t ON t.id = e.turn_id \
+         WHERE t.organization_id = $1 AND e.kind = 'action_pending' \
+           AND COALESCE(e.payload->'action'->>'do', '') NOT IN ('approve', 'reject') \
+           AND e.created_at > now() - make_interval(secs => $2) \
+           AND NOT EXISTS (SELECT 1 FROM orchestrator_events d WHERE d.turn_id = e.turn_id \
+             AND d.kind = 'action_done' AND d.payload->'index' = e.payload->'index') \
+         ORDER BY e.created_at DESC LIMIT 200",
+    )
+    .bind(context.organization.id)
+    .bind(LEAD_WINDOW_SECONDS as f64)
+    .fetch_all(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+    let mut actions = Vec::new();
+    for row in rows {
+        let age = (Utc::now() - row.created_at).num_seconds();
+        if age > confirm_window(&row.payload)
+            || !crate::governance::can_access_project_id(&state, &context, row.project_id).await
+        {
+            continue;
+        }
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+        actions.push(PendingAction {
+            turn_id: row.turn_id,
+            index: row.payload["index"].as_i64().unwrap_or_default(),
+            title: text(&row.payload["description"]),
+            detail: text(&row.payload["action"]["text"]),
+            project_id: row.project_id,
+            conversation_id: row.conversation_id,
+            created_at: row.created_at,
+        });
+    }
+    Ok(Json(PendingActionsResponse { actions }))
+}
+
 /// What the owner's client sends to answer a pending action.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ActionDecision {
@@ -523,6 +642,7 @@ pub struct ActionOutcome {
     responses(
         (status = 200, description = "The action ran, or was dropped", body = ActionOutcome),
         (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "An agent asked, or the caller may not decide this", body = ApiError),
         (status = 404, description = "No such pending action", body = ApiError),
         (status = 409, description = "Already answered, or too old to confirm", body = ApiError),
         (status = 422, description = "The decision is neither confirm nor cancel", body = ApiError)
@@ -559,6 +679,12 @@ async fn confirm(
             "Authentication required".to_string(),
         )
     })?;
+    if crate::api::auth::is_agent(headers) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "An agent cannot answer for the owner.".into(),
+        ));
+    }
     let internal =
         |error: &dyn std::fmt::Display| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     let not_found = || (StatusCode::NOT_FOUND, "No such pending action.".to_string());
@@ -595,7 +721,7 @@ async fn confirm(
             "This action was already answered.".into(),
         ));
     }
-    if (Utc::now() - pending.created_at).num_seconds() > CONFIRM_WINDOW_SECONDS {
+    if (Utc::now() - pending.created_at).num_seconds() > confirm_window(&pending.payload) {
         return Err((
             StatusCode::CONFLICT,
             "This action is too old to confirm. Ask again.".into(),
@@ -604,7 +730,38 @@ async fn confirm(
     let action: ServerAction = serde_json::from_value(pending.payload["action"].clone())
         .map_err(|error| internal(&error))?;
 
-    let (ok, message) = if decision == "cancel" {
+    let (ok, message) = if let ServerAction::AskOwner { title, .. } = &action {
+        let project_id = turn.project_id.ok_or_else(not_found)?;
+        if !context.role.can_manage_members()
+            || !crate::governance::can_access_project_id(state, &context, Some(project_id)).await
+        {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Only an owner or an admin of this project answers this.".into(),
+            ));
+        }
+        let yes = decision == "confirm";
+        let asker = Asker {
+            lead: false,
+            model: pending.payload["model"].as_str().map(str::to_string),
+            effort: pending.payload["effort"].as_str().map(str::to_string),
+        };
+        let answer = if yes { "yes" } else { "no" };
+        super::lead::tell(
+            state,
+            headers,
+            context.organization.id,
+            Some(&asker),
+            project_id,
+            "this project",
+            &format!("From the owner: {answer} to \"{title}\"."),
+        )
+        .await
+        // Nothing is recorded: the request stays in the list and can be answered again.
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+        let said = if yes { "Yes" } else { "No" };
+        (true, format!("{said}. The lead knows and goes on."))
+    } else if decision == "cancel" {
         (true, format!("Dropped: {}.", action.describe()))
     } else {
         match run_action(state, headers, context.organization.id, None, &action).await {

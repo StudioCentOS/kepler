@@ -13436,6 +13436,36 @@
         }
       }
     },
+    "/api/v1/orchestrator/pending-actions": {
+      "get": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "list_pending_actions",
+        "responses": {
+          "200": {
+            "description": "What waits for a person, from every project the caller can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingActionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm": {
       "post": {
         "tags": [
@@ -13487,6 +13517,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent asked, or the caller may not decide this",
             "content": {
               "application/json": {
                 "schema": {
@@ -37873,6 +37913,66 @@
               "null"
             ],
             "format": "double"
+          }
+        }
+      },
+      "PendingAction": {
+        "type": "object",
+        "description": "Something an answer proposed and that waits for a person.",
+        "required": [
+          "turnId",
+          "index",
+          "title",
+          "detail",
+          "createdAt"
+        ],
+        "properties": {
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why it is asked, when the lead said it."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The position of the action in the answer, for the confirm call."
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PendingActionsResponse": {
+        "type": "object",
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingAction"
+            }
           }
         }
       },

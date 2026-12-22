@@ -11,6 +11,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - A lead for each project: one conversation that plans, starts and checks the work there. The Orchestrator sees where every project stands, splits a request among the projects and writes to their leads. "Talk to the lead" is in the menu of a project.
+- One list of what needs a person, over all the projects: the Inbox. A lead asks there for a release, money, something for a customer or a deletion, and the answer goes back to it. A merge or a discard that waits for a yes in chat is there too. Each row names its project, and the number beside Inbox is the length of the list.
 - More than one terminal in a project, each named after the program in it; each project keeps its terminal panel open or closed.
 - One limit of agents for the machine, over all the projects: `KEPLER_MAX_AGENTS`, three by default. Answers in chat, workers, reviews and agents opened in a terminal count; the others wait in a line shown in the sidebar and in the chat.
 - Each agent and each terminal runs in a systemd unit of its own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB), where a user's systemd is there.

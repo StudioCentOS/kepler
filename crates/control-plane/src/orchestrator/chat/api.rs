@@ -72,6 +72,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm",
             post(super::actions::confirm_action),
         )
+        .route(
+            "/api/v1/orchestrator/pending-actions",
+            get(super::actions::list_pending_actions),
+        )
 }
 
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]
@@ -224,6 +228,18 @@ pub(crate) async fn begin_turn(
         }
     }
 
+    // A message to a lead may carry the owner's yes, so no agent writes one: the Orchestrator has
+    // `tell_lead`, whose messages say who they are from.
+    let lead = super::lead::is_lead(
+        conversation_id(payload.conversation_id.as_deref()).as_deref(),
+        payload.project_id,
+    );
+    if lead && crate::api::auth::is_agent(headers) {
+        return Err(ApiError::forbidden(
+            "An agent does not write in the conversation of a lead.",
+        ));
+    }
+
     let agent = state
         .agents
         .get(agent_id)
@@ -256,7 +272,6 @@ pub(crate) async fn begin_turn(
     .map_err(ApiError::internal)?;
 
     let conversation_id = conversation_id(payload.conversation_id.as_deref());
-    let lead = super::lead::is_lead(conversation_id.as_deref(), payload.project_id);
     // At work from here: a Stop pressed while the answer is being prepared is not lost.
     let live = state
         .live_answers
@@ -1051,6 +1066,9 @@ impl BackgroundTurn {
                         "index": index,
                         "action": action,
                         "description": action.describe(),
+                        "lead": self.asker.lead,
+                        "model": self.asker.model,
+                        "effort": self.asker.effort,
                     }),
                 )
                 .await;

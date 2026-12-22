@@ -30,7 +30,11 @@ own workers, so three projects together could start more agents than a workstati
    and does not wait: its next answer reads where each project stands and what each lead said last. A lead
    cannot write to another lead.
 6. **One list of what needs a person**, over all the projects: releases, money, customers and deletions.
-   The agents write, test and save on the working branch without asking.
+   The agents write, test and save on the working branch without asking. The list is the Inbox. A lead asks
+   with the `ask_owner` action, which waits two weeks; only an owner or an admin of the project answers, for
+   that request and once, and the answer starts the lead again. The token of an agent cannot answer, nor
+   write in the conversation of a lead. Blocked tasks, waiting sessions and the other approvals stay where
+   they are and do not enter the list.
 
 A project joins one at a time. Its present release chain stays until Kepler has done one trial release of
 it.
@@ -47,7 +51,7 @@ it.
 | 6 | The fourth agent waits in a line that every page shows | `the_fourth_agent_waits_in_a_visible_line_and_a_chat_goes_first`, and by hand |
 | 7 | An agent over its memory limit ends alone | by hand, with a unit limited to a small size |
 | 8 | A request to the orchestrator about two projects reaches both leads | `a_request_about_two_projects_reaches_both_leads`, and by hand |
-| 9 | What needs a person from every project is in one list | by hand |
+| 9 | What needs a person from every project is in one list | `a_request_about_two_projects_reaches_both_leads`, `lists what a lead asks with its project, and sends the answer`, and by hand |
 | 10 | A whole day of real work on three projects together loses nothing | the day's record |
 | 11 | A project can have more than one terminal, each reachable from the panel | `keeps more than one terminal in a project`, and by hand |
 | 12 | A terminal is named after the program running in it | `an_agent_in_a_shell_is_told_from_an_ordinary_command`, and by hand |

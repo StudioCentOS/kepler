@@ -40,6 +40,11 @@ pub fn mint(user: Uuid, organization: Uuid, now: i64, seconds: i64) -> String {
     )
 }
 
+/// Whether this is a token of an agent, still good or not.
+pub fn is_ours(token: &str) -> bool {
+    token.split('.').next() == Some(PREFIX)
+}
+
 /// The user and organization a token stands for, when it is ours, signed and not over.
 pub fn verify(token: &str, now: i64) -> Option<(Uuid, Uuid)> {
     let mut parts = token.split('.');

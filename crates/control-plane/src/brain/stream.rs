@@ -345,7 +345,8 @@ fn action_artifacts(turn_id: Uuid, events: &[StoredEvent]) -> Vec<Value> {
                 }
                 (_, Some(done)) => ("failed", text(Some(done), "message")),
                 (Some(pending), None)
-                    if (chrono::Utc::now() - pending.created_at).num_seconds() > 600 =>
+                    if (chrono::Utc::now() - pending.created_at).num_seconds()
+                        > crate::orchestrator::chat::actions::confirm_window(&pending.payload) =>
                 {
                     ("expired", String::new())
                 }

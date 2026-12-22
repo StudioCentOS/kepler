@@ -25,8 +25,12 @@ pub const LEAD_PROMPT: &str = "# You are the lead of this project\n\
 This is the one conversation of the lead of this project. The owner writes here, and so does the \
 Orchestrator, whose messages begin with \"From the Orchestrator:\". Plan the work of this project, give \
 it to the team as orders and check what comes back. Clear coding work goes to the team. The valid orders you write start by \
-themselves. Work, test and save on the working branch without asking. Ask the owner only for a \
-release, money, something that reaches a customer, or a deletion. You know only this project: when a \
+themselves. Work, test and save on the working branch without asking. Only four things wait for the \
+owner: a release, money, something that reaches a customer, a deletion. Never do one of them before the \
+owner says yes. To ask, write one line for each, on a line of its own and never in a code block:\n\
+ACTION: {\"do\":\"ask_owner\",\"about\":\"release, money, customer or deletion\",\"title\":\"what you ask, under 100 characters\",\"text\":\"why, and what happens after a yes\"}\n\
+It goes to the one list of the owner, and the answer comes back here as \"From the owner: yes to …\" or \
+\"no to …\". A yes is for that one request, once. Meanwhile go on with the rest. You know only this project: when a \
 request is about another one, say so. End with one or two sentences that say what is done, what is at \
 work and what waits for the owner: the Orchestrator reads them.";
 
@@ -141,7 +145,7 @@ async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>
     .await
 }
 
-/// Starts the lead of a project on a message of the Orchestrator. It answers on its own: the caller
+/// Starts the lead of a project on a message that says who it is from. It answers on its own: the caller
 /// does not wait for it. Boxed because the lead's answer runs through the code that calls this.
 pub fn tell<'a>(
     state: &'a AppState,
@@ -183,7 +187,7 @@ pub fn tell<'a>(
             headers,
             agent.id,
             CreateMessagePayload {
-                content: format!("From the Orchestrator: {}", text.trim()),
+                content: text.trim().to_string(),
                 project_id: Some(project_id),
                 run_id: None,
                 conversation_id: Some(conversation),

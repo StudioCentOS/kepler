@@ -2,8 +2,6 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { AlertTriangle, Bell, Check, CheckSquare, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type {
   Approval,
-  ClosedLoopWorkflow,
-  HerdrSession,
   Incident,
   Project,
   Task,
@@ -11,106 +9,14 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { formatRelativeTime } from '../agentManagerHelpers';
-import {
-  sessionAttention,
-  taskAttention,
-  taskStatusLabel,
-  taskNeedsYou,
-  type AttentionState,
-} from '../agentStatus';
-import { api } from '../apiClient';
-import { sessionLabel } from '../liveSessions';
-import { openTaskSession } from '../taskWorkspace';
+import { needsYouEntries } from '../needsYou';
+import { api, type PendingAction } from '../apiClient';
 import { AttentionBadge } from '../components/AttentionBadge';
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { ApprovalsInboxView, approvalStatusLabel, canDecideApprovals } from './ApprovalsInboxView';
 
 export type InboxHubTab = 'queue' | 'alerts' | 'incidents';
-
-export type NeedsYouKind = 'decision' | 'task' | 'session';
-
-export interface NeedsYouEntry {
-  kind: NeedsYouKind;
-  id: string;
-  title: string;
-  detail: string;
-  state: AttentionState;
-  at: string;
-  approval?: Approval;
-  workflow?: ClosedLoopWorkflow;
-  task?: Task;
-  session?: HerdrSession;
-}
-
-/** The single Needs-you list: pending decisions first, then blocked/in-review tasks, then waiting sessions. */
-export function needsYouEntries(
-  approvals: Approval[],
-  workflows: ClosedLoopWorkflow[],
-  tasks: Task[],
-  sessions: HerdrSession[],
-  projects: Project[] = [],
-): NeedsYouEntry[] {
-  const projectName = (id?: string): string => projects.find((project) => project.id === id)?.name ?? '';
-  const entries: NeedsYouEntry[] = [];
-
-  for (const approval of approvals.filter((item) => item.status === 'pending')) {
-    entries.push({
-      kind: 'decision',
-      id: approval.id,
-      title: approval.title,
-      detail: `${approval.type.replace('_', ' ')} · ${approval.resource} · requested by ${approval.requesterName}`,
-      state: 'needs_you',
-      at: approval.createdAt,
-      approval,
-    });
-  }
-  for (const workflow of workflows.filter((item) => item.currentStage === 'awaiting_authorization')) {
-    entries.push({
-      kind: 'decision',
-      id: workflow.id,
-      title: workflow.title,
-      detail: `Approval gate · ${workflow.repositoryFullName}${workflow.approvalId ? ` · ${workflow.approvalId}` : ''}`,
-      state: 'needs_you',
-      at: workflow.updatedAt,
-      workflow,
-    });
-  }
-  for (const task of tasks.filter((item) => taskNeedsYou(item.status))) {
-    entries.push({
-      kind: 'task',
-      id: task.id,
-      title: `${task.key} · ${task.title}`,
-      detail: [
-        taskStatusLabel(task.status),
-        projectName(task.projectId),
-        task.status === 'blocked' && task.blockedReason ? task.blockedReason : '',
-      ].filter(Boolean).join(' · '),
-      state: taskAttention(task.status),
-      at: task.updatedAt,
-      task,
-    });
-  }
-  for (const session of sessions) {
-    const state = sessionAttention(session.state);
-    const waiting = (state === 'needs_you' || state === 'waiting') && session.state !== 'failed';
-    if (!waiting) continue;
-    entries.push({
-      kind: 'session',
-      id: session.id,
-      title: session.title,
-      detail: [
-        sessionLabel(session.state),
-        session.cliName,
-        session.repositoryFullName ?? projectName(session.projectId),
-      ].filter(Boolean).join(' · '),
-      state: state ?? 'waiting',
-      at: session.lastActivityAt ?? session.updatedAt,
-      session,
-    });
-  }
-  return entries;
-}
 
 interface InboxHubViewProps {
   activeTab: InboxHubTab;
@@ -145,13 +51,29 @@ export function InboxHubView({
   const [decisionError, setDecisionError] = useState('');
   const canDecide = canDecideApprovals(currentUser);
   const queue = useMemo(
-    () => needsYouEntries(approvals, runtime.workflows, tasks, runtime.herdrSessions, projects),
-    [approvals, runtime.workflows, tasks, runtime.herdrSessions, projects],
+    () => needsYouEntries(approvals, projects, runtime.pendingActions),
+    [approvals, projects, runtime.pendingActions],
   );
   const queueBadgeCount = queue.length;
   const unreadAlertsCount = notifications.filter((n) => !n.archived && !n.read).length;
   const openIncidentsCount = incidents.filter((i) => i.status !== 'resolved').length;
   const recentSignals = runtime.signals.slice(0, 10);
+
+  /** The yes or no of the owner to what an answer in chat proposed or a lead asked. */
+  async function decideAction(action: PendingAction, decision: 'confirm' | 'cancel'): Promise<void> {
+    setDecidingId(`${action.turnId}:${action.index}`);
+    setDecisionError('');
+    try {
+      const outcome = await api.confirmChatAction(action.turnId, action.index, decision);
+      if (!outcome.ok) setDecisionError(outcome.message);
+      onToast(outcome.message);
+    } catch (err) {
+      setDecisionError(err instanceof Error ? err.message : 'The answer was refused by the server');
+    } finally {
+      setDecidingId(null);
+      await runtime.onRefreshMission();
+    }
+  }
 
   async function decideApproval(id: string, decision: 'approved' | 'rejected'): Promise<void> {
     setDecidingId(id);
@@ -236,29 +158,22 @@ export function InboxHubView({
                   Needs you (<span className="cc-num">{queue.length}</span>)
                 </h2>
                 <span className="cc-panel-sub">
-                  Approve or reject here, or open the work behind it
+                  Releases, money, customers and deletions, from every project. One answer is for that request only.
                 </span>
               </div>
             </div>
             {decisionError && <p className="kp-task-feedback is-bad" role="alert" style={{ margin: '0 16px 10px' }}>{decisionError}</p>}
             {queue.length === 0 ? (
-              <p className="kp-needs-you-empty">Nothing needs you right now. New approvals, blocked tasks and waiting sessions will appear here.</p>
+              <p className="kp-needs-you-empty">Nothing needs you right now. Releases, money, customers and deletions of every project are asked here.</p>
             ) : (
               <div className="cc-row-list kp-needs-you-list">
                 {queue.map((entry) => {
-                  const status =
-                    entry.kind === 'task' && entry.task
-                      ? taskStatusLabel(entry.task.status)
-                      : entry.kind === 'session' && entry.session
-                        ? sessionLabel(entry.session.state)
-                        : entry.kind === 'decision' && entry.approval
-                          ? `Decision · ${approvalStatusLabel(entry.approval.status)}`
-                          : 'Approval gate';
+                  const status = entry.approval ? `Decision · ${approvalStatusLabel(entry.approval.status)}` : 'Your answer';
                   return (
-                    <div key={`${entry.kind}:${entry.id}`} className="cc-row-item kp-needs-you-row">
+                    <div key={entry.id} className="cc-row-item kp-needs-you-row">
                       <div style={{ minWidth: 0 }}>
                         <div className="cc-row-title kp-needs-you-title">
-                          <AttentionBadge state={entry.state} label={status} />
+                          <AttentionBadge state="needs_you" label={status} />
                           <span>{entry.title}</span>
                         </div>
                         <div className="cc-row-meta">
@@ -267,7 +182,7 @@ export function InboxHubView({
                         </div>
                       </div>
                       <div className="kp-needs-you-actions">
-                        {entry.kind === 'decision' && entry.approval && (
+                        {entry.approval && (
                           <>
                             {entry.approval.taskId && onOpenTask && tasks.some((task) => task.id === entry.approval!.taskId) && (
                               <button
@@ -300,55 +215,34 @@ export function InboxHubView({
                             )}
                           </>
                         )}
-                        {entry.kind === 'decision' && entry.workflow && (
+                        {entry.action && (
                           <>
+                            {entry.action.conversationId && (
+                              <button
+                                type="button"
+                                className="cc-btn cc-btn-sm"
+                                onClick={() => runtime.onOpenMissionItem('chat', entry.action!.conversationId!)}
+                              >
+                                Open chat
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="cc-btn cc-btn-sm"
-                              onClick={() => runtime.onOpenMissionItem('workflow', entry.workflow!.id)}
+                              className="cc-btn cc-btn-ok cc-btn-sm"
+                              disabled={decidingId === entry.id}
+                              onClick={() => void decideAction(entry.action!, 'confirm')}
                             >
-                              Open
+                              <Check size={13} aria-hidden="true" /> Yes
                             </button>
-                            {runtime.canApprove && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="cc-btn cc-btn-primary cc-btn-sm"
-                                  disabled={runtime.busy}
-                                  onClick={() => void runtime.onAuthorizeWorkflow(entry.workflow!.id, 'approve')}
-                                >
-                                  Proceed
-                                </button>
-                                <button
-                                  type="button"
-                                  className="cc-btn cc-btn-danger cc-btn-sm"
-                                  disabled={runtime.busy}
-                                  onClick={() => void runtime.onAuthorizeWorkflow(entry.workflow!.id, 'reject')}
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            )}
+                            <button
+                              type="button"
+                              className="cc-btn cc-btn-danger cc-btn-sm"
+                              disabled={decidingId === entry.id}
+                              onClick={() => void decideAction(entry.action!, 'cancel')}
+                            >
+                              <X size={13} aria-hidden="true" /> No
+                            </button>
                           </>
-                        )}
-                        {entry.kind === 'task' && entry.task && (
-                          <button
-                            type="button"
-                            className="cc-btn cc-btn-sm"
-                            disabled={!onOpenTask}
-                            onClick={() => onOpenTask?.(entry.task!)}
-                          >
-                            Open task
-                          </button>
-                        )}
-                        {entry.kind === 'session' && entry.session && (
-                          <button
-                            type="button"
-                            className="cc-btn cc-btn-sm"
-                            onClick={() => openTaskSession(entry.session!)}
-                          >
-                            Open session
-                          </button>
                         )}
                       </div>
                     </div>
@@ -359,7 +253,7 @@ export function InboxHubView({
           </section>
 
           <details className="kp-inbox-history">
-            <summary>Past decisions and new requests</summary>
+            <summary>Every request and past decision</summary>
             <ApprovalsInboxView
               mode="approvals"
               section="approvals"

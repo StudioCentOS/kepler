@@ -62,6 +62,11 @@ fn bearer_token(headers: &HeaderMap) -> Option<String> {
         .map(|value| value.to_string())
 }
 
+/// Whether an agent makes this call, with the token of its turn, and not a person.
+pub(crate) fn is_agent(headers: &HeaderMap) -> bool {
+    bearer_token(headers).is_some_and(|token| crate::auth_delegated::is_ours(&token))
+}
+
 pub(crate) async fn require_auth(
     state: &AppState,
     headers: &HeaderMap,

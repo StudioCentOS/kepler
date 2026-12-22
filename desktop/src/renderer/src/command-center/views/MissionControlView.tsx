@@ -37,10 +37,10 @@ import {
   type ClientRichBrainTurn,
   type ClientSessionTelemetry,
   type AgentPlacesView,
+  type PendingAction,
 } from '../apiClient';
 import { answeringModelId } from '../composerCliChoices';
 import {
-  computeInboxSummary,
   groupMissionsByWorkspace,
   groupPlanStepsByLane,
   humanStatus,
@@ -92,6 +92,7 @@ import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
+import { needsYouEntries } from '../needsYou';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
@@ -322,6 +323,7 @@ export function MissionControlView({
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
   // Every conversation being answered keeps its own live state, so another project can be looked at meanwhile.
   const liveTurns = useLiveTurns();
+  const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
   const [agentPlaces, setAgentPlaces] = useState<AgentPlacesView | null>(null);
   const loadPlaces = useCallback(() => { void api.getAgentPlaces().then(setAgentPlaces, () => undefined); }, []);
   useEffect(loadPlaces, [loadPlaces]);
@@ -653,12 +655,13 @@ export function MissionControlView({
 
   const loadData = useCallback(async () => {
     try {
-      const [autoRes, herdrRes, govRes, statsRes, sessionsRes, mcpRes, pluginsRes, reportsRes] = await Promise.all([
+      const [autoRes, herdrRes, govRes, statsRes, sessionsRes, pendingRes, mcpRes, pluginsRes, reportsRes] = await Promise.all([
         api.getAutonomousOverview(),
         api.getHerdrStatus(),
         api.getGovernorSummary().catch(() => null),
         api.getStorageStats().catch(() => null),
         api.listStreamSessions().catch(() => null),
+        api.listPendingActions().catch(() => null),
         api.getStoreMcpServers().catch(() => null),
         api.getStorePlugins().catch(() => null),
         api.getRepoStudyReports().catch(() => null),
@@ -687,6 +690,7 @@ export function MissionControlView({
       if (sessionsRes) {
         setStreamSessionMeta(sessionsRes.sessions);
       }
+      if (pendingRes) setPendingActions(pendingRes.actions);
       if (mcpRes) setStoreMcpServers(mcpRes.servers);
       if (pluginsRes) setStorePlugins(pluginsRes.plugins);
       if (reportsRes) setRepoStudyReports(reportsRes.reports);
@@ -894,9 +898,10 @@ export function MissionControlView({
     return m;
   }, [herdrCatalog]);
 
-  const inbox = useMemo(
-    () => computeInboxSummary(workflows, approvals, signals),
-    [workflows, approvals, signals],
+  // The number beside Inbox is the length of the list one finds there.
+  const attentionCount = useMemo(
+    () => needsYouEntries(approvals, projects, pendingActions).length,
+    [approvals, projects, pendingActions],
   );
 
   const pinnedSessionIds = useMemo(
@@ -2224,6 +2229,7 @@ export function MissionControlView({
       readiness,
       signals,
       workflows,
+      pendingActions,
       selectedPlanIdForRoute,
       setSelectedPlanIdForRoute,
       planRoutingPreview,
@@ -2301,6 +2307,7 @@ export function MissionControlView({
       readiness,
       signals,
       workflows,
+      pendingActions,
       selectedPlanIdForRoute,
       planRoutingPreview,
       gridVerticalId,
@@ -2514,7 +2521,7 @@ export function MissionControlView({
         tasks={tasks}
         runs={runs}
         skillsCount={totalStoreCount}
-        attentionCount={inbox.attentionCount}
+        attentionCount={attentionCount}
         selectedVerticalId={selectedVerticalId}
         agentRows={projectRows}
         agentPlaces={agentPlaces}
