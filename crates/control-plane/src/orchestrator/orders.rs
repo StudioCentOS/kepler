@@ -590,11 +590,17 @@ fn looks_like_path(token: &str) -> bool {
     if token.chars().any(char::is_whitespace) {
         return false;
     }
-    if token.contains('/') {
+    let lower = token.to_ascii_lowercase();
+    if SOURCE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
         return true;
     }
-    let lower = token.to_ascii_lowercase();
-    SOURCE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
+    // A slash alone does not make a path: `Seller/Buyer` and `application/json` are words. With a
+    // slash, a path ends in a name with an extension. Any other file a worker touches is still
+    // refused after its work, when Kepler compares the changes with the perimeter.
+    token.rsplit_once('/').is_some_and(|(_, name)| {
+        name.rsplit_once('.')
+            .is_some_and(|(_, end)| !end.is_empty() && end.chars().all(char::is_alphanumeric))
+    })
 }
 
 fn contains_word(haystack: &str, needle: &str) -> bool {
@@ -906,6 +912,20 @@ CHECK:
             "Some notes.\n\n---\n\nmodel: the word alone is not an order.\n".to_string(),
         ] {
             assert!(refusal_reasons(&fine).is_empty(), "{fine}");
+        }
+    }
+
+    #[test]
+    fn a_word_with_a_slash_is_not_taken_for_a_file() {
+        for word in ["Seller/Buyer", "application/json", "and/or"] {
+            let text = VALID.replace("`pub fn greet(name: &str) -> String`", &format!("`{word}`"));
+            assert_ne!(text, VALID);
+            assert!(validate_order(&text).is_ok(), "{word}");
+        }
+        for path in ["src/other.rs", "deploy/unit.service", "notes.md"] {
+            let text = VALID.replace("`pub fn greet(name: &str) -> String`", &format!("`{path}`"));
+            let violations = validate_order(&text).expect_err(path);
+            assert!(rules(&violations).contains(&"undeclared_path"), "{path}");
         }
     }
 
