@@ -596,11 +596,15 @@ export function useLaunchedTasks(key: string, started: LaunchedTask[]): [Launche
   );
 
   const pending = tasks.filter((t) => !FINISHED_TASK.test(t.status)).map((t) => t.taskId).join(',');
+  // A failed order may have been reviewed again from another window, so it is read once when the card opens.
+  const unread = useRef(tasks.filter((t) => t.status !== 'done').map((t) => t.taskId).join(','));
   useEffect(() => {
-    if (!pending) return;
+    const first = pending || unread.current;
+    unread.current = '';
+    if (!first) return;
     const read = (): void => {
       api
-        .planTasks(pending.split(','))
+        .planTasks(first.split(','))
         .then((r) => {
           const known = readLaunched(key);
           save(
@@ -614,6 +618,7 @@ export function useLaunchedTasks(key: string, started: LaunchedTask[]): [Launche
     };
     // At once: a card opened hours later said Working until the first turn of the clock.
     read();
+    if (!pending) return;
     const timer = setInterval(read, 4000);
     return () => clearInterval(timer);
     // `started` is rebuilt on every render from the same plan; `pending` already tracks it.
@@ -771,7 +776,8 @@ export function ArtifactCard({
   } | null>(null);
   const [launched, setLaunched] = useLaunchedTasks(
     planKey(turnId, artifact.id),
-    (artifact.tasks ?? []).map((task) => ({ ...task, status: 'running' })),
+    // How they stand is not known yet: said as Working, an order that failed yesterday looked alive.
+    (artifact.tasks ?? []).map((task) => ({ ...task, status: '' })),
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
   const runId = artifact.runId ?? launched.find((task) => task.runId)?.runId;
@@ -837,6 +843,7 @@ export function ArtifactCard({
           runId={runId}
           attempt={attempt}
           projectId={projectId}
+          onReviewAgain={(taskId) => setLaunched(launched.map((task) => (task.taskId === taskId ? { ...task, status: 'running', summary: undefined } : task)))}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
           action={
             <>

@@ -2799,6 +2799,7 @@ button.kp-list-row:hover {
 
 .kp-ag-copy-btn {
   display: inline-flex;
+  min-height: 28px;
   align-items: center;
   gap: 4px;
   border: 0;

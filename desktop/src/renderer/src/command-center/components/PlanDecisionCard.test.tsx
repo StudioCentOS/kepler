@@ -76,3 +76,13 @@ describe('a job in the chat', () => {
     expect(out).toContain('data-replaced="true"');
   });
 });
+
+describe('an order whose state is not known yet', () => {
+  it('shows no state at all', () => {
+    const order = '---\nmodel: auto\nverify: true\n---\nGOAL: Change a word.\n1. Change it.\n';
+    const card = (status: string): string =>
+      renderToStaticMarkup(<PlanDecisionCard orders={[order]} verticals={[]} progress={[{ status, outcome: '' }]} action={null} />);
+    expect(card('')).not.toContain('kp-decision-status');
+    expect(card('running')).toContain('Working');
+  });
+});

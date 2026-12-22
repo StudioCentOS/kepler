@@ -140,7 +140,7 @@
   padding: 1px 10px;
   border-radius: var(--cc-radius-pill);
   background: var(--cc-accent-subtle);
-  color: var(--cc-accent);
+  color: color-mix(in srgb, var(--cc-accent) 78%, var(--cc-text));
   font-size: 12px;
 }
 
@@ -149,7 +149,7 @@
 .kp-decision-status[data-status='unproven'],
 .kp-decision-status[data-status='pending'] { background: var(--cc-warn-subtle); color: var(--cc-warn); }
 .kp-decision-status[data-status='failed'],
-.kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: var(--cc-danger); }
+.kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: color-mix(in srgb, var(--cc-danger) 78%, var(--cc-text)); }
 
 
 .kp-decision-outcome {
@@ -754,7 +754,7 @@
 .kp-act li { display: flex; gap: 8px; overflow-wrap: anywhere; font-size: 13.5px; }
 .kp-act li > :first-child { flex: none; margin-top: 2px; }
 .kp-act li[data-done='true'] { color: var(--cc-text-3); }
-.kp-act p { display: flex; gap: 6px; margin: 0; color: var(--cc-danger); font-size: 13px; }
+.kp-act > p[role='alert'] { display: flex; gap: 6px; margin: 0; color: var(--cc-danger); font-size: 13px; }
 .kp-folder-chosen, .kp-folders-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kp-folder-chosen code, .kp-folders-bar code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-text-2); }
 .kp-folders { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--cc-border); border-radius: 10px; }
@@ -793,6 +793,12 @@
 .kp-ag-cust-popover [role='menuitemradio'] { justify-content: space-between; }
 /* The name wins over its badge, and narrow windows get one column. */
 .kp-market-sections .kp-ag-cust-grid { margin-inline: -12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+/* A long line of a skill must not make every group wider than a phone. */
+.kp-market-sections, .kp-market-section, .kp-market-rows { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .kp-market-rows button { flex-wrap: wrap; row-gap: 2px; padding-block: 7px; }
+  .kp-market-rows button > span { flex: 1 0 100%; }
+}
 .kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
 .kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }
 .kp-market-none { margin: 0; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
@@ -1122,3 +1128,6 @@
 .kp-ag-browser-audit-issues [data-severity='error'] .kp-ag-browser-audit-level { color: var(--cc-danger); }
 .kp-ag-browser-status { display: inline-flex; align-items: center; gap: 8px; }
 .kp-ag-chrome-mcp-tag { font-family: inherit; background: transparent; }
+
+/* Menus are drawn on the body, outside the app: they keep the letter of the app. */
+.kp-cascade, .ag-popover-menu, .kp-cm { font-family: var(--cc-font-sans); }

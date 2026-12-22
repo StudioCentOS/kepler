@@ -127,7 +127,6 @@ export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = 
           {busy ? 'Working…' : error ? 'Try again' : waitingForOwner ? 'Confirm' : 'Make these changes'}
         </button>
       )}
-      {done && <span className="kp-act-done">Done</span>}
     </div>
   );
 }

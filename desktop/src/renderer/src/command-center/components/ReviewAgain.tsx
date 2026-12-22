@@ -2,13 +2,14 @@ import { useState, type ReactElement } from 'react';
 import { api } from '../apiClient';
 
 /** Work that nobody judged, because its reviewer gave no verdict: asks for the review alone. */
-export function ReviewAgain({ taskId }: { taskId: string }): ReactElement {
+export function ReviewAgain({ taskId, onAsked }: { taskId: string; onAsked?: (taskId: string) => void }): ReactElement {
   const [state, setState] = useState<'ready' | 'asked' | string>('ready');
 
   async function ask(): Promise<void> {
     setState('asked');
     try {
       await api.reviewAgain(taskId);
+      onAsked?.(taskId);
     } catch (error) {
       setState(error instanceof Error ? error.message : 'The review did not start.');
     }

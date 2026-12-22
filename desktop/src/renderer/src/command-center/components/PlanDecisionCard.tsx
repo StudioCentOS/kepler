@@ -31,6 +31,8 @@ interface PlanDecisionCardProps {
   attempt?: { number: number; of: number };
   /** The project the branches belong to, for merging or discarding them from here. */
   projectId?: string;
+  /** A reviewer reads this order again: the card follows it like work in progress. */
+  onReviewAgain?: (taskId: string) => void;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -72,7 +74,7 @@ function firstLine(text: string): string {
  * A plan as a list of jobs, one line each: what it does, how it stands and how long it took. The files,
  * the check, the review and the order itself are inside, for who wants to look.
  */
-export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId, projectId, attempt }: PlanDecisionCardProps): ReactElement {
+export function PlanDecisionCard({ orders, verticals, progress, action, onAskChange, runId, projectId, attempt, onReviewAgain }: PlanDecisionCardProps): ReactElement {
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
   const launched = progress.length > 0;
@@ -107,7 +109,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                   <ChevronRight className="kp-job-turn" size={14} aria-hidden="true" />
                   <span className="kp-job-goal">{withInlineCode(jobTitle(order))}</span>
                   {facts.length > 0 && <span className="kp-job-facts">{facts.join(' · ')}</span>}
-                  {now && <ProgressStatus progress={now} />}
+                  {now?.status && <ProgressStatus progress={now} />}
                   {now?.outcome && !report && <span className="kp-job-why">{firstLine(now.outcome)}</span>}
                 </summary>
                 <div className="kp-job-body">
@@ -147,7 +149,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                     <dt>Agent</dt>
                     <dd>{specialistName(order.vertical, verticals)}</dd>
                   </dl>
-                  {now?.status === 'failed' && job.unjudged && !replaced && <ReviewAgain taskId={job.unjudged} />}
+                  {now?.status === 'failed' && job.unjudged && !replaced && <ReviewAgain taskId={job.unjudged} onAsked={onReviewAgain} />}
                   {/* Work that is on the branch already has nothing left to merge or to discard. */}
                   {now?.status === 'done' && now.branch && story.place?.tone !== 'ok' && <ResultActions projectId={projectId} branch={now.branch} />}
                   <details className="kp-decision-order">

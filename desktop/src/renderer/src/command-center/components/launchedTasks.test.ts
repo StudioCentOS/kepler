@@ -21,3 +21,21 @@ it('reads the state of the work as soon as the card opens, not after the first t
   act(() => root.unmount());
   vi.useRealTimers();
 });
+
+it('reads a failed order once when the card opens: another window may have had it reviewed again', async () => {
+  vi.useFakeTimers();
+  window.localStorage.setItem('kp-plan:failed', JSON.stringify([{ taskId: 'f', title: 'F', status: 'failed' }]));
+  const read = vi.spyOn(api, 'planTasks').mockReset().mockResolvedValue({ tasks: [{ taskId: 'f', status: 'done' }] } as never);
+  let shown = '';
+  const Probe = (): null => {
+    shown = useLaunchedTasks('kp-plan:failed', [])[0][0].status;
+    return null;
+  };
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(createElement(Probe)));
+  await act(async () => vi.advanceTimersByTimeAsync(9000));
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(shown).toBe('done');
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
