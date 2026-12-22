@@ -33,7 +33,7 @@ const MAX_ACTIONS: usize = 40;
 /// How long a pending action can still be confirmed: the owner is there and has just asked.
 const CONFIRM_WINDOW_SECONDS: i64 = 600;
 /// A lead works while nobody looks, so what it asks waits in the Inbox.
-const LEAD_WINDOW_SECONDS: i64 = 14 * 24 * 3600;
+pub(super) const LEAD_WINDOW_SECONDS: i64 = 14 * 24 * 3600;
 
 /// How long this pending action can be confirmed, from the event that recorded it.
 pub fn confirm_window(pending: &Value) -> i64 {

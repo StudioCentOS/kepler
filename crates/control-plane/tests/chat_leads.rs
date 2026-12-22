@@ -268,6 +268,27 @@ async fn a_request_about_two_projects_reaches_both_leads() {
     }
     assert_eq!(server.turns(&alpha).await.len(), 2);
 
+    // What waits in the list is in the state the Orchestrator reports from, and so is what is not proven.
+    let report = format!("report-{}", Uuid::new_v4().simple());
+    server.ask(&report, &alpha, "How is it going").await;
+    let told = std::fs::read_to_string(folder.join("told-plain")).expect("instructions");
+    let state_of = |name: &str| {
+        let line = told
+            .lines()
+            .find(|line| line.starts_with(&format!("- {name}: ")));
+        line.unwrap_or_else(|| panic!("{told}")).to_string()
+    };
+    assert!(state_of("Beta").contains(" 1 request(s) waiting"), "{told}");
+    // The request of its lead and the approval made above.
+    assert!(
+        state_of("Alpha").contains(" 2 request(s) waiting"),
+        "{told}"
+    );
+    assert!(
+        state_of("Alpha").contains(" 1 change(s) accepted"),
+        "{told}"
+    );
+
     for (turns, project, decision, heard) in [
         (
             &first,

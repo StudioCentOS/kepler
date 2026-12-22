@@ -10,7 +10,7 @@ use futures::future::BoxFuture;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::actions::Asker;
+use super::actions::{Asker, LEAD_WINDOW_SECONDS};
 use super::CreateMessagePayload;
 use crate::auth::AuthContext;
 use crate::evidence_stages::UNPROVEN_MARK;
@@ -135,7 +135,13 @@ async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>
            (SELECT count(*) FROM tasks t JOIN runs r ON r.id = t.run_id \
              WHERE r.project_id = p.id AND t.status = 'running') AS workers, \
            (SELECT count(*) FROM approvals a \
-             WHERE a.project_id = p.id AND a.status = 'pending') AS waiting, \
+             WHERE a.project_id = p.id AND a.status = 'pending') \
+           + (SELECT count(*) FROM orchestrator_events e JOIN orchestrator_turns o ON o.id = e.turn_id \
+             WHERE o.project_id = p.id AND e.kind = 'action_pending' \
+               AND e.payload->'action'->>'do' = 'ask_owner' \
+               AND e.created_at > now() - make_interval(secs => $3) \
+               AND NOT EXISTS (SELECT 1 FROM orchestrator_events d WHERE d.turn_id = e.turn_id \
+                 AND d.kind = 'action_done' AND d.payload->'index' = e.payload->'index')) AS waiting, \
            (SELECT count(*) FROM runs r WHERE r.project_id = p.id AND r.status = 'failed' \
              AND r.created_at > now() - interval '1 day') AS failed, \
            (SELECT count(*) FROM tasks t JOIN runs r ON r.id = t.run_id \
@@ -151,6 +157,7 @@ async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>
     )
     .bind(organization_id)
     .bind(UNPROVEN_MARK)
+    .bind(LEAD_WINDOW_SECONDS as f64)
     .fetch_all(pool)
     .await
 }
@@ -190,7 +197,11 @@ fn compose_unproven(titles: &[String]) -> String {
     if titles.is_empty() {
         return format!("Changes not proven {since}: 0.");
     }
-    let named: Vec<&str> = titles.iter().take(NAMED).map(String::as_str).collect();
+    let named: Vec<&str> = titles
+        .iter()
+        .take(NAMED)
+        .map(|title| title.trim_end_matches('.'))
+        .collect();
     let more = titles.len().saturating_sub(NAMED);
     let more = if more > 0 {
         format!("; and {more} more")
