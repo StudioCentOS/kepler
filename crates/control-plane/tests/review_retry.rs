@@ -84,17 +84,18 @@ impl Kepler {
             .await
             .expect("dispatch");
         for _ in 0..400 {
+            // The status first: what the run says is complete once it has ended.
+            let status: String = sqlx::query_scalar("SELECT status FROM runs WHERE id = $1")
+                .bind(run.id)
+                .fetch_one(&self.state.db)
+                .await
+                .expect("status");
             let events: Vec<Value> =
                 sqlx::query_scalar("SELECT payload FROM events WHERE run_id = $1 ORDER BY id")
                     .bind(run.id)
                     .fetch_all(&self.state.db)
                     .await
                     .expect("events");
-            let status: String = sqlx::query_scalar("SELECT status FROM runs WHERE id = $1")
-                .bind(run.id)
-                .fetch_one(&self.state.db)
-                .await
-                .expect("status");
             if status == "done" || status == "failed" {
                 assert_eq!(status, "done", "{events:?}");
                 return events;
@@ -123,6 +124,8 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
         &["init", "-q", "--bare", "-b", "dev", "origin.git"],
     );
     git(&work, &["init", "-q", "-b", "dev"]);
+    git(&work, &["config", "user.name", "t"]);
+    git(&work, &["config", "user.email", "t@example.invalid"]);
     git(&work, &["commit", "-q", "--allow-empty", "-m", "start"]);
     let remote = origin.to_string_lossy().into_owned();
     git(&work, &["remote", "add", "origin", &remote]);
