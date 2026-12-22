@@ -70,6 +70,41 @@ fn client() -> &'static reqwest::Client {
     })
 }
 
+/// Sends one request. An endpoint with no free place answers 429 and has not started the work, so
+/// the same request is sent again after each of these waits, unless it asks for a longer one.
+async fn post(config: &ModelConfig, body: &Value) -> Result<reqwest::Response, String> {
+    let mut waits = [1, 3, 8, 20].into_iter();
+    loop {
+        let mut request = client().post(config.chat_completions_url()).json(body);
+        if let Some(key) = &config.api_key {
+            request = request.bearer_auth(key);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|error| format!("the model endpoint is unreachable: {error}"))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            let asked: Option<u64> = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse().ok());
+            let wait = waits.next().map(|wait| asked.unwrap_or(0).max(wait));
+            if let Some(wait) = wait.filter(|wait| *wait <= 20) {
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+        }
+        let body = response.text().await.unwrap_or_default();
+        let body = truncate(&body, ERROR_BODY_LIMIT);
+        return Err(format!("the model endpoint answered {status}: {body}"));
+    }
+}
+
 /// Opens the streamed completion. The request is sent here, so a rejected call is an error before
 /// any token; the returned stream yields the text deltas as they arrive.
 pub async fn open_stream(
@@ -92,23 +127,7 @@ pub async fn open_stream(
         "messages": messages,
     });
 
-    let mut request = client().post(config.chat_completions_url()).json(&body);
-    if let Some(key) = &config.api_key {
-        request = request.bearer_auth(key);
-    }
-
-    let response = request
-        .send()
-        .await
-        .map_err(|error| format!("the model endpoint is unreachable: {error}"))?;
-
-    if !response.status().is_success() {
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-        let body = truncate(&body, ERROR_BODY_LIMIT);
-        return Err(format!("the model endpoint answered {status}: {body}"));
-    }
-
+    let response = post(config, &body).await?;
     Ok(parse_sse(response.bytes_stream()))
 }
 
@@ -135,23 +154,7 @@ pub async fn complete(
         "messages": messages,
     });
 
-    let mut request = client().post(config.chat_completions_url()).json(&body);
-    if let Some(key) = &config.api_key {
-        request = request.bearer_auth(key);
-    }
-
-    let response = request
-        .send()
-        .await
-        .map_err(|error| format!("the model endpoint is unreachable: {error}"))?;
-
-    if !response.status().is_success() {
-        let status = response.status();
-        let body = response.text().await.unwrap_or_default();
-        let body = truncate(&body, ERROR_BODY_LIMIT);
-        return Err(format!("the model endpoint answered {status}: {body}"));
-    }
-
+    let response = post(config, &body).await?;
     let value: Value = response
         .json()
         .await
@@ -279,6 +282,45 @@ mod tests {
             config.chat_completions_url(),
             "http://127.0.0.1:1919/v1/chat/completions"
         );
+    }
+
+    #[tokio::test]
+    async fn a_busy_endpoint_is_asked_again_and_a_spent_quota_is_not() {
+        use axum::http::{header::RETRY_AFTER, StatusCode};
+        use axum::response::IntoResponse;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        for (retry_after, answered, calls) in [("0", true, 2), ("3600", false, 1)] {
+            let seen = Arc::new(AtomicUsize::new(0));
+            let counter = seen.clone();
+            let app = axum::Router::new().route(
+                "/chat/completions",
+                axum::routing::post(move || {
+                    let first = counter.fetch_add(1, Ordering::SeqCst) == 0;
+                    async move {
+                        if first {
+                            let wait = [(RETRY_AFTER, retry_after)];
+                            return (StatusCode::TOO_MANY_REQUESTS, wait, "busy").into_response();
+                        }
+                        axum::Json(serde_json::json!({
+                            "choices": [{ "message": { "content": "here" } }]
+                        }))
+                        .into_response()
+                    }
+                }),
+            );
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("port");
+            let base = format!("http://{}", listener.local_addr().expect("address"));
+            tokio::spawn(async move { axum::serve(listener, app).await });
+            let config =
+                ModelConfig::from_parts(Some(base), Some("m".into()), None).expect("configuration");
+            let answer = complete(&config, "", &[]).await;
+            assert_eq!(answer.is_ok(), answered, "{answer:?}");
+            assert_eq!(seen.load(Ordering::SeqCst), calls);
+        }
     }
 
     #[tokio::test]

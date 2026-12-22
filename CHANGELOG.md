@@ -31,6 +31,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - A plan starts in a project whose folder was attached and not indexed yet.
 - An order whose second `---` is missing or at the end is read as it was meant, and a plan of a lead that was refused is shown as failed.
 - An order that cannot be read is sent back to the model once, then the answer is shown as failed with the reason. It passed for done and nothing started.
+- A model endpoint with no free place is asked again for up to half a minute. The answer was lost at the first refusal.
 - An answer whose program fails or is ended after the first words is shown as failed, with the reason, and no longer as complete.
 - After a restart of the server a project opens a new terminal, instead of stopping on the error of the one that is gone, and no longer asks for that one.
 - A terminal with a program in it is never ended by Kepler, neither to make room for a new one nor after a silence. At the limit (12 per person, or less than 1 GiB of free memory) the new terminal is refused and the open ones are listed with their project and a button to end each.
