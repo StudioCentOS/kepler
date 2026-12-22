@@ -1,6 +1,6 @@
 import { BorderBeam } from 'border-beam';
 import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, Plus } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { taskStatusLabel } from '../agentStatus';
@@ -362,16 +362,6 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     );
   };
 
-  // A column with nothing in it folds into a strip, so the ones that hold cards get the room.
-  // It stays a drop target and keeps its + button.
-  const used = BOARD_COLUMNS.map((column) => scope.some((node) => node.task.status === column.status) || adding === column.status);
-  // A board with no cards at all keeps every column open: folding all six would look broken.
-  const filled = used.some(Boolean) ? used : used.map(() => true);
-  const columnStyle = {
-    '--cols': filled.map((on) => (on ? 'minmax(260px, 1fr)' : '96px')).join(' '),
-    '--cols-narrow': filled.map((on) => (on ? '280px' : '96px')).join(' '),
-  } as CSSProperties;
-
   const crumbs = focusNode ? (
     <nav className="kp-hb-crumbs" aria-label="Branch">
       <button type="button" onClick={() => setFocusId(null)}>{projectName(project)}</button>
@@ -563,9 +553,9 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
                   : `A fresh board. Add a card with the + of any column, or ask the Orchestrator for a plan and its cards land here. Open a card to edit or delete it.`}
             </p>
           )}
-          <div className="kp-hb-head" style={columnStyle}>
-            {BOARD_COLUMNS.map((column, index) => (
-              <span key={column.status} className={filled[index] ? undefined : 'is-folded'}>
+          <div className="kp-hb-head">
+            {BOARD_COLUMNS.map((column) => (
+              <span key={column.status}>
                 <span className="kp-hb-colname" data-status={column.status}>
                   <i aria-hidden="true" />
                   {column.label} <b>{scope.filter((n) => n.task.status === column.status).length}</b>
@@ -610,13 +600,13 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
                   <small>{lane.done}/{lane.total}</small>
                 </h3>
               )}
-              <div className="kp-hb-cells" style={columnStyle}>
-                {BOARD_COLUMNS.map((column, index) => {
+              <div className="kp-hb-cells">
+                {BOARD_COLUMNS.map((column) => {
                   const cell = `${lane.id}:${column.status}`;
                   return (
                     <div
                       key={column.status}
-                      className={`kp-hb-cell${over === cell ? ' is-over' : ''}${dragged ? ' is-dragging' : ''}${filled[index] ? '' : ' is-folded'}`}
+                      className={`kp-hb-cell${over === cell ? ' is-over' : ''}${dragged ? ' is-dragging' : ''}`}
                       data-label={column.label}
                       onDragOver={(e) => {
                         e.preventDefault();

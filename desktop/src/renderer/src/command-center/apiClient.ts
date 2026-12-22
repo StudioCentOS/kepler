@@ -941,16 +941,17 @@ export const api = {
     request<{ path: string; parent: string | null; folders: Array<{ name: string; path: string; git: boolean }> }>(
       `/repositories/attach-local/folders?path=${encodeURIComponent(path)}`,
     ),
-  attachLocalRepository: (body: { projectId: string; localPath?: string; useWorkspaceRoot?: boolean; name?: string }) =>
+  attachLocalRepository: (body: { projectId: string; localPath: string; name?: string }) =>
     request<{ repository: Repository; alreadyAttached?: boolean }>('/repositories/attach-local', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  async chooseAndAttachLocalRepository(projectId: string) {
+  /** The folder is always chosen by a person: in the desktop app by its own dialog, in a browser by `pick`. */
+  async chooseAndAttachLocalRepository(projectId: string, pick: () => Promise<string | null>) {
     const editor = window.kepler?.workspaceEditor;
-    const localPath = editor ? await editor.chooseRepository() : undefined;
-    if (localPath === null) return null;
-    return api.attachLocalRepository({ projectId, ...(localPath ? { localPath } : { useWorkspaceRoot: true }) });
+    const localPath = editor ? await editor.chooseRepository() : await pick();
+    if (!localPath) return null;
+    return api.attachLocalRepository({ projectId, localPath });
   },
   indexRepository: (repositoryId: string, excludePatterns?: string[]) =>
     request<{ repository: Repository; index: ProjectIntelligenceIndex; memoryEntry: MemoryEntry }>(

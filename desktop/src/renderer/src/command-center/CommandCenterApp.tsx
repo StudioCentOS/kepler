@@ -522,15 +522,14 @@ export function CommandCenterApp(): ReactElement {
       api.getBudgets().then((result) => setBudgets(result.budgets)),
       api.getIntegrations().then((result) => setIntegrations(result.integrations)),
       api.getModelRoutes().then((result) => setModelRoutes(result.routes)),
+      // Every view can open the settings over itself, and a project there names its people.
+      api.getTeam().then((result) => setMembers(result.members)),
     ];
     if (activeView === 'automations' || activeView === 'workflows') {
       requests.push(
         api.getIncidents().then((result) => setIncidents(result.incidents)),
         api.getNotifications().then((result) => setNotifications(result.notifications)),
       );
-    }
-    if (activeView === 'tasks' || activeView === 'settings') {
-      requests.push(api.getTeam().then((result) => setMembers(result.members)));
     }
     if (activeView === 'settings') {
       requests.push(

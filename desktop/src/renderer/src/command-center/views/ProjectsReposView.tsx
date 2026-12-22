@@ -21,6 +21,7 @@ import { api } from '../apiClient';
 import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
+import { useFolderChoice } from '../components/useFolderChoice';
 import { ProjectIntelligencePanel } from './ProjectIntelligencePanel';
 
 interface ProjectsReposViewProps {
@@ -58,6 +59,7 @@ export function ProjectsReposView({
   const [repoTab, setRepoTab] = useState<'prs' | 'commits' | 'workflows' | 'branches' | 'issues' | 'releases'>('prs');
   const [indexingId, setIndexingId] = useState<string | null>(null);
   const [studyingRepoId, setStudyingRepoId] = useState<string | null>(null);
+  const folderChoice = useFolderChoice();
   const [quickRepoSlug, setQuickRepoSlug] = useState('');
   const [quickWorktreeBranch, setQuickWorktreeBranch] = useState('');
   const [worktreeBusy, setWorktreeBusy] = useState(false);
@@ -258,7 +260,7 @@ export function ProjectsReposView({
     }
     setBusy(true);
     try {
-      const result = await api.chooseAndAttachLocalRepository(targetProject);
+      const result = await api.chooseAndAttachLocalRepository(targetProject, folderChoice.pick);
       if (!result) return;
       const { repository } = result;
       setSelectedRepoId(repository.id);
@@ -302,7 +304,7 @@ export function ProjectsReposView({
   async function handleQuickAttachLocalToProject(projectId: string): Promise<void> {
     setBusy(true);
     try {
-      const result = await api.chooseAndAttachLocalRepository(projectId);
+      const result = await api.chooseAndAttachLocalRepository(projectId, folderChoice.pick);
       if (!result) return;
       await onRefresh();
       onToast(`Attached local repository ${result.repository.fullName}`);
@@ -863,6 +865,7 @@ export function ProjectsReposView({
 
   return (
     <div className="kp-view-page">
+      {folderChoice.sheet}
       {!hideHeader ? (
         <header className="kp-view-header">
           <div>

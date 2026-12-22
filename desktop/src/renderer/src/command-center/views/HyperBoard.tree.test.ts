@@ -141,17 +141,15 @@ describe('board as a tree', () => {
 });
 
 describe('columns', () => {
-  const widths = (): string => (host.querySelector('.kp-hb-head') as HTMLElement).style.getPropertyValue('--cols');
-
-  it('folds the columns that hold nothing', () => {
-    render();
-    // Only a to-do card and an in-progress card sit at the top level.
-    expect(widths()).toBe('96px minmax(260px, 1fr) minmax(260px, 1fr) 96px 96px 96px');
-  });
-
-  it('keeps all six open on a board with no cards', () => {
+  it('keeps the six columns alike, whatever they hold and while a card is typed', () => {
     render({ tasks: [] });
-    expect(widths()).toBe(Array(6).fill('minmax(260px, 1fr)').join(' '));
+    click(button('Add a card to Backlog'));
+    const heads = [...host.querySelectorAll('.kp-hb-head > span')];
+    expect(heads).toHaveLength(6);
+    for (const node of [host.querySelector('.kp-hb-head'), host.querySelector('.kp-hb-cells'), ...heads]) {
+      expect(node?.getAttribute('style')).toBeNull();
+      expect(node?.className).not.toContain('is-folded');
+    }
   });
 });
 

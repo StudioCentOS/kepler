@@ -72,6 +72,7 @@ export interface KeplerLeftSidebarProps {
   settingsTab?: string;
   /** True while the Agents hub (studio, roster, runs, CLIs) is open inside Plugins. */
   orchestratorOpen?: boolean;
+  inboxOpen?: boolean;
   organizationName: string;
   currentUser: UserPublic;
   userInitials: string;
@@ -155,6 +156,7 @@ export function KeplerLeftSidebar({
   activeView,
   centerMode,
   orchestratorOpen = false,
+  inboxOpen = false,
   organizationName,
   focusedProjectId,
   collapsedGroups,
@@ -265,7 +267,7 @@ export function KeplerLeftSidebar({
     focusedProjectId,
   );
 
-  const isNavActive = (id: string): boolean => isLeftNavActive(id, { activeView, centerMode, orchestratorOpen });
+  const isNavActive = (id: string): boolean => isLeftNavActive(id, { activeView, centerMode, orchestratorOpen, inboxOpen });
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -907,7 +909,7 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-ag-nav-row ${isNavActive('automations') ? 'active' : ''}`}
+            className={`kp-ag-nav-row ${isNavActive('inbox') ? 'active' : ''}`}
             onClick={() => onNavigateView('inbox', 'queue')}
             title="Inbox: what is waiting for you"
           >

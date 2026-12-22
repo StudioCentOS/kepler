@@ -1015,6 +1015,15 @@
   color: var(--cc-text);
 }
 
+/* The goal of a run can be a whole message with code in it. */
+.cc-row-title--clip {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .cc-row-meta {
   font-size: 12px;
   color: var(--cc-text-3);

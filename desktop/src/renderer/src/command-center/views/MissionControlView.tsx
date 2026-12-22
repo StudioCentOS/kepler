@@ -2494,6 +2494,7 @@ export function MissionControlView({
         activeView={activeView}
         centerMode={centerMode}
         settingsTab={hubTabs.settings}
+        inboxOpen={hubTabs.automations === 'approvals'}
         orchestratorOpen={
           activeView === 'agents' ||
           (activeView === 'plugins' &&

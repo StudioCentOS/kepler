@@ -397,7 +397,7 @@ export function AutomationsView({
                   {runs.slice(0, 8).map((r) => (
                     <div key={r.id} className="cc-row-item">
                       <div style={{ minWidth: 0 }}>
-                        <div className="cc-row-title">{r.summary || r.branch || r.id}</div>
+                        <div className="cc-row-title cc-row-title--clip" title={r.summary}>{r.summary || r.branch || r.id}</div>
                         <div className="cc-row-meta cc-mono">
                           {r.provider || 'kepler'} · {formatRelativeTime(r.startedAt)}
                         </div>

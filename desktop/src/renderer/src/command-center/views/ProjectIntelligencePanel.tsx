@@ -21,6 +21,7 @@ import type {
   Project,
   ProjectIntelligenceIndex,
 } from '../../../../shared/commandCenter';
+import { useFolderChoice } from '../components/useFolderChoice';
 import { api } from '../apiClient';
 
 interface ProjectIntelligencePanelProps {
@@ -99,6 +100,7 @@ export function ProjectIntelligencePanel({
   onToast,
 }: ProjectIntelligencePanelProps): ReactElement {
   const [data, setData] = useState<IntelligencePayload | null>(null);
+  const folderChoice = useFolderChoice();
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<IntelTab>('overview');
   const [selectedRepoId, setSelectedRepoId] = useState<string>('');
@@ -137,7 +139,7 @@ export function ProjectIntelligencePanel({
   async function handleAttachWorkspace(): Promise<void> {
     setAttaching(true);
     try {
-      const result = await api.chooseAndAttachLocalRepository(project.id);
+      const result = await api.chooseAndAttachLocalRepository(project.id, folderChoice.pick);
       if (!result) return;
       const { repository, alreadyAttached } = result;
       await onRefreshGlobal();
@@ -225,6 +227,7 @@ export function ProjectIntelligencePanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {folderChoice.sheet}
       {/* Provenance & Indexing Control Header */}
       <div className="cc-panel cc-panel-body">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>

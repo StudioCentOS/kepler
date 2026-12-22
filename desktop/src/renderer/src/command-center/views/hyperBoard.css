@@ -53,10 +53,10 @@
    when it is too narrow for them they keep a readable width and the board scrolls sideways. */
 .kp-hb-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; container-type: inline-size; }
 .kp-hb-head,
-.kp-hb-cells { display: grid; grid-template-columns: var(--cols, repeat(6, minmax(0, 1fr))); gap: 8px; }
+.kp-hb-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 @container (max-width: 940px) {
   .kp-hb-head,
-  .kp-hb-cells { grid-template-columns: var(--cols-narrow, repeat(6, 190px)); }
+  .kp-hb-cells { grid-template-columns: repeat(6, 260px); }
 }
 .kp-hb-head {
   position: sticky;
@@ -373,11 +373,6 @@
 .kp-tn-list.is-card .kp-tn-add { margin-left: 18px; }
 /* From the fourth level down the card stops indenting. Focus opens the branch on a board of its own. */
 .kp-tn-list.is-card .kp-tn-list.is-deep { margin-left: 0; padding-left: 0; border-left: 0; }
-
-/* A column with no cards folds into a strip: name and count stay, the cards' room goes to the others. */
-.kp-hb-head > .is-folded .kp-hb-colname { gap: 5px; font-size: 12px; }
-.kp-hb-head > .is-folded .kp-hb-colname b { display: none; }
-.kp-hb-cell.is-folded { min-height: 0; }
 
 /* The project chip only repeats the sidebar, so it gives way when the bar is tight. */
 /* Narrow: the search takes what is left of the row, never a fixed width. */
