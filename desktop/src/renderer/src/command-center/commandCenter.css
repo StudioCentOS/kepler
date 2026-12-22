@@ -705,10 +705,20 @@
   gap: 16px;
 }
 
+/* The two stack when their own space is small: an open side panel leaves little in a wide window. */
 .cc-grid-main-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
+}
+
+.cc-grid-main-side > * {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.cc-grid-main-side > :first-child:not(:last-child) {
+  flex: 1.45 1 420px;
 }
 
 .cc-cloud-grid {
@@ -729,8 +739,7 @@
 }
 
 @media (max-width: 1023px) {
-  .cc-grid-2,
-  .cc-grid-main-side {
+  .cc-grid-2 {
     grid-template-columns: 1fr;
   }
 }
