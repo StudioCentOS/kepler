@@ -1965,15 +1965,16 @@ mod tests {
                 .expect("swarm runs");
             let worker = &report.tasks[0];
             assert_eq!(worker.succeeded(), accepted, "{check}: {worker:?}");
+            // The copy of an accepted task is gone by now, the one of a refused task stays.
             if let TaskOutcome::Failed(reason) = &worker.outcome {
                 assert!(reason.contains("does not check the work"), "{reason}");
+                let path = worker.worktree_path.as_ref().expect("worktree");
+                assert_eq!(
+                    std::fs::read_to_string(path.join("calc.py")).expect("read"),
+                    "x = 2 * 3\n",
+                    "the work is put back"
+                );
             }
-            let path = worker.worktree_path.as_ref().expect("worktree");
-            assert_eq!(
-                std::fs::read_to_string(path.join("calc.py")).expect("read"),
-                "x = 2 * 3\n",
-                "the work is put back"
-            );
             teardown(&repo, &root);
         }
     }
