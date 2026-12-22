@@ -74,6 +74,8 @@ import {
   type LeftNavGroupKey,
   type RightSidebarTab,
   type WorkspaceLayoutPrefs,
+  isTerminalOpen,
+  withTerminalOpen,
 } from '../workspaceLayout';
 import type {
   InstalledMcpServer,
@@ -409,7 +411,7 @@ export function MissionControlView({
   const rightOpen = layoutPrefs.rightOpen;
   const inspectorWidth = layoutPrefs.rightWidth;
   const rightTab = layoutPrefs.rightTab;
-  const terminalOpen = layoutPrefs.terminalOpen;
+  const terminalOpen = isTerminalOpen(layoutPrefs);
   const terminalHeight = layoutPrefs.terminalHeight;
 
   const setSidebarOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
@@ -446,10 +448,7 @@ export function MissionControlView({
     setPanelViewRevision((v) => v + 1);
   }, []);
   const setTerminalOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setLayoutPrefs((prev) => ({
-      ...prev,
-      terminalOpen: typeof next === 'function' ? next(prev.terminalOpen) : next,
-    }));
+    setLayoutPrefs((prev) => withTerminalOpen(prev, typeof next === 'function' ? next(isTerminalOpen(prev)) : next));
   }, []);
   const setTerminalHeight = useCallback((next: number | ((prev: number) => number)) => {
     setLayoutPrefs((prev) => ({

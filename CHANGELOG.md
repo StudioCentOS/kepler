@@ -8,6 +8,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- More than one terminal in a project, each named after the program in it; each project keeps its terminal panel open or closed.
 - One limit of agents for the machine, over all the projects: `KEPLER_MAX_AGENTS`, three by default. Answers in chat, workers, reviews and agents opened in a terminal count; the others wait in a line shown in the sidebar and in the chat.
 - Each agent and each terminal runs in a systemd unit of its own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB), where a user's systemd is there.
 - "Why" on an answer of the Orchestrator: the Brain notes and lessons it read, the blocks of its instructions with their size, and how many earlier messages it saw. Titles of the owner's private notes are counted, never shown.

@@ -29,7 +29,7 @@ vi.mock('../apiClient', () => {
         return { ok: true, session: { id, cwdLabel: projectId, mode: 'pty', createdAt: '' } };
       }),
       listWebPtySessions: vi.fn(async () => ({
-        sessions: [...server.alive].map((id) => ({ id, cwdLabel: id, projectId: id.split('-')[0], running: true, createdAt: '2026-01-01T10:00:00Z' })),
+        sessions: [...server.alive].map((id) => ({ id, cwdLabel: id, projectId: id.split('-')[0], running: true, program: 'sleep', createdAt: '2026-01-01T10:00:00Z' })),
       })),
       resizeWebPtySession: vi.fn(async (id: string) => {
         if (!server.alive.has(id)) throw new ApiError(404, 'gone');
@@ -45,6 +45,7 @@ vi.mock('../apiClient', () => {
   };
 });
 import { LiveWebTerminal } from './LiveWebTerminal';
+import { DEFAULT_LAYOUT_PREFS, isTerminalOpen, parseLayoutPrefs, serializeLayoutPrefs, withTerminalOpen, type WorkspaceLayoutPrefs } from '../workspaceLayout';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -100,8 +101,34 @@ it('says which terminals are open, and where, when there is no place left', asyn
   await look('beta');
   await look('gamma');
   expect([...server.alive]).toEqual(['alpha-1', 'beta-2']);
-  expect(host.querySelector('[aria-label="Open terminals"]')?.textContent).toMatch(/Alpha.*program running.*Beta/);
+  expect(host.querySelector('[aria-label="Open terminals"]')?.textContent).toMatch(/Alpha.*sleep running.*Beta/);
   await press('End the terminal of Beta');
   expect([...server.alive]).toEqual(['alpha-1', 'gamma-3']);
   expect(host.querySelector('[aria-label="Open terminals"]')).toBeNull();
+});
+
+it('keeps more than one terminal in a project, named after what runs in them', async () => {
+  await look('alpha');
+  await look('beta');
+  await look('alpha');
+  await press('New terminal');
+  expect([...server.alive]).toEqual(['alpha-1', 'beta-2', 'alpha-3']);
+  const tabs = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Terminals of this project"] [aria-pressed]')];
+  expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('aria-pressed')])).toEqual([['1 sleep', 'false'], ['2 sleep', 'true']]);
+  await act(async () => tabs[0]!.click());
+  expect([...server.looking]).toEqual(['alpha-1']);
+  // Ending one shows the other instead of opening a new one.
+  await press('End terminal');
+  await look('beta');
+  await look('alpha');
+  expect([...server.looking]).toEqual(['alpha-3']);
+  expect(server.made).toBe(3);
+});
+
+it('keeps the panel open or closed for each project', () => {
+  const at = (prefs: WorkspaceLayoutPrefs, focusedProjectId: string): WorkspaceLayoutPrefs => parseLayoutPrefs(serializeLayoutPrefs({ ...prefs, focusedProjectId }));
+  const alpha = withTerminalOpen(at(DEFAULT_LAYOUT_PREFS, 'alpha'), true);
+  const beta = at(alpha, 'beta');
+  expect([isTerminalOpen(alpha), isTerminalOpen(beta), isTerminalOpen(at(beta, 'alpha'))]).toEqual([true, false, true]);
+  expect(isTerminalOpen(at(withTerminalOpen(beta, true), 'alpha'))).toBe(true);
 });

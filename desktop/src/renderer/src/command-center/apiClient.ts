@@ -155,7 +155,7 @@ export interface AgentPlace {
 }
 export interface AgentPlacesView { limit: number; busy: number; working: AgentPlace[]; waiting: AgentPlace[] }
 
-export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; createdAt: string }
+export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; program?: string; createdAt: string }
 
 export class ApiError extends Error {
   readonly status: number;

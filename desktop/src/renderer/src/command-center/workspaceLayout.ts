@@ -23,7 +23,10 @@ export interface WorkspaceLayoutPrefs {
   rightOpen: boolean;
   rightWidth: number;
   rightTab: RightSidebarTab;
+  /** Whether the terminal panel is open where no project is chosen. */
   terminalOpen: boolean;
+  /** The projects whose terminal panel is open: each keeps its own. */
+  terminalProjects?: string[];
   terminalHeight: number;
   collapsedGroups: Record<LeftNavGroupKey, boolean>;
   focusedProjectId: string | null;
@@ -132,6 +135,7 @@ export function parseLayoutPrefs(raw: string | null | undefined): WorkspaceLayou
       rightWidth: typeof parsed.rightWidth === 'number' ? clampRightWidth(parsed.rightWidth) : DEFAULT_LAYOUT_PREFS.rightWidth,
       rightTab: isRightTab(parsed.rightTab) ? parsed.rightTab : DEFAULT_LAYOUT_PREFS.rightTab,
       terminalOpen: typeof parsed.terminalOpen === 'boolean' ? parsed.terminalOpen : DEFAULT_LAYOUT_PREFS.terminalOpen,
+      terminalProjects: Array.isArray(parsed.terminalProjects) ? parsed.terminalProjects.filter((id) => typeof id === 'string') : [],
       terminalHeight:
         typeof parsed.terminalHeight === 'number'
           ? clampTerminalHeight(parsed.terminalHeight)
@@ -159,6 +163,7 @@ export function serializeLayoutPrefs(prefs: WorkspaceLayoutPrefs): string {
     rightWidth: clampRightWidth(prefs.rightWidth),
     rightTab: prefs.rightTab,
     terminalOpen: prefs.terminalOpen,
+    terminalProjects: prefs.terminalProjects,
     terminalHeight: clampTerminalHeight(prefs.terminalHeight),
     collapsedGroups: prefs.collapsedGroups,
     focusedProjectId: prefs.focusedProjectId,
@@ -167,6 +172,18 @@ export function serializeLayoutPrefs(prefs: WorkspaceLayoutPrefs): string {
     effort: prefs.effort,
     cliId: prefs.cliId,
   });
+}
+
+export function isTerminalOpen(prefs: WorkspaceLayoutPrefs): boolean {
+  return prefs.focusedProjectId ? Boolean(prefs.terminalProjects?.includes(prefs.focusedProjectId)) : prefs.terminalOpen;
+}
+
+/** Opens or closes the terminal panel of the chosen project only. */
+export function withTerminalOpen(prefs: WorkspaceLayoutPrefs, open: boolean): WorkspaceLayoutPrefs {
+  const project = prefs.focusedProjectId;
+  if (!project) return { ...prefs, terminalOpen: open };
+  const others = (prefs.terminalProjects ?? []).filter((id) => id !== project);
+  return { ...prefs, terminalProjects: open ? [...others, project] : others };
 }
 
 export function toggleNavGroup(

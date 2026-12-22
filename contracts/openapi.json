@@ -39052,6 +39052,13 @@
           "mode": {
             "type": "string"
           },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of that program."
+          },
           "projectId": {
             "type": [
               "string",

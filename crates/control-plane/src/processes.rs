@@ -74,6 +74,20 @@ impl Processes {
             })
     }
 
+    /// The name of what runs in the shell `pid`: the agent if there is one, else the first program.
+    pub fn program_in(&self, pid: u32) -> Option<String> {
+        if let Some(agent) = self.agent_in(pid) {
+            return Some(agent.to_string());
+        }
+        let below = self.below(pid)?;
+        let table = self.0.as_ref()?;
+        table
+            .iter()
+            .filter(|process| below.contains(&process.pid))
+            .find(|process| !SHELLS.contains(&process.name.as_str()))
+            .map(|process| process.name.clone())
+    }
+
     /// Whether the shell `pid` has a program in it, in the foreground or not, or was replaced by one.
     /// Where the system cannot be read the answer is yes: nothing is ended on a guess.
     pub fn shell_is_busy(&self, pid: u32) -> bool {
@@ -249,12 +263,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(500));
         let table = Processes::read();
         let found = (table.agent_in(agent.id()), table.agent_in(plain.id()));
+        let names = (table.program_in(agent.id()), table.program_in(plain.id()));
         for child in [&mut agent, &mut plain] {
             drop(ProcessTree::new(Some(child.id())));
             let _ = child.wait();
         }
         let _ = std::fs::remove_dir_all(&folder);
         assert_eq!(found, (Some("gemini"), None));
+        assert_eq!(names, (Some("gemini".into()), Some("sleep".into())));
     }
 
     #[test]

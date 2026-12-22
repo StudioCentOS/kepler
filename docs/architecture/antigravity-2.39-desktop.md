@@ -340,15 +340,15 @@ Only behaviour is described here: no code is taken from it.
 | A terminal with a program in it is closed | The tab goes without a question and the program was still alive seconds later | "Hide" leaves it running and reachable, "End" stops it | ahead |
 | The app is closed and opened again | The programs go on alone; the terminal is not found again | The server is a separate process: closing the window changes nothing. When the server stops, programs end with it | ahead |
 | Seeing from the sidebar where work goes on | A project with only a terminal at work is not in the sidebar | Each project shows working, waiting for you or idle, and the agents in line are listed | ahead |
-| More than one terminal in a project | Tabs, with a button for a new one | One terminal for each project in the panel | **behind** |
-| Knowing what runs in a terminal | The tab takes the name of the program | The folder name | **behind** |
-| The side panel when the project changes | Each project remembers whether it was open | One state for all the projects | **behind** |
+| More than one terminal in a project | Tabs, with a button for a new one | The same, since this comparison | was behind |
+| Knowing what runs in a terminal | The tab takes the name of the program | The same, since this comparison | was behind |
+| The side panel when the project changes | Each project remembers whether it was open | The same for the terminal panel, since this comparison | was behind |
 
 Not tried there: how many terminals it allows, and what it does with many agents together. Its method list
 names one stream of updates for all the projects (`ProjectUpdatesStream`) and a list of background tasks
 (`ListBackgroundTasks`); how they behave was not seen.
 
-The three rows where Kepler is behind are acceptance points 11 to 13 of
+The three rows where Kepler was behind are acceptance points 11 to 13 of
 [decision 0030](../decisions/0030-many-projects-at-once.md).
 
 ## Declared unknowns

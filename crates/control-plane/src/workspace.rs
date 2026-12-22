@@ -2096,6 +2096,9 @@ pub struct PtyInfo {
     pub project_id: Option<Uuid>,
     /// Whether a program runs in it now. Such a terminal ends only when its owner asks.
     pub running: bool,
+    /// The name of that program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -2168,6 +2171,11 @@ impl ManagedPty {
             closed: self.is_closed(),
             project_id: self.project_id,
             running: self.is_running(processes),
+            program: self
+                .terminal
+                .pid()
+                .filter(|_| !self.is_closed())
+                .and_then(|pid| processes.program_in(pid)),
         }
     }
 }

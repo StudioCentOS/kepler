@@ -46,9 +46,9 @@ it.
 | 8 | A request to the orchestrator about two projects reaches both leads | by hand |
 | 9 | What needs a person from every project is in one list | by hand |
 | 10 | A whole day of real work on three projects together loses nothing | the day's record |
-| 11 | A project can have more than one terminal, each reachable from the panel | a test of the panel, and by hand |
-| 12 | A terminal is named after the program running in it | a test of the list, and by hand |
-| 13 | Each project remembers whether its terminal panel is open | a test of the view, and by hand |
+| 11 | A project can have more than one terminal, each reachable from the panel | `keeps more than one terminal in a project`, and by hand |
+| 12 | A terminal is named after the program running in it | `an_agent_in_a_shell_is_told_from_an_ordinary_command`, and by hand |
+| 13 | Each project remembers whether its terminal panel is open | `keeps the panel open or closed for each project`, and by hand |
 
 ## Consequences
 
