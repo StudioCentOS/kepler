@@ -211,6 +211,23 @@ pub fn routed_worker_chain<R: Rng + ?Sized>(
     worker_chain(&ordered.join(","))
 }
 
+/// Puts `lead` in front of the chain. The configured models stay behind it as fallbacks; a model of
+/// another runtime cannot lead, because one launch has one command.
+fn led_by(mut launch: AgentLaunch, lead: Option<&str>) -> AgentLaunch {
+    let Some(lead) = lead
+        .and_then(|raw| single_launch(raw).ok())
+        .filter(|lead| lead.runtime == launch.runtime && lead.model.is_some())
+    else {
+        return launch;
+    };
+    let configured = launch.model.take().into_iter().chain(launch.fallbacks);
+    launch.fallbacks = configured
+        .filter(|model| Some(model) != lead.model.as_ref())
+        .collect();
+    launch.model = lead.model;
+    launch
+}
+
 /// The launch of a registered agent: runtime, command, args, env and model come from the pool row,
 /// not from the order's `model:` string. That is what makes the registry drive the work.
 pub fn launch_for_registration(registration: &AgentRegistration) -> AgentLaunch {
@@ -547,7 +564,8 @@ pub async fn dispatch_run(
                 routed_worker_chain(Some(configured), &records, &mut rng)
                     .map_err(ApiError::validation)?
             };
-            routed_by_role.insert(role, launch);
+            let chosen = crate::teamswarm::choose_model(&order.kind, &order.files).await;
+            routed_by_role.insert(role, led_by(launch, chosen.as_deref()));
         }
     }
 
@@ -1524,6 +1542,19 @@ async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_chosen_model_leads_and_the_configured_ones_stay_behind_it() {
+        let chain = || worker_chain("opencode/a/one,opencode/b/two").expect("chain");
+        let led = led_by(chain(), Some("opencode/b/two"));
+        assert_eq!(led.model.as_deref(), Some("b/two"));
+        assert_eq!(led.fallbacks, ["a/one"]);
+        let led = led_by(chain(), Some("opencode/c/three"));
+        assert_eq!(led.model.as_deref(), Some("c/three"));
+        assert_eq!(led.fallbacks, ["a/one", "b/two"]);
+        assert_eq!(led_by(chain(), None), chain());
+        assert_eq!(led_by(chain(), Some("claude/opus")), chain());
+    }
+
     #[test]
     fn a_roster_agent_without_a_model_keeps_the_one_the_order_resolved() {
         let registered = launch_for_model("opencode/x/y").expect("launch");

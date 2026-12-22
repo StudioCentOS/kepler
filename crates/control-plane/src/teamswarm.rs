@@ -5,6 +5,9 @@
 //! and size and handed on. Nothing is written back, and nothing the tool prints reaches a client
 //! unless it parsed as one JSON object.
 //!
+//! With `KEPLER_TEAMSWARM_CHOOSES=1` it also picks the model of an order that says `model: auto`: it
+//! probes the free models and knows which ones answer today, a fixed setting does not.
+//!
 //! The board belongs to the machine, not to an organization, so it is shown to one organization:
 //! the one named by `KEPLER_TEAMSWARM_ORG`, or else the first one that was claimed on the server.
 
@@ -32,6 +35,17 @@ const RUN_LIMIT: Duration = Duration::from_secs(10);
 const KEEP: Duration = Duration::from_secs(3);
 /// More than this is not a noticeboard.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// The kind of an order in the words TeamSwarm measures models with.
+fn measured_as(kind: &str) -> &'static str {
+    match kind.trim() {
+        "agent" => "agente",
+        "report" => "testo",
+        "3d" => "3d",
+        _ => "file",
+    }
+}
+
 /// What the tool gets from the server's environment. Database and secret variables stay behind.
 const PASSED_ENV: [&str; 10] = [
     "PATH",
@@ -191,6 +205,62 @@ pub async fn run_state(
     project: Option<&str>,
     limit: Duration,
 ) -> Result<Value, &'static str> {
+    let mut args = vec!["--stato-json"];
+    if let Some(name) = project {
+        args.extend(["--progetto", name]);
+    }
+    let bytes = run_tool(command, &args, limit).await?;
+    let mut value: Value =
+        serde_json::from_slice(&bytes).map_err(|_| "TeamSwarm did not print JSON.")?;
+    if !value.is_object() || value.get("errore").is_some() {
+        return Err("TeamSwarm reported a problem.");
+    }
+    remove_key(&mut value, "percorso");
+    Ok(value)
+}
+
+/// The free model TeamSwarm would give this work now, as an OpenCode launch names it. `None` when it
+/// is not asked to choose, when no free model answers, or when it fails: the caller keeps its own.
+pub async fn choose_model(kind: &str, files: &[String]) -> Option<String> {
+    if std::env::var("KEPLER_TEAMSWARM_CHOOSES").as_deref() != Ok("1") {
+        return None;
+    }
+    let command = std::env::var_os("KEPLER_TEAMSWARM_CMD").filter(|path| !path.is_empty())?;
+    match pick(Path::new(&command), kind, files, RUN_LIMIT).await {
+        Ok(model) => Some(model),
+        Err(reason) => {
+            tracing::info!(reason, "TeamSwarm chose no model; the configured ones stay");
+            None
+        }
+    }
+}
+
+async fn pick(
+    command: &Path,
+    kind: &str,
+    files: &[String],
+    limit: Duration,
+) -> Result<String, &'static str> {
+    let mut args = vec!["--scegli", measured_as(kind)];
+    // A path is data: one that looks like an option is left out.
+    args.extend(
+        files
+            .iter()
+            .map(String::as_str)
+            .filter(|file| !file.starts_with('-'))
+            .take(20),
+    );
+    let bytes = run_tool(command, &args, limit).await?;
+    let model = std::str::from_utf8(&bytes).unwrap_or_default().trim();
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._:-".contains(c);
+    if !model.contains('/') || model.starts_with('-') || !model.chars().all(plain) {
+        return Err("TeamSwarm did not name a model.");
+    }
+    Ok(format!("opencode/{model}"))
+}
+
+/// Runs the tool and returns what it prints. It must exit 0 within `limit`.
+async fn run_tool(command: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, &'static str> {
     let mut process = if command.extension().is_some_and(|ext| ext == "mjs") {
         let mut node = Command::new("node");
         node.arg(command);
@@ -198,10 +268,7 @@ pub async fn run_state(
     } else {
         Command::new(command)
     };
-    process.arg("--stato-json");
-    if let Some(name) = project {
-        process.arg("--progetto").arg(name);
-    }
+    process.args(args);
     process.env_clear();
     for key in PASSED_ENV {
         if let Some(value) = std::env::var_os(key) {
@@ -250,17 +317,9 @@ pub async fn run_state(
         }
         Ok(bytes)
     };
-    let bytes = tokio::time::timeout(limit, read)
+    tokio::time::timeout(limit, read)
         .await
-        .map_err(|_| "TeamSwarm did not answer in time.")??;
-
-    let mut value: Value =
-        serde_json::from_slice(&bytes).map_err(|_| "TeamSwarm did not print JSON.")?;
-    if !value.is_object() || value.get("errore").is_some() {
-        return Err("TeamSwarm reported a problem.");
-    }
-    remove_key(&mut value, "percorso");
-    Ok(value)
+        .map_err(|_| "TeamSwarm did not answer in time.")?
 }
 
 /// The panel has no use for where a worktree sits on the host, and a client should not learn it.
@@ -307,6 +366,28 @@ mod tests {
         assert_eq!(value["progetto"], "demo");
         assert_eq!(value["worktrees"][0]["ramo"], "a");
         assert!(value["worktrees"][0].get("percorso").is_none());
+    }
+
+    #[tokio::test]
+    async fn names_the_model_of_an_order_or_nothing() {
+        let files = ["src/a.rs".to_string(), "--applica".to_string()];
+        let echo = script(
+            "pick",
+            r#"[ "$*" = "--scegli file src/a.rs" ] && echo prov/some-model:free"#,
+        );
+        assert_eq!(
+            pick(&echo, "file", &files, RUN_LIMIT).await.as_deref(),
+            Ok("opencode/prov/some-model:free")
+        );
+        let none = script("none", "echo no free model >&2; exit 1");
+        assert!(pick(&none, "file", &files, RUN_LIMIT).await.is_err());
+        for words in ["echo 'two words/x'", "echo nomodel", "echo -- -m/x", "true"] {
+            let odd = script("odd", words);
+            assert!(
+                pick(&odd, "file", &files, RUN_LIMIT).await.is_err(),
+                "{words}"
+            );
+        }
     }
 
     #[tokio::test]
