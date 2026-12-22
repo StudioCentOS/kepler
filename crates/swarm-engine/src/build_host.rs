@@ -110,7 +110,8 @@ exit 1
 pub(crate) fn no_compiler(folder: &Path) -> std::io::Result<PathBuf> {
     let place = folder.join("no-rustc");
     if !place.is_file() {
-        let aside = folder.join(format!("no-rustc-{}", uuid::Uuid::new_v4()));
+        let me = std::thread::current().id();
+        let aside = folder.join(format!("no-rustc-{}-{me:?}", std::process::id()));
         std::fs::write(&aside, NO_COMPILER)?;
         std::fs::set_permissions(&aside, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(&aside, &place)?;
