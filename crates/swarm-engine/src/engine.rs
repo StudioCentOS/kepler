@@ -1612,7 +1612,15 @@ mod tests {
     #[test]
     fn the_sandbox_hides_the_host_and_keeps_the_worktree_writable() {
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {
@@ -1653,7 +1661,15 @@ mod tests {
         );
 
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {
@@ -1688,7 +1704,15 @@ mod tests {
     #[test]
     fn a_check_cannot_redirect_git_or_read_a_registry_token() {
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {

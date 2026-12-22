@@ -71,6 +71,8 @@ timeout -k 10 "$1" nice bwrap --unshare-all --die-with-parent --new-session --cl
   --ro-bind /usr /usr \
   --ro-bind-try /bin /bin --ro-bind-try /sbin /sbin --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
   --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
+  --ro-bind-try /etc/ssl/certs /etc/ssl/certs --ro-bind-try /etc/ssl/cert.pem /etc/ssl/cert.pem \
+  --ro-bind-try /etc/ca-certificates /etc/ca-certificates \
   --proc /proc --dev /dev --tmpfs /tmp --dir /build/home \
   --ro-bind-try "$rustup_home" /build/rustup \
   --ro-bind-try "$cargo_home/bin" /build/cargo/bin \
@@ -210,9 +212,17 @@ mod tests {
     /// The far home is another one, and the Rust tools are those of this machine.
     const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\n[ \"${2#*@}\" = builder ] || exit 9\ncd /\nexport CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}\nHOME=$FAR exec sh -c \"$3\"\n";
 
-    /// Containers without user namespaces cannot run `bwrap`. `KEPLER_TEST_BWRAP=1` says that this machine can.
+    /// Containers without user namespaces cannot run `bwrap`, and inside this sandbox there is no `/home` to hide. `KEPLER_TEST_BWRAP=1` says that this machine can.
     fn has_sandbox() -> bool {
-        let probe = ["--unshare-all", "--ro-bind", "/", "/", "true"];
+        let probe = [
+            "--unshare-all",
+            "--ro-bind",
+            "/",
+            "/",
+            "--tmpfs",
+            "/home",
+            "true",
+        ];
         let works = Command::new("bwrap").args(probe).output();
         let works = works.is_ok_and(|done| done.status.success());
         assert!(
@@ -239,6 +249,15 @@ mod tests {
         let said = String::from_utf8_lossy(&done.stdout);
         assert!(done.status.success(), "{done:?}");
         assert_eq!(said, "/build/source\n/build/target\nnewold");
+
+        // A client of HTTPS is built from the public certificates. The private keys beside them stay out.
+        if Path::new("/etc/ssl/certs").exists() {
+            let seen = check(
+                &folder,
+                "test -d /etc/ssl/certs && test ! -e /etc/ssl/private",
+            );
+            assert!(seen.status.success(), "{seen:?}");
+        }
 
         // What a check left in the source is not in the next one, the target is, and its exit code comes back.
         assert!(check(&folder, "touch left.rs").status.success());

@@ -25,6 +25,8 @@ use uuid::Uuid;
 
 const DEFAULT_OUTPUT_CAPTURE_BYTES: usize = 8 * 1024 * 1024; // 8 MiB hard cap
 const BROADCAST_CAPACITY: usize = 256;
+/// How long a program in a terminal has to end by itself once it is hung up.
+const HANGUP_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Error)]
 pub enum TerminalError {
@@ -359,6 +361,7 @@ impl TerminalSession {
                     .map_err(|err| TerminalError::WriteFailed(err.to_string()))?;
                 if let Some(mut handle) = guard.take() {
                     let _ = handle.kill();
+                    tokio::spawn(end_if_still_alive(self.clone()));
                 }
             }
             SessionControl::Pipe { kill_tx, .. } => {
@@ -565,6 +568,21 @@ fn spawn_pty_session(
     });
 
     Ok(session)
+}
+
+/// Closing a terminal only hangs it up, and a program can ignore that, or be a shell too young to have heard
+/// it. It would run on, unseen, with a thread waiting for it.
+async fn end_if_still_alive(session: TerminalSession) {
+    tokio::time::sleep(HANGUP_GRACE).await;
+    let Some(pid) = session.pid() else { return };
+    if session.inner.exit_code.read().await.is_none() {
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await;
+    }
 }
 
 async fn spawn_pipe_session(config: TerminalSpawnConfig) -> Result<TerminalSession, TerminalError> {
@@ -831,6 +849,41 @@ mod tests {
             sleep(Duration::from_millis(25)).await;
         }
         panic!("pipe session did not exit in time");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_program_that_ignores_the_hangup_ends_with_its_terminal() {
+        // It ends by itself after 20 seconds, so that a failure of this test does not hang.
+        let script = "trap '' HUP; echo up; for i in $(seq 20); do sleep 1; done";
+        let session = TerminalManager::new()
+            .spawn(TerminalSpawnConfig {
+                program: "sh".into(),
+                args: vec!["-c".into(), script.into()],
+                working_directory: None,
+                env: BTreeMap::new(),
+                inherit_env: true,
+                mode: TerminalMode::default(),
+                close_stdin: false,
+            })
+            .await
+            .expect("spawn");
+        for _ in 0..100 {
+            if session.read_history().contains("up") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(session.read_history().contains("up"));
+
+        session.terminate().await.expect("terminate");
+        for _ in 0..80 {
+            if session.snapshot().await.exit_code.is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the program outlived its terminal");
     }
 
     #[tokio::test]
