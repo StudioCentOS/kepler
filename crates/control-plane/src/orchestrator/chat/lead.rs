@@ -350,11 +350,11 @@ mod tests {
         let asked = "From the Orchestrator: Fix the login. Then tell me.\nMore";
         assert_eq!(title_from(asked).as_deref(), Some("Fix the login"));
         assert_eq!(
-            title_from("\n\nVersion 2.0 è pronta?").as_deref(),
-            Some("Version 2.0 è pronta?")
+            title_from("\n\nIs version 2.0 out?").as_deref(),
+            Some("Is version 2.0 out?")
         );
-        let long = title_from(&"parola ".repeat(40)).expect("title");
-        assert!(long.ends_with("parola...") && long.len() < 80, "{long}");
+        let long = title_from(&"word ".repeat(40)).expect("title");
+        assert!(long.ends_with("word...") && long.len() < 80, "{long}");
         let headed = "From the Orchestrator: RULES FOR ALL\n- One order per job. And more";
         assert_eq!(title_from(headed).as_deref(), Some("One order per job"));
         assert_eq!(title_from("FIX IT").as_deref(), Some("FIX IT"));
