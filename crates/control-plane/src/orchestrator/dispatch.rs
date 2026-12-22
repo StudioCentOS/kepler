@@ -19,7 +19,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::orders::Order;
+use super::orders::{changes_rust, compiles_rust, Order};
 use super::review::{parse_verdict, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict};
 use crate::agents::AgentRegistration;
 use crate::error::ApiError;
@@ -45,10 +45,10 @@ pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
             std::env::var("KEPLER_WORKER_MODEL").ok().as_deref(),
         )?);
     }
-    single_launch(raw)
+    worker_chain(raw)
 }
 
-/// `KEPLER_WORKER_MODEL` may list several models of one runtime, comma separated: when one stays
+/// `KEPLER_WORKER_MODEL` and `KEPLER_REVIEW_MODEL` may list several models of one runtime, comma separated: when one stays
 /// silent, the next one takes the task over.
 fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
     let mut entries = configured
@@ -60,7 +60,7 @@ fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
         let next = single_launch(entry)?;
         if next.runtime != launch.runtime {
             return Err(format!(
-                "KEPLER_WORKER_MODEL mixes runtimes: \"{entry}\" is not {}.",
+                "A list of models has one runtime: \"{entry}\" is not {}.",
                 launch.runtime
             ));
         }
@@ -284,6 +284,23 @@ fn other_than_writer(
         reviewer.fallbacks = candidates;
     }
     reviewer
+}
+
+/// How many reviewers are asked before a review without a verdict counts as failed.
+const MAX_REVIEWERS: usize = 3;
+
+/// One launch for each model that may review, in order. The review changes model by itself, because it
+/// must do so for more than silence: an answer without a verdict, a changed file, an error.
+fn reviewers_in_order(reviewer: &AgentLaunch) -> Vec<AgentLaunch> {
+    std::iter::once(reviewer.model.clone())
+        .chain(reviewer.fallbacks.iter().cloned().map(Some))
+        .take(MAX_REVIEWERS)
+        .map(|model| AgentLaunch {
+            model,
+            fallbacks: Vec::new(),
+            ..reviewer.clone()
+        })
+        .collect()
 }
 
 /// The readable name of a launch, recorded on the attempt and on the review row.
@@ -840,6 +857,8 @@ async fn run_workers(
     let mut spent_usd: Option<f64> = None;
     let mut copy = None;
     let mut unproven = 0;
+    // Rust that no compiler has read: it stays in its copy.
+    let mut uncompiled = false;
     // The copies that still hold work of this run.
     let mut kept: Vec<PathBuf> = Vec::new();
     let failed = match outcome {
@@ -876,6 +895,8 @@ async fn run_workers(
                 )
                 .await;
                 spent_usd = add_money(spent_usd, cost);
+                uncompiled |= changes_rust(&result.changed_files)
+                    && !compiles_rust(assignment.order.verify.as_deref().unwrap_or_default());
                 if done && result.unproven.is_some() {
                     unproven += 1;
                 }
@@ -913,6 +934,7 @@ async fn run_workers(
                 project_id,
                 Path::new(&root),
                 &copy,
+                uncompiled,
             )
             .await;
         }
@@ -921,8 +943,14 @@ async fn run_workers(
     finish_run(&state, run_id, failed, unproven, spent_usd).await;
 }
 
+const UNCOMPILED: &str =
+    "It changes Rust code and its check never ran the compiler. Give the order a \
+    `verify:` with `cargo check` or `cargo test`, or compile it and merge it by hand.";
+
 /// Puts the accepted work on the project's working branch, pushes it, and says in the run's thread
 /// where it is. Work that is still only on this machine is shown as not safe, there and in the alerts.
+/// `uncompiled` work does not even reach the branch, because the next push would take it along.
+#[allow(clippy::too_many_arguments)]
 async fn save_work(
     state: &AppState,
     run_id: Uuid,
@@ -930,11 +958,13 @@ async fn save_work(
     project_id: Uuid,
     root: &Path,
     copy: &Path,
+    uncompiled: bool,
 ) {
     // One at a time: two runs of a project share its folder.
     static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _saving = SAVING.lock().await;
     let saved = match crate::work_branch::chosen(&state.db, project_id).await {
+        Ok(_) if uncompiled => Err(UNCOMPILED.to_string()),
         Ok(chosen) => crate::workspace::save_on_working_branch(root, copy, chosen.as_deref())
             .await
             .map(|branch| (branch, chosen)),
@@ -1311,7 +1341,9 @@ struct ReviewOutcome {
     cost_usd: Option<f64>,
 }
 
-/// Runs the cold review on the worker's branch. Any failure to review is a `FAIL`, never a pass.
+/// Runs the cold review on the worker's branch. A reviewer that gives no verdict, or changes a file,
+/// is replaced by the next model, in a copy of its own. When nobody gives one it is a `FAIL`, never a
+/// pass.
 #[allow(clippy::too_many_arguments)]
 async fn run_review(
     state: &AppState,
@@ -1349,17 +1381,107 @@ async fn run_review(
         Err(error) => return failed_review(&name, format!("cannot read the diff: {error}")),
     };
 
-    let task = PlannedTask {
-        id: format!("review-{}", task_name(order)),
-        prompt: review_prompt(
+    let prompt = review_prompt(
+        order,
+        &result.changed_files,
+        &diff,
+        result.unproven.as_deref(),
+    );
+
+    let reviewers = reviewers_in_order(&reviewer_process);
+    let mut cost_usd = None;
+    let mut last = failed_review(&name, "no reviewer could be started");
+    for (index, launch) in reviewers.iter().enumerate() {
+        // The first keeps the plain name; a second copy with the same one would collide.
+        let id = match index {
+            0 => format!("review-{}", task_name(order)),
+            _ => format!("review-{}-{}", task_name(order), index + 1),
+        };
+        let asked = ask_reviewer(
+            state,
+            run_id,
+            organization,
+            project_id,
+            task_id,
             order,
-            &result.changed_files,
-            &diff,
-            result.unproven.as_deref(),
-        ),
+            repo,
+            worktrees,
+            branch,
+            &id,
+            &prompt,
+            launch,
+        )
+        .await;
+        let (mut review, answered) = match asked {
+            Ok(review) => (review, true),
+            Err(review) => (review, false),
+        };
+        cost_usd = add_money(cost_usd, review.cost_usd);
+        review.cost_usd = cost_usd;
+        if answered || run_is_stopped(state, run_id).await {
+            return review;
+        }
+        if let Some(next) = reviewers.get(index + 1) {
+            say_next_reviewer(state, run_id, &id, index, launch, next, &review).await;
+        }
+        last = review;
+    }
+    last
+}
+
+/// Says in the thread that another model takes the review, and why.
+async fn say_next_reviewer(
+    state: &AppState,
+    run_id: Uuid,
+    id: &str,
+    index: usize,
+    from: &AgentLaunch,
+    to: &AgentLaunch,
+    review: &ReviewOutcome,
+) {
+    let event = SwarmEvent::ModelDowngraded {
+        task_id: id.to_string(),
+        attempt: index as u32 + 2,
+        from: from.model.clone(),
+        to: to.model.clone().unwrap_or_default(),
+        reason: truncate_chars(&review.verdict.notes.join(" "), 200),
+    };
+    if let Ok(payload) = serde_json::to_value(&event) {
+        let _ = state
+            .swarm
+            .append_event(
+                run_id,
+                "swarm".to_string(),
+                "swarm_event".to_string(),
+                payload,
+            )
+            .await;
+    }
+}
+
+/// Asks one reviewer. `Ok` is a verdict, good or bad; `Err` is a review that did not happen.
+#[allow(clippy::too_many_arguments)]
+async fn ask_reviewer(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    task_id: Uuid,
+    order: &Order,
+    repo: &str,
+    worktrees: &Path,
+    branch: &str,
+    id: &str,
+    prompt: &str,
+    reviewer: &AgentLaunch,
+) -> Result<ReviewOutcome, ReviewOutcome> {
+    let name = reviewer_name(reviewer);
+    let task = PlannedTask {
+        id: id.to_string(),
+        prompt: prompt.to_string(),
         owned_paths: Vec::new(),
         depends_on: Vec::new(),
-        launch: Some(reviewer_process.clone()),
+        launch: Some(reviewer.clone()),
         verify: None,
         read_only: true,
     };
@@ -1378,7 +1500,7 @@ async fn run_review(
         SwarmConfig {
             max_parallel: 1,
             base_ref: branch.to_string(),
-            worker: reviewer_process,
+            worker: reviewer.clone(),
             verify_command: None,
             verify_sandbox: true,
             max_retries: 0,
@@ -1408,7 +1530,7 @@ async fn run_review(
     if run_is_stopped(state, run_id).await {
         state.run_engines.unregister(run_id, engine_token);
         drop(engine);
-        return failed_review(&name, "the run was stopped");
+        return Err(failed_review(&name, "the run was stopped"));
     }
     let forward = forward_swarm_events(state, run_id, engine.subscribe(), true);
 
@@ -1426,21 +1548,27 @@ async fn run_review(
                     None => review.worker_output.clone(),
                 };
                 match parse_verdict(&full_output) {
-                    Some(verdict) => ReviewOutcome {
+                    Some(verdict) => Ok(ReviewOutcome {
                         verdict,
                         reviewer: name,
                         cost_usd: review.cost_usd,
-                    },
-                    None => failed_review(
-                        &name,
-                        "the reviewer did not answer OK or FAIL, so the review cannot pass",
-                    ),
+                    }),
+                    None => Err(ReviewOutcome {
+                        cost_usd: review.cost_usd,
+                        ..failed_review(
+                            &name,
+                            "the reviewer did not answer OK or FAIL, so the review cannot pass",
+                        )
+                    }),
                 }
             }
-            Some(review) => failed_review(&name, summary_for(review)),
-            None => failed_review(&name, "the review engine returned no report"),
+            Some(review) => Err(ReviewOutcome {
+                cost_usd: review.cost_usd,
+                ..failed_review(&name, summary_for(review))
+            }),
+            None => Err(failed_review(&name, "the review engine returned no report")),
         },
-        Err(error) => failed_review(&name, error.to_string()),
+        Err(error) => Err(failed_review(&name, error.to_string())),
     };
     state.run_engines.unregister(run_id, engine_token);
     drop(engine);
@@ -2208,5 +2336,17 @@ mod tests {
 
         let untouched = other_than_writer(reviewer.clone(), &worker, &written[..1]);
         assert_eq!(untouched.model, reviewer.model);
+    }
+
+    #[test]
+    fn a_review_asks_three_models_at_most_one_at_a_time() {
+        let models = "opencode/a/one,opencode/b/two,opencode/c/three,opencode/d/four";
+        let asked = reviewers_in_order(&worker_chain(models).expect("chain"));
+        let names: Vec<_> = asked
+            .iter()
+            .filter_map(|one| one.model.as_deref())
+            .collect();
+        assert_eq!(names, ["a/one", "b/two", "c/three"]);
+        assert!(asked.iter().all(|one| one.fallbacks.is_empty()));
     }
 }

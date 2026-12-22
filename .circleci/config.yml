@@ -215,8 +215,8 @@ jobs:
           name: Stop ends an answer on the server
           command: cargo test -p kepler-control-plane --test chat_stop -- --nocapture
       - run:
-          name: Leads answer in their project and correct their orders
-          command: cargo test -p kepler-control-plane --test chat_leads --test chat_corrections -- --nocapture
+          name: Leads correct their orders, and a review goes on with another model
+          command: cargo test -p kepler-control-plane --test chat_leads --test chat_corrections --test review_retry -- --nocapture
       - cargo_cache_save
 
   # The Linux release, from a v* tag (docs/releasing.md). It replaces .github/workflows/release.yml while Actions is

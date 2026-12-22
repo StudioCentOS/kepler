@@ -569,6 +569,34 @@ fn backticked(text: &str) -> Vec<&str> {
 
 /// Whether `step` names `file` as a path of its own. `calc.py` is not named by `test_calc.py` or by
 /// `src/calc.py`: the characters around the match must not continue a path.
+/// Whether any of `files` is part of a Rust build.
+pub fn changes_rust(files: &[String]) -> bool {
+    files.iter().any(|file| {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        name.ends_with(".rs") || name == "Cargo.toml" || name == "Cargo.lock"
+    })
+}
+
+/// Whether `command` runs the Rust compiler. A check that compares or searches text stays green on
+/// code that does not build.
+pub fn compiles_rust(command: &str) -> bool {
+    command.split(['&', '|', ';', '\n', '(', ')']).any(|part| {
+        let mut words = part.split_whitespace().skip_while(|word| {
+            // `RUSTFLAGS=... cargo`, `nice cargo`: the program can come after these.
+            word.rsplit('/').next() != Some("cargo")
+        });
+        words.next().is_some()
+            && words
+                .find(|word| !word.starts_with(['+', '-']))
+                .is_some_and(|word| {
+                    matches!(
+                        word,
+                        "check" | "c" | "build" | "b" | "test" | "t" | "clippy" | "nextest"
+                    )
+                })
+    })
+}
+
 fn mentions_path(step: &str, file: &str) -> bool {
     let continues = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/');
     step.match_indices(file).any(|(start, _)| {
@@ -969,5 +997,27 @@ CHECK:
             .replace("`src/greet_test.rs`", "the test file");
         let violations = validate_order(&text).expect_err("no files");
         assert!(rules(&violations).contains(&"files"));
+    }
+
+    #[test]
+    fn a_check_that_never_calls_the_compiler_does_not_compile_rust() {
+        assert!(changes_rust(&["crates/a/src/lib.rs".to_string()]));
+        assert!(changes_rust(&["Cargo.toml".to_string()]));
+        assert!(!changes_rust(&["docs/rs.md".to_string()]));
+        for command in [
+            "cargo test",
+            "cd rust && CARGO_BUILD_JOBS=2 nice cargo +stable --locked check -p a",
+            "test -s a.rs; ~/.cargo/bin/cargo clippy",
+        ] {
+            assert!(compiles_rust(command), "{command}");
+        }
+        for command in [
+            "printf '%s' 'aa  src/lib.rs' | sha256sum -c -",
+            "grep -q cargo src/lib.rs && echo test",
+            "cargo fmt --check",
+            "cargo metadata --no-deps",
+        ] {
+            assert!(!compiles_rust(command), "{command}");
+        }
     }
 }

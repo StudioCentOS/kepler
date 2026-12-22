@@ -1,0 +1,206 @@
+//! A reviewer that changes a file or gives no verdict is replaced by the next model, and Rust that no
+//! compiler has read does not reach the working branch.
+//!
+//! Runs only with `KEPLER_TEST_DATABASE_URL`. It is its own test binary because it points the process
+//! at a stand-in for OpenCode.
+#![cfg(unix)]
+
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use kepler_control_plane::{api, state::AppState};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+/// The worker writes the file of its order. The first reviewer edits, the second one chats, the third
+/// answers.
+const OPENCODE: &str = r#"#!/bin/sh
+case "$*" in
+*'You are the reviewer'*)
+  case "$*" in
+  *'-m r/edits'*) echo mine > stray.txt; echo OK;;
+  *'-m r/chats'*) echo 'It looks fine to me.';;
+  *) echo OK;;
+  esac;;
+*src/a.rs*) mkdir -p src; echo '// done' > src/a.rs;;
+*) echo done > notes.txt;;
+esac
+"#;
+
+fn git(folder: &Path, args: &[&str]) -> String {
+    let done = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .expect("git");
+    assert!(done.status.success(), "{args:?}");
+    String::from_utf8_lossy(&done.stdout).trim().to_string()
+}
+
+fn program(path: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, script).expect("script");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("mode");
+}
+
+fn order(file: &str) -> String {
+    format!(
+        "---\nmodel: opencode/a/one\nkind: file\nfiles:\n- {file}\nverify: grep -q done {file}\n---\nGOAL: the file says done.\n1. Write `{file}`.\nCHECK:\n- The file says done."
+    )
+}
+
+struct Kepler {
+    state: AppState,
+    http: reqwest::Client,
+    url: String,
+    token: String,
+}
+
+impl Kepler {
+    async fn post(&self, path: &str, body: Value) -> Value {
+        let request = self.http.post(format!("{}{path}", self.url));
+        let request = request.bearer_auth(&self.token).json(&body);
+        let answer = request.send().await.expect("post");
+        let status = answer.status();
+        let text = answer.text().await.expect("body");
+        assert!(status.is_success(), "{path}: {status} {text}");
+        serde_json::from_str(&text).expect("json")
+    }
+
+    /// Runs one order to its end and gives back what the thread of the run says.
+    async fn run(&self, project: Uuid, file: &str) -> Vec<Value> {
+        let run = self
+            .state
+            .swarm
+            .create_run(project, "goal".into(), None)
+            .await
+            .expect("run");
+        let path = format!("/api/v1/runs/{}/dispatch", run.id);
+        self.post(&path, json!({ "orders": [order(file)] })).await;
+        for _ in 0..400 {
+            let events: Vec<Value> =
+                sqlx::query_scalar("SELECT payload FROM events WHERE run_id = $1 ORDER BY id")
+                    .bind(run.id)
+                    .fetch_all(&self.state.db)
+                    .await
+                    .expect("events");
+            let status: String = sqlx::query_scalar("SELECT status FROM runs WHERE id = $1")
+                .bind(run.id)
+                .fetch_one(&self.state.db)
+                .await
+                .expect("status");
+            if status == "done" || status == "failed" {
+                assert_eq!(status, "done", "{events:?}");
+                return events;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the run did not end");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
+    let Ok(database_url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+        return;
+    };
+    let folder = std::env::temp_dir().join(format!("kepler-review-{}", Uuid::new_v4()));
+    let (origin, work, bin) = (
+        folder.join("origin.git"),
+        folder.join("work"),
+        folder.join("bin"),
+    );
+    std::fs::create_dir_all(&work).expect("folder");
+    std::fs::create_dir_all(&bin).expect("folder");
+    git(
+        &folder,
+        &["init", "-q", "--bare", "-b", "dev", "origin.git"],
+    );
+    git(&work, &["init", "-q", "-b", "dev"]);
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "start"]);
+    let remote = origin.to_string_lossy().into_owned();
+    git(&work, &["remote", "add", "origin", &remote]);
+    git(&work, &["push", "-q", "origin", "dev"]);
+
+    program(&bin.join("opencode"), OPENCODE);
+    program(&bin.join("gitleaks"), "#!/bin/sh\nexit 0\n");
+    let path = std::env::var("PATH").expect("path");
+    std::env::set_var("PATH", format!("{}:{path}", bin.display()));
+    std::env::set_var(
+        "KEPLER_REVIEW_MODEL",
+        "opencode/r/edits,opencode/r/chats,opencode/r/clear",
+    );
+    std::env::set_var("KEPLER_VERIFY_SANDBOX", "off");
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    std::env::set_var("KEPLER_AGENT_COPY_ROOT", folder.join("copies"));
+    std::env::set_var("KEPLER_WORKTREE_ROOT", folder.join("worktrees"));
+
+    let state = AppState::new(&database_url).await.expect("database");
+    let router = api::router(state.clone()).with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+    let mut kepler = Kepler {
+        state,
+        http: reqwest::Client::new(),
+        url,
+        token: String::new(),
+    };
+    let account = json!({
+        "email": format!("review-{}@example.invalid", Uuid::new_v4()),
+        "password": "kepler-test-pass"
+    });
+    let account = kepler.post("/api/v1/auth/register", account).await;
+    kepler.token = account["token"].as_str().expect("token").to_string();
+    let made = kepler
+        .post("/api/v1/projects", json!({ "name": "Alpha" }))
+        .await;
+    let project = made["project"]["id"].as_str().or(made["id"].as_str());
+    let project: Uuid = project.expect("project").parse().expect("id");
+    sqlx::query(
+        "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
+         default_branch, url, local_path, sync_status) \
+         VALUES ($1::uuid, $2, 'local', 'local', 'review', $3, 'dev', $4, $5, 'synced')",
+    )
+    .bind(account["organization"]["id"].as_str().expect("id"))
+    .bind(project)
+    .bind(format!("local/{}", folder.display()))
+    .bind(format!("file://{}", work.display()))
+    .bind(work.to_string_lossy().to_string())
+    .execute(&kepler.state.db)
+    .await
+    .expect("repository");
+
+    let events = kepler.run(project, "notes.txt").await;
+    let changes: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event["type"] == "model_downgraded")
+        .map(|event| {
+            let name = |key: &str| event[key].as_str().expect("model");
+            (name("from"), name("to"))
+        })
+        .collect();
+    assert_eq!(changes, [("r/edits", "r/chats"), ("r/chats", "r/clear")]);
+    let review = events.iter().find(|event| event["verdict"].is_string());
+    let review = review.expect("review");
+    assert_eq!(review["reviewer"], "opencode/r/clear", "{review}");
+    assert_eq!(review["passed"], true, "{review}");
+    let pushed = git(&origin, &["rev-parse", "dev"]);
+    let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
+    assert_eq!(files, "notes.txt", "the file of the reviewer went nowhere");
+
+    let events = kepler.run(project, "src/a.rs").await;
+    let saved = events.iter().find(|event| event["saved"].is_boolean());
+    let saved = saved.expect("where the work is");
+    assert_eq!(saved["saved"], false, "{saved}");
+    let reason = saved["reason"].as_str().expect("reason");
+    assert!(reason.contains("never ran the compiler"), "{saved}");
+    assert_eq!(git(&origin, &["rev-parse", "dev"]), pushed);
+    assert_eq!(git(&work, &["rev-parse", "dev"]), pushed);
+
+    let _ = std::fs::remove_dir_all(&folder);
+}
