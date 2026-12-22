@@ -157,7 +157,24 @@ module.exports = {
     fileAssociations: markdown,
     publish: null,
   },
-  deb: { artifactName: 'kepler_${version}_${arch}.${ext}' },
+  deb: {
+    artifactName: 'kepler_${version}_${arch}.${ext}',
+    // This list replaces electron-builder's own, which leaves out ALSA and GBM: Electron links both, and
+    // without them the installed app does not start. Debian 13 and Ubuntu 24.04 renamed the package.
+    depends: [
+      'libgtk-3-0',
+      'libnotify4',
+      'libnss3',
+      'libxss1',
+      'libxtst6',
+      'xdg-utils',
+      'libatspi2.0-0',
+      'libuuid1',
+      'libsecret-1-0',
+      'libgbm1',
+      'libasound2t64 | libasound2',
+    ],
+  },
   rpm: { artifactName: 'kepler-${version}.${arch}.${ext}' },
   appImage: {
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',

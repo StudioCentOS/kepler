@@ -269,6 +269,9 @@ jobs:
             (cd "$work/deb" && ar p "$OLDPWD/$deb" "$(ar t "$OLDPWD/$deb" | grep '^data.tar')" > data.tar && tar -xf data.tar)
             test ! -e "$work/deb/opt/Kepler/resources/app-update.yml"
             test -s "$work/deb/opt/Kepler/resources/licenses/LICENSE"
+            # Electron links ALSA and GBM: a deb that does not ask for them installs and never starts.
+            (cd "$work" && ar p "$OLDPWD/$deb" "$(ar t "$OLDPWD/$deb" | grep '^control.tar')" > control.tar && tar -xf control.tar ./control)
+            grep '^Depends:.*libgbm1' "$work/control" | grep libasound2
             ls -l "$appimage" "$deb"
       - run:
           name: Checksums and SBOM
