@@ -514,7 +514,7 @@ export function groupMissionsByWorkspace(
       kind: 'workflow',
       title: wf.title,
       status: wf.currentStage,
-      subtitle: `${wf.stageHistory.length} steps`,
+      subtitle: `${wf.stageHistory.length} ${wf.stageHistory.length === 1 ? 'step' : 'steps'}`,
       timestamp: wf.updatedAt || wf.createdAt,
       repositoryId: wf.repositoryId,
     };

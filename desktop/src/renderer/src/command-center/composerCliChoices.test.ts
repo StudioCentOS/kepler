@@ -73,6 +73,24 @@ describe('composer CLI choices', () => {
       'Gemini CLI is not installed on this machine. Install the gemini binary to use it.',
     );
   });
+
+  it('says "1 model" for one model and keeps two models plural', () => {
+    const one = cli({
+      id: 'claude-code',
+      name: 'Claude Code',
+      binaryInstalledLocally: true,
+      models: ['sonnet'],
+    });
+    const two = cli({
+      id: 'claude-code',
+      name: 'Claude Code',
+      binaryInstalledLocally: true,
+      models: ['sonnet', 'opus'],
+    });
+
+    expect(cliStateLabel(one)).toMatch(/ 1 model$/);
+    expect(cliStateLabel(two)).toMatch(/ 2 models$/);
+  });
 });
 
 describe('chat model encoding', () => {

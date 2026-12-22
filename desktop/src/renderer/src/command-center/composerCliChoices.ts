@@ -28,7 +28,7 @@ export function cliStateLabel(cli: HerdrCliProfile): string {
   const version = cli.localVersion ? ` ${cli.localVersion}` : '';
   const models =
     (cli.models?.length ?? 0) > 0
-      ? `${cli.models?.length} models`
+      ? `${cli.models?.length} ${cli.models?.length === 1 ? 'model' : 'models'}`
       : cli.modelsOpen
         ? 'open model list'
         : 'own model picker';
