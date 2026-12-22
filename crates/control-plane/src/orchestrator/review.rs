@@ -74,7 +74,13 @@ pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
 }
 
 /// The reviewer receives the goal, the perimeter, the files the worker changed and the diff.
-pub fn review_prompt(order: &Order, changed: &[String], diff: &str) -> String {
+/// `unproven` is why the check says nothing about the work, when Kepler found that out by itself.
+pub fn review_prompt(
+    order: &Order,
+    changed: &[String],
+    diff: &str,
+    unproven: Option<&str>,
+) -> String {
     let mut out = String::from(
         "You are the reviewer. You may read files and run read-only commands. \
          Do not edit, create or delete a single file.\n\n",
@@ -97,11 +103,20 @@ pub fn review_prompt(order: &Order, changed: &[String], diff: &str) -> String {
     out.push_str(
         "Answer with `SCORE: <1-10>` and one summary line: `OK` when the change is ready, or one \
          `FAIL <file>:<line> <why>` line for every defect you can prove. A score below 9 is a \
-         failure; judge only what the diff shows.\n\
-         A check that cannot fail is a defect. When the diff adds or changes a test, follow what the \
-         command below really executes: a test function nobody calls, or a file that only defines \
-         tests when it is run as a script, checks nothing.\n",
+         failure; judge only what the diff shows.\n",
     );
+    out.push_str(&match unproven {
+        // The owner sees the mark, so the weak check is not a second reason to refuse the work.
+        Some(reason) => format!(
+            "Kepler already marked this work as not proven: {reason}. That is not a defect, so do not \
+             lower the score for the check. Nothing else looked at the change: compare every line with \
+             the goal and with the code it speaks about.\n"
+        ),
+        None => "A check that cannot fail is a defect. When the diff adds or changes a test, follow \
+                 what the command above really executes: a test function nobody calls, or a file that \
+                 only defines tests when it is run as a script, checks nothing.\n"
+            .to_string(),
+    });
     out
 }
 
@@ -195,7 +210,7 @@ mod tests {
     #[test]
     fn the_prompt_carries_the_perimeter_the_changed_files_and_a_capped_diff() {
         let diff = "x\n".repeat(DIFF_LINE_CAP + 20);
-        let prompt = review_prompt(&order(), &["src/a.rs".to_string()], &diff);
+        let prompt = review_prompt(&order(), &["src/a.rs".to_string()], &diff, None);
         assert!(prompt.contains("src/a.rs"));
         assert!(prompt.contains("Do not edit, create or delete a single file"));
         assert!(prompt.contains("more lines"), "long diff must be capped");
@@ -204,9 +219,19 @@ mod tests {
         // Without the command the reviewer cannot see that a test is defined and never run.
         let mut checked = order();
         checked.verify = Some("python3 test_a.py".to_string());
-        let prompt = review_prompt(&checked, &["test_a.py".to_string()], "x");
+        let prompt = review_prompt(&checked, &["test_a.py".to_string()], "x", None);
         assert!(prompt.contains("THE CHECK THAT RAN: `python3 test_a.py`"));
         assert!(prompt.contains("a test function nobody calls"));
+    }
+
+    #[test]
+    fn a_check_already_marked_is_not_a_reason_to_refuse_the_work() {
+        let files = ["NOTES.md".to_string()];
+        let proven = review_prompt(&order(), &files, "x", None);
+        assert!(proven.contains("cannot fail is a defect"));
+        let marked = review_prompt(&order(), &files, "x", Some("the change has no test"));
+        assert!(marked.contains("not proven: the change has no test"));
+        assert!(!marked.contains("cannot fail is a defect"));
     }
 
     #[test]

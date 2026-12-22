@@ -1335,7 +1335,12 @@ async fn run_review(
 
     let task = PlannedTask {
         id: format!("review-{}", task_name(order)),
-        prompt: review_prompt(order, &result.changed_files, &diff),
+        prompt: review_prompt(
+            order,
+            &result.changed_files,
+            &diff,
+            result.unproven.as_deref(),
+        ),
         owned_paths: Vec::new(),
         depends_on: Vec::new(),
         launch: Some(reviewer_process.clone()),
