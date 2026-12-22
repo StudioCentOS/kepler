@@ -5,15 +5,17 @@ pkgdesc='Kepler AI Engineering Command Center'
 arch=('x86_64')
 url='https://github.com/autcir/kepler'
 license=('Apache-2.0')
-depends=('fuse2' 'gtk3' 'libnotify' 'nss' 'alsa-lib' 'libxtst' 'libxss' 'libsecret' 'libdrm' 'mesa' 'git')
+depends=('bash' 'curl' 'fuse2' 'gtk3' 'libnotify' 'nss' 'alsa-lib' 'libxtst' 'libxss' 'libsecret' 'libdrm' 'mesa' 'git')
 optdepends=('docker: local container tasks' 'docker-compose: Compose workspace tasks' 'github-cli: GitHub tools and clone' 'ripgrep: search project contents' 'nodejs: run the browser MCP bridge')
 options=('!strip' '!debug')
-source=('Kepler.AppImage' 'kepler' 'kepler.desktop' 'kepler.svg')
+source=('Kepler.AppImage' 'kepler-desktop' 'kepler.desktop' 'kepler.svg')
 noextract=('Kepler.AppImage')
 
 package() {
   install -Dm755 "$srcdir/Kepler.AppImage" "$pkgdir/opt/kepler/Kepler.AppImage"
-  install -Dm755 "$srcdir/kepler" "$pkgdir/usr/bin/kepler"
+  ln -s Kepler.AppImage "$pkgdir/opt/kepler/current"
+  # Not `kepler`: that is the command-line client (apps/cli).
+  install -Dm755 "$srcdir/kepler-desktop" "$pkgdir/usr/bin/kepler-desktop"
   install -Dm644 "$srcdir/kepler.desktop" "$pkgdir/usr/share/applications/kepler.desktop"
   install -Dm644 "$srcdir/kepler.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/kepler.svg"
 }

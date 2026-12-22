@@ -9,11 +9,14 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - "Why" on an answer of the Orchestrator: the Brain notes and lessons it read, the blocks of its instructions with their size, and how many earlier messages it saw. Titles of the owner's private notes are counted, never shown.
+- A package for Arch Linux and Omarchy among the files of a release, from the same AppImage (`scripts/arch-package.sh`).
 - `kepler-mcp --http 127.0.0.1:PORT`: one process answers every agent of the machine, behind a token, instead of one process per open folder.
 - `KEPLER_TEAMSWARM_CHOOSES=1`: an order with `model: auto` asks TeamSwarm which free model answers now and starts with it. The models of `KEPLER_WORKER_MODEL` stay behind it as fallbacks, and answer alone when TeamSwarm names none.
 
 ### Fixed
 
+- The spoken-command program is `kepler-desktop-control`. As `kepler-desktop` it replaced the launcher of the app, and the menu icon opened nothing. `install.sh` keeps the launcher it finds, the Arch package no longer installs a `kepler` that hides the command-line client, and CI refuses two programs with one name.
+- A launch from the menu that cannot start says why in a notification.
 - The `.deb` asks for the ALSA and GBM libraries. On a minimal system 0.6.0 installed and did not start.
 - The model button names the model that answers. In a project with no model picked it showed the configured one while Claude Sonnet was answering.
 

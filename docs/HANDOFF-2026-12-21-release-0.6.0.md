@@ -27,9 +27,11 @@ bundle on the owner's machine keeps them.
   stops there. #377 fixes it, and `scripts/version.mjs` now reads the lock file in CI and on the tag.
 - The commit to tag is `86093f2`, the merge of #377: `cargo metadata --locked` and `scripts/version.mjs` both exit 0
   on a clean copy of it.
-- The packages are not built until the owner puts the tag `v0.6.0` there. Then come the CircleCI
-  `release` job, `scripts/release-stage.sh v0.6.0 <job-id>`, a start of the AppImage, and publishing. A local
-  guard refuses a tag from an agent.
+- **0.6.0 is published** (Latest) from the tag on `86093f2`. The AppImage, installed with `scripts/install.sh`, and the
+  `.deb`, installed with apt on Debian 13, were opened up to the sign-in before publishing. On a minimal Debian the
+  `.deb` also needs `libgbm1` and `libasound2t64`: the release notes say so, `dev` has the fix and a check.
+- On the owner's Arch machine the menu icon opens the 0.6.0 AppImage in the signed-in workspace. The build it replaced
+  is still beside it: removing `~/.local/opt/kepler/current` goes back to it.
 - Checked live on a local instance: a direct conversation, an order of the swarm up to Merge, the doctrine read
   by Claude Code and by OpenCode, the interface at desktop and phone width. A Herdr terminal session was not
   checked live; `tests/herdr_sessions.rs` covers it.
@@ -49,11 +51,19 @@ bundle on the owner's machine keeps them.
 - #371: the er0s roadmap is on a board of the owner's local Kepler, 17 goals and 79 cards, copied every hour by a
   script on that machine. The roadmap page stays the source until the owner decides otherwise.
 
+- Two programs were installed as `kepler-desktop`, and the spoken-command one had replaced the launcher of the app. It is
+  `kepler-desktop-control` now, and `scripts/check-repo.mjs` refuses two programs with one name.
+- `scripts/arch-package.sh` makes the Arch package from the released AppImage, and `scripts/release-stage.sh` adds it
+  to the draft. Checked with 0.6.0: pacman installs it, and in it a test account signed in and got an answer in a
+  project. 0.6.0 itself has no Arch package.
+- An order with `model: auto` can take the model TeamSwarm finds alive (`KEPLER_TEAMSWARM_CHOOSES=1`, off by default).
+
 ## Open
 
 - The doctrine is on in Claude Code and off in OpenCode until the HTTP service of `kepler-mcp` runs there: OpenCode
   starts one process of about 30 MB for every folder it opens and keeps it.
-- #368: an order with `model: auto` is to ask TeamSwarm for the model, with the configured ones as fallbacks.
+- #368: not yet switched on or tried with a real order.
+- The mailbox of mission grants sits in a fixed folder of `/tmp`: a second user of the machine gets a 500.
 - #367 was not started.
 - The files behind the doctrine are read again only when someone runs the import.
 - The last step of the Google sign-in and the npm account need the owner.

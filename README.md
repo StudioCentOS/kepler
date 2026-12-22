@@ -68,7 +68,17 @@ KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS to
 
 ## Install
 
-The desktop app, on Linux x86_64, with one command and no sudo:
+**Arch Linux and Omarchy.** Download `kepler-<version>-1-x86_64.pkg.tar.zst` from the
+[latest release](https://github.com/autcir/kepler/releases/latest) (releases after 0.6.0 carry it) and install it:
+
+```bash
+sudo pacman -U kepler-*-x86_64.pkg.tar.zst
+```
+
+It adds Kepler to the menu and the `kepler-desktop` command. Without a package, the AppImage below runs on Arch
+too: it needs `fuse2`, `alsa-lib` and `mesa`.
+
+**Any Linux x86_64**, with one command and no sudo:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.sh | sh
@@ -77,7 +87,10 @@ curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.
 [`scripts/install.sh`](scripts/install.sh) downloads the AppImage of the latest release (or the one in
 `KEPLER_VERSION`), checks it against the release's `SHA256SUMS`, and puts it in `~/.local/opt/kepler` with a
 `kepler-desktop` command in `~/.local/bin`. Nothing is written when the checksum differs.
-`sh scripts/install.test.sh` tests it against a fake release.
+`sh scripts/install.test.sh` tests it against a fake release. Debian and Ubuntu can use the `.deb` of the release.
+
+The app opens on a control plane: name its address in `~/.config/KEPLER/control-plane.env`, as
+`KEPLER_CONTROL_PLANE_URL=https://kepler.example.com`, or in the environment.
 
 ## Run it
 

@@ -5,13 +5,25 @@
 # credential for a control plane on another machine.
 set -euo pipefail
 
+# A launch from the menu has no terminal: say the reason where it can be seen.
+refuse() {
+  printf '%s\n' "$@" >&2
+  if [[ ! -t 2 ]] && command -v notify-send >/dev/null 2>&1; then
+    notify-send --app-name=Kepler --icon=kepler "Kepler did not start" "$*" || true
+  fi
+  exit 1
+}
+
 APP_DIR="${KEPLER_HOME:-$HOME/.local/opt/kepler}"
-APP="$APP_DIR/kepler"
+# The Arch package puts the app here.
+[[ -n "${KEPLER_HOME:-}" || -e "$APP_DIR/current" || -e "$APP_DIR/kepler" ]] || APP_DIR=/opt/kepler
+# `current` is the released AppImage that scripts/install.sh chose; `kepler` is a build made here.
+APP="$APP_DIR/current"
+[[ -x "$APP" ]] || APP="$APP_DIR/kepler"
 
 if [[ ! -x "$APP" ]]; then
-  echo "Kepler is not installed in $APP" >&2
-  echo "Install it with scripts/install-desktop.sh from the repository." >&2
-  exit 1
+  refuse "Kepler is not installed in $APP_DIR." \
+    "Install it with scripts/install.sh, or build it and run scripts/install-desktop.sh."
 fi
 
 if [[ -z "${GEMINI_API_KEY:-}" ]] && command -v autcir-secrets >/dev/null 2>&1; then
@@ -47,12 +59,11 @@ if [[ -n "$KEPLER_CONTROL_PLANE_URL" ]]; then
       # R8: there is no local fallback anymore. A down or refusing control plane
       # stops the launch here, loudly, instead of quietly opening an empty shell.
       if ! health_ok "$KEPLER_CONTROL_PLANE_URL"; then
-        echo "Control plane is down at $KEPLER_CONTROL_PLANE_URL: start it or point ~/.config/KEPLER/control-plane.env at kepler.studiocentos.com." >&2
-        exit 1
-      elif ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
+        refuse "The control plane is down at $KEPLER_CONTROL_PLANE_URL: start it, or name another one in ~/.config/KEPLER/control-plane.env."
+      # Without a credential the app opens its sign-in screen.
+      elif [[ -n "$KEPLER_DESKTOP_CREDENTIAL" ]] && ! printf 'x-kepler-desktop-credential: %s\n' "$KEPLER_DESKTOP_CREDENTIAL" \
         | curl -fsS --max-time 2 -o /dev/null -X POST -H @- "$KEPLER_CONTROL_PLANE_URL/api/v1/desktop/session" 2>/dev/null; then
-        echo "The control plane refuses the desktop credential: restart it or fix KEPLER_DESKTOP_CREDENTIAL in $conf." >&2
-        exit 1
+        refuse "The control plane refuses the desktop credential: restart it or fix KEPLER_DESKTOP_CREDENTIAL in $conf."
       fi
       ;;
     *)
@@ -60,8 +71,7 @@ if [[ -n "$KEPLER_CONTROL_PLANE_URL" ]]; then
       # credential (the public host answers 404 on /api/v1/desktop/). The login screen signs in.
       unset KEPLER_DESKTOP_CREDENTIAL || true
       if ! health_ok "$KEPLER_CONTROL_PLANE_URL"; then
-        echo "Control plane is unreachable at $KEPLER_CONTROL_PLANE_URL (health check failed)." >&2
-        exit 1
+        refuse "The control plane does not answer at $KEPLER_CONTROL_PLANE_URL."
       fi
       ;;
   esac

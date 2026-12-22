@@ -12,7 +12,7 @@ name = "kepler_desktop_control"
 path = "src/lib.rs"
 
 [[bin]]
-name = "kepler-desktop"
+name = "kepler-desktop-control"
 path = "src/main.rs"
 
 [dependencies]

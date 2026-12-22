@@ -52,7 +52,16 @@ main() {
 
   mkdir -p "$prefix/opt/kepler" "$prefix/bin"
   install -m 755 "$work/$asset" "$prefix/opt/kepler/$asset"
-  ln -sfn "$prefix/opt/kepler/$asset" "$prefix/bin/kepler-desktop"
+  ln -sfn "$asset" "$prefix/opt/kepler/current"
+  # A regular file is the launcher of scripts/install-desktop.sh, which starts `current` by itself and
+  # reads this machine's settings first: keep it. Anything else under this name is not ours to replace.
+  command="$prefix/bin/kepler-desktop"
+  if [ -e "$command" ] && [ ! -L "$command" ]; then
+    grep -q "opt/kepler" "$command" 2>/dev/null || fail "$command is another program. Move it, then run this again."
+    grep -q "/current" "$command" || say "$command is an older launcher: update it with scripts/install-desktop.sh."
+  else
+    ln -sfn "$prefix/opt/kepler/current" "$command"
+  fi
 
   say "Kepler $version installed. Start it with: kepler-desktop"
   case ":$PATH:" in

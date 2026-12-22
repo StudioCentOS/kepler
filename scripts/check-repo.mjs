@@ -3,6 +3,7 @@
 //   1. No Italian prose in tracked text files.
 //   2. No network address of a real machine in documentation.
 //   3. Every relative link in a markdown file points at something that exists.
+//   4. No two programs are installed under one name: the last one copied would replace the other.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -58,6 +59,22 @@ for (const file of tracked) {
       }
     }
   });
+}
+
+// Every program somebody installs, with where its name comes from. The desktop app has one name, however it is installed.
+const programs = new Map();
+const addProgram = (name, from) => programs.set(name, [...(programs.get(name) ?? []), from]);
+for (const file of tracked.filter((name) => /(^|\/)Cargo\.toml$/.test(name))) {
+  const manifest = readFileSync(join(root, file), 'utf8');
+  for (const [, name] of manifest.matchAll(/^\[\[bin\]\]\s*\nname = "([^"]+)"/gm)) addProgram(name, file);
+}
+const appCommands = new Set(['kepler-desktop']);
+for (const file of ['scripts/install.sh', 'scripts/install-desktop.sh', 'desktop/packaging/arch/PKGBUILD.in']) {
+  for (const [, name] of readFileSync(join(root, file), 'utf8').matchAll(/\/bin\/([\w-]+)"/g)) appCommands.add(name);
+}
+for (const name of appCommands) addProgram(name, 'the desktop app');
+for (const [name, from] of programs) {
+  if (from.length > 1) problems.push(`two programs are named ${name}: ${from.join(' and ')}`);
 }
 
 // The public landing page credits StudioCentOS with the same external link.
