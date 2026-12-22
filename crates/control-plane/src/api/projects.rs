@@ -282,7 +282,7 @@ pub async fn update_project(
         }
         if !name.is_empty() && !kepler_swarm_engine::is_destination(name) {
             return ApiError::validation(
-                "Write the machine as ssh knows it: a name of its configuration, or user@host.",
+                "Write the machine as user@host, with a user made only for builds and never root.",
             )
             .into_response();
         }

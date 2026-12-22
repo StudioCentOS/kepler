@@ -8,7 +8,7 @@
 /// Where the checks of a project that compile Rust run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildHost {
-    /// What `ssh` is given: a name of its configuration, or `user@host`.
+    /// What `ssh` is given, `user@host`: the host can be a name of its configuration, the user is always said.
     pub destination: String,
     /// The folder of the project there. Its compiled dependencies are kept between checks.
     pub folder: String,
@@ -29,11 +29,12 @@ check=$(printf %s "$5" | base64 | tr -d '\n')
 code=0
 git archive --format=tar "$tree" |
   ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -- "$1" \
-    "exec sh -c \"\$(echo $far | base64 -d)\" kepler-build $2 $3 $check" || code=$?
+    "exec sh -c \"\$(echo $far | base64 -d)\" kepler-build $2 $3 $check ${1%@*}" || code=$?
 if [ "$code" = 255 ]; then echo "The build machine $1 did not answer, so nothing was compiled." >&2; fi
 exit "$code""#;
 
-/// What runs on the build machine: `$1` folder, `$2` seconds, `$3` check. The code and its `build.rs` are
+/// What runs on the build machine: `$1` folder, `$2` seconds, `$3` check, `$4` user. It looks first at who it
+/// is: a general rule in the configuration of ssh can bring in as an administrator. The code and its `build.rs` are
 /// written by a model, and other things can live on that machine. So it goes in two steps. Cargo downloads
 /// the dependencies, with the network and without running anything of the project: it starts from `/`, where
 /// no configuration or toolchain of the project is read. Then the check runs in `bwrap` with no network, and
@@ -42,6 +43,10 @@ exit "$code""#;
 /// A lock keeps two checks out of one folder, and the time limit is here: closing ssh would leave the
 /// compiler running. `tar -m` dates the files now, so cargo reads every one again.
 const FAR: &str = r#"set -eu
+if [ "$(id -un)" != "$4" ] || [ "$(id -u)" = 0 ]; then
+  echo "The build machine let Kepler in as $(id -un) and not as $4, so nothing was sent or compiled." >&2
+  exit 126
+fi
 PATH="$HOME/.cargo/bin:$PATH"
 cargo_home=${CARGO_HOME:-$HOME/.cargo}
 rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
@@ -100,11 +105,16 @@ impl BuildHost {
 
 /// Whether `name` can be given to `ssh` as a destination.
 pub fn is_destination(name: &str) -> bool {
+    let plain = |part: &str| {
+        part.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+    };
     name.len() <= 120
-        && name.starts_with(|first: char| first.is_ascii_alphanumeric())
         && name
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '@'))
+            .split_once('@')
+            .is_some_and(|(user, host)| plain(user) && plain(host) && user != "root")
 }
 
 /// Whether `command` runs the Rust compiler. A check that compares or searches text stays green on
@@ -173,9 +183,18 @@ mod tests {
         )
     }
 
+    fn me() -> String {
+        let me = Command::new("id").arg("-un").output().expect("id");
+        String::from_utf8_lossy(&me.stdout).trim().to_string()
+    }
+
     fn check_with(folder: &Path, path: &str, command: &str) -> Output {
+        check_as(&me(), folder, path, command)
+    }
+
+    fn check_as(user: &str, folder: &Path, path: &str, command: &str) -> Output {
         let host = BuildHost {
-            destination: "builder".into(),
+            destination: format!("{user}@builder"),
             folder: "p1".into(),
         };
         Command::new("/bin/sh")
@@ -189,7 +208,7 @@ mod tests {
     }
 
     /// The far home is another one, and the Rust tools are those of this machine.
-    const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\n[ \"$2\" = builder ] || exit 9\ncd /\nexport CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}\nHOME=$FAR exec sh -c \"$3\"\n";
+    const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\n[ \"${2#*@}\" = builder ] || exit 9\ncd /\nexport CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}\nHOME=$FAR exec sh -c \"$3\"\n";
 
     /// Containers without user namespaces cannot run `bwrap`. `KEPLER_TEST_BWRAP=1` says that this machine can.
     fn has_sandbox() -> bool {
@@ -295,7 +314,7 @@ mod tests {
         let tools = folder.join("tools");
         std::fs::create_dir_all(&tools).expect("tools");
         for tool in [
-            "sh", "git", "mktemp", "rm", "base64", "tr", "mkdir", "touch", "cat",
+            "sh", "git", "mktemp", "rm", "base64", "tr", "mkdir", "touch", "cat", "id",
         ] {
             let found = Command::new("sh")
                 .args(["-c", &format!("command -v {tool}")])
@@ -320,19 +339,42 @@ mod tests {
         let done = check(&folder, "true");
         assert_eq!(done.status.code(), Some(255));
         let said = String::from_utf8_lossy(&done.stderr);
-        assert!(
-            said.contains("build machine builder did not answer"),
-            "{said}"
-        );
+        assert!(said.contains("@builder did not answer"), "{said}");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn another_account_than_the_one_named_compiles_nothing() {
+        let folder = place("other", SSH);
+        let path = std::env::var("PATH").expect("path");
+        let path = format!("{}:{path}", folder.join("bin").display());
+        let done = check_as("someone-else", &folder, &path, "true");
+        assert_eq!(done.status.code(), Some(126), "{done:?}");
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(said.contains("and not as someone-else"), "{said}");
+        assert!(!folder.join("far/.cache").exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_destination_is_a_name_and_never_an_option() {
-        for name in ["builder", "ci@build.example", "b-1"] {
+        for name in ["ci@build.example", "b-1@builder"] {
             assert!(is_destination(name), "{name}");
         }
-        for name in ["", "-oProxyCommand=x", "a b", "a;b", "$(x)", "a/b"] {
+        for name in [
+            "",
+            "builder",
+            "root@builder",
+            "@b",
+            "a@",
+            "a@b@c",
+            "-oProxyCommand=x",
+            "a@-b",
+            "a b@c",
+            "a;b@c",
+            "$(x)@c",
+            "a@b/c",
+        ] {
             assert!(!is_destination(name), "{name}");
         }
     }

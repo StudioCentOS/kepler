@@ -2042,7 +2042,7 @@ mod tests {
         config.verify_sandbox = true;
         config.worker.timeout_secs = Some(900);
         config.build_host = Some(BuildHost {
-            destination: "builder".into(),
+            destination: "ci@builder".into(),
             folder: "p".into(),
         });
         let engine = SwarmEngine::new(
@@ -2052,7 +2052,7 @@ mod tests {
         );
         let far = engine.verify_launch(&tmp, "cargo test --locked", Some(60));
         assert_eq!(far.command, "sh");
-        assert_eq!(far.base_args[3..6], ["builder", "p", "60"]);
+        assert_eq!(far.base_args[3..6], ["ci@builder", "p", "60"]);
         assert_eq!(far.timeout_secs, Some(60));
         assert_eq!(
             engine.verify_launch(&tmp, "grep -q x a", None).command,
