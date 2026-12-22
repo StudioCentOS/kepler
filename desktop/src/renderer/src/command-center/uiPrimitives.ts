@@ -98,6 +98,9 @@ export function describeStepState(rawStatus: string, detail?: string): StepState
   if (normalized === 'done' || normalized === 'completed' || normalized === 'succeeded' || normalized === 'verified') {
     return { state: 'completed', label: 'Completed', shape: 'check', tone: 'ok' };
   }
+  if (normalized === 'unproven') {
+    return { state: 'completed', label: 'Not proven', shape: 'circle', tone: 'warn' };
+  }
   if (normalized === 'failed' || normalized === 'error' || normalized === 'rejected') {
     return { state: 'failed', label: 'Failed', shape: 'x', tone: 'danger' };
   }

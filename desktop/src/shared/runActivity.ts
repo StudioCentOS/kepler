@@ -70,11 +70,13 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
       exitCodes.length > 0 ? `exit ${exitCodes.map((code) => String(code)).join(', ')}` : '',
       commit ? `commit ${commit.slice(0, 8)}` : '',
     ].filter(Boolean);
+    // Green, and nothing says that the check looks at the work: never shown as a pass.
+    const unproven = passed ? text(payload.unproven) : '';
     return {
       key,
-      tone: passed ? 'ok' : 'fail',
-      title: passed ? 'Evidence passed' : 'Evidence failed',
-      detail: facts.join(' · ') || undefined,
+      tone: unproven ? 'info' : passed ? 'ok' : 'fail',
+      title: unproven ? 'Not proven' : passed ? 'Evidence passed' : 'Evidence failed',
+      detail: [unproven, ...facts].filter(Boolean).join(' · ') || undefined,
     };
   }
 
@@ -105,8 +107,8 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
       .join(' · ');
     return {
       key,
-      tone: status === 'done' ? 'ok' : 'fail',
-      title: `Worker ${status === 'done' ? 'finished' : 'failed'}`,
+      tone: status !== 'done' ? 'fail' : payload.unproven === true ? 'info' : 'ok',
+      title: status !== 'done' ? 'Worker failed' : payload.unproven === true ? 'Worker finished, not proven' : 'Worker finished',
       detail: detail || undefined,
     };
   }
@@ -123,13 +125,24 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     };
   }
 
+  if (kind === 'work_kept') {
+    const accepted = payload.accepted === true;
+    return {
+      key,
+      tone: accepted ? 'info' : 'fail',
+      title: accepted ? 'Not merged yet, only on this machine' : 'Work not accepted, only on this machine',
+      detail: list(payload.folders).join(' · ') || undefined,
+    };
+  }
+
   if (kind === 'run_finished') {
     const status = text(payload.status) || 'done';
     const cost = typeof payload.cost_usd === 'number' ? payload.cost_usd : null;
+    const unproven = typeof payload.unproven === 'number' && payload.unproven > 0;
     return {
       key,
-      tone: status === 'done' ? 'ok' : 'fail',
-      title: status === 'done' ? 'Run finished' : 'Run failed',
+      tone: status !== 'done' ? 'fail' : unproven ? 'info' : 'ok',
+      title: status !== 'done' ? 'Run failed' : unproven ? 'Run finished, not proven' : 'Run finished',
       detail: cost !== null ? `$${cost.toFixed(4)}` : undefined,
     };
   }

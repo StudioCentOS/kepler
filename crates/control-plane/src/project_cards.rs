@@ -280,9 +280,11 @@ async fn card_stages_for_rows(
                  EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id AND a.status = 'done'), \
                  EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id), \
                  EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true) \
+                     AND strpos(COALESCE(t.result_summary, ''), $2) = 0 \
              FROM tasks t WHERE t.id = ANY($1)",
         )
         .bind(&task_ids)
+        .bind(crate::evidence_stages::UNPROVEN_MARK)
         .fetch_all(&state.db)
         .await?;
         for row in task_rows {

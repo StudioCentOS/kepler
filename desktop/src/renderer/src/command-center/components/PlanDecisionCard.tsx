@@ -12,6 +12,8 @@ export interface PlanProgress {
   outcome: string;
   /** The branch a finished worker left, when it left one. */
   branch?: string;
+  /** Done, and nothing proves that its check looks at the work. */
+  unproven?: boolean;
 }
 
 interface PlanDecisionCardProps {
@@ -33,9 +35,15 @@ const STATUS_LABEL: Record<string, string> = {
   pending: 'Waiting',
   review: 'In review',
   done: 'Done',
+  unproven: 'Done, not proven',
   failed: 'Failed',
   blocked: 'Blocked',
 };
+
+function ProgressStatus({ progress }: { progress: PlanProgress }): ReactElement {
+  const status = progress.status === 'done' && progress.unproven ? 'unproven' : progress.status;
+  return <span className="kp-decision-status" data-status={status}>{STATUS_LABEL[status] ?? status}</span>;
+}
 
 function specialistName(id: string, verticals: EngineeringVertical[]): string {
   const known = verticals.find((v) => v.id === id || v.code === id);
@@ -75,7 +83,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
               <div className="kp-decision-body">
                 <div className="kp-decision-who">
                   <span>{name}</span>
-                  {now && <span className="kp-decision-status" data-status={now.status}>{STATUS_LABEL[now.status] ?? now.status}</span>}
+                  {now && <ProgressStatus progress={now} />}
                 </div>
                 <p className="kp-decision-goal">{withInlineCode(order.goal)}</p>
                 {now?.outcome && now.status === 'done' ? (

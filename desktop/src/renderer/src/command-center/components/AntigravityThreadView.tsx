@@ -531,6 +531,11 @@ export function taskBranch(task: LaunchedTask): string | undefined {
 /** What a report order answered: the control plane appends it to the summary after this mark. */
 const REPORT_MARK = '; report: ';
 
+/** Done, and the control plane wrote in the summary why its check proves nothing. */
+export function taskUnproven(task: LaunchedTask): boolean {
+  return task.status === 'done' && (task.summary ?? '').includes('; not proven: ');
+}
+
 export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
   if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
@@ -594,14 +599,14 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
 /** One column per model that ran the same plan, each with what to do with its branch. */
 export function CompareResults({ tasks, projectId }: { tasks: LaunchedTask[]; projectId?: string }): ReactElement {
   const models = [...new Set(tasks.map((task) => task.model).filter((model): model is string => Boolean(model)))];
-  const label = (status: string): string => (status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Working');
+  const label = (status: string): string => (status === 'done' ? 'Done' : status === 'unproven' ? 'Done, not proven' : status === 'failed' ? 'Failed' : 'Working');
   return (
     <section className="kp-compare" aria-label="The same plan, run by different models">
       <p className="kp-compare-hint">Same plan, {models.length} models. Look at both, merge the one you prefer, discard the other.</p>
       <div className="kp-compare-grid">
         {models.map((model) => {
           const mine = tasks.filter((task) => task.model === model);
-          const status = mine.some((task) => task.status === 'failed') ? 'failed' : mine.every((task) => task.status === 'done') ? 'done' : 'running';
+          const status = mine.some((task) => task.status === 'failed') ? 'failed' : !mine.every((task) => task.status === 'done') ? 'running' : mine.some(taskUnproven) ? 'unproven' : 'done';
           return (
             <article className="kp-compare-col" key={model}>
               <header className="kp-compare-head">
@@ -799,7 +804,7 @@ export function ArtifactCard({
         {!comparing && <PlanDecisionCard
           orders={artifact.orders}
           verticals={verticals}
-          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t) }))}
+          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t), unproven: taskUnproven(t) }))}
           runId={runId}
           projectId={projectId}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}

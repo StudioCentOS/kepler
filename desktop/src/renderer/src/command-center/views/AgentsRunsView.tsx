@@ -476,7 +476,7 @@ export function AgentsRunsView({
                   agentRuns.slice(0, 6).map((r) => (
                     <div key={r.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 6 }}>{r.id}</span>{r.summary}</span>
-                      <StepStateBadge status={r.status} />
+                      <StepStateBadge status={r.unproven ? 'unproven' : r.status} />
                     </div>
                   ))
                 )}
@@ -688,7 +688,7 @@ export function AgentsRunsView({
                           </span>
                           <span className="kp-run-agent" role="cell">{resolveAgentName(r.agentId)}</span>
                           <span role="cell">
-                            <StepStateBadge status={r.status} />
+                            <StepStateBadge status={r.unproven ? 'unproven' : r.status} />
                           </span>
                           <span role="cell" onClick={(e) => e.stopPropagation()}>
                             {(r.status === 'running' || r.status === 'queued' || r.status === 'awaiting_approval') && (

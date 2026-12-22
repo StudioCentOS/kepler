@@ -164,6 +164,7 @@
 
 .kp-decision-status[data-status='done'] { background: var(--cc-ok-subtle); color: var(--cc-ok); }
 .kp-decision-status[data-status='review'],
+.kp-decision-status[data-status='unproven'],
 .kp-decision-status[data-status='pending'] { background: var(--cc-warn-subtle); color: var(--cc-warn); }
 .kp-decision-status[data-status='failed'],
 .kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: var(--cc-danger); }
@@ -837,6 +838,8 @@
 .kp-run-activity-line[data-tone='info'] > svg { color: var(--cc-text-3); }
 .kp-run-activity-title { flex: none; color: var(--cc-text); }
 .kp-run-activity-detail { min-width: 0; overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+/* Why it failed and where the work is must be readable to the end. */
+.kp-run-activity-line[data-tone='fail'] > .kp-run-activity-detail { white-space: normal; overflow-wrap: anywhere; }
 .kp-waterfall-wrap { margin: 2px 0 8px; }
 .kp-waterfall-summary { font-size: 11.5px; color: var(--cc-text-3); padding-bottom: 4px; }
 .kp-waterfall { display: grid; gap: 3px; }
@@ -846,6 +849,8 @@
 .kp-waterfall-bar { position: absolute; top: 2px; height: 6px; border-radius: 3px; background: var(--cc-accent); transition: left var(--cc-dur-normal), width var(--cc-dur-normal); }
 .kp-waterfall-bar[data-tone='ok'] { background: var(--cc-ok); }
 .kp-waterfall-bar[data-tone='fail'] { background: var(--cc-danger); }
+.kp-waterfall-bar[data-tone='info'],
+.kp-waterfall-marker[data-tone='info'] { background: var(--cc-warn); }
 .kp-waterfall-marker { position: absolute; top: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--cc-ok); transform: translateX(-50%); }
 .kp-waterfall-marker[data-tone='fail'] { background: var(--cc-danger); }
 .kp-waterfall-more { font-size: 11px; color: var(--cc-text-3); }

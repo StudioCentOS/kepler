@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { taskUnproven } from './AntigravityThreadView';
 import { PlanDecisionCard, withInlineCode } from './PlanDecisionCard';
 
 describe('the goal of a plan', () => {
@@ -33,5 +34,18 @@ describe('the result of a finished report', () => {
     const out = card('failed', 'verification failed: no Cargo.toml');
     expect(out).toContain('kp-decision-outcome');
     expect(out).not.toContain('kp-decision-report');
+  });
+});
+
+describe('work that no check looks at', () => {
+  it('is never shown as plain done', () => {
+    const order = '---\nmodel: auto\nverify: true\n---\nGOAL: Change a word.\n1. Change it.\n';
+    const card = (summary: string): string => {
+      const task = { taskId: 't', title: 'Change a word', status: 'done', summary };
+      const progress = [{ status: task.status, outcome: '', unproven: taskUnproven(task) }];
+      return renderToStaticMarkup(<PlanDecisionCard orders={[order]} verticals={[]} progress={progress} action={null} />);
+    };
+    expect(card('succeeded; exit_code=Some(0); not proven: the change has no test')).toContain('data-status="unproven">Done, not proven<');
+    expect(card('succeeded; exit_code=Some(0)')).toContain('data-status="done">Done<');
   });
 });

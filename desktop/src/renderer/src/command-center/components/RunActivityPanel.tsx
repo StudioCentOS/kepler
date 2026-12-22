@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { Activity, CheckCircle2, CircleDot, XCircle } from 'lucide-react';
-import { runActivityLine, type RunActivityLine, type RunStreamEvent } from '../../../../shared/runActivity';
+import { runActivityLine, type RunActivityLine, type RunActivityTone, type RunStreamEvent } from '../../../../shared/runActivity';
 import { streamRunEvents } from '../apiClient';
 
 export interface RunTaskSpan {
@@ -8,8 +8,8 @@ export interface RunTaskSpan {
   label: string;
   start: number;
   end: number | null;
-  tone: 'work' | 'ok' | 'fail';
-  markers: Array<{ at: number; tone: 'ok' | 'fail'; title: string }>;
+  tone: RunActivityTone;
+  markers: Array<{ at: number; tone: RunActivityTone; title: string }>;
 }
 
 interface RunActivity {
@@ -66,28 +66,19 @@ function applyTiming(prev: RunTaskSpan[], event: RunStreamEvent): RunTaskSpan[] 
   if (kind === 'task_dispatched') {
     const taskId = textOf(payload.task_id);
     if (!taskId) return prev;
-    const status = textOf(payload.status) || 'done';
     return prev.map((span) =>
-      span.key === taskId ? { ...span, end: at, tone: status === 'done' ? ('ok' as const) : ('fail' as const) } : span,
+      span.key === taskId ? { ...span, end: at, tone: runActivityLine(event)?.tone ?? 'fail' } : span,
     );
   }
 
   if (kind === 'evidence' || kind === 'review') {
     const taskId = textOf(payload.task_id);
     if (!taskId) return prev;
-    const passed = payload.passed === true;
-    const title =
-      kind === 'evidence'
-        ? passed
-          ? 'Evidence passed'
-          : 'Evidence failed'
-        : passed
-          ? 'Review approved'
-          : 'Review rejected';
+    // The marker says what the line of the same event says.
+    const line = runActivityLine(event);
+    if (!line) return prev;
     return prev.map((span) =>
-      span.key === taskId
-        ? { ...span, markers: [...span.markers, { at, tone: passed ? ('ok' as const) : ('fail' as const), title }] }
-        : span,
+      span.key === taskId ? { ...span, markers: [...span.markers, { at, tone: line.tone, title: line.title }] } : span,
     );
   }
 
@@ -234,7 +225,7 @@ export function RunActivityPanel({ runId }: { runId?: string }): ReactElement | 
               <li key={line.key} data-tone={line.tone} className="kp-run-activity-line">
                 <Icon size={13} aria-hidden="true" />
                 <span className="kp-run-activity-title">{line.title}</span>
-                {line.detail && <span className="kp-run-activity-detail">{line.detail}</span>}
+                {line.detail && <span className="kp-run-activity-detail" title={line.detail}>{line.detail}</span>}
               </li>
             );
           })}

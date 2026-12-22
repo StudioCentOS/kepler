@@ -765,7 +765,7 @@ async fn run_workers(
 ) {
     let Some(worker) = plan.tasks.first().and_then(|task| task.launch.clone()) else {
         tracing::warn!(%run_id, "dispatch received a plan with no task");
-        finish_run(&state, run_id, true, &[], None).await;
+        finish_run(&state, run_id, true, 0, None).await;
         return;
     };
     if run_is_stopped(&state, run_id).await {
@@ -830,6 +830,9 @@ async fn run_workers(
 
     let mut spent_usd: Option<f64> = None;
     let mut copy = None;
+    let mut unproven = 0;
+    // The copies that still hold work of this run.
+    let mut kept: Vec<PathBuf> = Vec::new();
     let failed = match outcome {
         Ok(report) => {
             let by_name: BTreeMap<String, &TaskReport> = report
@@ -864,8 +867,21 @@ async fn run_workers(
                 )
                 .await;
                 spent_usd = add_money(spent_usd, cost);
+                if done && result.unproven.is_some() {
+                    unproven += 1;
+                }
                 if !done {
                     failed = true;
+                }
+                // What succeeded and merged is in the integration copy; the rest is only in its own.
+                // A failed worker may have written without a commit.
+                let own = result.worktree_path.as_ref().filter(|path| {
+                    (!result.succeeded() || report.conflicts.contains(&result.task_id))
+                        && (result.commit_sha.is_some() || !result.changed_files.is_empty())
+                        && path.exists()
+                });
+                if let Some(path) = own {
+                    kept.push(path.clone());
                 }
             }
             failed
@@ -878,9 +894,9 @@ async fn run_workers(
             true
         }
     };
-    let copy = copy.filter(|_| save && !failed);
-    if let Some(copy) = copy {
-        if !run_is_stopped(&state, run_id).await {
+    kept.extend(copy.iter().cloned());
+    match copy.filter(|_| save && !failed) {
+        Some(copy) if !run_is_stopped(&state, run_id).await => {
             save_work(
                 &state,
                 run_id,
@@ -891,8 +907,9 @@ async fn run_workers(
             )
             .await;
         }
+        _ => say_kept(&state, run_id, organization, project_id, &kept, failed).await,
     }
-    finish_run(&state, run_id, failed, &[], spent_usd).await;
+    finish_run(&state, run_id, failed, unproven, spent_usd).await;
 }
 
 /// Puts the accepted work on the project's working branch, pushes it, and says in the run's thread
@@ -933,16 +950,77 @@ async fn save_work(
         return;
     };
     tracing::warn!(%run_id, %reason, "the work of the run is only on this machine");
+    let place = branch.map_or_else(
+        || format!("in its own copy, {}", copy.display()),
+        |branch| format!("on {branch} in {}", root.display()),
+    );
+    let body = format!("Accepted work is {place}, and was not pushed. {reason}");
+    alert_not_safe(
+        state,
+        run_id,
+        organization,
+        project_id,
+        "work not safe",
+        body,
+    )
+    .await;
+}
+
+/// Says where the work of a run is when it was not saved: refused, stopped, or waiting for a merge.
+/// Nothing deletes these copies by itself.
+async fn say_kept(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    kept: &[PathBuf],
+    refused: bool,
+) {
+    if kept.is_empty() {
+        return;
+    }
+    let folders: Vec<String> = kept.iter().map(|path| path.display().to_string()).collect();
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            "orchestrator".to_string(),
+            "work_kept".to_string(),
+            serde_json::json!({ "accepted": !refused, "folders": folders }),
+        )
+        .await;
+    // Work that waits for a merge has its buttons on the card, so it needs no alert.
+    if refused {
+        let body = format!(
+            "The work was not accepted, so it was neither saved nor pushed. It is kept in {}. Kepler does not delete it by itself.",
+            folders.join(" and ")
+        );
+        alert_not_safe(
+            state,
+            run_id,
+            organization,
+            project_id,
+            "work not accepted",
+            body,
+        )
+        .await;
+    }
+}
+
+async fn alert_not_safe(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    what: &str,
+    body: String,
+) {
     let project: Option<String> = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
         .bind(project_id)
         .fetch_optional(&state.db)
         .await
         .ok()
         .flatten();
-    let place = branch.map_or_else(
-        || "in its own copy".to_string(),
-        |branch| format!("on {branch}"),
-    );
     if let Err(error) = crate::inbox::add_notification(
         state,
         organization,
@@ -951,10 +1029,10 @@ async fn save_work(
             severity: "warning",
             kind: "failed",
             title: format!(
-                "{}: work not safe, only on this machine",
+                "{}: {what}, only on this machine",
                 project.as_deref().unwrap_or("A project")
             ),
-            body: format!("Accepted work is {place} and was not pushed. {reason}"),
+            body,
             project_id: Some(project_id),
             task_id: None,
             session_id: None,
@@ -1014,6 +1092,8 @@ async fn finalize_task(
     // A report order commits nothing, so its evidence is the check alone.
     let report_only = order.kind.trim() == "report";
     let evidence_passed = exit_code == Some(0) && (report_only || result.commit_sha.is_some());
+    // Green, and no proof that the check looks at this work.
+    let unproven = result.unproven.as_deref().filter(|_| !report_only);
     let commands = if verify_command.trim().is_empty() {
         Vec::new()
     } else {
@@ -1049,6 +1129,7 @@ async fn finalize_task(
             serde_json::json!({
                 "task_id": dispatched.task_id,
                 "passed": evidence_passed,
+                "unproven": unproven,
                 "commit_sha": result.commit_sha,
                 "commands": evidence_commands,
                 "exit_codes": evidence_exit_codes,
@@ -1180,6 +1261,10 @@ async fn finalize_task(
             "; review notes: {}",
             review.verdict.notes.join(" | ")
         ));
+    }
+    if let Some(reason) = unproven {
+        summary.push_str(crate::evidence_stages::UNPROVEN_MARK);
+        summary.push_str(reason);
     }
     if report_only && done {
         // A report is its answer: without it the owner sees "Done" and nothing to read.
@@ -1489,6 +1574,7 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
             models: Vec::new(),
             commit_sha: None,
             verify_exit_code: None,
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
@@ -1624,6 +1710,7 @@ async fn record_status(
                 "changed_files": result.changed_files,
                 "models": result.models,
                 "commit_sha": result.commit_sha,
+                "unproven": summary.contains(crate::evidence_stages::UNPROVEN_MARK),
                 "summary": summary,
             }),
         )
@@ -1644,7 +1731,7 @@ async fn finish_run(
     state: &AppState,
     run_id: Uuid,
     failed: bool,
-    conflicts: &[String],
+    unproven: usize,
     spent_usd: Option<f64>,
 ) {
     // A stop requested while the workers ran wins over whatever the engine reports afterwards.
@@ -1667,7 +1754,7 @@ async fn finish_run(
             run_id,
             "orchestrator".to_string(),
             "run_finished".to_string(),
-            serde_json::json!({ "status": status, "conflicts": conflicts, "cost_usd": spent_usd }),
+            serde_json::json!({ "status": status, "unproven": unproven, "cost_usd": spent_usd }),
         )
         .await;
     announce(state, run_id).await;
@@ -1865,6 +1952,7 @@ mod tests {
             models: Vec::new(),
             commit_sha: None,
             verify_exit_code: None,
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
@@ -2039,6 +2127,7 @@ mod tests {
             models: vec!["a/one".to_string()],
             commit_sha: Some("abc".to_string()),
             verify_exit_code: Some(0),
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: Some(0.4),

@@ -301,6 +301,8 @@ pub struct TaskReport {
     pub commit_sha: Option<String>,
     /// The exit code of the verification command, when one was configured.
     pub verify_exit_code: Option<i32>,
+    /// Why a green check says nothing about this work. `None` when breaking the work turned it red.
+    pub unproven: Option<String>,
     /// Input tokens the runtime reported, summed across attempts.
     pub input_tokens: Option<u64>,
     /// Output tokens the runtime reported, summed across attempts.
@@ -335,6 +337,7 @@ impl TaskReport {
             models: Vec::new(),
             commit_sha: None,
             verify_exit_code: None,
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
@@ -1174,41 +1177,58 @@ impl SwarmEngine {
             }
             if !task.read_only && !self.is_cancelled() {
                 let limit = started.elapsed().as_secs() * 3 + 30;
-                if !self
-                    .notices_broken_work(worktree, before, launch, command, limit)
+                report.unproven = match self
+                    .check_on_broken_work(worktree, before, launch, command, limit)
                     .await?
                 {
-                    report.verify_exit_code = None;
-                    return Ok(Err(AttemptFailure::Rejected(format!(
-                        "the check does not check the work: Kepler broke the changed code on purpose and `{command}` still passed. Make that command run the test, and the test look at the result: a test function that is only defined never runs."
-                    ))));
-                }
+                    CheckProof::Noticed => None,
+                    CheckProof::NothingToBreak => {
+                        Some("the change has no line that Kepler can break to try the check".into())
+                    }
+                    CheckProof::Blind { has_test: false } => Some(format!(
+                        "`{command}` stays green with the change broken, and the change has no test"
+                    )),
+                    CheckProof::Blind { has_test: true } => {
+                        report.verify_exit_code = None;
+                        return Ok(Err(AttemptFailure::Rejected(format!(
+                            "the check does not check the work: Kepler broke the changed code on purpose and `{command}` still passed. Make that command run the test, and the test look at the result: a test function that is only defined never runs."
+                        ))));
+                    }
+                };
             }
+        } else if !task.read_only {
+            report.unproven = Some("the order names no check".to_string());
         }
 
         Ok(Ok(()))
     }
 
-    /// Breaks the work, runs its check again and puts the work back. False when the check stayed
-    /// green. A check that hangs on broken work has noticed it, so it gets `limit` seconds at most.
-    async fn notices_broken_work(
+    /// Breaks the work, runs its check again and puts the work back. A check that hangs on broken work
+    /// has noticed it, so it gets `limit` seconds at most.
+    async fn check_on_broken_work(
         &self,
         worktree: &Worktree,
         before: &str,
         mut launch: AgentLaunch,
         command: &str,
         limit: u64,
-    ) -> Result<bool, SwarmError> {
+    ) -> Result<CheckProof, SwarmError> {
         let changed = self.worktrees.changed_since(worktree, before).await?;
         let Some(broken) = break_work(&worktree.path, before, &changed).await? else {
-            return Ok(true);
+            return Ok(CheckProof::NothingToBreak);
         };
         launch.timeout_secs = Some(launch.timeout_secs.unwrap_or(limit).min(limit));
         let run = self.run_agent(&launch, command, &worktree.path, None).await;
         broken.restore().map_err(WorktreeError::from)?;
         let noticed = !run?.succeeded();
         tracing::info!(%noticed, command, "ran the check on work broken on purpose");
-        Ok(noticed)
+        Ok(if noticed {
+            CheckProof::Noticed
+        } else {
+            CheckProof::Blind {
+                has_test: broken.has_test,
+            }
+        })
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
@@ -1285,6 +1305,13 @@ impl SwarmEngine {
         }
         let _ = self.events.send(event);
     }
+}
+
+/// What a check did when the work was broken on purpose.
+enum CheckProof {
+    Noticed,
+    Blind { has_test: bool },
+    NothingToBreak,
 }
 
 /// The member name a task id gets on the board: lowercase, name characters only, never the two
@@ -1965,6 +1992,7 @@ mod tests {
                 .expect("swarm runs");
             let worker = &report.tasks[0];
             assert_eq!(worker.succeeded(), accepted, "{check}: {worker:?}");
+            assert_eq!(worker.unproven, None, "{check}");
             // The copy of an accepted task is gone by now, the one of a refused task stays.
             if let TaskOutcome::Failed(reason) = &worker.outcome {
                 assert!(reason.contains("does not check the work"), "{reason}");
@@ -1975,6 +2003,43 @@ mod tests {
                     "the work is put back"
                 );
             }
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn work_that_no_check_looks_at_is_accepted_as_not_proven() {
+        for (write, file, check, proven) in [
+            // No test in the change, and the check is green whatever the code does.
+            ("printf 'x = 2 * 3\\n' > calc.py", "calc.py", "true", false),
+            // Nothing there that Kepler can break.
+            (
+                "echo words > notes.md",
+                "notes.md",
+                "test -f notes.md",
+                false,
+            ),
+            // No test in the change, and a check that was already there covers it.
+            (
+                "printf 'x = 2 * 3\\n' > calc.py",
+                "calc.py",
+                "grep -q '2 [*] 3' calc.py",
+                true,
+            ),
+        ] {
+            let (engine, repo, root) = setup(config(None, 0));
+            let mut worker = task("a", write, &[], &[file]);
+            worker.verify = Some(check.to_string());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "verify".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let worker = &report.tasks[0];
+            assert!(worker.succeeded(), "{check}: {worker:?}");
+            assert_eq!(worker.unproven.is_none(), proven, "{check}: {worker:?}");
             teardown(&repo, &root);
         }
     }

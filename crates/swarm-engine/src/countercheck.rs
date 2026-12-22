@@ -4,8 +4,11 @@
 //! adds or changes a test, every changed line of code is altered at once and the same command runs
 //! again: if it is still green, it never looked at the work and the task is refused.
 //!
-//! It is a net with known holes. A change with no line that can be altered is not judged, and a
-//! command that fails for another reason, a compiler for example, counts as one that noticed.
+//! A change without a test of its own is altered too, since a test that was already there may cover
+//! it. Still green, or nothing to alter: the work is not refused, and is marked as not proven.
+//!
+//! One hole is known: a command that fails for another reason, a compiler for example, counts as one
+//! that noticed.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -60,9 +63,11 @@ const SKIP: [&str; 15] = [
 /// Files altered for one run of the check. `restore` puts them back.
 pub struct Broken {
     files: Vec<(PathBuf, Vec<u8>)>,
+    /// The change has a test of its own, so a check that stays green is a fault of the change.
+    pub has_test: bool,
 }
 
-/// Alters the lines changed since `before`. `None` when the change has no test, or nothing to alter.
+/// Alters the lines changed since `before`. `None` when there is nothing to alter.
 /// A change of tests alone has the tests altered: one that runs must then fail.
 pub async fn break_work(
     worktree: &Path,
@@ -73,11 +78,12 @@ pub async fn break_work(
         .iter()
         .filter(|file| is_code(file))
         .partition(|file| is_test(file));
-    if tests.is_empty() {
-        return Ok(None);
-    }
+    let has_test = !tests.is_empty();
     for group in [code, tests] {
-        let mut broken = Broken { files: Vec::new() };
+        let mut broken = Broken {
+            files: Vec::new(),
+            has_test,
+        };
         for file in group {
             let path = worktree.join(file);
             // A link could lead out of the worktree, and a deleted file has nothing to alter.

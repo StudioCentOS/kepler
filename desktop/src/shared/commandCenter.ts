@@ -441,6 +441,8 @@ export interface AgentRun {
   taskId?: string;
   provider: AgentProvider;
   status: RunStatus;
+  /** Succeeded, with work that no check looks at. */
+  unproven?: boolean;
   summary: string;
   prompt?: string;
   startedAt: string;

@@ -403,7 +403,7 @@ export function AutomationsView({
                         </div>
                       </div>
                       <StepStateBadge
-                        status={r.status === 'succeeded' ? 'verified' : r.status === 'failed' ? 'failed' : 'waiting_machine'}
+                        status={r.status === 'succeeded' ? (r.unproven ? 'unproven' : 'verified') : r.status === 'failed' ? 'failed' : 'waiting_machine'}
                         detail={humanStatus(r.status)}
                       />
                     </div>

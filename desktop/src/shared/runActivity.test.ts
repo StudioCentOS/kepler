@@ -124,4 +124,23 @@ describe('runActivityLine', () => {
       detail: 'No remote.',
     });
   });
+
+  it('never shows work as passed when nothing proves it', () => {
+    const lines = [
+      runActivityLine({ id: 11, kind: 'evidence', payload: { passed: true, unproven: 'the change has no test' } }),
+      runActivityLine({ id: 12, kind: 'task_dispatched', payload: { status: 'done', unproven: true } }),
+      runActivityLine({ id: 13, kind: 'run_finished', payload: { status: 'done', unproven: 1 } }),
+    ];
+    expect(lines.map((line) => line?.tone)).toEqual(['info', 'info', 'info']);
+    expect(lines.map((line) => line?.title)).toEqual(['Not proven', 'Worker finished, not proven', 'Run finished, not proven']);
+    expect(lines[0]?.detail).toContain('no test');
+  });
+
+  it('says in which folder work that was not accepted is kept', () => {
+    expect(runActivityLine({ id: 14, kind: 'work_kept', payload: { accepted: false, folders: ['/copies/task-a'] } })).toMatchObject({
+      tone: 'fail',
+      title: 'Work not accepted, only on this machine',
+      detail: '/copies/task-a',
+    });
+  });
 });
