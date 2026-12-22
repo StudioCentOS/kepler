@@ -18,10 +18,6 @@ parameters:
   full:
     type: boolean
     default: false
-  # Builds and keeps the API program, to try a change by hand without compiling it on a workstation.
-  keep_api:
-    type: boolean
-    default: false
 
 commands:
   skip_unless_changed:
@@ -192,6 +188,17 @@ jobs:
       - run:
           name: Build the API once
           command: cargo build -p kepler-control-plane --bin kepler-api -p kepler-cli --bin kepler
+      # A commit whose message says [keep-api] leaves the program, to try the change by hand without
+      # compiling it on a workstation.
+      - run:
+          name: Keep the API program when the commit asks
+          command: |
+            mkdir -p /tmp/api
+            if git log -1 --format=%B | grep -qF '[keep-api]'; then
+              strip -o /tmp/api/kepler-api target/debug/kepler-api
+            fi
+      - store_artifacts:
+          path: /tmp/api
       - run:
           name: M3 runtime gate
           command: ./scripts/verify-m3.sh
@@ -207,20 +214,6 @@ jobs:
           name: Stop ends an answer on the server
           command: cargo test -p kepler-control-plane --test chat_stop -- --nocapture
       - cargo_cache_save
-
-  api-program:
-    executor: rust
-    steps:
-      - checkout
-      - cargo_cache_restore
-      - run:
-          name: Build and strip
-          command: |
-            cargo build --locked -p kepler-control-plane --bin kepler-api
-            mkdir -p /tmp/api
-            strip -o /tmp/api/kepler-api target/debug/kepler-api
-      - store_artifacts:
-          path: /tmp/api
 
   # The Linux release, from a v* tag (docs/releasing.md). It replaces .github/workflows/release.yml while Actions is
   # off on the repository. It builds, checks and stores the packages as artifacts; no GitHub token lives here.
@@ -309,12 +302,7 @@ jobs:
           destination: release
 
 workflows:
-  api-program:
-    when: << pipeline.parameters.keep_api >>
-    jobs:
-      - api-program
   ci:
-    unless: << pipeline.parameters.keep_api >>
     # A tag push runs only the release workflow: jobs without a tag filter do not run on tags.
     jobs:
       - hygiene
