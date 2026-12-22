@@ -479,7 +479,7 @@ ${description}`,
         <p>{run.version === null ? 'Draft test' : `Published v${run.version}`}</p>
         <p>{new Date(run.startedAt).toLocaleString()}</p>
         <p>{run.events.length} recorded events</p>
-      </> : <p>{tab === 'Test' ? 'Run the workflow to inspect its execution.' : 'Select an execution from history.'}</p>}
+      </> : null}
     </section>
   );
   return (
@@ -727,7 +727,7 @@ ${description}`,
             </div>
             {inspector}
           </div>}
-          {tab !== 'Editor' && inspector}
+          {tab !== 'Editor' && run && inspector}
           {tab === 'Test' && <div className="kw-test">
             <h2>Manual execution</h2>
             <label htmlFor="kw-run-input">Trigger input (JSON)</label>

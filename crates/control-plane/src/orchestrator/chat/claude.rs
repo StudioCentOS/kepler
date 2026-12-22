@@ -422,9 +422,11 @@ fn read_line(line: &str) -> Line {
         Some("result") => {
             let text = event["result"].as_str().map(str::to_string);
             if event["is_error"].as_bool().unwrap_or(false) {
-                Line::Finished(Err(
-                    text.unwrap_or_else(|| "Claude Code returned an error.".into())
-                ))
+                // An error of the CLI itself, unlike one of the model, comes in a list of its own.
+                let own = || event["errors"][0].as_str().map(str::to_string);
+                Line::Finished(Err(text
+                    .or_else(own)
+                    .unwrap_or_else(|| "Claude Code returned an error.".into())))
             } else {
                 Line::Finished(Ok(text))
             }
@@ -467,7 +469,52 @@ struct Turn {
     model: Arc<OnceLock<String>>,
     wrote_text: bool,
     done: bool,
-    _files: Vec<PromptFile>,
+    files: Vec<PromptFile>,
+    /// How to start again when the CLI's session is not in the state Kepler expected.
+    other_session: Option<Box<OtherSession>>,
+}
+
+/// The same direct turn on the other side of its session: opened again when it was to be resumed,
+/// resumed when it was to be opened.
+struct OtherSession {
+    /// What the CLI says when this is the way to go on.
+    when: &'static str,
+    binary: PathBuf,
+    args: Vec<String>,
+    cwd: PathBuf,
+    prompt: String,
+}
+
+impl Turn {
+    /// Starts again on the other session when that is what `reason` asks for. The CLI deletes old
+    /// sessions and a copied database never had them: without this the conversation would never answer
+    /// again. The opposite happens when the first answer was cut off after the session was opened.
+    fn go_on_after(&mut self, reason: &str) -> bool {
+        if self.wrote_text {
+            return false;
+        }
+        let Some(other) = self
+            .other_session
+            .take_if(|other| reason.contains(other.when))
+        else {
+            return false;
+        };
+        let files = std::mem::take(&mut self.files);
+        match spawn_turn(other.binary, other.args, other.cwd, other.prompt, files) {
+            Ok((turn, _)) => {
+                *self = Turn {
+                    deadline: self.deadline,
+                    model: self.model.clone(),
+                    ..turn
+                };
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the conversation could not start another CLI session");
+                false
+            }
+        }
+    }
 }
 
 /// Starts a turn. The returned cell holds the exact model name once the CLI has said it.
@@ -593,14 +640,34 @@ pub async fn open_direct(
     String,
 > {
     let binary = binary().ok_or("Claude Code is not installed on this machine.")?;
+    direct_turn(
+        binary,
+        family,
+        effort,
+        system_prompt,
+        history,
+        folder,
+        session,
+        mcp_config,
+    )
+    .await
+    .map(|(turn, model)| (into_stream(turn), model))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn direct_turn(
+    binary: PathBuf,
+    family: &str,
+    effort: Option<&str>,
+    system_prompt: &str,
+    history: &[ChatMessage],
+    folder: &Path,
+    session: Session,
+    mcp_config: Option<&str>,
+) -> Result<(Turn, Arc<OnceLock<String>>), String> {
     let prompt_file = PromptFile::write(system_prompt)
         .await
         .map_err(|error| format!("the instructions could not be written: {error}"))?;
-    // A resumed session already holds the earlier turns: only the new message goes in.
-    let prompt = match (session.resume, history.last()) {
-        (true, Some(last)) => last.content.clone(),
-        _ => transcript(history),
-    };
     // The tool server's settings carry a token: on disk for this turn only, readable by the owner.
     let mcp_file = match mcp_config {
         Some(config) => Some(
@@ -610,8 +677,7 @@ pub async fn open_direct(
         ),
         None => None,
     };
-    let (turn, model) = spawn_turn(
-        binary,
+    let args = |session| {
         direct_arguments(
             family,
             effort,
@@ -621,12 +687,38 @@ pub async fn open_direct(
                 .as_ref()
                 .map(|file| file.0.to_string_lossy())
                 .as_deref(),
-        ),
+        )
+    };
+    // A resumed session already holds the earlier turns: only the new message goes in.
+    let prompt = |session: Session| match (session.resume, history.last()) {
+        (true, Some(last)) => last.content.clone(),
+        _ => transcript(history),
+    };
+    let other = Session {
+        resume: !session.resume,
+        ..session
+    };
+    let other_session = OtherSession {
+        when: if session.resume {
+            "No conversation found with session ID"
+        } else {
+            "is already in use"
+        },
+        binary: binary.clone(),
+        args: args(other),
+        cwd: folder.to_path_buf(),
+        prompt: prompt(other),
+    };
+    let (args, prompt) = (args(session), prompt(session));
+    let (mut turn, model) = spawn_turn(
+        binary,
+        args,
         folder.to_path_buf(),
         prompt,
         std::iter::once(prompt_file).chain(mcp_file).collect(),
     )?;
-    Ok((into_stream(turn), model))
+    turn.other_session = Some(Box::new(other_session));
+    Ok((turn, model))
 }
 
 /// Starts the CLI process for one turn and hands it the prompt.
@@ -672,7 +764,8 @@ fn spawn_turn(
         model: model.clone(),
         wrote_text: false,
         done: false,
-        _files: files,
+        files,
+        other_session: None,
     };
     Ok((turn, model))
 }
@@ -720,6 +813,7 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
                 Ok(Ok(None)) => {
                     turn.done = true;
                     match cut_short(&mut turn.child, "Claude Code", turn.wrote_text).await {
+                        Some(reason) if turn.go_on_after(&reason) => continue,
                         Some(reason) => return Some((Err(reason), turn)),
                         None => break,
                     }
@@ -748,6 +842,7 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
                     turn.done = true;
                     turn.tree.release();
                     match result {
+                        Err(error) if turn.go_on_after(&error) => {}
                         Err(error) => return Some((Err(error), turn)),
                         // A turn that sent no partial text still has its answer here.
                         Ok(Some(text)) if !turn.wrote_text => return Some((Ok(text), turn)),
@@ -778,6 +873,57 @@ mod tests {
         assert!(arguments.iter().any(|item| item == "--strict-mcp-config"));
         assert_eq!(after("--model"), Some("opus"));
         assert_eq!(after("--effort"), Some("high"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_conversation_whose_cli_session_is_gone_goes_on_in_a_new_one() {
+        use futures::StreamExt;
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("kepler-session-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let cli = folder.join("claude");
+        // It keeps no session: it refuses to resume one, and to open one that `taken` names.
+        let script = r#"#!/bin/sh
+asked=$(cat)
+case "$*" in
+*--resume*) if [ ! -e taken ]; then
+  echo '{"type":"result","is_error":true,"errors":["No conversation found with session ID: x"]}'; exit 1
+fi;;
+*) if [ -e taken ]; then echo "Error: Session ID x is already in use." >&2; exit 1; fi;;
+esac
+printf '%s' "$asked" > asked
+echo '{"type":"result","is_error":false,"result":"I am here."}'
+"#;
+        std::fs::write(&cli, script).expect("cli");
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let history = [
+            ChatMessage::text("user", "Remember blue."),
+            ChatMessage::text("assistant", "I will."),
+            ChatMessage::text("user", "Which colour?"),
+        ];
+        let answer = |resume| {
+            let session = Session {
+                id: Uuid::new_v4(),
+                resume,
+            };
+            let (cli, folder, history) = (cli.clone(), &folder, &history);
+            async move {
+                let turn = direct_turn(cli, "sonnet", None, "", history, folder, session, None);
+                let (turn, _) = turn.await.expect("turn");
+                into_stream(turn).collect::<Vec<_>>().await
+            }
+        };
+        let here = vec![Ok("I am here.".to_string())];
+        assert_eq!(answer(true).await, here);
+        let asked = std::fs::read_to_string(folder.join("asked")).expect("asked");
+        assert!(asked.contains("Remember blue."), "{asked}");
+
+        std::fs::write(folder.join("taken"), "").expect("taken");
+        assert_eq!(answer(false).await, here);
+        let asked = std::fs::read_to_string(folder.join("asked")).expect("asked");
+        assert_eq!(asked.trim(), "Which colour?");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
