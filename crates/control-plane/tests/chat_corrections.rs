@@ -160,8 +160,13 @@ async fn a_lead_corrects_an_order_written_outside_a_block() {
     assert_eq!(plan["orders"].as_array().map(Vec::len), Some(1), "{plan}");
 
     // The correction goes on in the session that the first answer opened.
-    let args = |kind: &str| std::fs::read_to_string(folder.join(kind)).expect("arguments");
-    assert!(args("args-first").contains(&format!("--session-id {project}")));
-    assert!(args("args-second").contains(&format!("--resume {project}")));
+    let after = |kind: &str, flag: &str| {
+        let args = std::fs::read_to_string(folder.join(kind)).expect("arguments");
+        let mut words = args.split_whitespace().skip_while(|word| *word != flag);
+        words.nth(1).map(str::to_string)
+    };
+    let opened = after("args-first", "--session-id");
+    assert!(opened.is_some(), "the first answer opened no session");
+    assert_eq!(after("args-second", "--resume"), opened);
     let _ = std::fs::remove_dir_all(&folder);
 }
