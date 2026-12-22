@@ -677,6 +677,30 @@ fn spawn_turn(
     Ok((turn, model))
 }
 
+/// Why a CLI whose output ended has not answered in full: it wrote nothing, or it failed or was ended
+/// (by its memory limit, for one) after the first words. `None` when the answer is whole.
+pub(super) async fn cut_short(child: &mut Child, name: &str, wrote_text: bool) -> Option<String> {
+    let mut stderr = String::new();
+    let end = async {
+        if let Some(mut pipe) = child.stderr.take() {
+            let _ = pipe.read_to_string(&mut stderr).await;
+        }
+        child.wait().await
+    };
+    // A command it left behind can keep the pipe open.
+    let status = tokio::time::timeout(Duration::from_secs(5), end).await;
+    let failed = matches!(status, Ok(Ok(status)) if !status.success());
+    if wrote_text && !failed {
+        return None;
+    }
+    let reason = stderr.lines().map(str::trim).find(|line| !line.is_empty());
+    Some(match reason {
+        Some(reason) => reason.to_string(),
+        None if wrote_text => format!("{name} ended before the answer was complete."),
+        None => format!("{name} ended without an answer."),
+    })
+}
+
 fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
     futures::stream::unfold(turn, |mut turn| async move {
         while !turn.done {
@@ -695,19 +719,10 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
                 }
                 Ok(Ok(None)) => {
                     turn.done = true;
-                    if turn.wrote_text {
-                        break;
+                    match cut_short(&mut turn.child, "Claude Code", turn.wrote_text).await {
+                        Some(reason) => return Some((Err(reason), turn)),
+                        None => break,
                     }
-                    let mut stderr = String::new();
-                    if let Some(mut pipe) = turn.child.stderr.take() {
-                        let _ = pipe.read_to_string(&mut stderr).await;
-                    }
-                    let reason = stderr
-                        .lines()
-                        .map(str::trim)
-                        .find(|line| !line.is_empty())
-                        .unwrap_or("Claude Code ended without an answer.");
-                    return Some((Err(reason.to_string()), turn));
                 }
                 Ok(Ok(Some(line))) => line,
             };

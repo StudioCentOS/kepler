@@ -79,7 +79,7 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
     std::fs::write(
         &cli,
         format!(
-            "#!/bin/sh\necho '{delta}'\nsleep 300 &\necho $! > '{}'\nwait\n",
+            "#!/bin/sh\nread -r asked\necho '{delta}'\ncase \"$asked\" in *Fall*) echo 'no credit left' >&2; exit 3;; esac\nsleep 300 &\necho $! > '{}'\nwait\n",
             pid_file.display()
         ),
     )
@@ -162,6 +162,21 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
     assert_eq!(answer["state"], "stopped", "{answer}");
     assert_eq!(answer["content"], "Half", "{answer}");
     assert_eq!(server.post(&stop, json!({})).await["stopped"], 0);
+
+    // One that fails after its first words is a failed answer, not a short one.
+    let session = format!("fall-{}", Uuid::new_v4().simple());
+    let ask = json!({ "prompt": "Fall", "sessionId": session, "modelId": "claude:haiku" });
+    let asked = server
+        .http
+        .post(format!("{}/api/v1/brain/stream", server.url));
+    let asked = asked.bearer_auth(&server.token).json(&ask).send().await;
+    let _ = asked.expect("stream").text().await;
+    let (_, answer) = server.standing(&session).await;
+    assert_eq!(answer["state"], "failed", "{answer}");
+    assert!(
+        answer["error"].to_string().contains("no credit left"),
+        "{answer}"
+    );
 
     // The other pages heard the start and the end.
     let mut heard = String::new();

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use futures::stream::Stream;
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::time::Instant;
 
@@ -185,19 +185,10 @@ pub async fn open_stream(
                 }
                 Ok(Ok(None)) => {
                     turn.done = true;
-                    if turn.wrote_text {
-                        break;
+                    match claude::cut_short(&mut turn.child, "OpenCode", turn.wrote_text).await {
+                        Some(reason) => return Some((Err(reason), turn)),
+                        None => break,
                     }
-                    let mut stderr = String::new();
-                    if let Some(mut pipe) = turn.child.stderr.take() {
-                        let _ = pipe.read_to_string(&mut stderr).await;
-                    }
-                    let reason = stderr
-                        .lines()
-                        .map(str::trim)
-                        .find(|line| !line.is_empty())
-                        .unwrap_or("OpenCode ended without an answer.");
-                    return Some((Err(reason.to_string()), turn));
                 }
                 Ok(Ok(Some(line))) => line,
             };
