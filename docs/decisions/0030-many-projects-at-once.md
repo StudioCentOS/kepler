@@ -33,7 +33,9 @@ own workers, so three projects together could start more agents than a workstati
    The agents write, test and save on the working branch without asking: when every order of a lead's run
    passes its check and its review, Kepler merges the work into the project's folder, only if that is on the
    working branch and clean, then scans `dev` for secrets and pushes it: never another branch, never by
-   force. Work that stays on one machine is shown as not safe. The list is the Inbox. A lead asks
+   force. Work that stays on one machine is shown as not safe. Work that was not accepted is not pushed: it is
+   shown as present only on this machine, with its folder, and Kepler never deletes it by itself. Work that
+   no check looks at is marked as not proven and never shown as passed. The list is the Inbox. A lead asks
    with the `ask_owner` action, which waits two weeks; only an owner or an admin of the project answers, for
    that request and once, and the answer starts the lead again. The token of an agent cannot answer, nor
    write in the conversation of a lead. Blocked tasks, waiting sessions and the other approvals stay where
@@ -55,10 +57,12 @@ it.
 | 7 | An agent over its memory limit ends alone | by hand, with a unit limited to a small size |
 | 8 | A request to the orchestrator about two projects reaches both leads | `a_request_about_two_projects_reaches_both_leads`, and by hand |
 | 9 | What needs a person from every project is in one list | `a_request_about_two_projects_reaches_both_leads`, `lists what a lead asks with its project, and sends the answer`, and by hand |
-| 10 | A whole day of real work on three projects together loses nothing | the day's record |
+| 10 | A whole day of real work on three projects together loses nothing | [the plan of the day](../proposals/whole-day-on-three-projects.md), then its record |
 | 11 | A project can have more than one terminal, each reachable from the panel | `keeps more than one terminal in a project`, and by hand |
 | 12 | A terminal is named after the program running in it | `an_agent_in_a_shell_is_told_from_an_ordinary_command`, and by hand |
 | 13 | Each project remembers whether its terminal panel is open | `keeps the panel open or closed for each project`, and by hand |
+| 14 | A check that does not look at the work refuses it, or marks it as not proven when the work has no test | `a_check_that_stays_green_on_broken_work_refuses_the_task`, `work_that_no_check_looks_at_is_accepted_as_not_proven` |
+| 15 | Work that was not accepted is shown with its folder and is still there | `says in which folder work that was not accepted is kept`, and by hand |
 
 ## Consequences
 
