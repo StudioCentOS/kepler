@@ -32,6 +32,7 @@ import {
   X,
   Columns3,
   Cloud,
+  Users,
 } from 'lucide-react';
 import type {
   Agent,
@@ -57,7 +58,7 @@ import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
 import type { AgentPlacesView } from '../apiClient';
-import { AgentPlaces } from './AgentPlaces';
+import { AgentPlaces, placesLabel } from './AgentPlaces';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
@@ -522,6 +523,18 @@ export function KeplerLeftSidebar({
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
+          {agentPlaces && (
+            <button
+              type="button"
+              className="kp-nav-item"
+              onClick={() => (onExpand ? onExpand() : onCollapse())}
+              aria-label={`Agents: ${placesLabel(agentPlaces)}`}
+              title={`Agents: ${placesLabel(agentPlaces)}`}
+            >
+              <Users size={16} aria-hidden="true" />
+              {agentPlaces.waiting.length > 0 && <span className="kp-nav-dot" aria-hidden="true" />}
+            </button>
+          )}
           <button
             type="button"
             className={`kp-nav-item ${isNavActive('settings') ? 'active' : ''}`}

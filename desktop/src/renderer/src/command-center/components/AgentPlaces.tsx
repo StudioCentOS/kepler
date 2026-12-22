@@ -5,6 +5,11 @@ import type { AgentPlace, AgentPlacesView } from '../apiClient';
 
 const KIND: Record<AgentPlace['kind'], string> = { chat: 'Chat', worker: 'Worker', review: 'Review', session: 'Agent', terminal: 'Terminal' };
 
+/** The places taken and the line, in a few words. */
+export function placesLabel({ busy, limit, waiting }: AgentPlacesView): string {
+  return `${busy}/${limit}${waiting.length > 0 ? ` · ${waiting.length} in line` : ''}`;
+}
+
 export function AgentPlaces({ places, projectNames }: { places: AgentPlacesView | null; projectNames: Record<string, string> }): ReactElement | null {
   if (!places) return null;
   const row = (item: AgentPlace, place?: number): ReactElement => (
@@ -20,7 +25,7 @@ export function AgentPlaces({ places, projectNames }: { places: AgentPlacesView 
         <span className="kp-ag-nav-row-left">
           <Users size={15} aria-hidden="true" />
           <span className="kp-ag-nav-row-label">
-            Agents {places.busy}/{places.limit}{places.waiting.length > 0 && ` · ${places.waiting.length} in line`}
+            Agents {placesLabel(places)}
           </span>
         </span>
       </summary>

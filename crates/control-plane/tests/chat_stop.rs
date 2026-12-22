@@ -86,6 +86,7 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
     .expect("cli");
     std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("mode");
     std::env::set_var("KEPLER_CLAUDE_BIN", &cli);
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "1");
 
     let state = AppState::new(&database_url).await.expect("database");
     let router = api::router(state.clone()).with_state(state);
@@ -105,6 +106,16 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
     });
     let registered = server.post("/api/v1/auth/register", account).await;
     server.token = registered["token"].as_str().expect("token").to_string();
+
+    // A terminal the page remembers and the server no longer has, as after a restart.
+    let gone = format!(
+        "{}/api/v1/workspace/pty/sessions/{}/resize",
+        server.url,
+        Uuid::new_v4()
+    );
+    let gone = server.http.post(gone).bearer_auth(&server.token);
+    let gone = gone.json(&json!({ "cols": 80, "rows": 24 })).send().await;
+    assert_eq!(gone.expect("resize").status(), 404);
 
     let events = server
         .http

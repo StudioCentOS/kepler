@@ -24894,6 +24894,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Terminal session is closed or not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }

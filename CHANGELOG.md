@@ -18,6 +18,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Fixed
 
 - Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
+- After a restart of the server a project opens a new terminal, instead of stopping on the error of the one that is gone.
 - A terminal with a program in it is never ended by Kepler, neither to make room for a new one nor after a silence. At the limit (12 per person, or less than 1 GiB of free memory) the new terminal is refused and the open ones are listed with their project and a button to end each.
 - Stop ends the answer on the server too: the model, its CLI and the commands it runs. What was written stays in the chat.
 - A failed answer says why at once, also after a reload, instead of looking at work for eleven minutes. An answer cut by a restart says so.

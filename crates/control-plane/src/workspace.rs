@@ -2977,7 +2977,8 @@ pub struct ResizePtyPayload {
     responses(
         (status = 200, description = "Resize acknowledged", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
-        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Terminal session is closed or not found", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn pty_resize(
@@ -2996,7 +2997,7 @@ pub async fn pty_resize(
     if let Err(response) = pty_host_gate() {
         return response;
     }
-    let _ = state
+    let resized = state
         .pty
         .resize(
             session_id,
@@ -3006,6 +3007,13 @@ pub async fn pty_resize(
             payload.rows.unwrap_or(24.0),
         )
         .await;
+    // The page asks this to know whether the terminal it remembers is still there.
+    if !resized {
+        return node_error(
+            StatusCode::NOT_FOUND,
+            "Terminal session is closed or not found.",
+        );
+    }
     Json(json!({ "ok": true })).into_response()
 }
 
