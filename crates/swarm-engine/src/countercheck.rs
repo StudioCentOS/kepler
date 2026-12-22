@@ -118,7 +118,7 @@ fn counts_a_failure(line: &str) -> bool {
     })
 }
 
-fn without_colours(text: &str) -> String {
+pub(crate) fn without_colours(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {

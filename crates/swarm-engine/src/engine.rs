@@ -1273,6 +1273,10 @@ impl SwarmEngine {
                     output_preview(&verification.output, 2000, &verify_stored)
                 ))));
             }
+            let types = match self.check_types(task, worktree, before, report).await? {
+                Ok(note) => note,
+                Err(refused) => return Ok(Err(refused)),
+            };
             if !task.read_only && !self.is_cancelled() {
                 let limit = started.elapsed().as_secs() * 3 + 30;
                 report.unproven = match self
@@ -1296,12 +1300,69 @@ impl SwarmEngine {
                         ))));
                     }
                 };
+                report.unproven = types.or(report.unproven.take());
             }
         } else if !task.read_only {
+            if let Err(refused) = self.check_types(task, worktree, before, report).await? {
+                return Ok(Err(refused));
+            }
             report.unproven = Some("the order names no check".to_string());
         }
 
         Ok(Ok(()))
+    }
+
+    /// Runs the type check of the project on work that changed TypeScript. The inner `Ok` holds why the work
+    /// is not proven, when the check could not tell.
+    async fn check_types(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+        before: &str,
+        report: &TaskReport,
+    ) -> Result<Result<Option<String>, AttemptFailure>, SwarmError> {
+        if task.read_only {
+            return Ok(Ok(None));
+        }
+        let changed = self.worktrees.changed_since(worktree, before).await?;
+        let mut note = None;
+        for command in crate::types::checks(&worktree.path, &changed) {
+            let launch = self.verify_launch(&worktree.path, &command, Some(300));
+            let run = self
+                .run_agent(&launch, &command, &worktree.path, None)
+                .await?;
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
+            if run.succeeded() {
+                continue;
+            }
+            let label = format!("types: attempt {}", report.attempts);
+            let stored = self
+                .persist_output(OutputKind::Verify, &task.id, label, &run)
+                .await?;
+            if !crate::types::shows_a_type_error(&run.output) {
+                note = Some(format!("the type check `{command}` did not run"));
+                continue;
+            }
+            // Errors that were there before are not of this work, and hide the ones that are.
+            self.worktrees.show_before(worktree, before).await?;
+            let old = self
+                .run_agent(&launch, &command, &worktree.path, None)
+                .await;
+            self.worktrees.show_work(worktree).await?;
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
+            let old = old?;
+            if !old.succeeded() && crate::types::shows_a_type_error(&old.output) {
+                note = Some(format!(
+                    "the type check `{command}` failed before this work too"
+                ));
+                continue;
+            }
+            return Ok(Err(AttemptFailure::Rejected(format!(
+                "the work does not pass the type check of the project, `{command}`:\n{}",
+                output_preview(&run.output, 2000, &stored)
+            ))));
+        }
+        Ok(Ok(note))
     }
 
     /// Breaks the work, runs its check again and puts the work back. The check was green before. It gets
@@ -2156,6 +2217,88 @@ mod tests {
                 .await
                 .expect("swarm runs");
             assert_eq!(!report.tasks[0].succeeded(), refused, "{report:?}");
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn work_that_the_type_check_refuses_is_refused_whatever_check_the_order_names() {
+        // Stands in for the compiler: a line with NULL is a type error.
+        let tsc = "#!/bin/sh\n[ ! -e broken ] || { echo cannot start; exit 1; }\n! grep -n NULL *.ts || { echo 'a.ts(1,1): error TS18047: possibly null'; exit 2; }\n";
+        for (old, new, broken, passes, unproven) in [
+            ("", "one === NULL", false, false, None),
+            ("", "one === two", false, true, None),
+            (
+                "NULL\n",
+                "one === two",
+                false,
+                true,
+                Some("failed before this work too"),
+            ),
+            ("", "one === two", true, true, Some("did not run")),
+        ] {
+            let mut config = config(None, 0);
+            config.cleanup_worktrees = false;
+            let (engine, repo, root) = setup(config);
+            std::fs::create_dir_all(repo.join("node_modules/.bin")).expect("bin");
+            let at = repo.join("node_modules/.bin/tsc");
+            std::fs::write(&at, tsc).expect("tsc");
+            std::fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("mode");
+            std::fs::write(repo.join("tsconfig.json"), "{}").expect("config");
+            std::fs::write(repo.join("old.ts"), old).expect("old");
+            if broken {
+                std::fs::write(repo.join("broken"), "").expect("broken");
+            }
+            for args in [
+                &["add", "-f", "."][..],
+                &[
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "types",
+                ],
+            ] {
+                let git = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&repo)
+                    .args(args)
+                    .status();
+                assert!(git.expect("git").success());
+            }
+            let mut worker = task("a", &format!("echo '{new}' > a.ts"), &[], &["a.ts"]);
+            // The test of the order does not see the types, and it notices broken work.
+            worker.verify = Some("grep -q ' === ' a.ts || { echo '1 failed'; exit 1; }".into());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "types".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let done = &report.tasks[0];
+            assert_eq!(done.succeeded(), passes, "{old:?} {new:?}: {done:?}");
+            if !passes {
+                assert!(
+                    format!("{:?}", done.outcome).contains("TS18047"),
+                    "{done:?}"
+                );
+            }
+            match unproven {
+                None => assert_eq!(done.unproven, None),
+                Some(why) => {
+                    let said = done.unproven.as_deref().unwrap_or_default();
+                    assert!(said.contains(why), "{said}");
+                }
+            }
+            // The copy shows the work, not what was there before.
+            let copy = done.worktree_path.as_ref().expect("copy");
+            let text = std::fs::read_to_string(copy.join("a.ts")).expect("work");
+            assert_eq!(text.trim(), new);
             teardown(&repo, &root);
         }
     }

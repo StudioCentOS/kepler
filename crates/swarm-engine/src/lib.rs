@@ -12,6 +12,7 @@ pub mod output;
 pub mod plan;
 pub mod routing;
 pub mod runner;
+mod types;
 pub mod worktree;
 
 pub use build_host::{compiles_rust, is_destination, BuildHost};

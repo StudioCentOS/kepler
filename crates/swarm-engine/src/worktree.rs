@@ -344,6 +344,21 @@ impl WorktreeManager {
         Ok(())
     }
 
+    /// Shows the files as they were at `before`. The branch keeps the work: [`Self::show_work`] brings it back.
+    pub async fn show_before(
+        &self,
+        worktree: &Worktree,
+        before: &str,
+    ) -> Result<(), WorktreeError> {
+        git(&worktree.path, &["checkout", "-q", "--detach", before]).await?;
+        Ok(())
+    }
+
+    pub async fn show_work(&self, worktree: &Worktree) -> Result<(), WorktreeError> {
+        git(&worktree.path, &["checkout", "-q", "-f", &worktree.branch]).await?;
+        Ok(())
+    }
+
     /// Writes what the worktree has on top of `HEAD` to a patch beside it, so work that is about to be
     /// thrown away can still be read. `None` when there is nothing.
     pub async fn keep_copy(
