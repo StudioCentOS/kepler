@@ -1,5 +1,6 @@
 // What the Project / Team / Agent crumbs list, built from plain data so it can be tested without a DOM.
 import type { MenuNode } from './cascadeMenu';
+import { projectColor } from './projectColor';
 
 export type ContextTarget =
   | { kind: 'project'; projectId: string }
@@ -15,6 +16,7 @@ export type ContextTarget =
 export interface ContextProject {
   id: string;
   name: string;
+  createdAt?: string;
 }
 
 export interface ContextMember {
@@ -108,6 +110,7 @@ export function projectMenu(
       label: project.name,
       section: 'Projects',
       dot: 'project',
+      color: projectColor(projects, project.id),
       checked: project.id === activeProjectId,
       children: [
         { id: `${project.id}:switch`, label: 'Switch to this project', section: 'Project', onSelect: () => actions.selectProject(project.id) },

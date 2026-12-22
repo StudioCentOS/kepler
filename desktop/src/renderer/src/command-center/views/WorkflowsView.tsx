@@ -480,14 +480,6 @@ ${description}`,
     <section className="kw-workspace" aria-label="Workflow workspace" aria-busy={busy}>
       {libraryHost && activeProject && createPortal(library, libraryHost)}
       {propertiesHost && activeProject && createPortal(inspector, propertiesHost)}
-      <header className="kp-workflow-head">
-        {active ? (
-          <h1 className="kp-editor-heading">Workflows</h1>
-        ) : (
-          <span className="kp-editor-heading" aria-hidden="true">Workflows</span>
-        )}
-        <span className="kw-version">{dirty ? 'Unsaved changes' : version ? `Published v${version}` : definition ? 'Draft saved' : 'New draft'}</span>
-      </header>
       <fieldset className="kw-command" disabled={busy || !ready}>
         <div>
           <label htmlFor="kw-project">Project</label>
@@ -523,6 +515,7 @@ ${description}`,
           <label htmlFor="kw-name">Workflow name</label>
           <input id="kw-name" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
         </div>
+        <span className="kw-version">{dirty ? 'Unsaved changes' : version ? `Published v${version}` : definition ? 'Draft saved' : 'New draft'}</span>
         <button className="cc-btn cc-btn-outline" disabled={!activeProject || !dirty} onClick={() => void perform(save)}>Save draft</button>
         <button className="cc-btn cc-btn-primary" disabled={!activeProject || !graph.nodes.length} onClick={() => void perform(async () => {
           const workflow = dirty || !definition ? await save() : definition;

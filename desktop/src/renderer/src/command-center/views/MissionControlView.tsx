@@ -3080,7 +3080,7 @@ export function MissionControlView({
                       <div className="ag-dag-strip" aria-label="Parallel execution DAG lanes">
                         <div className="ag-dag-head">
                           <span style={{ fontWeight: 600 }}>Parallel DAG Swimlanes</span>
-                          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
                             {activePlanLanes.length} lanes · click node to run on Herdr CLI
                           </span>
                         </div>
@@ -3463,6 +3463,8 @@ export function MissionControlView({
                   style={{ height: terminalHeight }}
                   aria-label="Workspace Terminal & Herdr PTY Drawer"
                 >
+                  {/* With no agent at work there is one terminal, and its own head says all. */}
+                  {missionSessions.length > 0 && (
                   <div className="ag-terminal-bar">
                     <div className="ag-terminal-tabs" role="tablist" aria-label="Terminal views">
                       <button
@@ -3493,7 +3495,7 @@ export function MissionControlView({
 
                     {terminalTab === 'herdr' && activeSession && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)', marginRight: 4 }}>
+                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)', marginRight: 4 }}>
                           {activeSession.machineLabel ? `@${activeSession.machineLabel} · ` : ''}
                           {activeSession.branchName ? `${activeSession.branchName} · ` : ''}
                           ${(activeSession.costUsd ?? 0).toFixed(4)}
@@ -3559,6 +3561,7 @@ export function MissionControlView({
                       </div>
                     )}
                   </div>
+                  )}
 
                   {terminalTab === 'shell' || !activeSession ? (
                     <LiveWebTerminal
@@ -3601,7 +3604,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 10.5, marginLeft: 'auto' }}
+                            style={{ padding: '1px 7px', fontSize: 11, marginLeft: 'auto' }}
                             onClick={() => setHerdrRenderMode((m) => (m === 'xterm' ? 'log' : 'xterm'))}
                           >
                             {herdrRenderMode === 'xterm' ? 'ANSI xterm' : 'Log View'}

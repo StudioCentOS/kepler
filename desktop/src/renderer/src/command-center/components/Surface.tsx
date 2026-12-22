@@ -17,12 +17,12 @@ export function Surface({ title, note, side, children }: { title: string; note?:
   );
 }
 
-/** One line of a block. With onOpen its name is a button, and `active` marks the one that is open. */
-export function SurfaceRow({ title, note, active, onOpen, children }: { title: string; note?: string; active?: boolean; onOpen?: () => void; children?: ReactNode }): ReactElement {
+/** One line of a block. A note is cut to one line unless `wrap`. With onOpen its name is a button, and `active` marks the one that is open. */
+export function SurfaceRow({ title, note, wrap, active, onOpen, children }: { title: string; note?: ReactNode; wrap?: boolean; active?: boolean; onOpen?: () => void; children?: ReactNode }): ReactElement {
   const text = (
     <>
       <strong>{title}</strong>
-      {note && <small title={note}>{note}</small>}
+      {note && <small className={wrap ? 'is-wrapped' : undefined} title={!wrap && typeof note === 'string' ? note : undefined}>{note}</small>}
     </>
   );
   return (

@@ -5347,22 +5347,6 @@
   gap: var(--cc-space-3);
 }
 
-.kp-editor-heading {
-  margin: 0;
-  font-size: var(--cc-fs-lg);
-  font-weight: 650;
-  color: var(--cc-text);
-  letter-spacing: -0.015em;
-}
-
-.kp-workflow-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cc-space-3);
-  padding: var(--cc-space-2) var(--cc-space-3) 0;
-}
-
 .kp-search-field {
   position: relative;
   display: flex;

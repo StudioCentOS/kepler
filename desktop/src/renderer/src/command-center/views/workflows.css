@@ -1,8 +1,9 @@
 .kw-workspace {
   color: var(--kw-text);
   background: var(--kw-space);
+  margin: 0 var(--cc-space-5) var(--cc-space-5);
   border: 1px solid var(--kw-border);
-  border-radius: 12px;
+  border-radius: var(--cc-radius-lg);
   overflow: hidden;
   min-width: 0;
 }
@@ -37,7 +38,7 @@
 .kw-workspace button:disabled { opacity: 0.48; cursor: default; }
 .kw-command > div:not(.kw-name) { flex: 1 1 115px; min-width: 100px; }
 .kw-name { flex: 1 1 140px; min-width: 110px; }
-.kw-version { color: var(--kw-gold); margin-block: auto; font-size: 12px; }
+.kw-version { min-height: var(--cc-control-md); display: inline-flex; align-items: center; color: var(--kw-muted); font-size: 12px; }
 .kw-tools { align-items: center; justify-content: space-between; padding-block: 8px; }
 .kw-tabs, .kw-tools-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .kw-tabs button, .kw-library-node {
