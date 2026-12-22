@@ -1,6 +1,6 @@
 # A whole day on three projects
 
-Status: plan, not started. It is the proof of point 10 of [decision 0030](../decisions/0030-many-projects-at-once.md)
+Status: tried twice on 2026-12-22 and not passed ([record](trial-day-2026-12-22.md)). It is the proof of point 10 of [decision 0030](../decisions/0030-many-projects-at-once.md)
 ([#382](https://github.com/autcir/kepler/issues/382)). The owner decides when it starts, which version is
 installed for it, and whether Herdr closes after it.
 
