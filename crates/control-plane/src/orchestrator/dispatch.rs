@@ -933,6 +933,12 @@ async fn save_work(
         return;
     };
     tracing::warn!(%run_id, %reason, "the work of the run is only on this machine");
+    let project: Option<String> = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+        .bind(project_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten();
     let place = branch.map_or_else(
         || "in its own copy".to_string(),
         |branch| format!("on {branch}"),
@@ -944,7 +950,10 @@ async fn save_work(
             source: "agent",
             severity: "warning",
             kind: "failed",
-            title: "Work not safe: only on this machine".to_string(),
+            title: format!(
+                "{}: work not safe, only on this machine",
+                project.as_deref().unwrap_or("A project")
+            ),
             body: format!("Accepted work is {place} and was not pushed. {reason}"),
             project_id: Some(project_id),
             task_id: None,
