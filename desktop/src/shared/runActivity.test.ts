@@ -118,6 +118,7 @@ describe('runActivityLine', () => {
       tone: 'ok',
       title: 'Saved on dev and pushed',
     });
+    expect(runActivityLine({ id: 81, kind: 'work_saved', payload: { saved: true, safe: true, partial: true, branch: 'dev' } })?.title).toBe('The orders that passed are saved on dev and pushed');
     expect(runActivityLine({ id: 9, kind: 'work_saved', payload: { saved: true, safe: false, branch: 'dev', reason: 'No remote.' } })).toMatchObject({
       tone: 'fail',
       title: 'Not safe, only on this machine: saved on dev, not pushed',

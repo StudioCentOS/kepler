@@ -6234,8 +6234,8 @@
   .kp-settings-nav {
     border-right: none;
     border-bottom: 1px solid var(--cc-border);
-    flex-direction: row;
-    overflow: auto hidden;
+    flex-flow: row wrap;
+    gap: 4px;
     padding: 8px 12px;
   }
 }
@@ -6251,7 +6251,11 @@
   .kp-settings-body .kp-settings-shell { padding-left: 0; padding-right: 0; }
   .kp-settings-body-scroll { padding-inline: var(--cc-space-4); }
   .kp-settings-nav-title { display: none; }
-  .kp-settings-nav-foot { margin: 0 0 0 auto; padding-top: 0; }
+  .kp-settings-nav-foot { margin: 0; padding-top: 0; }
+  .kp-settings-nav .kp-ag-nav-row { width: auto; flex: 0 1 auto; }
+
+  .kp-view-header { flex-wrap: nowrap; }
+  .kp-view-header > :first-child { flex: 1; min-width: 0; }
 
   .cc-kpi-grid,
   .kp-market-grid {

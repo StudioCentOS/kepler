@@ -30,8 +30,9 @@ own workers, so three projects together could start more agents than a workstati
    and does not wait: its next answer reads where each project stands and what each lead said last. A lead
    cannot write to another lead.
 6. **One list of what needs a person**, over all the projects: releases, money, customers and deletions.
-   The agents write, test and save on the working branch without asking: when every order of a lead's run
-   passes its check and its review, Kepler merges the work into the project's folder, only if that is on the
+   The agents write, test and save on the working branch without asking: the orders of a lead's
+   run that pass their check and their review are merged by Kepler into the project's folder, also when
+   another order of the run fails, unless they were built on it. It does so only if that is on the
    working branch and clean, then scans that branch for secrets and pushes it: never another branch,
    never by force. The working branch is a setting of the project, chosen by a person: `dev` for one project,
    another name for the next, never `main` or `master`. If the remote does not have it, or the folder is on
@@ -39,7 +40,8 @@ own workers, so three projects together could start more agents than a workstati
    shown as present only on this machine, with its folder, and Kepler never deletes it by itself. Work that
    no check looks at is marked as not proven and never shown as passed: only a test that fails on work broken
    on purpose is a proof, not a compiler or a missing tool. Such work is counted apart, and Kepler itself
-   writes its number in every request for a release. The list is the Inbox. A lead asks
+   writes its number in every request for a release. The lead hears which
+   orders failed and why, at most twice in a row, and corrects them. The list is the Inbox. A lead asks
    with the `ask_owner` action, which waits two weeks; only an owner or an admin of the project answers, for
    that request and once, and the answer starts the lead again. The token of an agent cannot answer, nor
    write in the conversation of a lead. Blocked tasks, waiting sessions and the other approvals stay where
@@ -70,6 +72,9 @@ it.
 | 16 | Work starts only if the working branch of the project is on the remote, and is pushed only there | `a_project_starts_only_when_its_branch_is_on_the_remote_and_in_the_folder`, `the_branch_chosen_for_the_project_wins_and_is_never_made`, `a_project_without_dev_never_works_on_its_default_branch_by_itself`, and by hand |
 | 17 | A check that compiles Rust runs on the build machine of the project, where it has one; a project whose setting cannot be read does not start | `a_check_that_compiles_goes_to_the_build_machine_and_the_others_stay`, `a_check_runs_on_the_build_machine_with_the_files_of_the_task` |
 | 18 | The build machine is safe from the code it compiles: no network, no files but its own, and no check without the sandbox | `a_build_script_reaches_neither_the_services_nor_the_files_of_the_build_machine`, `without_the_sandbox_nothing_runs` |
+| 19 | One order that fails does not hold back the accepted ones, and nothing of it is pushed | `the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here`, `accepted_work_built_on_refused_work_is_not_saved` |
+| 20 | A lead hears which of its orders failed and why | `a_failed_order_goes_back_to_the_lead_with_its_reason`, and by hand |
+| 21 | A fault of the build machine is said in words and does not cost the worker a try | `a_fault_of_the_build_machine_does_not_send_the_worker_back`, `a_missing_version_of_rust_is_said_in_words` |
 
 ## Consequences
 

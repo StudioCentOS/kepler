@@ -333,7 +333,18 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                   else if (vaults[0]) void create(vaults[0], node.label);
                 }}
               />
-              {notes.length === 0 && <p className="kp-vault-hint">No notes yet. Press Ctrl+O, or the + beside a vault.</p>}
+              {notes.length === 0 && vaults[0] && (
+                <div className="kp-vault-hint">
+                  <h2>No notes yet</h2>
+                  <p>What you write here is what the agents of {project.name} read before they work: rules, decisions, how things are done.</p>
+                  <div>
+                    <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => blank(vaults[0]!, '')}>Write the first note</button>
+                    {projectId && (
+                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => { setLeft(true); setImporting(true); }}>Import a folder</button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>

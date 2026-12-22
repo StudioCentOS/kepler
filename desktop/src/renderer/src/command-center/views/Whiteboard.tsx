@@ -1,5 +1,5 @@
 // The whiteboard of a project: an endless canvas of blocks, sections, words, pen lines and arrows.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type ReactElement } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -53,7 +53,7 @@ import '@xyflow/react/dist/style.css';
 import './whiteboard.css';
 import type { Task } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
-import { BOARD_COLORS, EMPTY_TABLE, FIRST_PAGE, SIZES, nextId, onPage, pagesOf, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
+import { BOARD_COLORS, EMPTY_TABLE, FIRST_PAGE, SIZES, firstSection, nextId, onPage, pagesOf, strokeFrom, without, type BoardColor, type BoardElement } from '../boardModel';
 import { align, distribute, duplicate, fromJson, nudge, reorder, toJson, type AlignMode } from '../boardEdit';
 import { exportPage, shrink } from '../boardFiles';
 import { placeCards } from '../boardCards';
@@ -120,12 +120,22 @@ function Canvas({ projectId, tasks }: { projectId: string; tasks: readonly Task[
   const flow = useReactFlow();
   const fitted = useRef('');
 
+  // Pages sit over the top edge and the toolbar over the bottom one.
+  const fit = useCallback((): void => {
+    const phone = window.innerWidth < 768;
+    const only = phone ? firstSection(here) : [];
+    void flow.fitView({
+      padding: phone ? { top: '64px', left: '56px', right: '16px', bottom: '130px' } : { top: '64px', left: '56px', right: '24px', bottom: '88px' },
+      maxZoom: phone ? 1.4 : 1,
+      ...(only.length > 0 && { nodes: only.map((id) => ({ id })) }),
+    });
+  }, [flow, here]);
+
   useEffect(() => {
     if (!ready || fitted.current === page || !here.length) return;
     fitted.current = page;
-    // Pages sit over the top edge and the toolbar over the bottom one.
-    requestAnimationFrame(() => void flow.fitView({ padding: { top: '64px', left: '56px', right: '24px', bottom: '88px' }, maxZoom: 1 }));
-  }, [ready, page, here.length, flow]);
+    requestAnimationFrame(() => fit());
+  }, [ready, page, here.length, fit]);
 
   useEffect(() => {
     api.getMe().then(({ user }) => setMe(user.name)).catch(() => undefined);
@@ -268,7 +278,7 @@ function Canvas({ projectId, tasks }: { projectId: string; tasks: readonly Task[
   /** The project's cards as notes under one section per status; a second run only refreshes them. */
   const bringInCards = (): void => {
     edit((all) => placeCards(all, tasks, page));
-    requestAnimationFrame(() => void flow.fitView({ padding: { top: '64px', left: '56px', right: '24px', bottom: '88px' }, maxZoom: 1 }));
+    requestAnimationFrame(() => fit());
   };
   const duplicateSelected = (): void => {
     if (!movableSelected.length) return;

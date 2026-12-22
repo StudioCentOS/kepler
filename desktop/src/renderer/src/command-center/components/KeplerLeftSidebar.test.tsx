@@ -97,7 +97,7 @@ describe('left sidebar', () => {
     expect(html).not.toContain('Orchestrator chat');
   });
 
-  it('puts under a project who works in it and its chats, and the line of agents only when somebody waits', () => {
+  it('puts under a project who works in it and its chats, and the line of agents while somebody works or waits', () => {
     const chat = (id: string) => ({ id, kind: 'chat' as const, title: `Chat ${id}`, status: '', subtitle: '', timestamp: '2026-12-22T10:00:00Z' });
     const worker = { kind: 'worker' as const, label: 'Fix `greet`', projectId: 'p1', since: '2026-12-22T10:00:00Z' };
     const over = {
@@ -111,7 +111,7 @@ describe('left sidebar', () => {
     expect(under).toContain('Chat 3');
     expect(under).not.toContain('Chat 4');
     expect(under).toContain('Show all 4');
-    expect(html).not.toContain('kp-places');
-    expect(render({ ...over, agentPlaces: { ...over.agentPlaces, waiting: [worker] } })).toContain('kp-places');
+    expect(html).toContain('kp-places');
+    expect(render({ ...over, agentPlaces: { limit: 3, busy: 0, working: [], waiting: [] } })).not.toContain('kp-places');
   });
 });

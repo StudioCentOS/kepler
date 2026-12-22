@@ -1043,7 +1043,17 @@ impl BackgroundTurn {
         };
 
         let started = if self.asker.lead {
-            super::super::dispatch::dispatch_for_lead(&self.state, run_id, orders.clone()).await
+            super::super::dispatch::dispatch_for_lead(
+                &self.state,
+                run_id,
+                orders.clone(),
+                Some(super::super::dispatch::LeadCaller {
+                    headers: self.headers.clone(),
+                    model: self.asker.model.clone(),
+                    effort: self.asker.effort.clone(),
+                }),
+            )
+            .await
         } else {
             super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await
         };

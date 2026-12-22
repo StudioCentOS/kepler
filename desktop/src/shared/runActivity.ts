@@ -120,7 +120,7 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     return {
       key,
       tone: safe ? 'ok' : 'fail',
-      title: safe ? `Saved on ${branch} and pushed` : `Not safe, only on this machine: ${place}`,
+      title: safe ? `${payload.partial === true ? 'The orders that passed are saved' : 'Saved'} on ${branch} and pushed` : `Not safe, only on this machine: ${place}`,
       detail: text(payload.reason) || undefined,
     };
   }

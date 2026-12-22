@@ -17,6 +17,7 @@ import type {
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
+import { useModelNow } from '../components/ChatModelNow';
 import { describeDaemon, describeRealtime, describeRoutes, type Diagnosis } from '../runtimeDiagnostics';
 import type { AutCirThemeId } from '../themes';
 import { BenchView } from './BenchView';
@@ -112,7 +113,7 @@ export function SettingsHubView({
   const activeMandatesCount = (runtime.mandates ?? []).filter((m) => m.status === 'active').length;
   const daemon = describeDaemon(runtime.daemonState);
   const realtime = describeRealtime(runtime.realtimeConnected, runtime.realtime);
-  const routes = describeRoutes(runtime.storageStats?.llm.configuredModelRoutes ?? 0);
+  const routes = describeRoutes(runtime.storageStats?.llm.configuredModelRoutes ?? 0, useModelNow());
 
   const governance = activeTab === 'governance';
   useEffect(() => {
@@ -280,6 +281,7 @@ export function SettingsHubView({
             </ul>
             {runtime.canGovern && (
               <div className="kp-sf-line kp-sf-foot">
+                <p>{runtime.daemonState?.enabled ? 'Pause stops new cycles. Work already started goes on to its end.' : activeMandatesCount === 0 ? 'Turned on, it waits: there is no active mandate to run yet.' : `Turned on, it starts ${activeMandatesCount === 1 ? 'the active mandate' : `the ${activeMandatesCount} active mandates`} on schedule, without asking each time.`}</p>
                 <button
                   type="button"
                   className="cc-btn cc-btn-primary cc-btn-sm"

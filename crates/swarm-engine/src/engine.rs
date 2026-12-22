@@ -286,8 +286,22 @@ pub enum TaskOutcome {
 /// Why one attempt did not succeed: a rejected try, a silent worker, or a worker past its cap.
 enum AttemptFailure {
     Rejected(String),
+    /// The check never ran, because of the build machine. Another try of the worker would not help.
+    Machine(String),
     Silenced,
     OverDeadline,
+}
+
+/// What the build machine said when it refused or did not answer. A check that ran never ends like this.
+fn machine_fault(exit_code: Option<i32>, output: &str) -> Option<&str> {
+    if !matches!(exit_code, Some(126 | 255)) {
+        return None;
+    }
+    output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with("The build machine "))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -970,6 +984,10 @@ impl SwarmEngine {
                     rejection = Some(reason.clone());
                     feedback = Some(reason);
                 }
+                Err(AttemptFailure::Machine(reason)) => {
+                    report.outcome = TaskOutcome::Failed(reason);
+                    return Ok(());
+                }
                 Err(AttemptFailure::Silenced) => {
                     // A silent worker may have ended its work, or left a file half written. The check of
                     // the order says which: work that passes stays, the rest is copied to a patch and
@@ -1015,7 +1033,9 @@ impl SwarmEngine {
                         report.outcome = match self.settle(task, &worktree, &before, report).await?
                         {
                             Ok(()) => TaskOutcome::Succeeded,
-                            Err(AttemptFailure::Rejected(reason)) => TaskOutcome::Failed(reason),
+                            Err(
+                                AttemptFailure::Rejected(reason) | AttemptFailure::Machine(reason),
+                            ) => TaskOutcome::Failed(reason),
                             Err(_) => TaskOutcome::Failed("silent worker".to_string()),
                         };
                         return Ok(());
@@ -1194,13 +1214,19 @@ impl SwarmEngine {
                 return Ok(Err(AttemptFailure::Rejected(message)));
             }
             if changed.is_empty() {
-                return Ok(Err(AttemptFailure::Rejected(
-                    "worker produced no changes".to_string(),
-                )));
+                // The attempt before left its work in a commit, and this one found nothing to add. The
+                // check decides: it may have failed for a reason that is not in the code.
+                report.changed_files = self.worktrees.changed_since(worktree, before).await?;
+                if report.changed_files.is_empty() {
+                    return Ok(Err(AttemptFailure::Rejected(
+                        "worker produced no changes".to_string(),
+                    )));
+                }
+            } else {
+                self.worktrees
+                    .commit_files(worktree, &changed, &format!("swarm: {}", task.id))
+                    .await?;
             }
-            self.worktrees
-                .commit_files(worktree, &changed, &format!("swarm: {}", task.id))
-                .await?;
             report.commit_sha = Some(self.worktrees.head(worktree).await?);
         }
 
@@ -1228,6 +1254,11 @@ impl SwarmEngine {
             report.verify_output_truncated = verify_stored.truncated;
             report.verify_exit_code = verification.exit_code;
             if !verification.succeeded() {
+                if let Some(reason) = machine_fault(verification.exit_code, &verification.output) {
+                    return Ok(Err(AttemptFailure::Machine(format!(
+                        "the check did not run, the work is kept: {reason}"
+                    ))));
+                }
                 return Ok(Err(AttemptFailure::Rejected(format!(
                     "verification failed ({:?}):\n{}",
                     verification.status,
@@ -2417,6 +2448,48 @@ mod tests {
         assert!(
             matches!(&report.tasks[0].outcome, TaskOutcome::Failed(r) if r.contains("verification failed"))
         );
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_retry_that_adds_nothing_is_judged_by_the_check() {
+        // The check fails once for a reason outside the code. The second worker finds the work done.
+        let flaky = "test -f ../ready || { touch ../ready; exit 1; }";
+        let (engine, repo, root) = setup(config(Some(flaky), 1));
+        let report = engine
+            .run(SwarmPlan {
+                goal: "retry".to_string(),
+                tasks: vec![task("a", "test -f a.txt || echo x > a.txt", &[], &[])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert!(done.succeeded(), "{:?}", done.outcome);
+        assert_eq!(done.attempts, 2);
+        assert_eq!(done.changed_files, ["a.txt"]);
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_fault_of_the_build_machine_does_not_send_the_worker_back() {
+        let fault =
+            "echo 'The build machine b did not answer, so nothing was compiled.' >&2; exit 255";
+        let (engine, repo, root) = setup(config(Some(fault), 1));
+        let report = engine
+            .run(SwarmPlan {
+                goal: "machine".to_string(),
+                tasks: vec![task("a", "echo x >> a.txt", &[], &[])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert_eq!(done.attempts, 1);
+        assert!(
+            matches!(&done.outcome, TaskOutcome::Failed(r) if r.contains("did not run") && r.contains("did not answer")),
+            "{:?}",
+            done.outcome
+        );
+        assert!(done.commit_sha.is_some());
         teardown(&repo, &root);
     }
 

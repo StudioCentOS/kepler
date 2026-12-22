@@ -347,7 +347,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const liveRow = (task: Task, waitingOnYou: boolean): ReactElement => {
     const agent = agents.find((a) => a.id === task.assigneeAgentId);
     const automatic = Boolean(task.controlPlaneTaskId);
-    const who = agent?.name ?? task.workerName ?? (automatic ? 'Worker' : 'Unassigned');
+    const who = agent?.name ?? task.workerName ?? (automatic ? 'Worker' : 'By hand, no agent');
     const why = waitingOnYou ? (task.status === 'blocked' ? (task.blockedReason ?? 'Blocked') : 'Ready for your review') : cardNote(task);
     return (
       <li key={task.id}>
@@ -361,7 +361,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             </span>
           </span>
           {automatic && !waitingOnYou && <ThinkingOrb state="working" size={20} theme="auto" aria-hidden="true" />}
-          <span className="kp-hb-row-time">{elapsed(waitingOnYou ? task.updatedAt : task.createdAt, now)}</span>
+          <span className="kp-hb-row-time">{waitingOnYou ? 'waiting' : 'for'} {elapsed(waitingOnYou ? task.updatedAt : task.createdAt, now)}</span>
         </button>
       </li>
     );

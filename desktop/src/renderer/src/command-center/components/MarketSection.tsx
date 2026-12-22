@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
-/** A group of the Market that opens where it is. */
+/** A group of the Market: its first cards are always in view, the title shows the rest. */
 export function MarketSection({ title, count, open, onToggle, action, children }: { title: string; count: number; open: boolean; onToggle: () => void; action?: ReactNode; children: ReactNode }): ReactElement {
   return (
     <section className="kp-market-section" aria-label={title}>
@@ -15,7 +15,7 @@ export function MarketSection({ title, count, open, onToggle, action, children }
         </button>
         {open && action}
       </div>
-      {open && children}
+      {children}
     </section>
   );
 }

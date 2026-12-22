@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addShapes, mergeBoards, readElements, strokeFrom, without, type BoardElement } from './boardModel';
+import { addShapes, firstSection, mergeBoards, readElements, strokeFrom, without, type BoardElement } from './boardModel';
 
 const box = (id: string, over: Partial<BoardElement> = {}): BoardElement => ({ id, type: 'shape', kind: 'box', x: 0, y: 0, w: 220, h: 100, text: id, color: 'blue', ...over });
 
 describe('whiteboard model', () => {
+  it('gives a small screen the leftmost section with what lies inside it', () => {
+    const board = [box('far', { type: 'section', x: 900, w: 300, h: 600 }), box('near', { type: 'section', x: 10, w: 300, h: 600 }), box('in', { x: 40, y: 60 }), box('out', { x: 950, y: 60 })];
+    expect(firstSection(board)).toEqual(['near', 'in']);
+    expect(firstSection([box('a')])).toEqual([]);
+  });
   it('leaves out what is not an element', () => {
     expect(readElements({ elements: [null, { id: 1 }, { id: 'e1', type: 'nope' }, { id: 'e2', type: 'text', color: 'red' }] })).toEqual([
       { id: 'e2', type: 'text', x: 0, y: 0, w: 200, h: 100, text: '', color: 'gray' },

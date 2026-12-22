@@ -37,6 +37,7 @@ import type {
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { api } from '../apiClient';
 import { ModelRoutesPanel } from './ModelRoutesPanel';
+import { ChatModelNow } from '../components/ChatModelNow';
 import { MarkdownView } from '../MarkdownView';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -1373,6 +1374,7 @@ export function DocumentsGovernanceView({
               {rtResolution.fallbackChain.length > 0 ? ` Then: ${rtResolution.fallbackChain.map((f) => f.name).join(', ')}` : ''}
             </div>
           )}
+          <ChatModelNow />
           <ModelRoutesPanel
             routes={modelRoutes}
             onAdd={() => setShowAddRouteSheet(true)}

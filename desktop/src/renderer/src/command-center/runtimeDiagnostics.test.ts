@@ -50,6 +50,13 @@ describe('describeRoutes', () => {
     expect(none.reason).toContain('Models & Keys');
   });
 
+  it('says what Models & Keys says when the chat has a model that answers', () => {
+    const now = describeRoutes(0, { name: 'Claude Sonnet', available: true });
+    expect(now).toMatchObject({ label: 'Answers', tone: 'ok' });
+    expect(now.reason).toBe('The chat uses Claude Sonnet. No model of your own is connected.');
+    expect(describeRoutes(0, { name: 'Free 1', available: false }).tone).toBe('warn');
+  });
+
   it('does not send the user anywhere when routes exist', () => {
     expect(describeRoutes(1)).toMatchObject({ label: '1 configured', tone: 'ok' });
     expect(describeRoutes(1).opensModels).toBeUndefined();

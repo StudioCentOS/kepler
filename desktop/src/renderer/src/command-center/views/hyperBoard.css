@@ -211,9 +211,12 @@
   .kp-hb-head > span { display: block; }
   .kp-hb-head b { display: inline; }
   .kp-hb-cells { grid-template-columns: 1fr; }
-  .kp-tn-state { display: none; }
+  .kp-tn-list.is-tree .kp-tn-row { flex-wrap: wrap; }
+  .kp-tn-list.is-tree .kp-tn-title { flex: 1 1 40%; }
+  .kp-tn-list.is-tree .kp-tn-state { order: 1; flex: 1 0 100%; width: auto; margin-top: -6px; padding: 0 0 8px 104px; text-align: left; }
   .kp-tn-list.is-tree .kp-tn-title { white-space: normal; padding-block: 6px; }
   .kp-hb-fields { grid-template-columns: 1fr; }
+  .kp-hb-row .kp-hb-row-meta { overflow: visible; white-space: normal; }
   .kp-hb-cell:empty { display: none; }
   .kp-hb-cell::before { content: attr(data-label); font-size: 11px; font-weight: 600; opacity: 0.6; }
   .kp-hb-moves { opacity: 1; }

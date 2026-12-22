@@ -1265,7 +1265,6 @@ function AssistantTurnActions({
           <button
             type="button"
             className={`kp-ag-subtle-btn ${repromptOpen ? 'active' : ''}`}
-            title="Ask again with another model"
             aria-label="Ask again with another model"
             aria-expanded={repromptOpen}
             onClick={() => {
@@ -1280,7 +1279,6 @@ function AssistantTurnActions({
         <button
           type="button"
           className={`kp-ag-subtle-btn ${lessonOpen ? 'active' : ''}`}
-          title="Save as a lesson"
           aria-label="Save as a lesson"
           aria-expanded={lessonOpen}
           onClick={openLessonDrawer}
@@ -1290,7 +1288,6 @@ function AssistantTurnActions({
         <button
           type="button"
           className="kp-ag-subtle-btn"
-          title={copied ? 'Copied' : 'Copy the answer'}
           aria-label={copied ? 'Copied' : 'Copy the answer'}
           onClick={() => {
             void navigator.clipboard?.writeText(turn.content);
@@ -1304,7 +1301,6 @@ function AssistantTurnActions({
           <button
             type="button"
             className={`kp-ag-subtle-btn ${whyOpen ? 'active' : ''}`}
-            title="Why this answer"
             aria-label="Why this answer"
             aria-expanded={whyOpen}
             onClick={() => {

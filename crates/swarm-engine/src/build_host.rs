@@ -62,6 +62,15 @@ rm -rf "$base/source"
 mkdir "$base/source"
 tar -xmf - -C "$base/source"
 cd /
+# The sandbox is read-only: a version of Rust that is missing would stop inside it with an error about files.
+if [ -d "$rustup_home/toolchains" ]; then
+  for rust in $(find "$base/source" -maxdepth 3 -name rust-toolchain.toml -type f -exec sed -n 's/^ *channel *= *"\([A-Za-z0-9.-]*\)".*/\1/p' {} +); do
+    if ! ls "$rustup_home/toolchains" | grep -q "^$rust\(-\|\$\)"; then
+      echo "The build machine does not have Rust $rust, which the project asks for, so the check did not run. Install it there with: rustup toolchain install $rust" >&2
+      exit 126
+    fi
+  done
+fi
 find "$base/source" -name Cargo.lock -type f | while read -r lock; do
   timeout -k 10 "$2" cargo fetch --locked --manifest-path "${lock%.lock}.toml" < /dev/null >&2
 done
@@ -275,6 +284,30 @@ mod tests {
             String::from_utf8_lossy(&state.expect("git").stdout),
             " D gone.rs\n?? new.rs\n"
         );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_missing_version_of_rust_is_said_in_words() {
+        let ssh = SSH.replace("${RUSTUP_HOME:-$HOME/.rustup}", "$FAR/.rustup");
+        let folder = place("toolchain", &ssh);
+        std::fs::create_dir_all(
+            folder.join("far/.rustup/toolchains/1.99-x86_64-unknown-linux-gnu"),
+        )
+        .expect("toolchains");
+        // The question comes before the sandbox: a stand-in is enough, and the test runs everywhere.
+        std::fs::write(folder.join("bin/bwrap"), "#!/bin/sh\nexit 0\n").expect("bwrap");
+        run("chmod", &["+x", "bin/bwrap"], &folder);
+        let ask = |channel: &str| {
+            let text = format!("[toolchain]\nchannel = \"{channel}\"\n");
+            std::fs::write(folder.join("work/rust-toolchain.toml"), text).expect("toolchain");
+            check(&folder, "true")
+        };
+        assert!(ask("1.99").status.success());
+        let missing = ask("1.99.0");
+        assert_eq!(missing.status.code(), Some(126), "{missing:?}");
+        let said = String::from_utf8_lossy(&missing.stderr);
+        assert!(said.contains("does not have Rust 1.99.0"), "{said}");
         let _ = std::fs::remove_dir_all(&folder);
     }
 

@@ -5,7 +5,7 @@
 //! this module decides which agent runs each order, runs the cold review afterwards, and records
 //! the evidence and the verdict. A task reaches `done` only with passing evidence and an OK review.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use kepler_swarm_engine::{
     compiles_rust,
     routing::{thompson_order, ModelRecord},
     AgentLaunch, BuildHost, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent,
-    SwarmPlan, TaskOutcome, TaskReport, WorktreeManager,
+    SwarmPlan, TaskOutcome, TaskReport, WorktreeError, WorktreeManager,
 };
 use rand::Rng;
 use serde::Serialize;
@@ -522,17 +522,18 @@ pub async fn dispatch_run(
     run_id: Uuid,
     orders: Vec<Order>,
 ) -> Result<Vec<DispatchedTask>, ApiError> {
-    dispatch(state, run_id, orders, false).await
+    dispatch(state, run_id, orders, false, None).await
 }
 
 /// Starts a run of a project's lead: work that passes its check and its review is saved on the
-/// working branch by itself, as decision 0030 says.
+/// working branch by itself, as decision 0030 says. `caller` is who hears about the orders that fail.
 pub async fn dispatch_for_lead(
     state: &AppState,
     run_id: Uuid,
     orders: Vec<Order>,
+    caller: Option<LeadCaller>,
 ) -> Result<Vec<DispatchedTask>, ApiError> {
-    dispatch(state, run_id, orders, true).await
+    dispatch(state, run_id, orders, true, caller).await
 }
 
 const NOWHERE_TO_COMPILE: &str =
@@ -563,6 +564,7 @@ async fn dispatch(
     run_id: Uuid,
     orders: Vec<Order>,
     save: bool,
+    caller: Option<LeadCaller>,
 ) -> Result<Vec<DispatchedTask>, ApiError> {
     let run = state
         .swarm
@@ -797,6 +799,7 @@ async fn dispatch(
             review_model,
             save,
             build_host,
+            caller,
         )
         .await;
     });
@@ -818,6 +821,7 @@ async fn run_workers(
     review_model: Option<String>,
     save: bool,
     build_host: Option<BuildHost>,
+    caller: Option<LeadCaller>,
 ) {
     let Some(worker) = plan.tasks.first().and_then(|task| task.launch.clone()) else {
         tracing::warn!(%run_id, "dispatch received a plan with no task");
@@ -880,6 +884,11 @@ async fn run_workers(
         return;
     }
     let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
+    let needs: BTreeMap<String, Vec<String>> = plan
+        .tasks
+        .iter()
+        .map(|task| (task.id.clone(), task.depends_on.clone()))
+        .collect();
     let outcome = engine.run(plan).await;
     state.run_engines.unregister(run_id, engine_token);
     drop(engine);
@@ -889,7 +898,9 @@ async fn run_workers(
     let mut copy = None;
     let mut unproven = 0;
     // Rust that no compiler has read: it stays in its copy.
-    let mut uncompiled = false;
+    let mut uncompiled = BTreeSet::new();
+    // The orders that passed, with the branch of their work.
+    let mut accepted: BTreeMap<String, String> = BTreeMap::new();
     // The copies that still hold work of this run.
     let mut kept: Vec<PathBuf> = Vec::new();
     let failed = match outcome {
@@ -926,7 +937,15 @@ async fn run_workers(
                 )
                 .await;
                 spent_usd = add_money(spent_usd, cost);
-                uncompiled |= changes_rust(&result.changed_files) && !compiles(&assignment.order);
+                if changes_rust(&result.changed_files) && !compiles(&assignment.order) {
+                    uncompiled.insert(result.task_id.clone());
+                }
+                let merged = done && !report.conflicts.contains(&result.task_id);
+                if let (true, Some(branch), Some(_)) =
+                    (merged, result.branch.as_ref(), result.commit_sha.as_ref())
+                {
+                    accepted.insert(result.task_id.clone(), branch.clone());
+                }
                 if done && result.unproven.is_some() {
                     unproven += 1;
                 }
@@ -936,7 +955,7 @@ async fn run_workers(
                 // What succeeded and merged is in the integration copy; the rest is only in its own.
                 // A failed worker may have written without a commit.
                 let own = result.worktree_path.as_ref().filter(|path| {
-                    (!result.succeeded() || report.conflicts.contains(&result.task_id))
+                    !merged
                         && (result.commit_sha.is_some() || !result.changed_files.is_empty())
                         && path.exists()
                 });
@@ -954,23 +973,95 @@ async fn run_workers(
             true
         }
     };
-    kept.extend(copy.iter().cloned());
-    match copy.filter(|_| save && !failed) {
-        Some(copy) if !run_is_stopped(&state, run_id).await => {
-            save_work(
-                &state,
-                run_id,
-                organization,
-                project_id,
-                Path::new(&root),
-                &copy,
-                uncompiled,
-            )
-            .await;
+    let save = save && !run_is_stopped(&state, run_id).await;
+    let mut partial = false;
+    if save && failed && copy.is_some() {
+        // One order that fails does not hold back the others. The integration copy has the refused work
+        // too, so what passed is put together again in a copy of its own.
+        accepted = stands_alone(accepted, &needs);
+        if !accepted.is_empty() {
+            uncompiled.retain(|id| accepted.contains_key(id));
+            match gather(&root, &worktrees, run_id, accepted.values()).await {
+                Ok(gathered) => {
+                    partial = true;
+                    copy = Some(gathered);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, %run_id, "the accepted work could not be put together");
+                }
+            }
         }
-        _ => say_kept(&state, run_id, organization, project_id, &kept, failed).await,
+    }
+    let saves = save && (!failed || partial);
+    if !partial {
+        kept.extend(copy.iter().cloned());
+    }
+    if !saves || partial {
+        say_kept(&state, run_id, organization, project_id, &kept, failed).await;
+    }
+    if let Some(copy) = copy.filter(|_| saves) {
+        save_work(
+            &state,
+            run_id,
+            organization,
+            project_id,
+            Path::new(&root),
+            &copy,
+            !uncompiled.is_empty(),
+            partial,
+        )
+        .await;
     }
     finish_run(&state, run_id, failed, unproven, spent_usd).await;
+    if let Some(caller) = caller.filter(|_| save && failed) {
+        super::chat::lead::hear_failures(&state, caller, organization, project_id, run_id).await;
+    }
+}
+
+/// Who started the run of a lead: the lead answers again with the same permissions and model.
+#[derive(Debug, Clone)]
+pub struct LeadCaller {
+    pub headers: axum::http::HeaderMap,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// The accepted work that needs nothing that was refused: a branch carries the work it was built on.
+fn stands_alone(
+    mut accepted: BTreeMap<String, String>,
+    needs: &BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, String> {
+    loop {
+        let left: BTreeMap<String, String> = accepted
+            .iter()
+            .filter(|(id, _)| {
+                needs
+                    .get(*id)
+                    .is_none_or(|needs| needs.iter().all(|need| accepted.contains_key(need)))
+            })
+            .map(|(id, branch)| (id.clone(), branch.clone()))
+            .collect();
+        if left.len() == accepted.len() {
+            return left;
+        }
+        accepted = left;
+    }
+}
+
+/// Merges `branches` in a new copy of the project and gives back its folder.
+async fn gather(
+    root: &str,
+    worktrees: &Path,
+    run_id: Uuid,
+    branches: impl Iterator<Item = &String>,
+) -> Result<PathBuf, WorktreeError> {
+    let manager =
+        WorktreeManager::new(root, worktrees).with_flat_prefix(run_branch_prefix("work", run_id));
+    let copy = manager.create(run_id, "accepted", "HEAD").await?;
+    for branch in branches {
+        manager.merge(&copy, branch).await?;
+    }
+    Ok(copy.path)
 }
 
 const UNCOMPILED: &str =
@@ -989,6 +1080,7 @@ async fn save_work(
     root: &Path,
     copy: &Path,
     uncompiled: bool,
+    partial: bool,
 ) {
     // One at a time: two runs of a project share its folder.
     static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -1016,6 +1108,7 @@ async fn save_work(
             "work_saved".to_string(),
             serde_json::json!({
                 "saved": branch.is_some(),
+                "partial": partial,
                 "branch": branch,
                 "safe": reason.is_none(),
                 "reason": reason,
@@ -1942,6 +2035,24 @@ async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn accepted_work_built_on_refused_work_is_not_saved() {
+        let names = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let accepted: BTreeMap<String, String> = ["a", "c", "d"]
+            .map(|id| (id.to_string(), format!("work/{id}")))
+            .into();
+        // `b` was refused, `c` was built on it and `d` on `c`.
+        let needs = [
+            ("a", names(&[])),
+            ("c", names(&["b"])),
+            ("d", names(&["c"])),
+        ]
+        .map(|(id, needs)| (id.to_string(), needs))
+        .into();
+        let left = stands_alone(accepted, &needs);
+        assert_eq!(left.into_keys().collect::<Vec<_>>(), ["a"]);
+    }
+
     #[test]
     fn the_chosen_model_leads_and_the_configured_ones_stay_behind_it() {
         let chain = || worker_chain("opencode/a/one,opencode/b/two").expect("chain");

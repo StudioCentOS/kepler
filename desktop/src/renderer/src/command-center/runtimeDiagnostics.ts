@@ -66,8 +66,12 @@ export function describeRealtime(connected: boolean, detail?: RealtimeDetail | n
   };
 }
 
-/** Zero routes is a state the user can fix, so it names the place where it is fixed. */
-export function describeRoutes(count: number): Diagnosis {
+/** The model of the chat comes first: with one that answers, no route of your own is not a fault. */
+export function describeRoutes(count: number, chat?: { name: string; available: boolean } | null): Diagnosis {
+  if (chat?.available) {
+    const added = count > 0 ? `${count} model${count === 1 ? '' : 's'} of your own connected.` : 'No model of your own is connected.';
+    return { label: 'Answers', tone: 'ok', reason: `The chat uses ${chat.name}. ${added}` };
+  }
   if (count > 0) {
     return {
       label: `${count} configured`,

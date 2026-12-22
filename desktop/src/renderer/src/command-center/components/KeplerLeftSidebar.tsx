@@ -540,7 +540,7 @@ export function KeplerLeftSidebar({
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
-          {agentPlaces && agentPlaces.waiting.length > 0 && (
+          {agentPlaces && agentPlaces.busy + agentPlaces.waiting.length > 0 && (
             <button
               type="button"
               className="kp-nav-item"
@@ -1017,8 +1017,8 @@ export function KeplerLeftSidebar({
 
       {/* Bottom: the places you go now and then, then Settings. */}
       <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
-        {/* Who works is under its project; the line is worth a place only when somebody waits in it. */}
-        {agentPlaces && agentPlaces.waiting.length > 0 && <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />}
+        {/* Nobody at work and nobody in line: the row would say nothing. */}
+        {agentPlaces && agentPlaces.busy + agentPlaces.waiting.length > 0 && <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />}
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}

@@ -24,6 +24,7 @@ case "$*" in
   *'-m r/chats'*) echo 'It looks fine to me.';;
   *) echo OK;;
   esac;;
+*'done bad.txt'*) echo wrong > bad.txt;;
 *'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
@@ -80,7 +81,7 @@ impl Kepler {
             .expect("run");
         // As the lead of a project starts it: accepted work is saved and pushed.
         let order = validate_order(&order(file)).expect("order");
-        dispatch_for_lead(&self.state, run.id, vec![order])
+        dispatch_for_lead(&self.state, run.id, vec![order], None)
             .await
             .expect("dispatch");
         for _ in 0..400 {
@@ -196,9 +197,38 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     let review = review.expect("review");
     assert_eq!(review["reviewer"], "opencode/r/clear", "{review}");
     assert_eq!(review["passed"], true, "{review}");
-    let pushed = git(&origin, &["rev-parse", "dev"]);
     let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
     assert_eq!(files, "notes.txt", "the file of the reviewer went nowhere");
+
+    // One of two orders fails: the other is saved and pushed, and nothing of the refused one goes with it.
+    let run = kepler.state.swarm.create_run(project, "goal".into(), None);
+    let run = run.await.expect("run");
+    let mut good = order("notes.txt").replace("grep -rq done", "test -f");
+    good = good.replace("the file says done", "a new line");
+    let good = validate_order(&good).expect("order");
+    let bad = validate_order(&order("bad.txt")).expect("order");
+    git(&work, &["rm", "-q", "notes.txt"]);
+    git(&work, &["commit", "-q", "-m", "again"]);
+    git(&work, &["push", "-q", "origin", "dev"]);
+    dispatch_for_lead(&kepler.state, run.id, vec![good, bad], None)
+        .await
+        .expect("dispatch");
+    let mut status = String::new();
+    for _ in 0..400 {
+        status = sqlx::query_scalar("SELECT status FROM runs WHERE id = $1")
+            .bind(run.id)
+            .fetch_one(&kepler.state.db)
+            .await
+            .expect("status");
+        if status == "failed" || status == "done" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(status, "failed", "the run still says that an order failed");
+    let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
+    assert_eq!(files, "notes.txt", "the accepted work, and only that");
+    let pushed = git(&origin, &["rev-parse", "dev"]);
 
     // An order that names Rust is refused before it starts; one that names a folder shows it at the end.
     let refused = validate_order(&order("src/a.rs")).expect_err("no compiler in the check");
@@ -218,7 +248,7 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     let run = run.await.expect("run");
     let text = order("src/a.rs").replace("grep -rq done src/a.rs", "cargo check");
     let compiled = validate_order(&text).expect("order");
-    let refused = dispatch_for_lead(&kepler.state, run.id, vec![compiled]).await;
+    let refused = dispatch_for_lead(&kepler.state, run.id, vec![compiled], None).await;
     let refused = format!("{:?}", refused.expect_err("nothing starts"));
     assert!(refused.contains("no build machine"), "{refused}");
     std::env::remove_var("KEPLER_COMPILE_HERE");
@@ -232,7 +262,7 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     let run = kepler.state.swarm.create_run(project, "goal".into(), None);
     let run = run.await.expect("run");
     let plain = validate_order(&order("notes.txt")).expect("order");
-    let refused = dispatch_for_lead(&kepler.state, run.id, vec![plain]).await;
+    let refused = dispatch_for_lead(&kepler.state, run.id, vec![plain], None).await;
     let refused = format!("{:?}", refused.expect_err("nothing starts"));
     assert!(
         refused.contains("is dev, and its repository has no branch with that name"),

@@ -793,6 +793,7 @@
 .kp-market-sections .kp-ag-cust-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
 .kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }
+.kp-market-none { margin: 0; padding: 0 8px; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
 .kp-market-actions { display: flex; align-items: center; gap: 4px; }
 
 /* What the run did after the plan left the chat: one line per fact, the last one still arriving. */
@@ -1036,3 +1037,27 @@
 .kp-settings-projects .kp-view-page { padding: 0 0 var(--cc-space-5); }
 .kp-settings-projects .cc-grid-main-side { grid-template-columns: minmax(0, 1fr); }
 .kp-settings-projects .cc-grid-main-side > :last-child { order: -1; }
+
+/* An icon on its own says its name as soon as the pointer or the keyboard reaches it. */
+.kp-ag-turn-action-row .kp-ag-subtle-btn { position: relative; }
+.kp-ag-turn-action-row .kp-ag-subtle-btn:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  padding: 4px 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: 6px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-fs-xs);
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* With a mouse the buttons of the top bar are as tall as its search; a finger keeps the larger target. */
+@media (pointer: fine) {
+  .cc-root .ag-icon-btn.kp-topbar-btn { height: 28px; min-height: 28px; }
+}

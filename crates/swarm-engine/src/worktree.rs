@@ -457,7 +457,43 @@ pub async fn prepare_worktree(
     let mut setup = WorktreeSetup::default();
     copy_included_files(&repo_canon, &worktree_canon, &mut setup).await?;
     link_shared_directories(&repo_canon, &worktree_canon, &mut setup)?;
+    exclude_links(&worktree_canon, &setup.linked_dirs).await?;
     Ok(setup)
+}
+
+/// Keeps the links Kepler puts in a worktree out of what git sees. `node_modules/` in a `.gitignore`
+/// matches a directory and not a link to one, so the link would count as work of the agent.
+async fn exclude_links(worktree: &Path, links: &[String]) -> Result<(), WorktreeError> {
+    if links.is_empty() {
+        return Ok(());
+    }
+    let path = git(worktree, &["rev-parse", "--git-path", "info/exclude"]).await?;
+    let path = worktree.join(path.trim());
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    let before = text.len();
+    for link in links {
+        let mut rule = String::from("/");
+        for ch in link.trim_start_matches("./").trim_end_matches('/').chars() {
+            if matches!(ch, '*' | '?' | '[' | '\\') {
+                rule.push('\\');
+            }
+            rule.push(ch);
+        }
+        if !text.lines().any(|line| line == rule) {
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&rule);
+            text.push('\n');
+        }
+    }
+    if text.len() > before {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(&path, text)?;
+    }
+    Ok(())
 }
 
 fn validate_branch_ref(branch: &str) -> Result<(), WorktreeError> {
@@ -1180,6 +1216,11 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(link.join("nested/data.txt")).expect("shared content"),
             "shared\n"
+        );
+        // The link is not work of the agent, also when `.gitignore` only names the directory.
+        assert_eq!(
+            manager.worktree_changes(&tree).await.expect("changes"),
+            Vec::<String>::new()
         );
 
         manager.remove(&tree, true).await.expect("remove");
