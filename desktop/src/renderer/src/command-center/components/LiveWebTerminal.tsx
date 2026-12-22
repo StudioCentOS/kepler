@@ -77,7 +77,9 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
   async function openTerminal(cols: number, rows: number, fresh: boolean): Promise<{ id: string; label?: string; mode?: string }> {
     const kept = projectTerminal(projectId);
     if (kept) {
-      const alive = await api.resizeWebPtySession(kept, cols, rows).then(() => true, (error: unknown) => {
+      // Asked first: after a restart of the server the kept one is gone.
+      const listed = await listMine().then((list) => list.some((item) => item.id === kept), () => true);
+      const alive = listed && await api.resizeWebPtySession(kept, cols, rows).then(() => true, (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) return false;
         throw error;
       });

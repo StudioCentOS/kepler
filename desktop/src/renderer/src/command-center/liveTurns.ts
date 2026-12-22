@@ -127,13 +127,16 @@ export function refreshQueue(refresh: (withTurns: boolean) => void): { push: (wi
   };
 }
 
+/** The lead of a project answers in one conversation, whose id is the id of the project. */
+export const isLead = (sessionId: string | null | undefined, projectId: string | null | undefined): boolean => Boolean(projectId) && sessionId === projectId;
+
 /** The conversations being answered, as rows of the project they belong to: the ones this page follows,
  * and the ones the server says are at work, asked from another page or before a reload. */
 export function chatRows(turns: LiveTurns, sessions: ClientBrainSessionSummary[] = [], places: AgentPlacesView | null = null): AgentRow[] {
   const inLine = new Set(places?.waiting.map((item) => item.reference));
   const row = (id: string, projectId: string, at: string): AgentRow => {
     const waits = inLine.has(id);
-    return { key: `chat:${id}`, state: waits ? 'waiting' : 'working', name: 'Orchestrator', faceId: 'orchestrator', projectId, detail: waits ? 'In line for a free agent' : 'Answering in chat', at };
+    return { key: `chat:${id}`, state: waits ? 'waiting' : 'working', name: isLead(id, projectId) ? 'Lead' : 'Orchestrator', faceId: 'orchestrator', projectId, detail: waits ? 'In line for a free agent' : 'Answering in chat', at };
   };
   return [
     ...Object.entries(turns).flatMap(([id, turn]) => (turn.streaming && turn.projectId ? [row(id, turn.projectId, turn.startedAt)] : [])),

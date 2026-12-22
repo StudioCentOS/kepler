@@ -10,6 +10,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- A lead for each project: one conversation that plans, starts and checks the work there. The Orchestrator sees where every project stands, splits a request among the projects and writes to their leads. "Talk to the lead" is in the menu of a project.
 - More than one terminal in a project, each named after the program in it; each project keeps its terminal panel open or closed.
 - One limit of agents for the machine, over all the projects: `KEPLER_MAX_AGENTS`, three by default. Answers in chat, workers, reviews and agents opened in a terminal count; the others wait in a line shown in the sidebar and in the chat.
 - Each agent and each terminal runs in a systemd unit of its own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB), where a user's systemd is there.
@@ -22,7 +23,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
 - An answer whose program fails or is ended after the first words is shown as failed, with the reason, and no longer as complete.
-- After a restart of the server a project opens a new terminal, instead of stopping on the error of the one that is gone.
+- After a restart of the server a project opens a new terminal, instead of stopping on the error of the one that is gone, and no longer asks for that one.
 - A terminal with a program in it is never ended by Kepler, neither to make room for a new one nor after a silence. At the limit (12 per person, or less than 1 GiB of free memory) the new terminal is refused and the open ones are listed with their project and a button to end each.
 - Stop ends the answer on the server too: the model, its CLI and the commands it runs. What was written stays in the chat.
 - A failed answer says why at once, also after a reload, instead of looking at work for eleven minutes. An answer cut by a restart says so.

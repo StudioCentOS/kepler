@@ -69,6 +69,7 @@ describe('an answer this page is not streaming', () => {
   it('shows after a reload which other projects are answering, each once', () => {
     const session = (sessionId: string, projectId: string, running: boolean) => ({ sessionId, projectId, running, lastTurnAt: '', turnCount: 1, preview: '', pinned: false });
     act(() => { live.start('chat-a', 'alpha'); });
+    expect(chatRows({}, [session('alpha', 'alpha', true), session('chat-b', 'beta', true)]).map((item) => item.name)).toEqual(['Lead', 'Orchestrator']);
     const rows = chatRows(live.all, [session('chat-a', 'alpha', true), session('chat-b', 'beta', true), session('chat-c', 'gamma', false)]);
     expect(rows.map((row) => row.projectId)).toEqual(['alpha', 'beta']);
   });

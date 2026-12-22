@@ -95,7 +95,7 @@ import { KeplerTopBar } from '../components/KeplerTopBar';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
-import { chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
+import { isLead, chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
@@ -1119,8 +1119,11 @@ export function MissionControlView({
         const existing = existingSessionId
           ? brainSessions.find((session) => session.id === existingSessionId)
           : undefined;
+        // The lead's conversation is opened by the server with its first message.
+        const lead = existingSessionId && isLead(existingSessionId, projectId) ? { id: existingSessionId } : undefined;
         const session =
           existing ??
+          lead ??
           (
             await api.createBrainSession({
               title: isSwarmTurn
@@ -2067,7 +2070,8 @@ export function MissionControlView({
         ? activeWorkflow.title
         : activePlan
           ? activePlan.objective
-          : (brainSessions.find((session) => session.id === activeStreamSessionId)?.title ?? 'New conversation');
+          : (brainSessions.find((session) => session.id === activeStreamSessionId)?.title
+            ?? (projects.some((project) => isLead(activeStreamSessionId, project.id)) ? 'Lead' : 'New conversation'));
 
   async function openFolder(localPath: string) {
     setBusy(true);
@@ -2580,6 +2584,11 @@ export function MissionControlView({
         }}
         onOpenProjectSpace={(projectId) => {
           onOpenProjectSpace(projectId);
+          if (leftIsOverlay()) setSidebarOpen(false);
+        }}
+        onOpenLead={(projectId) => {
+          handleSelectProjectContext(projectId);
+          openMissionItem('chat', projectId);
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenProjectTasks={(projectId) => {

@@ -44,6 +44,7 @@ vi.mock('../apiClient', () => {
     },
   };
 });
+import { api } from '../apiClient';
 import { LiveWebTerminal } from './LiveWebTerminal';
 import { DEFAULT_LAYOUT_PREFS, isTerminalOpen, parseLayoutPrefs, serializeLayoutPrefs, withTerminalOpen, type WorkspaceLayoutPrefs } from '../workspaceLayout';
 
@@ -91,8 +92,10 @@ it('ends it only when asked, and opens a new one when the kept one is gone', asy
   await press('End terminal');
   expect([...server.alive]).toEqual(['alpha-1']);
   server.alive.clear();
+  vi.mocked(api.resizeWebPtySession).mockClear();
   await look('alpha');
   expect([...server.alive]).toEqual(['alpha-3']);
+  expect(api.resizeWebPtySession).not.toHaveBeenCalled();
 });
 
 it('says which terminals are open, and where, when there is no place left', async () => {

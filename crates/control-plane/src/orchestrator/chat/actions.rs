@@ -33,12 +33,26 @@ const MAX_ACTIONS: usize = 40;
 /// How long a pending action can still be confirmed.
 const CONFIRM_WINDOW_SECONDS: i64 = 600;
 
+/// The answer an action comes from, and the model that wrote it.
+#[derive(Debug, Clone, Default)]
+pub struct Asker {
+    /// The lead of a project wrote it, not the Orchestrator.
+    pub lead: bool,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
 /// An action the server runs. Any other `ACTION:` line is left for the window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum ServerAction {
     StopWorkers {
         project: String,
+    },
+    /// Gives the lead of a project its part of a request.
+    TellLead {
+        project: String,
+        text: String,
     },
     MergeBranch {
         project: String,
@@ -86,6 +100,7 @@ impl ServerAction {
         !matches!(
             self,
             Self::StopWorkers { .. }
+                | Self::TellLead { .. }
                 | Self::SessionStart { .. }
                 | Self::SessionSend { .. }
                 | Self::SessionRead { .. }
@@ -98,6 +113,7 @@ impl ServerAction {
     pub fn describe(&self) -> String {
         match self {
             Self::StopWorkers { project } => format!("Stop every worker running in {project}"),
+            Self::TellLead { project, .. } => format!("Write to the lead of {project}"),
             Self::MergeBranch { project, branch } => {
                 format!("Merge the branch {branch} of {project} into the main branch")
             }
@@ -150,9 +166,23 @@ pub async fn run_action(
     state: &AppState,
     headers: &HeaderMap,
     organization_id: Uuid,
+    asker: Option<&Asker>,
     action: &ServerAction,
 ) -> Result<String, String> {
     match action {
+        ServerAction::TellLead { project, text } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            super::lead::tell(
+                state,
+                headers,
+                organization_id,
+                asker,
+                project_id,
+                project,
+                text,
+            )
+            .await
+        }
         ServerAction::StopWorkers { project } => {
             let project_id = project_by_name(state, organization_id, project).await?;
             let runs = state
@@ -577,7 +607,7 @@ async fn confirm(
     let (ok, message) = if decision == "cancel" {
         (true, format!("Dropped: {}.", action.describe()))
     } else {
-        match run_action(state, headers, context.organization.id, &action).await {
+        match run_action(state, headers, context.organization.id, None, &action).await {
             Ok(message) => (true, message),
             Err(message) => (false, message),
         }

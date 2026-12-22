@@ -256,6 +256,7 @@ pub(crate) async fn begin_turn(
     .map_err(ApiError::internal)?;
 
     let conversation_id = conversation_id(payload.conversation_id.as_deref());
+    let lead = super::lead::is_lead(conversation_id.as_deref(), payload.project_id);
     // At work from here: a Stop pressed while the answer is being prepared is not lost.
     let live = state
         .live_answers
@@ -369,6 +370,17 @@ pub(crate) async fn begin_turn(
         "Kepler itself",
         Some(format!("{app}\n\n{ASK_WHEN_AMBIGUOUS}")),
     );
+    if lead {
+        instructions.add(
+            "Lead of the project",
+            Some(super::lead::LEAD_PROMPT.to_string()),
+        );
+    } else {
+        instructions.add(
+            "Projects and their leads",
+            super::lead::projects_block(state, &context).await,
+        );
+    }
     if let Some(persona) = &persona {
         instructions.add(
             "Specialist answering",
@@ -379,10 +391,34 @@ pub(crate) async fn begin_turn(
         );
     }
 
+    // A lead works the same way wherever its message comes from.
+    let cli_session = match payload.project_id.filter(|_| lead) {
+        Some(project_id) => Some(
+            super::lead::open(
+                &state.db,
+                context.organization.id,
+                project_id,
+                context.user.id,
+            )
+            .await
+            .map_err(ApiError::internal)?,
+        ),
+        None => conversation_id.clone(),
+    };
+    let lead_at_work = lead
+        && matches!(backend, Backend::Claude { .. })
+        && match payload.project_id {
+            Some(project_id) => {
+                direct::repository_root(&state.db, context.organization.id, project_id)
+                    .await
+                    .is_some()
+            }
+            None => false,
+        };
     // A direct conversation: the CLI itself answers, with its own tools, in its copy of the
     // project on the working branch. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
     // runs with its team, so the owner never chooses between the two.
-    let direct = if payload.direct {
+    let direct = if payload.direct || lead_at_work {
         if !matches!(backend, Backend::Claude { .. }) {
             return Err(ApiError::validation(
                 "Direct conversation is available for Claude Code for now.",
@@ -411,7 +447,8 @@ pub(crate) async fn begin_turn(
             "Direct conversation",
             Some(direct::DIRECT_PROMPT.to_string()),
         );
-        Some((folder, direct::session_for(conversation, resume)))
+        let session = cli_session.as_deref().unwrap_or(conversation);
+        Some((folder, direct::session_for(session, resume)))
     } else {
         None
     };
@@ -431,6 +468,11 @@ pub(crate) async fn begin_turn(
         backend,
         project_root,
         direct,
+        asker: super::actions::Asker {
+            lead,
+            model: payload.model.clone(),
+            effort: payload.effort.clone(),
+        },
         conversation_id,
         user_turn_id: user_turn.id,
         user_id: context.user.id,
@@ -596,6 +638,8 @@ struct BackgroundTurn {
     project_root: Option<std::path::PathBuf>,
     /// A direct conversation: the worktree the CLI works in and the CLI session it keeps.
     direct: Option<(std::path::PathBuf, claude::Session)>,
+    /// Who writes the answer, for the actions in it.
+    asker: super::actions::Asker,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
     user_id: Uuid,
@@ -937,7 +981,7 @@ impl BackgroundTurn {
         // A direct conversation names no run: a valid plan gets one, so the team starts by itself.
         let run_id = match self.run_id {
             Some(run_id) => run_id,
-            None if self.direct.is_some() => match self.start_run().await {
+            None if self.direct.is_some() || self.asker.lead => match self.start_run().await {
                 Ok(run_id) => run_id,
                 Err(message) => {
                     self.fail(turn_id, message).await;
@@ -1016,6 +1060,7 @@ impl BackgroundTurn {
                 &self.state,
                 &self.headers,
                 self.organization_id,
+                Some(&self.asker),
                 &action,
             )
             .await

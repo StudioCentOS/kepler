@@ -120,6 +120,7 @@ export interface KeplerLeftSidebarProps {
   onFocusSession: (session: HerdrSession) => void;
   onOpenProjectSpace: (projectId: string) => void;
   onOpenProjectTasks?: (projectId: string) => void;
+  onOpenLead?: (projectId: string) => void;
   onRenameProject?: (projectId: string, name: string) => Promise<void>;
   onArchiveProject?: (projectId: string, archived: boolean) => Promise<void>;
   onDeleteProject?: (projectId: string) => Promise<void>;
@@ -174,6 +175,7 @@ export function KeplerLeftSidebar({
   onFocusSession,
   onOpenProjectSpace,
   onOpenProjectTasks,
+  onOpenLead,
   onRenameProject,
   onArchiveProject,
   onDeleteProject,
@@ -674,6 +676,19 @@ export function KeplerLeftSidebar({
               <FolderOpen size={13} aria-hidden="true" />
               <span>Open project</span>
             </button>
+            {onOpenLead && !isArchived && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  onOpenLead(group.projectId!);
+                }}
+              >
+                <Bot size={13} aria-hidden="true" />
+                <span>Talk to the lead</span>
+              </button>
+            )}
             {onOpenProjectTasks && (
               <button
                 type="button"
