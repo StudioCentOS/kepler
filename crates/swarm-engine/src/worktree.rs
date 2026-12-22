@@ -318,6 +318,31 @@ impl WorktreeManager {
         Ok(())
     }
 
+    /// Deletes the files a check left behind: a store, a report, a database. `known` is what the worktree had
+    /// on top of `HEAD` before the check. What stays would read as written by the worker at its next try.
+    pub async fn sweep_after_check(
+        &self,
+        worktree: &Worktree,
+        known: &[String],
+    ) -> Result<(), WorktreeError> {
+        if known.is_empty() {
+            git(&worktree.path, &["clean", "-q", "-f", "-d"]).await?;
+            return Ok(());
+        }
+        let now = self.worktree_changes(worktree).await?;
+        let left: Vec<&str> = now
+            .iter()
+            .filter(|file| !known.contains(file))
+            .map(String::as_str)
+            .collect();
+        for some in left.chunks(200) {
+            let mut args = vec!["clean", "-q", "-f", "--"];
+            args.extend(some);
+            git(&worktree.path, &args).await?;
+        }
+        Ok(())
+    }
+
     /// Writes what the worktree has on top of `HEAD` to a patch beside it, so work that is about to be
     /// thrown away can still be read. `None` when there is nothing.
     pub async fn keep_copy(

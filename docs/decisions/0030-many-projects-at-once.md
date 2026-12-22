@@ -77,6 +77,7 @@ it.
 | 21 | A fault of the build machine is said in words and does not cost the worker a try | `a_fault_of_the_build_machine_does_not_send_the_worker_back`, `a_missing_version_of_rust_is_said_in_words` |
 | 22 | When a project compiles elsewhere, its agents cannot start the compiler on this computer | `an_agent_cannot_compile_here_when_the_project_compiles_elsewhere` |
 | 23 | A run cut off by a restart is ended when the server starts, and the Inbox says which orders and in which folder their work is; a run that another server carries is left alone | `a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is` |
+| 24 | A file that the check leaves in the copy is not counted as the work of the agent | `files_left_by_the_check_are_not_the_work_of_the_agent` |
 
 ## Consequences
 

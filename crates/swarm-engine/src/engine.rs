@@ -1174,6 +1174,7 @@ impl SwarmEngine {
         let check = self
             .run_agent(&launch, command, &worktree.path, None)
             .await?;
+        self.worktrees.sweep_after_check(worktree, &changed).await?;
         Ok(check.succeeded())
     }
 
@@ -1236,6 +1237,8 @@ impl SwarmEngine {
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
                 .await?;
+            // The work is in a commit by now.
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
             let verify_stored = self
                 .persist_output(
                     OutputKind::Verify,
@@ -1312,6 +1315,7 @@ impl SwarmEngine {
         let launch = self.verify_launch(&worktree.path, command, Some(limit));
         let run = self.run_agent(&launch, command, &worktree.path, None).await;
         broken.restore().map_err(WorktreeError::from)?;
+        self.worktrees.sweep_after_check(worktree, &[]).await?;
         let run = run?;
         let proof = if run.succeeded() {
             CheckProof::Blind {
@@ -2540,6 +2544,26 @@ mod tests {
 
         assert!(report.success, "report: {report:?}");
         assert_eq!(report.tasks[0].attempts, 2);
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn files_left_by_the_check_are_not_the_work_of_the_agent() {
+        // The first check fails and leaves a store behind, as pnpm does in the sandbox.
+        let check = "mkdir -p store/v1; echo x > store/v1/index; grep -q two a.txt";
+        let (engine, repo, root) = setup(config(Some(check), 1));
+        let script = "if [ -f a.txt ]; then echo two > a.txt; else echo one > a.txt; fi";
+        let report = engine
+            .run(SwarmPlan {
+                goal: "store".to_string(),
+                tasks: vec![task("a", script, &[], &["a.txt"])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert!(done.succeeded(), "{done:?}");
+        assert_eq!(done.attempts, 2);
+        assert_eq!(done.changed_files, ["a.txt"]);
         teardown(&repo, &root);
     }
 
