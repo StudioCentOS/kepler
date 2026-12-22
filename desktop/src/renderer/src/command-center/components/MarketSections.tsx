@@ -92,7 +92,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
 
   const grid = (id: string, label: string, children: ReactElement[]): ReactElement =>
     children.length === 0 ? (
-      <p className="kp-market-none">{query ? 'Nothing matches.' : loading && !installed ? 'Reading the registries…' : 'None yet.'}</p>
+      <p className="kp-market-none">{loading && !installed ? 'Reading the registries…' : query ? 'Nothing matches.' : 'None yet.'}</p>
     ) : (
       <div className="kp-ag-cust-grid" role="list" aria-label={label}>
         {open(id) ? children : children.slice(0, FIRST)}

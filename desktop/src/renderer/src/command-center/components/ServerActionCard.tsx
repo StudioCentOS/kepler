@@ -31,6 +31,10 @@ export function ServerActionCard({
   const state: State = answer?.state ?? artifact.actionState ?? 'pending';
   const message = answer?.message ?? artifact.summary;
   const index = artifact.actionIndex;
+  // A terminal is drawn in columns: under the first line its screen keeps a letter of one width.
+  const lines = artifact.title.startsWith('Read the terminal') ? (message ?? '').split('\n') : [];
+  const said = lines[0] ?? message;
+  const screen = lines.slice(1);
 
   async function decide(decision: 'confirm' | 'cancel'): Promise<void> {
     if (!turnId || index === undefined || busy) return;
@@ -55,7 +59,8 @@ export function ServerActionCard({
           {STATE_LABEL[state]}
         </span>
       </div>
-      {message && <p className="kp-action-message">{message}</p>}
+      {said && <p className="kp-action-message">{said}</p>}
+      {screen.length > 0 && <pre className="kp-action-screen">{screen.join('\n')}</pre>}
       {state === 'pending' && turnId && index !== undefined && (
         <div className="kp-action-buttons">
           <button type="button" className="cc-btn cc-btn-primary" disabled={busy} onClick={() => void decide('confirm')}>

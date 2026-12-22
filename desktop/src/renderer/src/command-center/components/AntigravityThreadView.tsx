@@ -628,6 +628,12 @@ export function useLaunchedTasks(key: string, started: LaunchedTask[]): [Launche
   return [tasks, save];
 }
 
+/** An answer cut by a restart or by its program was an empty line under a name. The last one is told by the bar above the message box. */
+export function AnswerCut({ turn, told }: { turn: Pick<ClientRichBrainTurn, 'state' | 'error'>; told: boolean }): ReactElement | null {
+  if (turn.state !== 'failed' || told) return null;
+  return <p className="kp-turn-cut">This answer did not finish. {turn.error}</p>;
+}
+
 /** One column per model that ran the same plan, each with what to do with its branch. */
 export function CompareResults({ tasks, projectId }: { tasks: LaunchedTask[]; projectId?: string }): ReactElement {
   const models = [...new Set(tasks.map((task) => task.model).filter((model): model is string => Boolean(model)))];
@@ -1715,7 +1721,7 @@ export function AntigravityThreadView({
                 <div className="kp-ag-assistant-head">
                   <Bot size={13} style={{ color: 'var(--cc-accent)' }} />
                   {/* A control plane turn is the Orchestrator: its thread lives in Postgres, not in the interface server. */}
-                  <span>{turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
+                  <span>{turn.state || turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
                   {turn.model && <span className="cc-mono kp-ag-sec-pill" title={turn.model}>{turn.model.split('/').pop()}</span>}
                   {turn.metrics?.durationMs && (
                     <span className="cc-mono kp-ag-thought-ms">
@@ -1749,6 +1755,7 @@ export function AntigravityThreadView({
                   text={splitActions(turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body).body}
                   onOpenFile={onOpenFile}
                 />
+                <AnswerCut turn={turn} told={Boolean(streamError) && turn.id === turns[turns.length - 1]?.id} />
                 {splitActions(turn.content).actions.some((action) => action.do !== 'launch') && (
                   <AppActionCard
                     turnId={turn.id}

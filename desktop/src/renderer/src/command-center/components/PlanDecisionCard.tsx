@@ -36,6 +36,7 @@ interface PlanDecisionCardProps {
 }
 
 const STATUS_LABEL: Record<string, string> = {
+  unjudged: 'No verdict',
   running: 'Working',
   in_progress: 'Working',
   pending: 'Waiting',
@@ -79,7 +80,8 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
   const [note, setNote] = useState('');
   const launched = progress.length > 0;
   const plan = useMemo(() => orders.map(readOrder), [orders]);
-  const events = useRunEvents(runId, progress.some((task) => ['running', 'in_progress', 'pending', 'review'].includes(task.status)));
+  const busy = progress.some((task) => ['running', 'in_progress', 'pending', 'review'].includes(task.status));
+  const events = useRunEvents(runId, busy);
   const story = runStory(events, plan.map((order, index) => ({ files: order.files, taskId: progress[index]?.taskId })));
   const replaced = Boolean(attempt && attempt.number < attempt.of);
 
@@ -96,6 +98,8 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
         {plan.map((order, index) => {
           const now = progress[index];
           const job = story.jobs[index]!;
+          // Nobody refused it: its reviewer said neither yes nor no.
+          const unjudged = now?.status === 'failed' && Boolean(job.unjudged);
           const report = now?.status === 'done' && now.outcome ? now.outcome : '';
           const facts = [
             attempt && attempt.of > 1 ? `try ${attempt.number} of ${attempt.of}` : job.attempts > 1 ? `${job.attempts} tries` : '',
@@ -109,7 +113,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                   <ChevronRight className="kp-job-turn" size={14} aria-hidden="true" />
                   <span className="kp-job-goal">{withInlineCode(jobTitle(order))}</span>
                   {facts.length > 0 && <span className="kp-job-facts">{facts.join(' · ')}</span>}
-                  {now?.status && <ProgressStatus progress={now} />}
+                  {now?.status && <ProgressStatus progress={unjudged ? { ...now, status: 'unjudged' } : now} />}
                   {now?.outcome && !report && <span className="kp-job-why">{firstLine(now.outcome)}</span>}
                 </summary>
                 <div className="kp-job-body">
@@ -149,7 +153,6 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                     <dt>Agent</dt>
                     <dd>{specialistName(order.vertical, verticals)}</dd>
                   </dl>
-                  {now?.status === 'failed' && job.unjudged && !replaced && <ReviewAgain taskId={job.unjudged} onAsked={onReviewAgain} />}
                   {/* Work that is on the branch already has nothing left to merge or to discard. */}
                   {now?.status === 'done' && now.branch && story.place?.tone !== 'ok' && <ResultActions projectId={projectId} branch={now.branch} />}
                   <details className="kp-decision-order">
@@ -158,12 +161,15 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                   </details>
                 </div>
               </details>
+              {/* In sight, not under the fold of the row: it is the one thing left to do. */}
+              {unjudged && !replaced && <ReviewAgain taskId={job.unjudged!} onAsked={onReviewAgain} />}
             </li>
           );
         })}
       </ul>
 
-      {story.place && !replaced && (
+      {/* While a reviewer reads it again, the last word on this work is not said yet. */}
+      {story.place && !replaced && !(busy && story.place.tone === 'fail') && (
         <p className="kp-decision-place" data-tone={story.place.tone} role="status">
           {story.place.title}
           {story.place.tone === 'fail' && story.place.detail && <span>{story.place.detail}</span>}

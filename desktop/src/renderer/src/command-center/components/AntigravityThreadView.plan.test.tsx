@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ClientBrainArtifact } from '../apiClient';
-import { ArtifactCard } from './AntigravityThreadView';
+import { AnswerCut, ArtifactCard } from './AntigravityThreadView';
 
 function plan(status: string, summary: string): ClientBrainArtifact {
   return {
@@ -31,4 +31,11 @@ describe('a plan the dispatcher refused', () => {
     const out = draw(plan('approved', 'Every order respects the dispatcher rules.'));
     expect(out).toContain('Dispatch this step to Herdr CLI');
   });
+});
+
+it('tells why an older answer is empty, once', () => {
+  const failed = { state: 'failed', error: 'The program ended.' } as const;
+  expect(renderToStaticMarkup(<AnswerCut turn={failed} told={false} />)).toContain('This answer did not finish. The program ended.');
+  expect(renderToStaticMarkup(<AnswerCut turn={failed} told />)).toBe('');
+  expect(renderToStaticMarkup(<AnswerCut turn={{ state: 'done' }} told={false} />)).toBe('');
 });

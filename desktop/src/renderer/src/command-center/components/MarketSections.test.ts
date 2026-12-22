@@ -87,3 +87,20 @@ describe('Market sections', () => {
     expect(host.querySelector('[data-card]')).not.toBeNull();
   });
 });
+
+it('does not say that nothing matches while the registries are still being read', () => {
+  const show = (loading: boolean): string => {
+    act(() =>
+      root.render(
+        createElement(MarketSections, {
+          scope: 'marketplace', query: 'mobbin', cards: [], renderCard: () => null, loading, skills: [], mcpServers: [],
+          onRefreshStore: async () => undefined, onAddPlugin: () => undefined, onToast: () => undefined, canGovern: true,
+          onManageRules: () => undefined, onManageMcp: () => undefined,
+        } as unknown as Parameters<typeof MarketSections>[0]),
+      ),
+    );
+    return host.querySelector('.kp-market-none')?.textContent ?? '';
+  };
+  expect(show(true)).toBe('Reading the registries…');
+  expect(show(false)).toBe('Nothing matches.');
+});

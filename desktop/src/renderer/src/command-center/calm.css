@@ -147,6 +147,7 @@
 .kp-decision-status[data-status='done'] { background: var(--cc-ok-subtle); color: var(--cc-ok); }
 .kp-decision-status[data-status='review'],
 .kp-decision-status[data-status='unproven'],
+.kp-decision-status[data-status='unjudged'],
 .kp-decision-status[data-status='pending'] { background: var(--cc-warn-subtle); color: var(--cc-warn); }
 .kp-decision-status[data-status='failed'],
 .kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: color-mix(in srgb, var(--cc-danger) 78%, var(--cc-text)); }
@@ -290,7 +291,8 @@
 .kp-job[open] > summary > .kp-job-why { display: none; }
 .kp-job-body { display: grid; gap: 12px; padding: 4px 0 16px 24px; }
 .kp-job-body .kp-decision-outcome { margin: 0; }
-.kp-job-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.kp-job-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 0 12px 24px; }
+@media (max-width: 640px) { .kp-job-again { padding-left: 0; } }
 .kp-job-again > p { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--cc-text-2); }
 .kp-job-steps { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 13px; color: var(--cc-text-2); list-style: none; }
 .kp-job-steps > li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
@@ -1131,3 +1133,8 @@
 
 /* Menus are drawn on the body, outside the app: they keep the letter of the app. */
 .kp-cascade, .ag-popover-menu, .kp-cm { font-family: var(--cc-font-sans); }
+
+/* The screen of a terminal the Orchestrator read: columns stay columns, a wide one scrolls inside. */
+.kp-action-screen { margin: 8px 0 0; padding: 8px 10px; overflow-x: auto; border-radius: 8px; background: var(--cc-surface); font: 12px/1.5 var(--cc-font-mono); color: var(--cc-text-2); white-space: pre; }
+
+.kp-turn-cut { margin: 4px 0 0; font-size: 13.5px; color: var(--cc-warn); }

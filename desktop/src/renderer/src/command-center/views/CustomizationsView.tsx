@@ -200,8 +200,8 @@ export function CustomizationsView({
   useEffect(() => {
     if (subView !== 'main' || scope !== 'marketplace') return;
     let cancelled = false;
+    setMarketLoading(true);
     const timer = setTimeout(() => {
-      setMarketLoading(true);
       void api
         .searchOfficialMarketplace({ source: 'all', q: search.trim(), live: true })
         .then((res) => {
