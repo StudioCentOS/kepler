@@ -40,7 +40,8 @@ use super::{
 use crate::api::guards;
 use crate::error::ApiError;
 use crate::orchestrator::orders::{
-    corrects, extract_orders, refusal_prompt, refusal_reasons, validate_order, Order,
+    corrects, extract_orders, refusal_prompt, refusal_reasons, unreadable_orders, validate_order,
+    Order,
 };
 use crate::state::AppState;
 
@@ -791,27 +792,31 @@ impl BackgroundTurn {
             return Err("The model ended the turn without any text.".into());
         }
         // The dispatcher refuses an order that breaks a rule. The model gets the reasons once and
-        // corrects it before the owner sees a refused card; a direct conversation has no plan.
-        if self.direct.is_none() {
-            let reasons = refusal_reasons(&answer);
-            if !reasons.is_empty() {
-                // A correction about other files is dropped, and the refusal is what the owner sees.
-                let second = self.repair(&answer, &reasons, turn_id).await;
-                if let Some(second) = second.filter(|second| corrects(&answer, second)) {
-                    add(DIVIDER);
-                    add(&second);
-                    answer = second;
-                }
+        // corrects it before the owner sees a refused card. The lead of a project answers in a direct
+        // conversation, and its orders are corrected in the same way.
+        let reasons = refusal_reasons(&answer);
+        if !reasons.is_empty() {
+            // A correction about other files is dropped, and the refusal is what the owner sees.
+            let second = self.repair(&answer, &reasons, turn_id).await;
+            if let Some(second) = second.filter(|second| corrects(&answer, second)) {
+                add(DIVIDER);
+                add(&second);
+                answer = second;
             }
         }
         Ok((answered_by, answer))
     }
 
     async fn open(&self) -> Result<(Tokens, AnsweredBy), String> {
-        self.open_with(&self.history).await
+        self.open_with(&self.history, false).await
     }
 
-    async fn open_with(&self, history: &[ChatMessage]) -> Result<(Tokens, AnsweredBy), String> {
+    /// `again`: this turn already has an answer, so its CLI session is there to resume.
+    async fn open_with(
+        &self,
+        history: &[ChatMessage],
+        again: bool,
+    ) -> Result<(Tokens, AnsweredBy), String> {
         if let (Some((folder, session)), Backend::Claude { family, effort }) =
             (&self.direct, &self.backend)
         {
@@ -832,7 +837,10 @@ impl BackgroundTurn {
                 &self.system_prompt,
                 history,
                 folder,
-                *session,
+                claude::Session {
+                    id: session.id,
+                    resume: session.resume || again,
+                },
                 mcp.as_deref(),
             )
             .await?;
@@ -910,7 +918,7 @@ impl BackgroundTurn {
         let mut history = self.history.clone();
         history.push(ChatMessage::text("assistant", answer));
         history.push(ChatMessage::text("user", refusal_prompt(reasons)));
-        let (mut stream, _) = self.open_with(&history).await.ok()?;
+        let (mut stream, _) = self.open_with(&history, true).await.ok()?;
         self.send("token", json!({"turn_id": turn_id, "text": DIVIDER}))
             .await;
         let mut second = String::new();
@@ -973,6 +981,19 @@ impl BackgroundTurn {
                     violations: violations.into_iter().map(ViolationSummary::from).collect(),
                 }),
             }
+        }
+
+        // One order that nobody can read stops the plan: starting only the others would lose it in
+        // silence.
+        for violation in unreadable_orders(answer) {
+            planned.push(PlannedOrder {
+                index: planned.len() + 1,
+                text: String::new(),
+                valid: false,
+                goal: String::new(),
+                files: Vec::new(),
+                violations: vec![ViolationSummary::from(violation)],
+            });
         }
 
         let valid = !planned.is_empty() && planned.iter().all(|order| order.valid);

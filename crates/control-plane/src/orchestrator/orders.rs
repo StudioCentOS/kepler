@@ -246,7 +246,7 @@ pub fn extract_orders(text: &str) -> Vec<String> {
 
 /// Blocks written as an order that cannot be read as one, with the reason. Without this the answer
 /// looks complete, the reader finds no order and nothing starts.
-fn unreadable_orders(text: &str) -> Vec<String> {
+pub fn unreadable_orders(text: &str) -> Vec<OrderViolation> {
     fenced_blocks(text)
         .iter()
         .filter(|block| {
@@ -255,8 +255,45 @@ fn unreadable_orders(text: &str) -> Vec<String> {
                 && lines.any(|line| line.starts_with("GOAL:") || line.starts_with("model:"))
         })
         .filter_map(|block| parse_order(block).err())
-        .map(|violation| format!("An order cannot be read: {}", violation.message))
+        .map(|violation| {
+            let message = format!("An order cannot be read: {}", violation.message);
+            OrderViolation::new("shape", message)
+        })
+        .chain(unfenced_order(text).then(|| {
+            OrderViolation::new(
+                "shape",
+                "An order is written outside a fenced code block, where Kepler does not read it: put \
+                 each order between two lines of three backticks.",
+            )
+        }))
         .collect()
+}
+
+/// Whether the prose of a reply carries the head of an order: a `---` line with `model:` or `kind:`
+/// right after it, and a `GOAL:` further down. A reply that is one bare order is read as it is.
+fn unfenced_order(text: &str) -> bool {
+    if parse_order(text.trim()).is_ok() {
+        return false;
+    }
+    let mut fence = 0;
+    let mut prose = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let ticks = line.len() - line.trim_start_matches('`').len();
+        if fence == 0 && ticks >= 3 {
+            fence = ticks;
+        } else if fence > 0 {
+            if ticks >= fence && line[ticks..].is_empty() {
+                fence = 0;
+            }
+        } else if !line.is_empty() {
+            prose.push(line);
+        }
+    }
+    prose.windows(2).enumerate().any(|(index, pair)| {
+        pair[0] == "---"
+            && (pair[1].starts_with("model:") || pair[1].starts_with("kind:"))
+            && prose[index..].iter().any(|line| line.starts_with("GOAL:"))
+    })
 }
 
 /// The fenced blocks of a reply, in order.
@@ -452,7 +489,10 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
 /// Why the dispatcher would refuse the orders written in an answer, one line per broken rule.
 /// Empty when the answer carries no order or every order passes.
 pub fn refusal_reasons(answer: &str) -> Vec<String> {
-    let mut reasons = unreadable_orders(answer);
+    let mut reasons: Vec<String> = unreadable_orders(answer)
+        .into_iter()
+        .map(|violation| violation.message)
+        .collect();
     for (index, text) in extract_orders(answer).iter().enumerate() {
         if let Err(violations) = validate_order(text) {
             for violation in violations {
@@ -846,6 +886,27 @@ CHECK:
         assert!(reasons[0].contains("not closed"), "{reasons:?}");
         // A block that only shows something is not an order.
         assert!(refusal_reasons("```\n---\ntitle: a page\n```").is_empty());
+    }
+
+    #[test]
+    fn an_order_outside_a_fenced_block_is_refused_and_not_ignored() {
+        let bare = VALID.trim_end();
+        for reply in [
+            format!("I send two orders.\n\n{bare}\n\n{bare}\n"),
+            // One order in a block does not hide the one beside it.
+            format!("I send two orders.\n\n```\n{bare}\n```\n\n{bare}\n"),
+        ] {
+            let reasons = refusal_reasons(&reply);
+            assert_eq!(reasons.len(), 1, "{reasons:?}");
+            assert!(reasons[0].contains("outside a fenced"), "{reasons:?}");
+        }
+        for fine in [
+            VALID.to_string(),
+            format!("Plan.\n\n```\n{bare}\n```\n\n---\nDone.\n"),
+            "Some notes.\n\n---\n\nmodel: the word alone is not an order.\n".to_string(),
+        ] {
+            assert!(refusal_reasons(&fine).is_empty(), "{fine}");
+        }
     }
 
     #[test]
