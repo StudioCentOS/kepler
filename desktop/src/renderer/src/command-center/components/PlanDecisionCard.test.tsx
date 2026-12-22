@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { taskUnproven } from './AntigravityThreadView';
+import { taskOutcome, taskUnproven } from './AntigravityThreadView';
 import { PlanDecisionCard, withInlineCode } from './PlanDecisionCard';
 
 describe('the goal of a plan', () => {
@@ -34,6 +34,13 @@ describe('the result of a finished report', () => {
     const out = card('failed', 'verification failed: no Cargo.toml');
     expect(out).toContain('kp-decision-outcome');
     expect(out).not.toContain('kp-decision-report');
+  });
+});
+
+describe('a task the reviewer refused', () => {
+  it('says why, and not that the worker succeeded', () => {
+    const summary = 'succeeded; exit_code=Some(0); verdict=fail; review notes: calc.py:9 wrong result; not proven: no test';
+    expect(taskOutcome({ taskId: 't', title: 'x', status: 'failed', summary })).toBe('calc.py:9 wrong result');
   });
 });
 

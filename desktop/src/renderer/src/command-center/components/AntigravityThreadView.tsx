@@ -538,6 +538,9 @@ export function taskUnproven(task: LaunchedTask): boolean {
 
 export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
+  // The worker succeeded and the reviewer refused: its reasons are why the task failed.
+  const refused = summary.split('; review notes: ')[1];
+  if (task.status === 'failed' && refused) return refused.split('; not proven: ')[0]!;
   if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
   // A finished branch is shown by the card with the buttons for it, not repeated here; a report
   // has no branch, so its answer is the result.
