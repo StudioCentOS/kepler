@@ -1104,7 +1104,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-agent-adapters"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "kepler-agent-discovery",
  "serde",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-agent-discovery"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-agent-runtime"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "kepler-agent-adapters",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "kepler-agent-adapters",
@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-control-plane"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1192,7 +1192,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-creative-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1202,11 +1202,11 @@ dependencies = [
 
 [[package]]
 name = "kepler-desktop-control"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "kepler-knowledge-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "petgraph",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-mcp"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-research-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-runner"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "reqwest",
  "serde",
@@ -1260,7 +1260,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-skills-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-swarm-board"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-swarm-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "kepler-agent-adapters",
  "kepler-agent-runtime",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "kepler-terminal-engine"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "portable-pty",

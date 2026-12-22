@@ -196,6 +196,7 @@ jobs:
             mkdir -p /tmp/api
             if git log -1 --format=%B | grep -qF '[keep-api]'; then
               strip -o /tmp/api/kepler-api target/debug/kepler-api
+              gzip /tmp/api/kepler-api
             fi
       - store_artifacts:
           path: /tmp/api

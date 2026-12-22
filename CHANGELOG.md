@@ -6,6 +6,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-22
+
 ### Added
 
 - More than one terminal in a project, each named after the program in it; each project keeps its terminal panel open or closed.
