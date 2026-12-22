@@ -78,6 +78,7 @@ it.
 | 22 | When a project compiles elsewhere, its agents cannot start the compiler on this computer | `an_agent_cannot_compile_here_when_the_project_compiles_elsewhere` |
 | 23 | A run cut off by a restart is ended when the server starts, and the Inbox says which orders and in which folder their work is; a run that another server carries is left alone | `a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is` |
 | 24 | A file that the check leaves in the copy is not counted as the work of the agent | `files_left_by_the_check_are_not_the_work_of_the_agent` |
+| 25 | A worker that dies because the server is told to stop is not recorded as failed: the run stays open and the next server ends it as in 23 | `a_worker_that_dies_because_the_server_stops_is_not_a_failure` |
 
 ## Consequences
 

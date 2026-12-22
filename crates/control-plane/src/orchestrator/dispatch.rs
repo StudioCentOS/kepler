@@ -890,7 +890,9 @@ async fn run_workers(
         .iter()
         .map(|task| (task.id.clone(), task.depends_on.clone()))
         .collect();
-    let outcome = engine.run(plan).await;
+    let Some(outcome) = super::cut_off::unless_stopping(engine.run(plan)).await else {
+        return;
+    };
     state.run_engines.unregister(run_id, engine_token);
     drop(engine);
     let _ = forward.await;
@@ -924,7 +926,7 @@ async fn run_workers(
                     failed = true;
                     continue;
                 };
-                let (done, cost) = finalize_task(
+                let ended = finalize_task(
                     &state,
                     run_id,
                     organization,
@@ -935,8 +937,10 @@ async fn run_workers(
                     &worktrees,
                     reviewer.as_ref(),
                     review_model.as_deref(),
-                )
-                .await;
+                );
+                let Some((done, cost)) = super::cut_off::unless_stopping(ended).await else {
+                    return;
+                };
                 spent_usd = add_money(spent_usd, cost);
                 if changes_rust(&result.changed_files) && !compiles(&assignment.order) {
                     uncompiled.insert(result.task_id.clone());

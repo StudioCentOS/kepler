@@ -101,3 +101,17 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
         .expect("clean up");
     let _ = std::fs::remove_dir_all(&copies);
 }
+
+#[tokio::test]
+async fn a_worker_that_dies_because_the_server_stops_is_not_a_failure() {
+    assert_eq!(
+        cut_off::unless_stopping(async { "ended" }).await,
+        Some("ended")
+    );
+    let at_work = tokio::spawn(cut_off::unless_stopping(std::future::pending::<&str>()));
+    tokio::task::yield_now().await;
+    cut_off::stop();
+    assert_eq!(at_work.await.expect("join"), None);
+    // The worker is already dead when the run looks: its end still does not count.
+    assert_eq!(cut_off::unless_stopping(async { "failed" }).await, None);
+}

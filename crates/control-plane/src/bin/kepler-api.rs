@@ -164,4 +164,5 @@ async fn shutdown_signal() {
         let _ = tokio::signal::ctrl_c().await;
     }
     tracing::info!("shutdown signal received");
+    kepler_control_plane::orchestrator::cut_off::stop();
 }

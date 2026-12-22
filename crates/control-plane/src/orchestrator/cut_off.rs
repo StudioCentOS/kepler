@@ -1,13 +1,35 @@
 //! Runs that a restart cut off. Their workers died with the server, so nobody would ever end them: the run
 //! would read "executing" for ever and nothing would say where its work is.
 
+use std::future::Future;
+use std::sync::LazyLock;
+
 use sqlx::{Connection, PgConnection};
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::dispatch::{alert_not_safe, finish_run, worktree_root};
 use crate::state::AppState;
 
 const REASON: &str = "Kepler restarted while this order was at work, so it did not end.";
+
+static STOPPING: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(false).0);
+
+/// This server was told to stop. Its workers die with it, and that is not a failure of theirs: the runs stay
+/// open, and the next server ends them with [`close`].
+pub fn stop() {
+    STOPPING.send_replace(true);
+}
+
+/// The result of `work`, or nothing when the server is told to stop first.
+pub async fn unless_stopping<T>(work: impl Future<Output = T>) -> Option<T> {
+    let mut stopping = STOPPING.subscribe();
+    tokio::select! {
+        biased;
+        _ = stopping.wait_for(|stopping| *stopping) => None,
+        result = work => Some(result),
+    }
+}
 
 /// Says that this server carries the run, for as long as the connection lives. Another server on the same
 /// database then leaves the run alone, and a server that dies lets go of it.
