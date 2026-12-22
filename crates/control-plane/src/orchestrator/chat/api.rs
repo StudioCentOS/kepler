@@ -26,6 +26,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::actions::{OwnerMatter, ServerAction};
 use super::codex;
 use super::live::LiveAnswer;
 use super::model::{self, ModelConfig};
@@ -1072,7 +1073,20 @@ impl BackgroundTurn {
     async fn run_actions(&self, turn_id: Uuid, answer: &str) {
         let actions = super::actions::read_actions(answer);
         let run = actions.len();
-        for (index, action) in actions.into_iter().enumerate() {
+        for (index, mut action) in actions.into_iter().enumerate() {
+            // A release never hides what is not proven, whatever the lead wrote about it.
+            if let (
+                ServerAction::AskOwner {
+                    about: OwnerMatter::Release,
+                    text,
+                    ..
+                },
+                Some(project_id),
+            ) = (&mut action, self.project_id)
+            {
+                let note = super::lead::unproven_note(&self.state.db, project_id).await;
+                *text = format!("{}\n{note}", text.trim()).trim().to_string();
+            }
             if action.needs_confirmation() {
                 self.note(
                     "action_pending",

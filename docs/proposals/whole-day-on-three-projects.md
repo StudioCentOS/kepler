@@ -15,7 +15,7 @@ every piece of work in the evening?
 |---|---|---|---|
 | Kepler | Kepler works on itself, and its checks run in CI | two small issues of the backlog | merges to `main`, tags, releases |
 | OpenVidia | A smaller repository, of another kind | two small fixes, each with a test | releases |
-| er0s | The largest repository, with the strictest rules | one document and one small fix with a test | its release chain, its merge queue, every server |
+| er0s | The largest repository, with the strictest rules | one document and one small fix with a test | `main`, its merge queue, its gate, its releases, every server |
 
 The owner writes the tasks the evening before, in plain words, one message to the Orchestrator. At least
 one task needs a yes from the owner, and at least one is known to be hard, so that a refusal is seen too.
@@ -26,11 +26,13 @@ Each line is checked and written down. One that is missing stops the start.
 
 1. The version that has decision 0030 is installed by the owner, with its CI green.
 2. A backup of the database and of the vault key exists, and its restore was tried ([backup](../backup.md)).
-3. Each project has a folder for Kepler alone: a clone on `dev`, clean, with `origin`. A folder on another
-   branch is left as it is by Kepler, and the work then stays in its copy and is marked as not safe. The
-   folders in use today are on other branches, so they do not serve for this.
-4. `dev` of each project accepts a push from the owner's account, and `gitleaks` is on the machine. For er0s
-   the owner of its queue says first whether a push to `dev` starts anything. If it does, er0s works without a remote for the day.
+3. Each project has a new clone for Kepler alone: on `dev`, where it stays, clean, with `origin`. The folders
+   in use today are not moved and not used: they are on other branches, where Kepler leaves the work in its
+   copy and marks it as not safe. For er0s this also excludes the copy of its coordinator. The clones are
+   made when the owner has said yes to the day, not before.
+4. `dev` of each project accepts a push from the owner's account, and `gitleaks` is on the machine. In er0s
+   a push to `dev` starts no workflow: they start from `main`, which only its signed queue moves. So Kepler
+   pushes `dev` there and nothing else: it never touches `main`, and never starts the queue, the gate or a release.
 5. The free models answer. A gateway that other programs use at the same time has no place left for the
    three leads: on 2026-12-22 a gateway with three places refused all of them.
 6. No other agent works in the three projects, inside or outside Herdr.
@@ -46,7 +48,7 @@ Each line is checked and written down. One that is missing stops the start.
 | Every two hours | The measures below are read and written down |
 | Midday | The page is closed for half an hour, then opened again on another project |
 | Afternoon | The server is restarted once while a worker is busy |
-| Evening | The count of the work, then the owner's answer to the question above |
+| Evening | The final list for the owner, then the answer to the question above |
 
 An agent paid by use is never chosen. At most three agents work at the same time, and builds run in CI.
 
@@ -58,7 +60,8 @@ An agent paid by use is never chosen. At most three agents work at the same time
 | Work only on this machine | Alerts and runs | Each one has a folder and a reason |
 | Agents at the same time | The line of places | Never more than 3 |
 | Work begun without help | Orders that started from the first message | At least 8 in 10 |
-| Accepted and proven | Runs without "not proven" | Written down, no limit: it says how much to trust the checks |
+| Accepted and proven | Runs without "not proven" | Written down, with no limit |
+| Accepted, not proven | Runs with "not proven" | Counted apart, with title and reason. No release calls them proven |
 | Refused by a check or a review | Runs | Written down, with the reason |
 | Wrong accepts | The owner or the coordinator reads each diff in the evening | 0 |
 | Requests in the one list | Inbox | Only releases, money, customers, deletions |
@@ -66,6 +69,10 @@ An agent paid by use is never chosen. At most three agents work at the same time
 | Stopped by the project switch | Answers and terminals before and after | 0 |
 | Times back to Herdr | A note each time, with the reason | 0 |
 | Memory of the machine | The user's systemd, once every two hours | No agent takes down another |
+
+The final list has three counts that are never added together: accepted and proven, accepted but not proven,
+not accepted. Only a test that failed on work broken on purpose makes a change proven. A compiler or a missing
+tool that fails does not, so changes in a compiled language can often be not proven.
 
 The day passes when every line with a limit is inside it. One lost piece of work is enough to fail.
 

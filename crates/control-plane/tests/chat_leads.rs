@@ -123,7 +123,7 @@ async fn a_request_about_two_projects_reaches_both_leads() {
     std::env::set_var("KEPLER_CLAUDE_BIN", &cli);
 
     let state = AppState::new(&database_url).await.expect("database");
-    let router = api::router(state.clone()).with_state(state);
+    let router = api::router(state.clone()).with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -146,6 +146,30 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         .expect("account");
     server.token = registered["token"].as_str().expect("token").to_string();
     let (alpha, beta) = (server.project("Alpha").await, server.project("Beta").await);
+
+    // Work of Alpha that was accepted and that no check proved.
+    let run = state
+        .swarm
+        .create_run(alpha.parse().expect("id"), "goal".into(), None)
+        .await
+        .expect("run");
+    let task = state
+        .swarm
+        .create_task(
+            run.id,
+            "worker".into(),
+            "Tidy the notes".into(),
+            Vec::new(),
+            String::new(),
+        )
+        .await
+        .expect("task");
+    sqlx::query("UPDATE tasks SET status = 'done', result_summary = $2 WHERE id = $1")
+        .bind(task.id)
+        .bind("succeeded; not proven: the change has no test")
+        .execute(&state.db)
+        .await
+        .expect("done");
 
     let session = format!("both-{}", Uuid::new_v4().simple());
     server
@@ -182,6 +206,17 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         .inspect(|item| assert_eq!(item["title"], "Release: Ship 2.0", "{item}"))
         .filter_map(|item| item["projectId"].as_str())
         .collect();
+    // The lead wrote that all is green. Kepler adds what is not proven, with its number.
+    for item in list.as_array().expect("actions") {
+        let detail = item["detail"].as_str().expect("detail");
+        let expected = if item["projectId"] == alpha.as_str() {
+            "1 (Tidy the notes)."
+        } else {
+            "0."
+        };
+        assert!(detail.starts_with("All is green"), "{item}");
+        assert!(detail.ends_with(expected), "{item}");
+    }
     asked.sort_unstable();
     let mut both = [alpha.as_str(), beta.as_str()];
     both.sort_unstable();

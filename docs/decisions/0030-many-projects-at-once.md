@@ -35,7 +35,9 @@ own workers, so three projects together could start more agents than a workstati
    working branch and clean, then scans `dev` for secrets and pushes it: never another branch, never by
    force. Work that stays on one machine is shown as not safe. Work that was not accepted is not pushed: it is
    shown as present only on this machine, with its folder, and Kepler never deletes it by itself. Work that
-   no check looks at is marked as not proven and never shown as passed. The list is the Inbox. A lead asks
+   no check looks at is marked as not proven and never shown as passed: only a test that fails on work broken
+   on purpose is a proof, not a compiler or a missing tool. Such work is counted apart, and Kepler itself
+   writes its number in every request for a release. The list is the Inbox. A lead asks
    with the `ask_owner` action, which waits two weeks; only an owner or an admin of the project answers, for
    that request and once, and the answer starts the lead again. The token of an agent cannot answer, nor
    write in the conversation of a lead. Blocked tasks, waiting sessions and the other approvals stay where
@@ -61,7 +63,7 @@ it.
 | 11 | A project can have more than one terminal, each reachable from the panel | `keeps more than one terminal in a project`, and by hand |
 | 12 | A terminal is named after the program running in it | `an_agent_in_a_shell_is_told_from_an_ordinary_command`, and by hand |
 | 13 | Each project remembers whether its terminal panel is open | `keeps the panel open or closed for each project`, and by hand |
-| 14 | A check that does not look at the work refuses it, or marks it as not proven when the work has no test | `a_check_that_stays_green_on_broken_work_refuses_the_task`, `work_that_no_check_looks_at_is_accepted_as_not_proven` |
+| 14 | A check that does not look at the work refuses it, or marks it as not proven when the work has no test | `a_check_that_stays_green_on_broken_work_refuses_the_task`, `work_that_no_check_looks_at_is_accepted_as_not_proven`, `only_a_failed_test_is_a_proof` |
 | 15 | Work that was not accepted is shown with its folder and is still there | `says in which folder work that was not accepted is kept`, and by hand |
 
 ## Consequences

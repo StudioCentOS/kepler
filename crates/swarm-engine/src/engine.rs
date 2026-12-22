@@ -15,7 +15,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::cost::{parse_usage, PriceTable, Usage};
-use crate::countercheck::break_work;
+use crate::countercheck::{break_work, shows_a_failed_test};
 use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
 use crate::plan::{
     critical_path_heights, critical_path_order, path_is_owned, paths_overlap, PlanError,
@@ -1185,6 +1185,9 @@ impl SwarmEngine {
                     CheckProof::NothingToBreak => {
                         Some("the change has no line that Kepler can break to try the check".into())
                     }
+                    CheckProof::NoTestFailed => Some(format!(
+                        "with the change broken `{command}` fails, and its output shows no failed test: it can be the compiler or the machine"
+                    )),
                     CheckProof::Blind { has_test: false } => Some(format!(
                         "`{command}` stays green with the change broken, and the change has no test"
                     )),
@@ -1203,8 +1206,8 @@ impl SwarmEngine {
         Ok(Ok(()))
     }
 
-    /// Breaks the work, runs its check again and puts the work back. A check that hangs on broken work
-    /// has noticed it, so it gets `limit` seconds at most.
+    /// Breaks the work, runs its check again and puts the work back. The check was green before. It gets
+    /// `limit` seconds at most, because broken work can hang.
     async fn check_on_broken_work(
         &self,
         worktree: &Worktree,
@@ -1220,15 +1223,18 @@ impl SwarmEngine {
         launch.timeout_secs = Some(launch.timeout_secs.unwrap_or(limit).min(limit));
         let run = self.run_agent(&launch, command, &worktree.path, None).await;
         broken.restore().map_err(WorktreeError::from)?;
-        let noticed = !run?.succeeded();
-        tracing::info!(%noticed, command, "ran the check on work broken on purpose");
-        Ok(if noticed {
-            CheckProof::Noticed
-        } else {
+        let run = run?;
+        let proof = if run.succeeded() {
             CheckProof::Blind {
                 has_test: broken.has_test,
             }
-        })
+        } else if shows_a_failed_test(&run.output) {
+            CheckProof::Noticed
+        } else {
+            CheckProof::NoTestFailed
+        };
+        tracing::info!(?proof, command, "ran the check on work broken on purpose");
+        Ok(proof)
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
@@ -1308,9 +1314,15 @@ impl SwarmEngine {
 }
 
 /// What a check did when the work was broken on purpose.
+#[derive(Debug)]
 enum CheckProof {
+    /// A test failed.
     Noticed,
-    Blind { has_test: bool },
+    /// The command failed and no test did.
+    NoTestFailed,
+    Blind {
+        has_test: bool,
+    },
     NothingToBreak,
 }
 
@@ -1976,7 +1988,10 @@ mod tests {
         let write = "printf 'x = 2 * 3\\n' > calc.py; printf 'def test_x():\\n    assert x == 6\\n' > test_calc.py";
         for (check, accepted) in [
             // It looks at the work, so breaking the work turns it red.
-            ("grep -q '2 [*] 3' calc.py", true),
+            (
+                "grep -q '2 [*] 3' calc.py || { echo AssertionError; exit 1; }",
+                true,
+            ),
             // It is green whatever the work does, like a test that nobody calls.
             ("test -f test_calc.py", false),
         ] {
@@ -2019,12 +2034,19 @@ mod tests {
                 "test -f notes.md",
                 false,
             ),
-            // No test in the change, and a check that was already there covers it.
+            // No test in the change, and one that was already there covers it.
             (
                 "printf 'x = 2 * 3\\n' > calc.py",
                 "calc.py",
-                "grep -q '2 [*] 3' calc.py",
+                "grep -q '2 [*] 3' calc.py || { echo AssertionError; exit 1; }",
                 true,
+            ),
+            // It fails on broken work, and what fails is not a test.
+            (
+                "printf 'x = 2 * 3\\n' > calc.py",
+                "calc.py",
+                "grep -q '2 [*] 3' calc.py || { echo 'SyntaxError: x'; exit 1; }",
+                false,
             ),
         ] {
             let (engine, repo, root) = setup(config(None, 0));

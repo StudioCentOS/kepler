@@ -7,8 +7,8 @@
 //! A change without a test of its own is altered too, since a test that was already there may cover
 //! it. Still green, or nothing to alter: the work is not refused, and is marked as not proven.
 //!
-//! One hole is known: a command that fails for another reason, a compiler for example, counts as one
-//! that noticed.
+//! Only a failed test is a proof. A command that fails without one, because the altered code does not
+//! compile or something of the machine is missing, leaves the work not proven.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -59,6 +59,81 @@ const SKIP: [&str; 15] = [
     "\"\"\"",
     "'''",
 ];
+
+/// What a compiler, an interpreter or a shell says when the tests could not run.
+const NOT_RUN: [&str; 19] = [
+    "SyntaxError",
+    "IndentationError",
+    "TabError",
+    "ImportError",
+    "ModuleNotFoundError",
+    "ERR_MODULE_NOT_FOUND",
+    "Cannot find module",
+    "Failed to resolve import",
+    "Transform failed",
+    "could not compile",
+    "error[E",
+    "error TS",
+    "[build failed]",
+    "[setup failed]",
+    "COMPILATION ERROR",
+    "command not found",
+    ": not found",
+    "Permission denied",
+    "No space left",
+];
+
+/// Whether the output of a failed check shows a test that ran and failed. An output that nobody
+/// recognizes is no proof.
+pub fn shows_a_failed_test(output: &str) -> bool {
+    let output = without_colours(output);
+    !NOT_RUN.iter().any(|sign| output.contains(sign))
+        && output.lines().map(str::trim).any(|line| {
+            line.contains("AssertionError")
+                || line.starts_with("test result: FAILED")
+                || line.starts_with("--- FAIL:")
+                || counts_a_failure(line)
+        })
+}
+
+/// A summary such as `1 failed, 3 passed`, `Failures: 2` or `# fail 1`.
+fn counts_a_failure(line: &str) -> bool {
+    // A file can fail before any of its tests runs.
+    if line.starts_with("Test Files") || line.starts_with("Test Suites") {
+        return false;
+    }
+    const WORDS: [&str; 6] = ["fail", "failed", "failing", "failure", "failures", "fails"];
+    let words: Vec<String> = line
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let counted = |word: &String| word.parse::<u32>().is_ok_and(|count| count > 0);
+    words.windows(2).any(|pair| {
+        (counted(&pair[0]) && WORDS.contains(&pair[1].as_str()))
+            || (WORDS.contains(&pair[0].as_str())
+                && counted(&pair[1])
+                // `1 passed; 0 failed; 2 ignored`: the number belongs to the next word.
+                && !line.contains("passed"))
+    })
+}
+
+fn without_colours(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            for next in chars.by_ref() {
+                if next.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
 
 /// Files altered for one run of the check. `restore` puts them back.
 pub struct Broken {
@@ -263,6 +338,36 @@ mod tests {
             "it's fine",
         ] {
             assert_eq!(alter_line(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn only_a_failed_test_is_a_proof() {
+        for output in [
+            "Traceback (most recent call last):\n    assert double(3) == 6\nAssertionError",
+            "test result: FAILED. 3 passed; 1 failed; 0 ignored",
+            "\u{1b}[31m1 failed\u{1b}[0m, 3 passed in 0.12s",
+            "      Tests  1 failed | 624 passed (625)",
+            "--- FAIL: TestDouble (0.00s)",
+            "FAILED (failures=1)",
+            "# pass 2\n# fail 1",
+            "5 examples, 1 failure",
+        ] {
+            assert!(shows_a_failed_test(output), "{output}");
+        }
+        for output in [
+            "",
+            "  File \"calc.py\", line 1\nSyntaxError: invalid syntax",
+            "error[E0308]: mismatched types\nerror: could not compile `a` (lib)",
+            "src/a.ts(1,2): error TS2322: Type 'number' is not assignable",
+            "FAIL a [build failed]",
+            " Test Files  1 failed (1)\n      Tests  no tests",
+            "sh: 1: vitest: not found",
+            "test result: ok. 3 passed; 0 failed; 2 ignored",
+            "# pass 3\n# fail 0",
+            "ModuleNotFoundError: No module named 'x'\n1 failed",
+        ] {
+            assert!(!shows_a_failed_test(output), "{output}");
         }
     }
 
