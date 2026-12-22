@@ -355,10 +355,15 @@ async fn a_request_about_two_projects_reaches_both_leads() {
     }
     assert_eq!(server.get(pending).await["actions"], json!([]));
 
-    // Each lead is in the list of its project.
-    let listed = server.get("/api/v1/brain/sessions").await.to_string();
-    assert!(
-        listed.contains(&alpha) && listed.contains("\"Lead\""),
+    // Each lead is in the list of its project, called after what it was asked.
+    let listed = server.get("/api/v1/brain/sessions").await;
+    let titles = |id: &str| {
+        let mut all = listed["sessions"].as_array().expect("sessions").iter();
+        all.find(|session| session["id"] == id).expect("lead")["title"].clone()
+    };
+    assert_eq!(
+        (titles(&alpha), titles(&beta)),
+        (json!("Fix the login"), json!("Update the prices")),
         "{listed}"
     );
 
