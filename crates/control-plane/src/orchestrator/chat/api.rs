@@ -332,64 +332,51 @@ pub(crate) async fn begin_turn(
         _ => None,
     };
 
-    // The model is told what is in the project, or it invents the paths of its orders.
-    let system_prompt = match payload.project_id {
-        Some(project_id) => match super::context::load(&state.db, project_id, content).await {
-            Some(context) => format!("{}\n\n{context}", agent.system_prompt),
-            None => agent.system_prompt,
-        },
-        None => agent.system_prompt,
-    };
-    // The plan can only name specialists that are in this project's team today.
-    let system_prompt = match payload.project_id {
-        Some(project_id) => match super::roster::load(&state.db, project_id).await {
-            Some(team) => format!("{system_prompt}\n\n{team}"),
-            None => system_prompt,
-        },
-        None => system_prompt,
-    };
-    // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
-    let system_prompt = match payload.project_id {
-        Some(project_id) => match super::board::load(&state.db, project_id).await {
-            Some(board) => format!("{system_prompt}\n\n{board}"),
-            None => system_prompt,
-        },
-        None => system_prompt,
-    };
-    // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
-    let system_prompt = match payload.project_id {
-        Some(project_id) => match super::examples::load(&state.db, project_id, content).await {
-            Some(examples) => format!("{system_prompt}\n\n{examples}"),
-            None => system_prompt,
-        },
-        None => system_prompt,
-    };
-    // The approved Brain notes of the owner, the project, its team and the agent answering.
-    let speaker = persona.as_ref().map_or(agent_id, |persona| persona.id);
-    let system_prompt = match payload.project_id {
-        Some(project_id) => {
-            match crate::brain::prompt::load(&state.db, project_id, Some(speaker)).await {
-                Some(notes) => format!("{system_prompt}\n\n{notes}"),
-                None => system_prompt,
-            }
-        }
-        None => system_prompt,
-    };
-
+    let mut instructions = super::why::Instructions::default();
+    instructions.add("Agent instructions", Some(agent.system_prompt));
+    if let Some(project_id) = payload.project_id {
+        // The model is told what is in the project, or it invents the paths of its orders.
+        instructions.add(
+            "Project files and guide",
+            super::context::load(&state.db, project_id, content).await,
+        );
+        // The plan can only name specialists that are in this project's team today.
+        instructions.add(
+            "Project team",
+            super::roster::load(&state.db, project_id).await,
+        );
+        // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
+        instructions.add("Board", super::board::load(&state.db, project_id).await);
+        // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
+        instructions.add(
+            "Plans that worked",
+            super::examples::load(&state.db, project_id, content).await,
+        );
+        // The approved Brain notes of the owner, the project, its team and the agent answering.
+        let speaker = persona.as_ref().map_or(agent_id, |persona| persona.id);
+        instructions.add_notes(
+            crate::brain::prompt::load_traced(&state.db, project_id, Some(speaker)).await,
+        );
+    }
     let app = super::app::load(state, context.organization.id).await;
-    let system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
-    let system_prompt = match &persona {
-        Some(persona) => format!(
-            "{system_prompt}\n\n# You are answering as {}\n{}",
-            persona.name, persona.system_prompt
-        ),
-        None => system_prompt,
-    };
+    instructions.add(
+        "Kepler itself",
+        Some(format!("{app}\n\n{ASK_WHEN_AMBIGUOUS}")),
+    );
+    if let Some(persona) = &persona {
+        instructions.add(
+            "Specialist answering",
+            Some(format!(
+                "# You are answering as {}\n{}",
+                persona.name, persona.system_prompt
+            )),
+        );
+    }
 
     // A direct conversation: the CLI itself answers, with its own tools, in its copy of the
     // project on the working branch. It also keeps the Orchestrator's job: a big request becomes orders that Kepler
     // runs with its team, so the owner never chooses between the two.
-    let (system_prompt, direct) = if payload.direct {
+    let direct = if payload.direct {
         if !matches!(backend, Backend::Claude { .. }) {
             return Err(ApiError::validation(
                 "Direct conversation is available for Claude Code for now.",
@@ -414,7 +401,10 @@ pub(crate) async fn begin_turn(
             .any(|message| message.role == "assistant" && !message.content.trim().is_empty());
         // Everything the Orchestrator knows (team, board, results, notes) stays; the CLI is also told
         // it can do a small job itself, in its copy.
-        let prompt = format!("{system_prompt}\n\n{}", direct::DIRECT_PROMPT);
+        instructions.add(
+            "Direct conversation",
+            Some(direct::DIRECT_PROMPT.to_string()),
+        );
         let mcp = direct::mcp_binary().map(|binary| {
             let token = crate::auth_delegated::mint(
                 context.user.id,
@@ -425,13 +415,12 @@ pub(crate) async fn begin_turn(
             );
             direct::mcp_config(&binary, &direct::local_api_url(), &token)
         });
-        (
-            prompt,
-            Some((folder, direct::session_for(conversation, resume), mcp)),
-        )
+        Some((folder, direct::session_for(conversation, resume), mcp))
     } else {
-        (system_prompt, None)
+        None
     };
+    // The last message of the history is the one being answered.
+    let (system_prompt, turn_context) = instructions.finish(history.len().saturating_sub(1));
 
     let (tx, rx) = mpsc::channel::<(String, Value)>(64);
     let background = BackgroundTurn {
@@ -441,6 +430,7 @@ pub(crate) async fn begin_turn(
         run_id: payload.run_id,
         agent_id,
         system_prompt,
+        turn_context,
         history,
         backend,
         project_root,
@@ -601,6 +591,8 @@ struct BackgroundTurn {
     run_id: Option<Uuid>,
     agent_id: Uuid,
     system_prompt: String,
+    /// What went into the instructions, kept with the answer.
+    turn_context: super::why::TurnContext,
     history: Vec<ChatMessage>,
     backend: Backend,
     /// The folder the model may read, when it is Claude and the project has one here.
@@ -709,6 +701,7 @@ impl BackgroundTurn {
             "plan": plan.as_ref().map(|(_, valid, _)| *valid).unwrap_or(false),
             "orders": plan.as_ref().map(|(orders, _, _)| orders.len()).unwrap_or(0),
             "dispatched": dispatched,
+            "context": self.turn_context,
         });
         self.note("done", done).await;
     }

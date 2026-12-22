@@ -98,7 +98,7 @@ async fn a_picture_attached_to_a_message_is_served_back_to_its_organization_only
         .await
         .expect("stream");
     assert_eq!(response.status(), StatusCode::OK);
-    let _ = response.text().await.expect("stream body");
+    let streamed = response.text().await.expect("stream body");
 
     // A reload reads the thread again: the user's turn names its picture and where to fetch it.
     let thread: Value = http
@@ -129,6 +129,22 @@ async fn a_picture_attached_to_a_message_is_served_back_to_its_organization_only
             .all(|turn| turn.get("attachments").is_none()),
         "only the owner's turn carries pictures"
     );
+
+    // The answer says what the model was given, live and after a reload, without its text.
+    let answer = turns
+        .iter()
+        .find(|turn| turn["role"] == "assistant")
+        .expect("the answer");
+    let parts = answer["context"]["parts"].as_array().expect("parts");
+    assert!(
+        parts
+            .iter()
+            .any(|part| part["name"] == "Agent instructions" && part["chars"].as_u64() > Some(0)),
+        "{answer}"
+    );
+    assert_eq!(answer["context"]["historyTurns"], 0, "{answer}");
+    assert!(streamed.contains(r#""context":{"#), "{streamed}");
+    assert!(user.get("context").is_none(), "{user}");
 
     let address = format!("{url}{}", pictures[0]["url"].as_str().expect("url"));
     let served = http

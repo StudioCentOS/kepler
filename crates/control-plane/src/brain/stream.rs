@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -34,8 +34,6 @@ pub fn router() -> Router<AppState> {
             post(stream_turn).layer(axum::extract::DefaultBodyLimit::max(STREAM_BODY_LIMIT)),
         )
         .route("/api/v1/brain/stream/sessions", get(list_stream_sessions))
-        .route("/api/v1/workspace/chats", get(list_workspace_chats))
-        .route("/api/v1/chats", get(list_legacy_chats))
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/turns",
             get(list_stream_turns),
@@ -208,177 +206,6 @@ pub async fn list_stream_sessions(State(state): State<AppState>, headers: Header
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompatChatRecord {
-    pub id: String,
-    #[serde(rename = "sessionId")]
-    pub session_id: String,
-    pub title: String,
-    pub preview: String,
-    #[serde(rename = "turnCount")]
-    pub turn_count: i64,
-    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
-    #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<DateTime<Utc>>,
-    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<DateTime<Utc>>,
-    #[serde(rename = "lastTurnAt", skip_serializing_if = "Option::is_none")]
-    pub last_turn_at: Option<DateTime<Utc>>,
-    pub pinned: bool,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct CompatChatListResponse {
-    pub chats: Vec<CompatChatRecord>,
-    pub sessions: Vec<CompatChatRecord>,
-}
-
-async fn load_compat_chats(
-    state: &AppState,
-    organization_id: Uuid,
-    project_filter: Option<Uuid>,
-) -> anyhow::Result<Vec<CompatChatRecord>> {
-    #[derive(sqlx::FromRow)]
-    struct BrainRow {
-        id: Uuid,
-        project_id: Option<Uuid>,
-        title: String,
-        status: String,
-        messages: Value,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
-    }
-    let rows = sqlx::query_as::<_, BrainRow>(
-        "SELECT id, project_id, title, status, messages, created_at, updated_at          FROM brain_sessions WHERE organization_id = $1 ORDER BY updated_at DESC, id DESC LIMIT 100",
-    )
-    .bind(organization_id)
-    .fetch_all(&state.db)
-    .await?;
-    let mut chats: Vec<CompatChatRecord> = rows
-        .into_iter()
-        .map(|row| {
-            let messages = row.messages.as_array().cloned().unwrap_or_default();
-            let preview = messages
-                .iter()
-                .rev()
-                .find_map(|msg| msg.get("content").and_then(Value::as_str))
-                .unwrap_or(&row.title)
-                .chars()
-                .take(120)
-                .collect::<String>();
-            CompatChatRecord {
-                id: row.id.to_string(),
-                session_id: row.id.to_string(),
-                title: row.title,
-                preview,
-                turn_count: messages.len() as i64,
-                project_id: row.project_id,
-                status: Some(row.status),
-                created_at: Some(row.created_at),
-                updated_at: Some(row.updated_at),
-                last_turn_at: None,
-                pinned: false,
-            }
-        })
-        .filter(|chat| project_filter.is_none_or(|pid| chat.project_id == Some(pid)))
-        .collect();
-    for stream in load_stream_sessions(state, organization_id).await? {
-        if project_filter.is_some_and(|pid| stream.project_id != Some(pid)) {
-            continue;
-        }
-        if chats
-            .iter()
-            .any(|chat| chat.session_id == stream.session_id)
-        {
-            continue;
-        }
-        chats.push(CompatChatRecord {
-            id: stream.session_id.clone(),
-            session_id: stream.session_id,
-            title: stream.title.unwrap_or_else(|| "Saved chat".to_string()),
-            preview: stream.preview,
-            turn_count: stream.turn_count,
-            project_id: stream.project_id,
-            status: None,
-            created_at: None,
-            updated_at: Some(stream.last_turn_at),
-            last_turn_at: Some(stream.last_turn_at),
-            pinned: stream.pinned,
-        });
-    }
-    Ok(chats)
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct ChatProjectQuery {
-    #[serde(rename = "projectId", alias = "project_id")]
-    pub project_id: Option<String>,
-}
-
-async fn compat_chats(state: AppState, headers: HeaderMap, query: ChatProjectQuery) -> Response {
-    let context = match auth_or_node_error(&state, &headers).await {
-        Ok(context) => context,
-        Err(response) => return response,
-    };
-    let project_filter = match query
-        .project_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        Some(raw) => match raw.parse::<Uuid>() {
-            Ok(pid) => Some(pid),
-            Err(_) => return node_error(StatusCode::BAD_REQUEST, "projectId must be a UUID"),
-        },
-        None => None,
-    };
-    match load_compat_chats(&state, context.organization.id, project_filter).await {
-        Ok(chats) => Json(CompatChatListResponse {
-            sessions: chats.clone(),
-            chats,
-        })
-        .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
-    }
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/workspace/chats",
-    tag = "brain",
-    responses(
-        (status = 200, description = "Workspace chat sessions", body = CompatChatListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_workspace_chats(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<ChatProjectQuery>,
-) -> Response {
-    compat_chats(state, headers, query).await
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/chats",
-    tag = "brain",
-    responses(
-        (status = 200, description = "Chat sessions", body = CompatChatListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_legacy_chats(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<ChatProjectQuery>,
-) -> Response {
-    compat_chats(state, headers, query).await
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RichBrainTurnRecord {
     pub id: String,
     #[serde(rename = "sessionId")]
@@ -394,6 +221,9 @@ pub struct RichBrainTurnRecord {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Value>,
+    /// What the model was given for this answer. Absent on answers written before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<crate::orchestrator::chat::why::TurnContext>,
     /// The pictures the owner attached, each with the address that serves its bytes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Value>,
@@ -800,6 +630,7 @@ pub async fn list_stream_turns(
         let events = events_by_turn.get(&row.id);
         let mut model: Option<String> = None;
         let mut metrics: Option<Value> = None;
+        let mut context = None;
         let mut artifacts: Vec<Value> = Vec::new();
         if let Some(events) = events {
             let dispatch = events.iter().find(|e| e.kind == "dispatch");
@@ -816,6 +647,10 @@ pub async fn list_stream_turns(
                             .get("model")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        context = event
+                            .payload
+                            .get("context")
+                            .and_then(|kept| serde_json::from_value(kept.clone()).ok());
                     }
                     _ => {}
                 }
@@ -843,6 +678,7 @@ pub async fn list_stream_turns(
             artifacts,
             model,
             metrics,
+            context,
             attachments: attachments_by_turn.remove(&row.id).unwrap_or_default(),
             created_at: row.created_at,
         });
@@ -1896,6 +1732,7 @@ pub async fn stream_turn(
         let mut assistant_id: Option<String> = None;
         let mut answer = String::new();
         let mut model: Option<String> = None;
+        let mut turn_context = Value::Null;
         let mut artifacts: Vec<Value> = Vec::new();
         let mut started = false;
         let mut failed = false;
@@ -2037,6 +1874,9 @@ pub async fn stream_turn(
                     if let Some(text) = payload.get("model").and_then(Value::as_str) {
                         model = Some(text.to_string());
                     }
+                    if let Some(kept) = payload.get("context") {
+                        turn_context = kept.clone();
+                    }
                 }
                 "error" => {
                     failed = true;
@@ -2089,6 +1929,9 @@ pub async fn stream_turn(
                 }
                 if let Some(model_name) = &model {
                     turn["model"] = json!(model_name);
+                }
+                if !turn_context.is_null() {
+                    turn["context"] = turn_context;
                 }
                 send(
                     "done",

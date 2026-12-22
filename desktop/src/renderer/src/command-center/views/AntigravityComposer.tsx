@@ -59,7 +59,7 @@ import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel } from '../components/composer/ModelMenu';
 
 const ModelMenu = lazy(() => import('../components/composer/ModelMenuPanel').then((module) => ({ default: module.ModelMenu })));
-import { chatModelLabel, decodeChatModel, isOfferedChatModel, unresolvedModelLabel } from '../composerCliChoices';
+import { answeringModelId, chatModelLabel, decodeChatModel, isOfferedChatModel, unresolvedModelLabel } from '../composerCliChoices';
 import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent, type VoicePhase } from '../../../../shared/voiceSession';
 import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
 import { FolderPicker } from '../components/FolderPicker';
@@ -538,9 +538,10 @@ export function AntigravityComposer({
     }
   };
 
-  const model = activeModel(options, selectedModelId);
+  const answeringId = answeringModelId(selectedModelId, dockCliId, projectId);
+  const model = activeModel(options, answeringId);
   const modelEfforts = (() => {
-    const decoded = decodeChatModel(selectedModelId);
+    const decoded = decodeChatModel(answeringId);
     return decoded ? (options?.clis ?? []).find((cli) => cli.id === decoded.cliId)?.efforts : undefined;
   })();
   const agentName = options?.agents.find((a) => a.id === selectedAgentId)?.name;
@@ -555,7 +556,7 @@ export function AntigravityComposer({
   const modelPillName = `Model: ${
     single
       ? `${cli?.name ?? dockCliId}${cliModel ? ` ${cliModel}` : ''}`
-      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}${
+      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(answeringId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}${
           model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0 ? ` ${effortLabel(effort)}` : ''
         }`
   }`;
@@ -835,7 +836,7 @@ export function AntigravityComposer({
             anchor={menu.anchor}
             onClose={closeMenu}
             options={options}
-            modelId={selectedModelId}
+            modelId={answeringId}
             onModel={onChangeModelId}
             onCli={onChangeCliId}
             effort={effort}
@@ -961,7 +962,7 @@ export function AntigravityComposer({
           ) : (
             <>
               {agentName && <Bot size={ICON_MD} aria-hidden="true" />}
-              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}</span>
+              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(answeringId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}</span>
               {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && (
                 <>
                   {' '}

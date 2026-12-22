@@ -6,6 +6,19 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- "Why" on an answer of the Orchestrator: the Brain notes and lessons it read, the blocks of its instructions with their size, and how many earlier messages it saw. Titles of the owner's private notes are counted, never shown.
+- `kepler-mcp --http 127.0.0.1:PORT`: one process answers every agent of the machine, behind a token, instead of one process per open folder.
+
+### Fixed
+
+- The model button names the model that answers. In a project with no model picked it showed the configured one while Claude Sonnet was answering.
+
+### Removed
+
+- `GET /api/v1/chats`, `/api/v1/sessions`, `/api/v1/workspace/chats` and `/api/v1/workspace/sessions`: doubles that no client called. Use `/api/v1/brain/stream/sessions`, `/api/v1/brain/sessions` and `/api/v1/herdr/sessions`.
+
 ## 0.6.0 - 2026-12-21
 
 ### Added

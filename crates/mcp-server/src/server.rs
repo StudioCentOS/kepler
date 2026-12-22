@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 over stdio, the MCP methods a tool server needs: initialize, ping, tools/list and
+//! JSON-RPC 2.0, the MCP methods a tool server needs: initialize, ping, tools/list and
 //! tools/call. Each call goes through the Kepler API with the session in `Client`.
 
 use std::time::Duration;

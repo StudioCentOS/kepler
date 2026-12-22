@@ -16919,7 +16919,7 @@ async fn deleting_a_conversation_removes_it_from_the_chat_list() {
 
     let before = listed_chats(&server, &owner.token).await;
     assert!(
-        before.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        before.iter().any(|chat| text(&chat["id"]) == session_id),
         "{before:?}"
     );
 
@@ -16935,7 +16935,7 @@ async fn deleting_a_conversation_removes_it_from_the_chat_list() {
 
     let after = listed_chats(&server, &owner.token).await;
     assert!(
-        !after.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        !after.iter().any(|chat| text(&chat["id"]) == session_id),
         "{after:?}"
     );
 }
@@ -16945,13 +16945,13 @@ async fn listed_chats(server: &Server, token: &str) -> Vec<Value> {
     let (status, listed) = server
         .call(
             Method::GET,
-            "/api/v1/workspace/chats",
+            "/api/v1/brain/sessions",
             Some(token),
             Value::Null,
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
-    listed["chats"].as_array().cloned().unwrap_or_default()
+    listed["sessions"].as_array().cloned().unwrap_or_default()
 }
 
 guarded_test! {

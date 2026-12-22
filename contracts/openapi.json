@@ -8489,36 +8489,6 @@
         }
       }
     },
-    "/api/v1/chats": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "list_legacy_chats",
-        "responses": {
-          "200": {
-            "description": "Chat sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompatChatListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/cloud/credentials": {
       "get": {
         "tags": [
@@ -18738,36 +18708,6 @@
         }
       }
     },
-    "/api/v1/sessions": {
-      "get": {
-        "tags": [
-          "herdr"
-        ],
-        "operationId": "list_legacy_sessions",
-        "responses": {
-          "200": {
-            "description": "Live and recent sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/skills": {
       "get": {
         "tags": [
@@ -24003,36 +23943,6 @@
         }
       }
     },
-    "/api/v1/workspace/chats": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "list_workspace_chats",
-        "responses": {
-          "200": {
-            "description": "Workspace chat sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompatChatListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/workspace/clone-github": {
       "post": {
         "tags": [
@@ -24996,36 +24906,6 @@
           },
           "409": {
             "description": "No local checkout attached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspace/sessions": {
-      "get": {
-        "tags": [
-          "herdr"
-        ],
-        "operationId": "list_workspace_sessions",
-        "responses": {
-          "200": {
-            "description": "Live and recent workspace sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -29064,93 +28944,6 @@
           "report": {}
         }
       },
-      "CompatChatListResponse": {
-        "type": "object",
-        "required": [
-          "chats",
-          "sessions"
-        ],
-        "properties": {
-          "chats": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CompatChatRecord"
-            }
-          },
-          "sessions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CompatChatRecord"
-            }
-          }
-        }
-      },
-      "CompatChatRecord": {
-        "type": "object",
-        "required": [
-          "id",
-          "sessionId",
-          "title",
-          "preview",
-          "turnCount",
-          "pinned"
-        ],
-        "properties": {
-          "createdAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "id": {
-            "type": "string"
-          },
-          "lastTurnAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "pinned": {
-            "type": "boolean"
-          },
-          "preview": {
-            "type": "string"
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "turnCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "updatedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
       "CompletePlanResponse": {
         "type": "object",
         "required": [
@@ -29318,6 +29111,23 @@
             ]
           },
           "verticalId": {
+            "type": "string"
+          }
+        }
+      },
+      "ContextPart": {
+        "type": "object",
+        "description": "One block of the instructions.",
+        "required": [
+          "name",
+          "chars"
+        ],
+        "properties": {
+          "chars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -40317,6 +40127,17 @@
           "content": {
             "type": "string"
           },
+          "context": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TurnContext",
+                "description": "What the model was given for this answer. Absent on answers written before it was kept."
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -43046,6 +42867,35 @@
           }
         }
       },
+      "TurnContext": {
+        "type": "object",
+        "description": "What the model was given for one answer.",
+        "required": [
+          "parts",
+          "notes",
+          "historyTurns"
+        ],
+        "properties": {
+          "historyTurns": {
+            "type": "integer",
+            "description": "Earlier messages of the conversation sent along with the new one.",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedNote"
+            },
+            "description": "Brain notes, mental models and lessons that fitted in the instructions."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextPart"
+            }
+          }
+        }
+      },
       "TurnEvent": {
         "type": "object",
         "description": "What happened inside a turn, in the order it happened: the assembled answer, the plan it\nproduced, the workers it dispatched, the error that stopped it.",
@@ -43523,6 +43373,29 @@
           "window": {
             "type": "string",
             "description": "The window's name in the CLI, such as `five_hour` or `seven_day`."
+          }
+        }
+      },
+      "UsedNote": {
+        "type": "object",
+        "description": "One note, mental model or lesson that fitted in a prompt.",
+        "required": [
+          "scope",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a note of the owner's private Brain: other members read this record."
           }
         }
       },

@@ -88,12 +88,21 @@ export function chatCliForModel(id: string, clis: readonly ChatCliChoice[]): Cha
   return decoded ? clis.find((cli) => cli.id === decoded.cliId) : undefined;
 }
 
-/** The label the pill shows for a CLI-encoded selection the legacy model list does not carry. */
 /** What the model button says when no model name is known: still loading, or nothing is chosen. */
 export function unresolvedModelLabel(optionsLoaded: boolean): string {
   return optionsLoaded ? 'Choose a model' : 'Loading models…';
 }
 
+/**
+ * The model that answers a chat message. In a project, Claude Code answers in the thread itself, and a
+ * choice left on `auto` means its Sonnet: what is sent and what the button says must agree on that.
+ */
+export function answeringModelId(selected: string, cliId: string, projectId: string | undefined): string {
+  const open = !selected || selected === 'auto';
+  return open && cliId === 'claude-code' && projectId ? 'claude:sonnet' : selected;
+}
+
+/** The label the pill shows for a CLI-encoded selection the model list does not carry. */
 export function chatModelLabel(id: string, clis: readonly ChatCliChoice[]): string | undefined {
   const decoded = decodeChatModel(id);
   if (!decoded) return undefined;
@@ -103,7 +112,7 @@ export function chatModelLabel(id: string, clis: readonly ChatCliChoice[]): stri
 }
 
 /**
- * Whether a saved selection is still offered: a legacy model id, or a CLI-encoded id
+ * Whether a saved selection is still offered: a listed model id, or a CLI-encoded id
  * whose CLI is installed and whose model is known (or the CLI keeps an open list).
  * Unknown while options are still loading, so a saved choice is never reset on a guess.
  */

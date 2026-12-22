@@ -4049,6 +4049,50 @@ button.kp-list-row:hover {
   background: var(--cc-surface);
 }
 
+.kp-why {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border-strong);
+  background: var(--cc-surface);
+  font-size: var(--cc-fs-xs);
+  color: var(--cc-text-2);
+}
+
+.kp-why :is(h4, h5, p, ul) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.kp-why :is(h4, h5) {
+  font-weight: 600;
+  color: var(--cc-text);
+}
+
+.kp-why h5 {
+  margin-block-start: 6px;
+}
+
+.kp-why ul {
+  padding: 0;
+  list-style: none;
+}
+
+.kp-why li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+}
+
+.kp-why-meta {
+  color: var(--cc-text-3);
+}
+
 .kp-ag-reprompt-group {
   display: flex;
   flex-direction: column;

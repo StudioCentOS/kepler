@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  CircleHelp,
   ChevronRight,
   Copy,
   Cpu,
@@ -48,6 +49,7 @@ import {
   type ClientBrainToolTrace,
   type ClientRichBrainTurn,
 } from '../apiClient';
+import { TurnWhyPanel } from './TurnWhyPanel';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
 import { PlanDecisionCard } from './PlanDecisionCard';
 import { PlanCompare } from './PlanCompare';
@@ -1177,6 +1179,7 @@ function AssistantTurnActions({
 }): ReactElement {
   const [repromptOpen, setRepromptOpen] = useState(false);
   const [lessonOpen, setLessonOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [lessonType, setLessonType] = useState<'best_practice' | 'lesson_learned'>('best_practice');
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonBody, setLessonBody] = useState('');
@@ -1194,6 +1197,7 @@ function AssistantTurnActions({
     setLessonBody(turn.content.replace(/```[\s\S]*?```/g, '').trim().slice(0, 800));
     setLessonOpen((v) => !v);
     setRepromptOpen(false);
+    setWhyOpen(false);
   };
 
   const handleSaveLesson = async () => {
@@ -1227,6 +1231,7 @@ function AssistantTurnActions({
             onClick={() => {
               setRepromptOpen((v) => !v);
               setLessonOpen(false);
+              setWhyOpen(false);
             }}
           >
             <RefreshCw size={11} />
@@ -1253,7 +1258,24 @@ function AssistantTurnActions({
           {copied ? <Check size={11} /> : <Copy size={11} />}
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
+        {turn.context && (
+          <button
+            type="button"
+            className={`kp-ag-subtle-btn ${whyOpen ? 'active' : ''}`}
+            aria-expanded={whyOpen}
+            onClick={() => {
+              setWhyOpen((v) => !v);
+              setRepromptOpen(false);
+              setLessonOpen(false);
+            }}
+          >
+            <CircleHelp size={11} />
+            <span>Why</span>
+          </button>
+        )}
       </div>
+
+      {whyOpen && turn.context && <TurnWhyPanel context={turn.context} model={turn.model} />}
 
       {repromptOpen && onRepromptTurn && previousUserPrompt && (
         <div className="kp-ag-reprompt-panel" role="region" aria-label="Reprompt with another model or specialist">

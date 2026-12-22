@@ -1225,6 +1225,7 @@ name = "kepler-mcp"
 version = "0.6.0"
 dependencies = [
  "anyhow",
+ "axum",
  "reqwest",
  "serde_json",
  "tokio",

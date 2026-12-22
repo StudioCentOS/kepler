@@ -1,7 +1,6 @@
-//! Legacy brain sessions and orchestration plans (R5.5 core): the deterministic
-//! plan engine over PostgreSQL. Sessions own messages (JSONB), messages create
-//! plans, plans own steps/evidence/review comments. Node handlers stay untouched
-//! until R8, per the R5.2/R5.3 precedent; Postgres answers first where registered.
+//! Brain sessions and orchestration plans: the deterministic plan engine over PostgreSQL.
+//! Sessions own messages (JSONB), messages create plans, plans own steps, evidence and review
+//! comments.
 
 use std::collections::{HashMap, HashSet};
 

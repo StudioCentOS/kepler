@@ -1,9 +1,10 @@
-//! Reads JSON-RPC messages, one per line, from stdin and writes the answers to stdout. Logs go to
-//! stderr and name the method, path and status only.
+//! Reads JSON-RPC messages, one per line, from stdin and writes the answers to stdout, or serves them
+//! over HTTP with `--http`. Logs go to stderr and name the method, path and status only.
 
 use std::sync::Arc;
 
-use kepler_mcp::{Client, Config, Server};
+use anyhow::Context;
+use kepler_mcp::{http, Client, Config, Server};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
@@ -16,14 +17,26 @@ async fn main() -> anyhow::Result<()> {
     }
     let config = Config::from_env()?;
     eprintln!("kepler-mcp: API {} with {:?}", config.base_url, config.auth);
-    let server = Arc::new(Server::new(Client::new(config)?)?);
+    let server = Server::new(Client::new(config)?)?;
     if std::env::args().any(|a| a == "--list") {
         for tool in server.tools() {
             println!("{}", tool.name);
         }
         return Ok(());
     }
+    let mut args = std::env::args().skip_while(|a| a != "--http");
+    if args.next().is_some() {
+        let address = http::check_address(&args.next().context("--http wants an address")?)?;
+        let token = std::env::var("KEPLER_MCP_HTTP_TOKEN")
+            .context("--http needs KEPLER_MCP_HTTP_TOKEN in the environment")?;
+        let router = http::router(server, token)?;
+        let listener = tokio::net::TcpListener::bind(address).await?;
+        eprintln!("kepler-mcp: listening on http://{address}/mcp");
+        axum::serve(listener, router).await?;
+        return Ok(());
+    }
 
+    let server = Arc::new(server);
     let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
     let writer = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();

@@ -16,16 +16,18 @@
 ## The 43 saved branches
 
 Forty are closed: their patches are in `dev`, or their pull request was merged, or their feature was
-rewritten. Three stay out by the owner's choice or because they no longer apply: `lavoro/ui-rune` (a new
-dependency for a second interface), `ablation-state` (notes of an old audit), and
-`lavoro/tutto-dinamico`, whose "Why" button on an answer was written for the Node server and has to be
-built again in Rust.
+rewritten. The owner dropped the other three on 2026-12-22: the trial of a second interface toolkit, the notes
+of an old audit, and `lavoro/tutto-dinamico`, whose "Why" button on an answer is now in Rust. A verified
+bundle on the owner's machine keeps them.
 
 ## State
 
-- `main` is `da4ba9e` (#375), five checks of five green. The production API and `kepler-mcp` run that commit;
-  no migration, and the interface did not change.
-- The packages are not built until the owner puts the tag `v0.6.0` on `da4ba9e`. Then come the CircleCI
+- Production runs the API and `kepler-mcp` of `da4ba9e` (#375); no migration, and the interface did not change.
+- Do not tag `da4ba9e`: its `Cargo.lock` was behind and `cargo build --locked`, which the Docker image uses,
+  stops there. #377 fixes it, and `scripts/version.mjs` now reads the lock file in CI and on the tag.
+- The commit to tag is `86093f2`, the merge of #377: `cargo metadata --locked` and `scripts/version.mjs` both exit 0
+  on a clean copy of it.
+- The packages are not built until the owner puts the tag `v0.6.0` there. Then come the CircleCI
   `release` job, `scripts/release-stage.sh v0.6.0 <job-id>`, a start of the AppImage, and publishing. A local
   guard refuses a tag from an agent.
 - Checked live on a local instance: a direct conversation, an order of the swarm up to Merge, the doctrine read
@@ -36,12 +38,22 @@ built again in Rust.
 - Run the test groups one after another. Four at once passed the 100 connections of the test database and the
   120 second limit of `guards`, and reported 28 failures that were not real.
 
+## After 0.6.0, on `dev`
+
+- "Why" on an answer: checked in a browser against a real answer, at desktop and phone width. The title of a private
+  note is not stored, only counted.
+- The model button named the configured model while Claude Sonnet was answering. Sending and showing now share
+  `answeringModelId`.
+- `kepler-mcp --http` answers every agent from one process. Its tests pass; it does not run as a service yet.
+- Four routes that doubled others, and the empty tests of the runner, are gone.
+- #371: the er0s roadmap is on a board of the owner's local Kepler, 17 goals and 79 cards, copied every hour by a
+  script on that machine. The roadmap page stays the source until the owner decides otherwise.
+
 ## Open
 
-- `kepler-mcp` takes about 30 MB, and the OpenCode service starts one for every folder it opens and keeps it: with
-  a new folder for each order, memory fills up. The doctrine is on in Claude Code and off in OpenCode until
-  Kepler serves its tools over HTTP, one process for all.
-- #367, #368 and #371 were not started.
-- The "Why" button, in Rust.
+- The doctrine is on in Claude Code and off in OpenCode until the HTTP service of `kepler-mcp` runs there: OpenCode
+  starts one process of about 30 MB for every folder it opens and keeps it.
+- #368: an order with `model: auto` is to ask TeamSwarm for the model, with the configured ones as fallbacks.
+- #367 was not started.
 - The files behind the doctrine are read again only when someone runs the import.
 - The last step of the Google sign-in and the npm account need the owner.

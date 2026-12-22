@@ -37,6 +37,7 @@ import {
   type ClientRichBrainTurn,
   type ClientSessionTelemetry,
 } from '../apiClient';
+import { answeringModelId } from '../composerCliChoices';
 import {
   computeInboxSummary,
   groupMissionsByWorkspace,
@@ -1184,7 +1185,7 @@ export function MissionControlView({
             cliId: dockCliId,
             // `execute` is what lets the engine start the valid orders without a click.
             mode: autonomy === 'turbo' ? 'execute' : 'plan',
-            modelId: directStructured && (!effectiveModelId || effectiveModelId === 'auto') ? 'claude:sonnet' : effectiveModelId,
+            modelId: directStructured ? answeringModelId(effectiveModelId, dockCliId, projectId) : effectiveModelId,
             routeId: effectiveRouteId,
             direct: directStructured || undefined,
             effort: layoutPrefs.effort ?? 'high',

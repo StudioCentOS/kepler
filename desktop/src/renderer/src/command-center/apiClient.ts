@@ -1826,6 +1826,14 @@ export interface ClientGitWorktree {
   isKeplerManaged: boolean;
 }
 
+/** What the model was given for one answer: names and sizes, never the text. */
+export interface ClientTurnContext {
+  parts: Array<{ name: string; chars: number }>;
+  /** `title` is absent for a note of the owner's private Brain. */
+  notes: Array<{ scope: string; kind: string; title?: string }>;
+  historyTurns: number;
+}
+
 export interface ClientRichBrainTurn {
   id: string;
   sessionId: string;
@@ -1839,6 +1847,7 @@ export interface ClientRichBrainTurn {
   verticalId?: string;
   attachments?: Array<{ name: string; mimeType: string; sizeBytes: number; url?: string }>;
   metrics?: ClientBrainTurnMetrics;
+  context?: ClientTurnContext;
   createdAt: string;
 }
 

@@ -481,3 +481,70 @@ async fn a_stream_returns_what_arrived_within_the_window() {
     assert!(text(&result).contains("hello from worker"));
     assert!(seen.lock().unwrap()[0].headers.contains("last-event-id: 6"));
 }
+
+/// Serves the doctrine-only server on a free port and returns its address.
+async fn over_http(token: &str) -> String {
+    let config = Config {
+        base_url: check_base_url("http://127.0.0.1:1").unwrap(),
+        timeout: Duration::from_secs(1),
+        auth: AuthSource::Token("t".into()),
+        tags: Some(vec!["doctrine".into()]),
+    };
+    let server = Server::new(Client::new(config).unwrap()).unwrap();
+    let router = kepler_mcp::http::router(server, token.into()).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    url
+}
+
+#[tokio::test]
+async fn one_process_answers_over_http_only_to_who_has_the_token() {
+    let token = "a".repeat(32);
+    let url = over_http(&token).await;
+    let http = reqwest::Client::new();
+    let list = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/list"});
+
+    let answer = http.post(&url).bearer_auth(&token).json(&list).send().await;
+    let answer: Value = answer.unwrap().json().await.unwrap();
+    assert_eq!(answer["id"], 7);
+    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 1);
+
+    let refused = http.post(&url).json(&list).send().await.unwrap();
+    assert_eq!(refused.status(), 401);
+    let wrong = "b".repeat(32);
+    let refused = http.post(&url).bearer_auth(&wrong).json(&list).send().await;
+    assert_eq!(refused.unwrap().status(), 401);
+
+    let page = http
+        .post(&url)
+        .bearer_auth(&token)
+        .header("Origin", "http://127.0.0.1:3000");
+    assert_eq!(page.json(&list).send().await.unwrap().status(), 403);
+
+    let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    let taken = http.post(&url).bearer_auth(&token).json(&note).send().await;
+    assert_eq!(taken.unwrap().status(), 202);
+    let broken = http.post(&url).bearer_auth(&token).body("{").send().await;
+    assert_eq!(broken.unwrap().status(), 400);
+    let stream = http.get(&url).bearer_auth(&token).send().await.unwrap();
+    assert_eq!(stream.status(), 405);
+}
+
+#[test]
+fn http_stays_on_this_machine_and_wants_a_real_token() {
+    use kepler_mcp::http::{check_address, router};
+    assert!(check_address("127.0.0.1:18081").is_ok());
+    assert!(check_address("[::1]:18081").is_ok());
+    assert!(check_address("0.0.0.0:18081").is_err());
+    assert!(check_address("192.0.2.1:18081").is_err());
+    assert!(check_address("18081").is_err());
+    let config = Config {
+        base_url: check_base_url("http://127.0.0.1:1").unwrap(),
+        timeout: Duration::from_secs(1),
+        auth: AuthSource::Token("t".into()),
+        tags: None,
+    };
+    let server = Server::new(Client::new(config).unwrap()).unwrap();
+    assert!(router(server, "short".into()).is_err());
+}
