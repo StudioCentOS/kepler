@@ -23,6 +23,7 @@
 //! and audit actions mirror Node route by route.
 
 pub mod catalog;
+pub mod for_agents;
 pub mod marketplace;
 pub mod probes;
 pub mod secrets;
@@ -1089,7 +1090,7 @@ pub async fn probe_mcp(
         } else if existing.transport == "stdio" && existing.command.is_some() {
             let command = existing.command.clone().expect("checked");
             let probe = tokio::time::timeout(
-                std::time::Duration::from_secs(30),
+                probes::STDIO_PROBE_LIMIT,
                 probe_mcp_stdio_server(
                     &command,
                     secret.as_deref(),
@@ -1102,9 +1103,9 @@ pub async fn probe_mcp(
                 Ok(outcome) => (outcome.ok, outcome.latency_ms, outcome.tools, outcome.error),
                 Err(_) => (
                     false,
-                    30_000,
+                    probes::STDIO_PROBE_LIMIT.as_millis() as i64,
                     Vec::new(),
-                    Some("MCP probe timed out after 30s".to_string()),
+                    Some("The server did not start in 100 seconds".to_string()),
                 ),
             };
             if probe_ok {
@@ -2843,7 +2844,7 @@ mod tests {
 
     #[test]
     fn catalog_integrity_counts_and_companions() {
-        assert_eq!(CURATED_MCP_CATALOG.len(), 21);
+        assert_eq!(CURATED_MCP_CATALOG.len(), 20);
         assert_eq!(CURATED_PLUGIN_CATALOG.len(), 37);
         let mut mcp_slugs: Vec<&str> = CURATED_MCP_CATALOG.iter().map(|item| item.slug).collect();
         let total = mcp_slugs.len();

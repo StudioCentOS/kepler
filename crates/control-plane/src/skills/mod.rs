@@ -7,7 +7,8 @@ use axum::{
 use chrono::{DateTime, Utc};
 use kepler_skills_engine::{
     adapt_skill_for_cli, builtin_catalog_seeds, parse_skill_markdown, select_contextual_skills,
-    ReviewStatus, ScriptPolicy, SkillAdaptation, SkillPermissions, SkillProvenance, SkillRecord,
+    with_builtin_text, ReviewStatus, ScriptPolicy, SkillAdaptation, SkillPermissions,
+    SkillProvenance, SkillRecord,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
@@ -15,6 +16,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{api::guards, error::ApiError, state::AppState};
+
+pub mod worker;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SkillDto {
@@ -138,7 +141,9 @@ impl SkillsStore {
         .fetch_all(&self.pool)
         .await?;
 
-        rows.into_iter().map(|r| record_from_row(&r)).collect()
+        rows.iter()
+            .map(|row| record_from_row(row).map(with_builtin_text))
+            .collect()
     }
 
     /// One registry row by slug, without seeding the builtin catalog

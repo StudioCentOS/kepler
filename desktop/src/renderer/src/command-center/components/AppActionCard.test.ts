@@ -9,6 +9,9 @@ vi.mock('../appActions', async (orig) => {
   return { ...actual, runAction };
 });
 
+const reportAppChanges = vi.hoisted(() => vi.fn(async (_turn: string, _state: string) => ({ first: true })));
+vi.mock('../apiClient', () => ({ api: { reportAppChanges } }));
+
 const { AppActionCard } = await import('./AppActionCard');
 
 let host: HTMLDivElement;
@@ -27,6 +30,7 @@ beforeAll(() => {
 beforeEach(() => {
   localStorage.clear();
   runAction.mockClear();
+  reportAppChanges.mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -37,6 +41,28 @@ afterEach(() => {
 });
 
 describe('AppActionCard', () => {
+  const page = { turnId: 'shared', actions: [{ do: 'set_theme' as const, theme: 'light' as const }], projects: [], verticals: [], onDone: vi.fn() };
+
+  it('leaves the changes to the window that took them first', async () => {
+    reportAppChanges.mockResolvedValueOnce({ first: false });
+    act(() => root.render(createElement(AppActionCard, page)));
+    await settle();
+    expect(runAction).not.toHaveBeenCalled();
+    expect(host.querySelector('button')?.textContent).toBe('Make these changes');
+  });
+
+  it('shows as made what another device made, and makes them when the server cannot say', async () => {
+    act(() => root.render(createElement(AppActionCard, { ...page, autoRun: false, made: true })));
+    await settle();
+    expect(host.textContent).toContain('1 change made');
+    expect(host.querySelector('button')).toBeNull();
+    reportAppChanges.mockRejectedValueOnce(new Error('404'));
+    act(() => root.render(createElement(AppActionCard, { ...page, turnId: 'other', key: 'other' })));
+    await settle();
+    expect(runAction).toHaveBeenCalledTimes(1);
+    expect(reportAppChanges.mock.calls.map((call) => call[1])).toEqual(['taken', 'done']);
+  });
+
   it('runs a chat-authorized action directly, with no click', async () => {
     const onDone = vi.fn();
     act(() =>

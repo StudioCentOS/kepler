@@ -160,10 +160,10 @@ impl ServerAction {
             Self::Approve { title } => format!("Approve the request “{title}”"),
             Self::Reject { title } => format!("Reject the request “{title}”"),
             Self::SessionStart { cli, project, .. } => format!("Open {cli} in {project}"),
-            Self::SessionSend { session, .. } => format!("Write to the session {session}"),
-            Self::SessionRead { session } => format!("Read the session {session}"),
-            Self::SessionKey { session, key } => format!("Press {key} in the session {session}"),
-            Self::SessionStop { session } => format!("Close the session {session}"),
+            Self::SessionSend { session, .. } => format!("Write to the terminal {session}"),
+            Self::SessionRead { session } => format!("Read the terminal {session}"),
+            Self::SessionKey { session, key } => format!("Press {key} in the terminal {session}"),
+            Self::SessionStop { session } => format!("Close the terminal {session}"),
         }
     }
 }
@@ -310,124 +310,21 @@ pub async fn run_action(
             project,
             prompt,
         } => {
-            let project_id = project_by_name(state, organization_id, project).await?;
-            let mut body = json!({"cliId": cli.trim(), "projectId": project_id.to_string()});
-            if let Some(prompt) = prompt.as_deref().filter(|p| !p.trim().is_empty()) {
-                body["initialPrompt"] = json!(prompt);
-            }
-            let response = crate::herdr::sessions::spawn_session(
-                State(state.clone()),
-                headers.clone(),
-                Some(Json(body)),
-            )
-            .await;
-            let value = check(response).await?;
-            let session = &value["session"];
-            Ok(format!(
-                "Opened {} in {project}. Session {} ({}).",
-                session["cliName"].as_str().unwrap_or(cli),
-                session["id"].as_str().unwrap_or("?"),
-                session["state"].as_str().unwrap_or("starting"),
-            ))
+            let prompt = prompt.as_deref();
+            super::terminal::start(state, headers, organization_id, cli, project, prompt).await
         }
         ServerAction::SessionSend { session, text } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::send_session_prompt(
-                State(state.clone()),
-                headers.clone(),
-                Path(id.clone()),
-                Some(Json(json!({"prompt": text}))),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Sent to {session}."))
+            super::terminal::send(state, headers, organization_id, session, text).await
         }
         ServerAction::SessionRead { session } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::capture_session(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-            )
-            .await;
-            let value = check(response).await?;
-            let record = &value["session"];
-            let lines: Vec<&str> = record["terminalBuffer"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|line| line["text"].as_str().or_else(|| line.as_str()))
-                .collect();
-            let tail = lines[lines.len().saturating_sub(12)..].join("\n");
-            Ok(format!(
-                "{session} is {}.\n{tail}",
-                record["state"].as_str().unwrap_or("unknown")
-            ))
+            super::terminal::read(state, headers, organization_id, session).await
         }
         ServerAction::SessionKey { session, key } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::send_session_keys(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-                Some(Json(json!({"key": key.trim().to_lowercase()}))),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Pressed {key} in {session}."))
+            super::terminal::press(state, headers, organization_id, session, key).await
         }
         ServerAction::SessionStop { session } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::stop_session(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Closed {session}."))
+            super::terminal::stop(state, headers, organization_id, session).await
         }
-    }
-}
-
-/// A live session named by its id, the start of its id, or its title.
-async fn session_by_name(
-    state: &AppState,
-    organization_id: Uuid,
-    name: &str,
-) -> Result<String, String> {
-    let needle = name.trim();
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM herdr_sessions WHERE organization_id = $1 AND stopped_at IS NULL \
-         AND (id = $2 OR id LIKE $3 OR lower(title) = lower($2)) ORDER BY created_at DESC LIMIT 5",
-    )
-    .bind(organization_id)
-    .bind(needle)
-    .bind(format!("{}%", needle.replace('%', "")))
-    .fetch_all(&state.db)
-    .await
-    .map_err(|error| error.to_string())?;
-    if ids.is_empty() {
-        // The owner often says "the session in Calc" or "the last one": the newest open session of
-        // that project, or of the organization, is what they mean.
-        let newest: Option<String> = sqlx::query_scalar(
-            "SELECT s.id FROM herdr_sessions s LEFT JOIN projects p ON p.id = s.project_id \
-             WHERE s.organization_id = $1 AND s.stopped_at IS NULL \
-             AND (lower($2) IN ('latest', 'last', 'current') OR lower(p.name) = lower($2)) \
-             ORDER BY s.created_at DESC LIMIT 1",
-        )
-        .bind(organization_id)
-        .bind(needle)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|error| error.to_string())?;
-        return newest.ok_or_else(|| format!("No open session is called {name}."));
-    }
-    match ids.as_slice() {
-        [id] => Ok(id.clone()),
-        [] => Err(format!("No open session is called {name}.")),
-        [first, ..] if ids.iter().all(|id| id == first) => Ok(first.clone()),
-        _ => Err(format!("Several open sessions match {name}. Use its id.")),
     }
 }
 
@@ -478,7 +375,7 @@ async fn decide(
     ))
 }
 
-async fn project_by_name(
+pub(super) async fn project_by_name(
     state: &AppState,
     organization_id: Uuid,
     name: &str,
@@ -530,7 +427,7 @@ async fn worktree_of(
 }
 
 /// The JSON of a successful response, or the error text of a failed one.
-async fn check(response: Response) -> Result<Value, String> {
+pub(super) async fn check(response: Response) -> Result<Value, String> {
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 4 * 1024 * 1024)
         .await
@@ -544,6 +441,79 @@ async fn check(response: Response) -> Result<Value, String> {
         .or_else(|| value["message"].as_str())
         .unwrap_or("The server refused the change.");
     Err(message.to_string())
+}
+
+/// What a window did with the changes to the app that an answer asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AppChanges {
+    /// A window makes them now.
+    Taken,
+    Done,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AppChangesReport {
+    pub state: AppChanges,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AppChangesAnswer {
+    /// Whether the caller is the first to report this state.
+    pub first: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/orchestrator/turns/{turn_id}/app-changes",
+    tag = "orchestrator",
+    params(("turn_id" = Uuid, Path, description = "The answer that asked for the changes")),
+    request_body = AppChangesReport,
+    responses(
+        (status = 200, description = "Recorded. Only the first window that takes them makes the changes", body = AppChangesAnswer),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 404, description = "No such answer", body = ApiError)
+    )
+)]
+pub async fn report_app_changes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(turn_id): Path<Uuid>,
+    Json(report): Json<AppChangesReport>,
+) -> Result<Json<AppChangesAnswer>, ApiError> {
+    let context = require_auth(&state, &headers).await?;
+    let not_found = || ApiError::not_found("There is no such answer.");
+    let turn = store::get_turn(&state.db, turn_id)
+        .await
+        .map_err(ApiError::internal)?
+        .filter(|turn| turn.organization_id == context.organization.id && turn.role != "user")
+        .ok_or_else(not_found)?;
+    if !crate::governance::can_access_project_id(&state, &context, turn.project_id).await {
+        return Err(not_found());
+    }
+    // Two windows that show the same answer ask together: the second waits here and is not the first.
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("app_changes:{turn_id}"))
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    // No index: it is about the changes the window makes, not about one the server ran.
+    let payload = json!({ "window": report.state });
+    let added = sqlx::query(
+        "INSERT INTO orchestrator_events (turn_id, kind, payload) \
+         SELECT $1, 'action_done', $2 WHERE NOT EXISTS (SELECT 1 FROM orchestrator_events \
+         WHERE turn_id = $1 AND kind = 'action_done' AND payload = $2)",
+    )
+    .bind(turn_id)
+    .bind(&payload)
+    .execute(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(AppChangesAnswer {
+        first: added.rows_affected() == 1,
+    }))
 }
 
 /// Something an answer proposed and that waits for a person.
@@ -821,7 +791,7 @@ mod tests {
                 prompt: None
             }
         );
-        assert_eq!(actions[2].describe(), "Read the session fix-1");
+        assert_eq!(actions[2].describe(), "Read the terminal fix-1");
     }
 
     #[test]

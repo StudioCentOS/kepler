@@ -1747,7 +1747,8 @@ export function AntigravityThreadView({
                     turnId={turn.id}
                     actions={splitActions(turn.content).actions.filter((action) => action.do !== 'launch')}
                     skipped={splitActions(turn.content).skipped}
-                    autoRun={isFreshTurn(turn.createdAt)}
+                    autoRun={!turn.appChanges && isFreshTurn(turn.createdAt)}
+                    made={turn.appChanges === 'done'}
                     projects={projects}
                     verticals={verticals}
                     onDone={(touched) => onAppChanged?.(touched)}

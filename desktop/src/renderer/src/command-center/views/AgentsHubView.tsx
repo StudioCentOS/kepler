@@ -108,6 +108,7 @@ export function AgentsHubView({
   const [studioProjectId, setStudioProjectId] = useState(focusedProjectId || projects[0]?.id || '');
   const [studioCliId, setStudioCliId] = useState(runtime.herdrCatalog[0]?.id || 'claude-code');
   const [studioPrompt, setStudioPrompt] = useState('');
+  const approvedSkills = runtime.governorSkills.filter((skill) => skill.trustStatus === 'approved');
   const [studioSkills, setStudioSkills] = useState<string[]>([]);
   const [studioMcps, setStudioMcps] = useState<string[]>([]);
   const [studioPlugins, setStudioPlugins] = useState<string[]>([]);
@@ -773,14 +774,14 @@ export function AgentsHubView({
               </div>
 
               {/* Skills / MCPs / Plugins assignment */}
-              {runtime.governorSkills.length > 0 && (
+              {approvedSkills.length > 0 && (
                 <div className="kp-field">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Sparkles size={11} style={{ color: 'var(--cc-accent)' }} />
                     Skills ({studioSkills.length})
                   </span>
                   <div className="kp-studio-pick-grid">
-                    {runtime.governorSkills.slice(0, 14).map((sk) => {
+                    {approvedSkills.map((sk) => {
                       const active = studioSkills.includes(sk.slug);
                       return (
                         <button

@@ -1620,7 +1620,7 @@ mod tests {
     #[test]
     fn curated_items_match_node_shape() {
         let items = build_curated_marketplace_items();
-        assert_eq!(items.len(), 37 + 21 + 10);
+        assert_eq!(items.len(), 37 + 20 + 10);
 
         let firebase_plugin = items
             .iter()
@@ -1679,7 +1679,7 @@ mod tests {
         let result = search_unified_official_marketplace(None, "all", "", false).await;
         assert_eq!(result.source, "all");
         assert!(!result.live_registry_reachable);
-        assert_eq!(result.items.len(), 68);
+        assert_eq!(result.items.len(), 67);
         assert!(result.items.iter().all(|item| !item.live_from_registry));
 
         let filtered =

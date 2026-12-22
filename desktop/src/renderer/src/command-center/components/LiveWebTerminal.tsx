@@ -109,11 +109,9 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
     setStatus('starting');
     setErrorMsg(null);
     setTaken([]);
+    // The head says it is starting: a line written here would stay above the first prompt.
     const term = termRef.current;
-    if (term) {
-      term.reset();
-      term.writeln('\x1b[90mConnecting to the terminal…\x1b[0m');
-    }
+    term?.reset();
 
     try {
       const cols = term?.cols ?? 100;
@@ -245,12 +243,12 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
       <div className="kp-web-pty-head">
         <div className="kp-ag-row-left">
           <Terminal size={13} style={{ color: 'var(--cc-accent)' }} />
-          <span className="cc-mono" style={{ fontSize: 12, fontWeight: 500 }}>
+          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 12, fontWeight: 500 }}>
             Terminal · {cwdLabel}
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />
-          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
-            {status === 'live' ? mode : status}
+          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+            {status === 'live' ? (mode === 'pty' ? 'live' : mode) : status}
           </span>
         </div>
         <div className="kp-ag-row-left" style={{ gap: 4 }}>
@@ -269,29 +267,32 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
             type="button"
             className="kp-ag-mini-btn"
             title="Send Ctrl+C"
+            aria-label="Send Ctrl+C"
             disabled={status !== 'live'}
             onClick={handleCtrlC}
           >
-            <Square size={10} />
+            <Square size={13} />
           </button>
           <button
             type="button"
             className="kp-ag-mini-btn"
             title="Clear terminal"
+            aria-label="Clear terminal"
             onClick={() => {
               termRef.current?.clear();
               termRef.current?.focus();
             }}
           >
-            <Trash2 size={10} />
+            <Trash2 size={13} />
           </button>
           <button
             type="button"
             className="kp-ag-mini-btn"
             title="Restart terminal"
+            aria-label="Restart terminal"
             onClick={() => void endSession().then(() => startSession(true))}
           >
-            <RotateCw size={10} />
+            <RotateCw size={13} />
           </button>
           <button
             type="button"
@@ -306,7 +307,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
               })
             }
           >
-            <Power size={10} />
+            <Power size={13} />
           </button>
           <button type="button" className="ag-icon-btn" title="Hide terminal: the program keeps running" aria-label="Hide terminal" onClick={onClose}>
             <X size={13} />

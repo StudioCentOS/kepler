@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
 import { ArrowDownToLine, Box, FlaskConical, FolderOpen, GitFork, Play, Plus, Redo2, Undo2, Zap } from 'lucide-react';
@@ -30,6 +29,9 @@ const nodeTypes = { kepler: WorkflowTile };
 const tileSize = { width: 184, height: 64 };
 const edgeDefaults = { markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--kw-blue)' } };
 
+/** The whole drawing in view, never larger than life. */
+const FIT = { padding: 0.18, maxZoom: 1 };
+
 function canConnect(graph: WorkflowGraph, { source, target }: WorkflowGraph['edges'][number]) {
   const from = graph.nodes.find((node) => node.id === source);
   const to = graph.nodes.find((node) => node.id === target);
@@ -49,7 +51,7 @@ function canConnect(graph: WorkflowGraph, { source, target }: WorkflowGraph['edg
   return true;
 }
 
-export function WorkflowsView({ projects, missions, focusedProjectId, libraryHost, propertiesHost, onBrain, initialBrief, active = true }: { projects: Project[]; missions: { id: string; projectId?: string; title: string; paneId: string; state: string; worktreeClosedAt?: string }[]; focusedProjectId?: string; libraryHost: HTMLElement | null; propertiesHost: HTMLElement | null; onBrain: (projectId: string, sessionId?: string) => void; initialBrief?: { projectId: string; text: string }; active?: boolean }) {
+export function WorkflowsView({ projects, missions, focusedProjectId, onBrain, initialBrief, active = true }: { projects: Project[]; missions: { id: string; projectId?: string; title: string; paneId: string; state: string; worktreeClosedAt?: string }[]; focusedProjectId?: string; onBrain: (projectId: string, sessionId?: string) => void; initialBrief?: { projectId: string; text: string }; active?: boolean }) {
   const [n8nBindings, setN8nBindings] = useState<{ key: string; label?: string; testAvailable: boolean }[]>([]);
   const [n8nAuthoring, setN8nAuthoring] = useState(false);
   const [n8nGeneration, setN8nGeneration] = useState(false);
@@ -276,15 +278,19 @@ export function WorkflowsView({ projects, missions, focusedProjectId, libraryHos
   function addNode(item: WorkflowNodeSpec, position?: { x: number; y: number }) {
     if (graph.nodes.length >= 24) return;
     const id = crypto.randomUUID();
-    edit({
+    const next = {
       ...graph,
       nodes: [...graph.nodes, {
         id, type: item.type, version: item.version, config: {},
         position: position ?? { x: 45 + (graph.nodes.length % 3) * 230, y: 80 + Math.floor(graph.nodes.length / 3) * 130 },
       }],
-    });
+    };
+    // A step chosen from the list goes on from the selected one. A step dropped on the drawing stays free.
+    const link = { source: selection[0], target: id };
+    edit(!position && link.source && canConnect(next, link) ? { ...next, edges: [...next.edges, link] } : next);
     setSelection([id]);
     setTab('Editor');
+    if (!position) requestAnimationFrame(() => requestAnimationFrame(() => { void flow.current?.fitView(FIT); }));
   }
 
   function connect({ source, target }: Pick<Connection, 'source' | 'target'>) {
@@ -312,7 +318,7 @@ export function WorkflowsView({ projects, missions, focusedProjectId, libraryHos
       return { ...node, position: { x: depth * 230 + 30, y: row * 120 + 40 } };
     });
     edit({ ...graph, nodes });
-    requestAnimationFrame(() => { void flow.current?.fitView({ padding: 0.18 }); });
+    requestAnimationFrame(() => { void flow.current?.fitView(FIT); });
   }
 
   async function save() {
@@ -396,8 +402,8 @@ ${description}`,
   const version = definition?.versions.at(-1)?.number;
 
   const library = (
-    <aside className="kw-library" aria-label="Node library">
-      <h2>Node library</h2>
+    <aside className="kw-library" aria-label="Steps you can add">
+      <h2>Add a step</h2>
       {(['Triggers', 'Engineering', 'Control flow', 'Data'] as const).map((category) => <div key={category} className="kw-category">
         <h3>{category}</h3>
         {catalog.filter((item) => item.category === category).map((item) => (
@@ -408,13 +414,13 @@ ${description}`,
       </div>)}
     </aside>
   );
-  const inspector = tab === 'Editor' ? (
-    <aside className="kw-inspector" aria-label="Node properties">
-      <h2>Properties</h2>
+  const inspector = tab === 'Editor' ? selected && spec && (
+    <aside className="kw-inspector" aria-label="The selected step">
+      <h2>This step</h2>
       {selected && spec ? <>
         <strong>{spec.label}</strong>
         <p>{spec.description}</p>
-        <p>Contract v{spec.version} · {spec.input === 'json-list' ? 'Multiple JSON inputs' : spec.input ? 'JSON input' : 'Trigger'}</p>
+        <p>{spec.input === 'json-list' ? 'It takes data from several steps.' : spec.input ? 'It takes data from one step.' : 'It starts the workflow.'}</p>
         {spec.fields.map((field) => {
           const value = selected.config[field.key] ?? '';
           const isN8nBinding = spec.type === 'n8n-workflow' && field.key === 'binding';
@@ -448,9 +454,9 @@ ${description}`,
               }>Disconnect {nodes.find((item) => item.id === edge.source)?.data.spec.label}</button>
             ))}
             {(spec.input === 'json-list' || !graph.edges.some((edge) => edge.target === selected.id)) && <>
-              <label htmlFor="kw-input-node">Upstream node</label>
+              <label htmlFor="kw-input-node">Takes its data from</label>
               <select id="kw-input-node" value={sourceId} onChange={(event) => setSourceId(event.target.value)}>
-                <option value="">Choose a source</option>
+                <option value="">Choose a step</option>
                 {nodes.filter((node) => canConnect(graph, { source: node.id, target: selected.id })).map((node) => (
                   <option key={node.id} value={node.id}>{node.data.spec.label} · {node.id.slice(0, 4)}</option>
                 ))}
@@ -462,8 +468,8 @@ ${description}`,
         <button className="cc-btn cc-btn-ghost" disabled={busy} onClick={() => {
           edit({ nodes: graph.nodes.filter((node) => !selection.includes(node.id)), edges: graph.edges.filter((edge) => !selection.includes(edge.source) && !selection.includes(edge.target)) });
           setSelection([]);
-        }}>{selection.length > 1 ? 'Remove selected nodes' : 'Remove node'}</button>
-      </> : <p>Select a node to inspect its contract and configuration.</p>}
+        }}>{selection.length > 1 ? 'Remove these steps' : 'Remove this step'}</button>
+      </> : null}
     </aside>
   ) : (
     <section className="kw-inspector">
@@ -473,21 +479,11 @@ ${description}`,
         <p>{run.version === null ? 'Draft test' : `Published v${run.version}`}</p>
         <p>{new Date(run.startedAt).toLocaleString()}</p>
         <p>{run.events.length} recorded events</p>
-      </> : <p>{tab === 'Test' ? 'Run the workflow to inspect its execution.' : 'Select an execution from history.'}</p>}
+      </> : null}
     </section>
   );
   return (
     <section className="kw-workspace" aria-label="Workflow workspace" aria-busy={busy}>
-      {libraryHost && activeProject && createPortal(library, libraryHost)}
-      {propertiesHost && activeProject && createPortal(inspector, propertiesHost)}
-      <header className="kp-workflow-head">
-        {active ? (
-          <h1 className="kp-editor-heading">Workflows</h1>
-        ) : (
-          <span className="kp-editor-heading" aria-hidden="true">Workflows</span>
-        )}
-        <span className="kw-version">{dirty ? 'Unsaved changes' : version ? `Published v${version}` : definition ? 'Draft saved' : 'New draft'}</span>
-      </header>
       <fieldset className="kw-command" disabled={busy || !ready}>
         <div>
           <label htmlFor="kw-project">Project</label>
@@ -523,6 +519,7 @@ ${description}`,
           <label htmlFor="kw-name">Workflow name</label>
           <input id="kw-name" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
         </div>
+        <span className="kw-version">{dirty ? 'Unsaved changes' : version ? `Published v${version}` : definition ? 'Draft saved' : 'New draft'}</span>
         <button className="cc-btn cc-btn-outline" disabled={!activeProject || !dirty} onClick={() => void perform(save)}>Save draft</button>
         <button className="cc-btn cc-btn-primary" disabled={!activeProject || !graph.nodes.length} onClick={() => void perform(async () => {
           const workflow = dirty || !definition ? await save() : definition;
@@ -642,6 +639,7 @@ ${description}`,
             </div>}
           </div>
           {tab === 'Editor' && <div className="kw-editor">
+            {library}
             <div className="kw-canvas" onKeyDown={(event) => {
               if ((!event.ctrlKey && !event.metaKey) || event.altKey || busy) return;
               const key = event.key.toLowerCase();
@@ -674,9 +672,9 @@ ${description}`,
               const item = catalog.find((entry) => entry.type === event.dataTransfer.getData('application/kepler-node'));
               if (item && !busy) addNode(item, flow.current?.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
             }}>
-              {!graph.nodes.length && <div className="kw-canvas-empty"><GitFork size={28} /><p>Add a manual trigger to start</p></div>}
+              {!graph.nodes.length && <div className="kw-canvas-empty"><GitFork size={28} /><p>Choose a step to start. A workflow begins with a trigger.</p></div>}
               <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} defaultEdgeOptions={edgeDefaults} onInit={(instance) => { flow.current = instance; }}
-                fitView minZoom={0.25} maxZoom={2} snapToGrid={grid} snapGrid={[16, 16]}
+                fitView fitViewOptions={FIT} minZoom={0.25} maxZoom={2} snapToGrid={grid} snapGrid={[16, 16]}
                 nodesDraggable={!busy} nodesConnectable={!busy} edgesReconnectable={false}
                 isValidConnection={(connection) => canConnect(graph, connection)} onConnect={connect}
                 onNodeDragStart={() => { moveStart.current = graph; }}
@@ -727,7 +725,9 @@ ${description}`,
                 {nodes.length > 0 && <MiniMap pannable zoomable />}
               </ReactFlow>
             </div>
+            {inspector}
           </div>}
+          {tab !== 'Editor' && run && inspector}
           {tab === 'Test' && <div className="kw-test">
             <h2>Manual execution</h2>
             <label htmlFor="kw-run-input">Trigger input (JSON)</label>

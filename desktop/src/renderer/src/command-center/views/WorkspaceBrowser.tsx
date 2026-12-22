@@ -172,7 +172,7 @@ export function WorkspaceBrowser({
       return;
     }
     setInspecting(true);
-    setStatusNote(`Running Live Browser Production Verifier on ${safe}…`);
+    setStatusNote(`Checking ${safe}…`);
     try {
       const res = await api.inspectBrowserUrl(safe, { recordSubagent });
       setAudit(res.inspection);
@@ -182,7 +182,7 @@ export function WorkspaceBrowser({
         setRenderMode('snapshot');
       }
       setStatusNote(
-        `Verified HTTP ${res.inspection.statusCode} (${res.inspection.latencyMs}ms) · ${res.inspection.issues.length} audit note(s).`,
+        `Answered ${res.inspection.statusCode} in ${res.inspection.latencyMs} ms · ${res.inspection.issues.length === 0 ? 'nothing to fix' : `${res.inspection.issues.length} to look at`}`,
       );
       if (recordSubagent) {
         onEvidenceSaved();
@@ -326,7 +326,7 @@ export function WorkspaceBrowser({
     try {
       const doc = frame.contentDocument;
       if (!doc) {
-        setStatusNote('Cross-origin preview blocks direct DOM read — use Live Verify or describe element below.');
+        setStatusNote('This site does not let Kepler read its page. Describe the element below.');
         setClickToFixOpen(true);
         return;
       }
@@ -335,7 +335,7 @@ export function WorkspaceBrowser({
         doc.querySelector('main h1, main button, h1, button, form, [role="main"]') ||
         doc.body;
       if (!activeEl) {
-        setStatusNote('No inspectable DOM element detected in the preview frame.');
+        setStatusNote('There is nothing to point at on this page.');
         return;
       }
       const tag = activeEl.tagName.toLowerCase();
@@ -361,7 +361,7 @@ export function WorkspaceBrowser({
       setClickToFixOpen(true);
       setStatusNote(`Inspected ${tag}${idPart}${clsList} (${win?.innerWidth ?? 0}x${win?.innerHeight ?? 0}).`);
     } catch {
-      setStatusNote('Cross-origin preview blocks direct DOM inspection — use Live Verify or describe element below.');
+      setStatusNote('This site does not let Kepler read its page. Describe the element below.');
       setClickToFixOpen(true);
     }
   }
@@ -378,13 +378,13 @@ export function WorkspaceBrowser({
         : 'Findings: 0 issues detected.',
     ].join('\n');
     onUseSelection({ url: audit.finalUrl, text: summary });
-    setStatusNote('Live Browser audit attached to Agent Composer.');
+    setStatusNote('Attached to your message.');
   }
 
   const canWebBack = !browser && webHistoryIdx > 0;
   const canWebForward = !browser && webHistoryIdx >= 0 && webHistoryIdx < webHistory.length - 1;
   const quickPresets = [
-    { label: 'Current App', url: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000' },
+    { label: 'Kepler', url: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000' },
     { label: 'localhost:3000', url: 'http://localhost:3000' },
     { label: 'localhost:5173', url: 'http://localhost:5173' },
     { label: 'localhost:8080', url: 'http://localhost:8080' },
@@ -481,7 +481,7 @@ export function WorkspaceBrowser({
             type="text"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Enter URL (e.g. https://example.com or localhost:3000)"
+            placeholder="Address, or localhost:3000"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
           />
@@ -498,15 +498,54 @@ export function WorkspaceBrowser({
         </form>
 
         <div className="kp-ag-browser-tools">
+          {activeUrl && (
+            <a
+              href={activeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ag-icon-btn kp-ag-browser-btn"
+              aria-label="Open URL in new tab"
+              title="Open externally"
+            >
+              <ExternalLink size={13} />
+            </a>
+          )}
+
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              className="ag-icon-btn kp-ag-browser-btn"
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? 'Restore browser split size' : 'Maximize browser'}
+              title={isFullscreen ? 'Restore size' : 'Maximize'}
+            >
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="ag-icon-btn kp-ag-browser-btn"
+            onClick={onClose}
+            aria-label="Close browser"
+            title="Close browser"
+          >
+            <PanelRightClose size={14} />
+          </button>
+        </div>
+      </div>
+
+      {activeUrl && (
+        <div className="kp-ag-browser-pagebar" role="toolbar" aria-label="This page">
           <button
             type="button"
             className={`kp-ag-micro-action ${auditOpen ? 'active' : ''}`}
             disabled={inspecting || (!activeUrl && !address.trim())}
-            title="Run Live Browser Production Verifier (HTTP, SEO, robots.txt, image hygiene)"
+            title="Read the page and list what is missing: title, description, picture texts"
             onClick={() => void runLiveVerify(activeUrl || address, true)}
           >
             <ShieldCheck size={12} aria-hidden="true" />
-            <span>{inspecting ? 'Verifying…' : 'Live Verify'}</span>
+            <span>{inspecting ? 'Checking…' : 'Check page'}</span>
           </button>
 
           {!browser && webUrl && (
@@ -514,8 +553,8 @@ export function WorkspaceBrowser({
               <button
                 type="button"
                 className={`ag-icon-btn kp-ag-browser-btn ${renderMode === 'iframe' ? 'active' : ''}`}
-                title="Embedded Iframe"
-                aria-label="Iframe view"
+                title="The page"
+                aria-label="Show the page"
                 aria-pressed={renderMode === 'iframe'}
                 onClick={() => setRenderMode('iframe')}
               >
@@ -524,8 +563,8 @@ export function WorkspaceBrowser({
               <button
                 type="button"
                 className={`ag-icon-btn kp-ag-browser-btn ${renderMode === 'snapshot' ? 'active' : ''}`}
-                title="Live DOM Snapshot (works when site sets X-Frame-Options: DENY)"
-                aria-label="Live DOM Snapshot view"
+                title="Its text, for a site that does not open inside Kepler"
+                aria-label="Show its text"
                 aria-pressed={renderMode === 'snapshot'}
                 onClick={() => setRenderMode('snapshot')}
               >
@@ -568,62 +607,8 @@ export function WorkspaceBrowser({
               </button>
             </div>
           )}
-
-          <button
-            type="button"
-            className={`ag-icon-btn kp-ag-browser-btn ${clickToFixOpen ? 'active' : ''}`}
-            aria-label="Annotate visual fix"
-            aria-pressed={clickToFixOpen}
-            disabled={!activeUrl}
-            title="Click-to-Fix · Send element feedback to agent"
-            onClick={() => {
-              if (browser && sessionLabel) {
-                setStatusNote('');
-                void browser.selection().then(onUseSelection).catch(report);
-              } else {
-                setClickToFixOpen((v) => !v);
-              }
-            }}
-          >
-            <Crosshair size={14} />
-          </button>
-
-          {activeUrl && (
-            <a
-              href={activeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ag-icon-btn kp-ag-browser-btn"
-              aria-label="Open URL in new tab"
-              title="Open externally"
-            >
-              <ExternalLink size={13} />
-            </a>
-          )}
-
-          {onToggleFullscreen && (
-            <button
-              type="button"
-              className="ag-icon-btn kp-ag-browser-btn"
-              onClick={onToggleFullscreen}
-              aria-label={isFullscreen ? 'Restore browser split size' : 'Maximize browser'}
-              title={isFullscreen ? 'Restore size' : 'Maximize'}
-            >
-              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="ag-icon-btn kp-ag-browser-btn"
-            onClick={onClose}
-            aria-label="Close browser"
-            title="Close browser"
-          >
-            <PanelRightClose size={14} />
-          </button>
         </div>
-      </div>
+      )}
 
       {isBusyLoading && <div className="kp-ag-browser-progress" aria-hidden="true" />}
 
@@ -635,8 +620,8 @@ export function WorkspaceBrowser({
               <div className="kp-ag-browser-empty-ico">
                 <Globe2 size={22} aria-hidden="true" />
               </div>
-              <h3>Kepler Browser</h3>
-              <p>Enter a URL above or launch a local target for Live Browser Verification, Chrome DevTools MCP, and visual QA.</p>
+              <h3>Open a page</h3>
+              <p>See your app or any site here, check it, and point at what to change.</p>
               <div className="kp-ag-browser-presets">
                 {quickPresets.map((p) => (
                   <button
@@ -662,10 +647,10 @@ export function WorkspaceBrowser({
                     <div className="kp-ag-dom-snap-title">{audit.title || audit.finalUrl}</div>
                     <div className="kp-ag-dom-snap-url cc-mono">{audit.finalUrl}</div>
                   </div>
-                  <div className="kp-ag-dom-snap-metrics cc-mono cc-num">
-                    <span className={audit.ok ? 'ok' : 'err'}>HTTP {audit.statusCode}</span>
-                    <span>{audit.latencyMs}ms</span>
-                    <span>{audit.imageAudit.total} imgs</span>
+                  <div className="kp-ag-dom-snap-metrics cc-num">
+                    <span className={audit.ok ? 'ok' : 'err'}>Answered {audit.statusCode}</span>
+                    <span>{audit.latencyMs} ms</span>
+                    <span>{audit.imageAudit.total} pictures</span>
                     <span>{audit.linkCount} links</span>
                   </div>
                 </div>
@@ -673,19 +658,19 @@ export function WorkspaceBrowser({
                   <div className="kp-ag-dom-snap-banner">
                     <AlertTriangle size={13} aria-hidden="true" />
                     <span>
-                      Target host restricts iframe embedding ({audit.framePolicyHeader || 'X-Frame-Options'}). Displaying Live DOM Snapshot &amp; SEO/Accessibility telemetry.
+                      This site does not open inside another app, so here is its text.
                     </span>
                   </div>
                 )}
                 {audit.metaDescription && (
                   <div className="kp-ag-dom-snap-block">
-                    <div className="kp-ag-dom-snap-label">Meta Description</div>
+                    <div className="kp-ag-dom-snap-label">Description</div>
                     <p>{audit.metaDescription}</p>
                   </div>
                 )}
                 {audit.headings.length > 0 && (
                   <div className="kp-ag-dom-snap-block">
-                    <div className="kp-ag-dom-snap-label">Document Headings ({audit.headings.length})</div>
+                    <div className="kp-ag-dom-snap-label">Headings ({audit.headings.length})</div>
                     <ul className="kp-ag-dom-headings">
                       {audit.headings.slice(0, 14).map((h, idx) => (
                         <li key={`${h.level}-${idx}`} data-level={h.level}>
@@ -697,8 +682,8 @@ export function WorkspaceBrowser({
                   </div>
                 )}
                 <div className="kp-ag-dom-snap-block">
-                  <div className="kp-ag-dom-snap-label">Rendered Text Snapshot</div>
-                  <pre className="kp-ag-dom-snap-pre">{audit.visibleTextPreview || '(Empty text body)'}</pre>
+                  <div className="kp-ag-dom-snap-label">Text</div>
+                  <pre className="kp-ag-dom-snap-pre">{audit.visibleTextPreview || 'This page has no text.'}</pre>
                 </div>
               </div>
             ) : (
@@ -713,7 +698,7 @@ export function WorkspaceBrowser({
                   ref={iframeRef}
                   key={`${webUrl}-${webFrameKey}`}
                   src={webUrl}
-                  title="Kepler Embedded Live Browser"
+                  title="Open page"
                   className="kp-ag-browser-iframe"
                   sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
                   referrerPolicy="no-referrer"
@@ -726,10 +711,8 @@ export function WorkspaceBrowser({
               <div className="kp-ag-browser-empty-ico">
                 <Globe2 size={22} aria-hidden="true" />
               </div>
-              <h3>Kepler Browser</h3>
-              <p>
-                Inspect any local dev server or production URL with Live Browser Verifier, DOM Snapshot fallback, and Chrome DevTools MCP.
-              </p>
+              <h3>Open a page</h3>
+              <p>See your app or any site here, check it, and point at what to change.</p>
               <div className="kp-ag-browser-presets">
                 {quickPresets.map((p) => (
                   <button
@@ -749,7 +732,7 @@ export function WorkspaceBrowser({
 
       {/* Collapsible Live Browser Production Verifier Audit Drawer */}
       {auditOpen && audit && (
-        <section className="kp-ag-browser-audit" aria-label="Live Browser Verifier audit">
+        <section className="kp-ag-browser-audit" aria-label="Page check">
           <div className="kp-ag-browser-audit-head">
             <div className="kp-ag-browser-audit-title">
               {audit.ok ? (
@@ -757,19 +740,19 @@ export function WorkspaceBrowser({
               ) : (
                 <AlertTriangle size={13} className="err" aria-hidden="true" />
               )}
-              <span>Live Browser Verifier</span>
-              <span className="cc-mono cc-num">HTTP {audit.statusCode} · {audit.latencyMs}ms</span>
-              <span className="cc-mono">robots.txt: {audit.robotsTxtStatus ?? 'n/a'}</span>
+              <span>Page check</span>
+              <span className="kp-ag-browser-audit-fact cc-num">{audit.statusCode} · {audit.latencyMs} ms</span>
+              <span className="kp-ag-browser-audit-fact">{audit.robotsTxtStatus === 200 ? 'robots.txt found' : 'no robots.txt'}</span>
             </div>
             <div className="kp-ag-browser-audit-actions">
               <button type="button" className="kp-ag-micro-action" onClick={sendAuditToComposer}>
                 <Send size={11} aria-hidden="true" />
-                <span>Send Audit</span>
+                <span>Add to message</span>
               </button>
               <button
                 type="button"
                 className="ag-icon-btn kp-ag-browser-btn"
-                aria-label="Close audit drawer"
+                aria-label="Close page check"
                 onClick={() => setAuditOpen(false)}
               >
                 <X size={12} />
@@ -779,13 +762,13 @@ export function WorkspaceBrowser({
           <div className="kp-ag-browser-audit-body">
             {audit.issues.length === 0 ? (
               <div className="kp-ag-browser-audit-ok">
-                All baseline checks passed (Title, Meta Description, Images alt text, zero placeholders).
+                Nothing to fix: title, description and picture texts are there.
               </div>
             ) : (
               <ul className="kp-ag-browser-audit-issues">
                 {audit.issues.map((issue, idx) => (
                   <li key={idx} data-severity={issue.severity}>
-                    <span className="cc-mono">{issue.severity.toUpperCase()}</span>
+                    <span className="kp-ag-browser-audit-level">{({ error: 'Error', warn: 'To fix', info: 'Note' } as Record<string, string>)[issue.severity] ?? issue.severity}</span>
                     <span>{issue.message}</span>
                   </li>
                 ))}
@@ -795,8 +778,7 @@ export function WorkspaceBrowser({
         </section>
       )}
 
-      {/* Compact Agent / QA Footer Strip */}
-      <footer className="kp-ag-browser-footer">
+            {activeUrl && <footer className="kp-ag-browser-footer">
         {browser ? (
           <>
             <div className="kp-ag-browser-footer-row">
@@ -900,8 +882,8 @@ export function WorkspaceBrowser({
                   : access
                     ? 'Local browser MCP agent connected.'
                     : sessionLabel
-                      ? `Linked to Herdr pane ${sessionLabel}`
-                      : 'Tip: enter any localhost or HTTPS URL above.')}
+                      ? `Linked to ${sessionLabel}`
+                      : '')}
             </div>
           </>
         ) : (
@@ -912,11 +894,11 @@ export function WorkspaceBrowser({
                   type="button"
                   className="kp-ag-micro-action"
                   disabled={!webUrl}
-                  title="Read active element tag, classes, and computed CSS on same-origin previews"
+                  title="Read the element in use on the page: its name, size and colours"
                   onClick={inspectSameOriginDom}
                 >
                   <ScanSearch size={12} />
-                  <span>Inspect DOM</span>
+                  <span>Read element</span>
                 </button>
                 <button
                   type="button"
@@ -925,7 +907,7 @@ export function WorkspaceBrowser({
                   onClick={() => setClickToFixOpen((v) => !v)}
                 >
                   <Crosshair size={12} />
-                  <span>{clickToFixOpen ? 'Hide Annotator' : 'Annotate Fix'}</span>
+                  <span>{clickToFixOpen ? 'Cancel' : 'Point at a fix'}</span>
                 </button>
                 {audit && (
                   <button
@@ -934,7 +916,7 @@ export function WorkspaceBrowser({
                     onClick={() => setAuditOpen((v) => !v)}
                   >
                     <ShieldCheck size={12} />
-                    <span>{auditOpen ? 'Hide Audit' : `Audit (${audit.issues.length})`}</span>
+                    <span>{auditOpen ? 'Hide check' : `Check (${audit.issues.length})`}</span>
                   </button>
                 )}
               </div>
@@ -942,10 +924,10 @@ export function WorkspaceBrowser({
                 {chromeMcp?.installed && (
                   <span className="kp-ag-chrome-mcp-tag cc-mono" title={chromeMcp.command}>
                     <Plug size={11} aria-hidden="true" />
-                    <span>Chrome MCP ({chromeMcp.status})</span>
+                    <span>Chrome tools</span>
                   </span>
                 )}
-                <span>{statusNote || (webUrl ? 'Live preview ready' : 'Enter a URL or localhost preset')}</span>
+                <span>{statusNote || (webUrl ? 'Page open' : '')}</span>
               </span>
             </div>
 
@@ -962,13 +944,13 @@ export function WorkspaceBrowser({
                   setFixTargetHint('');
                   setFixNote('');
                   setClickToFixOpen(false);
-                  setStatusNote('Visual fix attached to Agent Composer.');
+                  setStatusNote('Attached to your message.');
                 }}
               >
                 <input
                   className="cc-input"
                   style={{ fontSize: 12 }}
-                  placeholder="Element or selector (e.g. header CTA, sidebar card)…"
+                  placeholder="Which element? For example, the button in the header"
                   value={fixTargetHint}
                   onChange={(e) => setFixTargetHint(e.target.value)}
                 />
@@ -976,7 +958,7 @@ export function WorkspaceBrowser({
                   <input
                     className="cc-input"
                     style={{ fontSize: 12, flex: 1 }}
-                    placeholder="Describe the UI or layout fix for the agent…"
+                    placeholder="What should change?"
                     required
                     value={fixNote}
                     onChange={(e) => setFixNote(e.target.value)}
@@ -990,7 +972,7 @@ export function WorkspaceBrowser({
             )}
           </>
         )}
-      </footer>
+      </footer>}
     </div>
   );
 }

@@ -442,6 +442,12 @@ pub struct StdioProbeOutcome {
     pub error: Option<String>,
 }
 
+/// How long a server has for its first word. `npx` and `uvx` download it the first time, and stopping them
+/// half way makes every later try start from the beginning.
+const FIRST_START_MS: u64 = 90_000;
+/// How long a whole check of a server on this machine can last.
+pub const STDIO_PROBE_LIMIT: Duration = Duration::from_secs(100);
+
 const ALLOWED_STDIO_EXECUTABLES: [&str; 5] = ["npx", "node", "uvx", "python3", "docker"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -600,7 +606,7 @@ async fn stdio_send_request(
     }
     let id = *next_id;
     *next_id += 1;
-    let bounded_timeout = timeout_ms.clamp(1500, 25_000);
+    let bounded_timeout = timeout_ms.max(1500);
     let line = format!(
         "{}\n",
         json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
@@ -753,7 +759,7 @@ pub async fn probe_mcp_stdio_server(
         &mut stdin,
         &mut receiver,
         &stderr_buffer,
-        timeout_ms,
+        timeout_ms.max(FIRST_START_MS),
     )
     .await;
     let _ = child.kill().await;

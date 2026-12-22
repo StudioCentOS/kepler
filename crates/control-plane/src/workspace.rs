@@ -2133,6 +2133,15 @@ impl Drop for PtySubGuard {
     }
 }
 
+/// What a terminal printed, the window it printed in and how long it has been still.
+pub struct PtyScreen {
+    pub info: PtyInfo,
+    pub output: String,
+    pub cols: u16,
+    pub rows: u16,
+    pub quiet: Duration,
+}
+
 struct ManagedPty {
     id: Uuid,
     owner_user_id: Uuid,
@@ -2141,15 +2150,44 @@ struct ManagedPty {
     cwd_label: String,
     created_at: DateTime<Utc>,
     terminal: TerminalSession,
+    size: Mutex<(u16, u16)>,
     last_activity: Mutex<Instant>,
     buffer: Mutex<VecDeque<String>>,
     subscribers: Mutex<HashMap<u64, tokio::sync::mpsc::Sender<PtyEvent>>>,
     next_sub: Mutex<u64>,
     closed: Mutex<bool>,
     exit_code: Mutex<Option<i32>>,
+    opened: Instant,
+    /// Held by whoever is typing; true once the shell has been seen waiting for a line.
+    typing: tokio::sync::Mutex<bool>,
 }
 
+/// How long a new shell has to print its prompt, and how long it is quiet after it.
+const SHELL_STARTS: Duration = Duration::from_secs(2);
+const PROMPT_IS_OUT: Duration = Duration::from_millis(80);
+
 impl ManagedPty {
+    /// A shell that is starting throws away what was typed before its prompt: a command sent as soon as
+    /// the terminal opened was lost now and then. A program that prints nothing waits the whole time once.
+    async fn shell_is_listening(&self) {
+        while self.opened.elapsed() < SHELL_STARTS && !self.is_closed() {
+            let printed = !self
+                .buffer
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty();
+            let quiet = self
+                .last_activity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .elapsed();
+            if printed && quiet >= PROMPT_IS_OUT {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     fn is_closed(&self) -> bool {
         *self.closed.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -2278,13 +2316,18 @@ impl WebPtyRegistry {
                 .unwrap_or_else(|| cwd.display().to_string()),
             created_at: Utc::now(),
             terminal: terminal.clone(),
+            size: Mutex::new((safe_cols(cols), safe_rows(rows))),
             last_activity: Mutex::new(Instant::now()),
             buffer: Mutex::new(VecDeque::new()),
             subscribers: Mutex::new(HashMap::new()),
             next_sub: Mutex::new(1),
             closed: Mutex::new(false),
             exit_code: Mutex::new(None),
+            opened: Instant::now(),
+            typing: tokio::sync::Mutex::new(false),
         });
+        // Before the history is read: a line printed between the two would be on nobody's screen.
+        let mut rx = terminal.subscribe();
         {
             let history = redact_secrets(&terminal.read_history());
             if !history.is_empty() {
@@ -2298,7 +2341,6 @@ impl WebPtyRegistry {
 
         let monitor_rec = rec.clone();
         tokio::spawn(async move {
-            let mut rx = monitor_rec.terminal.subscribe();
             loop {
                 match rx.recv().await {
                     Ok(chunk) => {
@@ -2377,6 +2419,12 @@ impl WebPtyRegistry {
         while truncated.len() > PTY_INPUT_MAX {
             truncated.pop();
         }
+        // One write at a time, so what is typed keeps its order also while the shell starts.
+        let mut listening = rec.typing.lock().await;
+        if !*listening {
+            rec.shell_is_listening().await;
+            *listening = true;
+        }
         let ok = rec.terminal.write_input(truncated.as_bytes()).await.is_ok();
         if ok {
             *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
@@ -2398,10 +2446,45 @@ impl WebPtyRegistry {
         if *rec.closed.lock().unwrap_or_else(|e| e.into_inner()) {
             return false;
         }
-        rec.terminal
+        let resized = rec
+            .terminal
             .resize(safe_rows(rows), safe_cols(cols))
             .await
-            .is_ok()
+            .is_ok();
+        if resized {
+            *rec.size.lock().unwrap_or_else(|e| e.into_inner()) =
+                (safe_cols(cols), safe_rows(rows));
+        }
+        resized
+    }
+
+    pub async fn screen(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Option<PtyScreen> {
+        let rec = self.owned(id, user_id, organization_id).await?;
+        let (cols, rows) = *rec.size.lock().unwrap_or_else(|e| e.into_inner());
+        let output = rec
+            .buffer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let quiet = rec
+            .last_activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .elapsed();
+        Some(PtyScreen {
+            info: rec.info(&Processes::read()),
+            output,
+            cols,
+            rows,
+            quiet,
+        })
     }
 
     pub async fn subscribe(
@@ -4880,6 +4963,32 @@ mod tests {
         for id in ids {
             registry.close(id, user, Uuid::nil()).await;
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_screen_of_a_terminal_is_read_by_its_owner_only() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let (user, organization) = (Uuid::new_v4(), Uuid::nil());
+        let id = open(&registry, user, "echo $((40+2)); sleep 30").await;
+        let resized = registry.resize(id, user, organization, 90.0, 30.0).await;
+        let mut seen = None;
+        for _ in 0..100 {
+            seen = registry.screen(id, user, organization).await;
+            if seen.as_ref().is_some_and(|seen| seen.output.contains("42")) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let other = registry.screen(id, Uuid::new_v4(), organization).await;
+        // It is closed before anything is checked: the test would wait for ever for an open terminal.
+        assert!(registry.close(id, user, organization).await);
+        let seen = seen.expect("screen");
+        assert!(resized);
+        assert!(seen.output.contains("42"), "{:?}", seen.output);
+        assert_eq!((seen.cols, seen.rows), (90, 30));
+        assert!(other.is_none());
+        assert!(registry.screen(id, user, organization).await.is_none());
     }
 
     #[cfg(unix)]

@@ -25,6 +25,7 @@ use super::review::{parse_verdict, review_prompt, reviewer_launch, reviewer_name
 use crate::agents::AgentRegistration;
 use crate::error::ApiError;
 use crate::state::AppState;
+use crate::store_core::for_agents;
 use crate::swarm::attempts;
 use crate::swarm::models::{may_complete, CompletionGate};
 use crate::swarm::store::RoleModelHistory;
@@ -659,6 +660,7 @@ async fn dispatch(
 
     let mut hints: Vec<Option<AgentLaunch>> = Vec::with_capacity(orders.len());
     let mut personas: Vec<String> = Vec::with_capacity(orders.len());
+    let skills = state.skills.for_prompts(organization).await;
     for order in &orders {
         let routed = routed_by_role.get(&role_key(order));
         let (hint, persona) = match resolve_worker(state, &members, order, routed).await {
@@ -684,11 +686,20 @@ async fn dispatch(
         )
         .map(|member| member.agent_id);
         let notes = crate::brain::prompt::load(&state.db, run.project_id, agent_id).await;
-        personas.push(match notes {
-            Some(notes) if persona.trim().is_empty() => notes,
-            Some(notes) => format!("{persona}\n\n{notes}"),
-            None => persona,
-        });
+        let agent = match agent_id {
+            Some(id) => state.agents.get(id).await.ok().flatten(),
+            None => None,
+        };
+        if let Some(Some(hint)) = hints.last_mut() {
+            let servers = for_agents::load(&state.db, organization, agent.as_ref()).await;
+            for_agents::equip(hint, &servers);
+        }
+        let assigned = agent.map(|agent| agent.assigned_skill_slugs);
+        let assigned = assigned.unwrap_or_default();
+        let taught = crate::skills::worker::block(&skills, &assigned, &order.mandate());
+        let persona = Some(persona).filter(|persona| !persona.trim().is_empty());
+        let parts: Vec<String> = [persona, notes, taught].into_iter().flatten().collect();
+        personas.push(parts.join("\n\n"));
     }
 
     let mut plan =

@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactElement } from 'react';
-import { Activity, Cpu, FolderKanban, LogOut, Palette, ShieldCheck, X } from 'lucide-react';
+import { useEffect, type ReactElement } from 'react';
+import { LogOut } from 'lucide-react';
 import type {
   AuditEvent,
   BudgetLimit,
@@ -32,8 +32,6 @@ export type SettingsHubTab = 'appearance' | 'projects' | 'models' | 'governance'
 interface SettingsHubViewProps {
   activeTab: SettingsHubTab;
   onTabChange: (tab: SettingsHubTab) => void;
-  variant?: 'page' | 'dialog';
-  onClose?: () => void;
   desktop: boolean;
   organizationName: string;
   currentUser: UserPublic;
@@ -61,28 +59,15 @@ interface SettingsHubViewProps {
   onToast: (msg: string) => void;
 }
 
-const TAB_TITLES: Record<SettingsHubTab, string> = {
-  appearance: 'Appearance',
-  projects: 'Projects',
-  models: 'Models & Keys',
-  governance: 'Team & Governance',
-  runtime: 'Runtime',
-};
-
 /** A badge whose text and tone come from a diagnosis; the reason is its tooltip and is also shown in the view. */
 function DiagnosticBadge({ diagnosis }: { diagnosis: Diagnosis }): ReactElement {
-  return (
-    <span className={`kp-step-badge kp-step-badge--${diagnosis.tone}`} title={diagnosis.reason}>
-      <span>{diagnosis.label}</span>
-    </span>
-  );
+  const state = ({ ok: 'ok', accent: 'ok', warn: 'warn', danger: 'bad', neutral: 'off' } as const)[diagnosis.tone];
+  return <StatePill state={state} title={diagnosis.reason}>{diagnosis.label}</StatePill>;
 }
 
 export function SettingsHubView({
   activeTab,
   onTabChange,
-  variant = 'page',
-  onClose,
   desktop,
   organizationName,
   currentUser,
@@ -122,12 +107,6 @@ export function SettingsHubView({
     return () => onGovernanceOpen?.(false);
   }, [governance, onGovernanceOpen]);
 
-  // On a phone the tabs are a strip that scrolls: the open one must be in view.
-  const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    navRef.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-  }, [activeTab]);
-
   const contentBody = (
     <>
       {activeTab === 'appearance' && (
@@ -135,8 +114,7 @@ export function SettingsHubView({
           <Surface
             title={currentUser.name}
             note={`${organizationName} · ${currentUser.role}`}
-            // The dialog already has Sign out in its menu; the page has no menu, so it keeps this one.
-            side={onLogout && variant !== 'dialog' && (
+            side={onLogout && (
               <button type="button" className="cc-btn cc-btn-sm" onClick={onLogout}>
                 <LogOut size={13} aria-hidden="true" />
                 <span>Sign out</span>
@@ -310,12 +288,12 @@ export function SettingsHubView({
               {runtime.storageStats && (
                 <>
                   <SurfaceRow title="Database" note={`${runtime.storageStats.storage.auditRows ?? 0} events · ${runtime.storageStats.storage.streamTurns ?? 0} chat turns`}>
-                    <span className="cc-mono">{runtime.storageStats.storage.engine}</span>
+                    <StatePill state="ok">{runtime.storageStats.storage.engine === 'postgres' ? 'PostgreSQL' : runtime.storageStats.storage.engine}</StatePill>
                   </SurfaceRow>
                   <SurfaceRow title="Models" note={routes.reason}>
                     <DiagnosticBadge diagnosis={routes} />
                     {routes.opensModels && (
-                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>Open Models &amp; Keys</button>
+                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>Open Models</button>
                     )}
                   </SurfaceRow>
                   <SurfaceRow title="Gemini key">
@@ -350,98 +328,6 @@ export function SettingsHubView({
       )}
     </>
   );
-
-  if (variant === 'dialog') {
-    return (
-      <>
-        <nav ref={navRef} className="kp-settings-nav" aria-label="Settings sections">
-          <div className="kp-settings-nav-title">Settings</div>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${activeTab === 'appearance' ? 'active' : ''}`}
-            onClick={() => onTabChange('appearance')}
-          >
-            <span className="kp-ag-nav-row-left">
-              <Palette size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Appearance</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${activeTab === 'projects' ? 'active' : ''}`}
-            onClick={() => onTabChange('projects')}
-          >
-            <span className="kp-ag-nav-row-left">
-              <FolderKanban size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Projects</span>
-            </span>
-            <span className="kp-ag-sidebar-meta cc-num">{projects.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${activeTab === 'models' ? 'active' : ''}`}
-            onClick={() => onTabChange('models')}
-          >
-            <span className="kp-ag-nav-row-left">
-              <Cpu size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Models &amp; Keys</span>
-            </span>
-            {modelRoutes.some((route) => route.configured) && <span className="kp-ag-sidebar-meta cc-num">{modelRoutes.filter((route) => route.configured).length}</span>}
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${activeTab === 'governance' ? 'active' : ''}`}
-            onClick={() => onTabChange('governance')}
-          >
-            <span className="kp-ag-nav-row-left">
-              <ShieldCheck size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Team &amp; Governance</span>
-            </span>
-            <span className="kp-ag-sidebar-meta cc-num">{members.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`kp-ag-nav-row ${activeTab === 'runtime' ? 'active' : ''}`}
-            onClick={() => onTabChange('runtime')}
-          >
-            <span className="kp-ag-nav-row-left">
-              <Activity size={15} aria-hidden="true" />
-              <span className="kp-ag-nav-row-label">Runtime</span>
-            </span>
-          </button>
-
-          {onLogout && (
-            <div className="kp-settings-nav-foot">
-              <button type="button" className="kp-ag-nav-row" onClick={onLogout}>
-                <span className="kp-ag-nav-row-left">
-                  <LogOut size={15} aria-hidden="true" />
-                  <span className="kp-ag-nav-row-label">Sign out</span>
-                </span>
-              </button>
-            </div>
-          )}
-        </nav>
-
-        <div className="kp-settings-body">
-          <div className="kp-settings-body-head">
-            <h2 className="kp-ag-cust-title">{TAB_TITLES[activeTab]}</h2>
-            {onClose && (
-              <button
-                type="button"
-                className="ag-icon-btn kp-topbar-btn"
-                aria-label="Close settings (Esc)"
-                title="Close settings (Esc)"
-                onClick={onClose}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <div className="kp-settings-body-scroll">{contentBody}</div>
-        </div>
-      </>
-    );
-  }
 
   return (
     <div className="kp-ag-cust-page">

@@ -343,6 +343,7 @@ use crate::{
         orchestrator::chat::api::list_messages,
         orchestrator::chat::api::list_turn_events,
         orchestrator::chat::actions::confirm_action,
+        orchestrator::chat::actions::report_app_changes,
         orchestrator::chat::actions::list_pending_actions,
         orchestrator::chat::options::chat_options,
         crate::teamswarm::teamswarm_state,

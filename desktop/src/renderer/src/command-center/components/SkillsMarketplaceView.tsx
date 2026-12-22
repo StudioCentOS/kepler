@@ -116,6 +116,15 @@ const CURATED_BLUEPRINTS: CuratedSkillBlueprint[] = [
   },
 ];
 
+/** What the workspace does with a skill, in the words of its buttons. */
+const SKILL_STATE: Record<AgentSkill['trustStatus'], string> = {
+  approved: 'agents can use it',
+  pending_review: 'waiting for your review',
+  under_review: 'waiting for your review',
+  quarantined: 'paused',
+  deprecated: 'retired',
+};
+
 export function SkillsMarketplaceView({
   skills,
   capabilities,
@@ -897,7 +906,7 @@ export function SkillsMarketplaceView({
                         <div style={{ minWidth: 0 }}>
                           <div className="kp-market-card-name">{skill.name}</div>
                           <div className="kp-market-card-slug cc-mono">
-                            {skill.slug} · v{skill.version} · {skill.trustStatus}
+                            {skill.slug} · v{skill.version} · {SKILL_STATE[skill.trustStatus]}
                           </div>
                         </div>
                       </div>
@@ -906,7 +915,7 @@ export function SkillsMarketplaceView({
                         <span className="cc-row-meta" style={{ marginTop: 0 }}>
                           {skill.allowedTools.length > 0
                             ? `Tools: ${skill.allowedTools.join(', ')}`
-                            : `Source: ${skill.sourceType}`}
+                            : `By ${skill.owner}`}
                         </span>
                         {canGovern && (
                           <button

@@ -800,7 +800,7 @@ pub async fn governor_summary(State(state): State<AppState>, headers: HeaderMap)
     .into_iter()
     .map(|(document,)| document)
     .collect();
-    let skills: Vec<Value> = sqlx::query_as::<_, (Value,)>(
+    let mut skills: Vec<Value> = sqlx::query_as::<_, (Value,)>(
         "SELECT document FROM governor_skills WHERE organization_id = $1 ORDER BY created_at DESC",
     )
     .bind(org)
@@ -810,6 +810,17 @@ pub async fn governor_summary(State(state): State<AppState>, headers: HeaderMap)
     .into_iter()
     .map(|(document,)| document)
     .collect();
+    // The skills of the registry, the Market's included: one that is not on this list cannot be given to
+    // an agent, or paused.
+    let registry = state.skills.list_records(org).await.unwrap_or_default();
+    for record in &registry {
+        if !skills
+            .iter()
+            .any(|skill| skill["slug"] == record.slug.as_str())
+        {
+            skills.push(registry_skill_document(record));
+        }
+    }
     let approved_skills = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM governor_skills WHERE organization_id = $1 AND trust_status = 'approved'",
     )
@@ -1978,6 +1989,63 @@ pub struct CapabilitiesListResponse {
     pub capabilities: Vec<CapabilityRecord>,
 }
 
+/// A skill of the registry in the shape of the ones taken in by hand.
+fn registry_skill_document(record: &kepler_skills_engine::SkillRecord) -> Value {
+    use kepler_skills_engine::ReviewStatus;
+    let trust = match record.review_status {
+        ReviewStatus::Reviewed if record.enabled => "approved",
+        ReviewStatus::Unreviewed => "under_review",
+        _ => "quarantined",
+    };
+    let source = record.provenance.source_repo.clone();
+    json!({
+        "id": record.id,
+        "slug": record.slug,
+        "name": record.name,
+        "version": record.version,
+        "owner": record.provenance.author,
+        "category": "skill",
+        "description": record.description,
+        "compatibility": record.compatible_clis,
+        "sources": source.iter().collect::<Vec<_>>(),
+        "allowedTools": record.permissions.allowed_tools,
+        "verificationCriteria": [],
+        "grantsPermissions": false,
+        "sourceType": if source.is_some() { "github" } else { "builtin_catalog" },
+        "trustStatus": trust,
+        "injectionScan": scan_untrusted_skill_content(&record.body),
+        "markdownBody": record.body,
+        "updatedAt": record.created_at,
+    })
+}
+
+/// Approves or pauses a skill of the registry. `None` when there is none with this id or slug.
+async fn review_registry_skill(
+    state: &AppState,
+    organization_id: Uuid,
+    id_or_slug: &str,
+    approve: bool,
+) -> anyhow::Result<Option<Value>> {
+    let records = state.skills.list_records(organization_id).await?;
+    let mut records = records.into_iter();
+    let found = records.find(|one| one.slug == id_or_slug || one.id.to_string() == id_or_slug);
+    let Some(mut record) = found else {
+        return Ok(None);
+    };
+    let scripts = record.permissions.script_policy != kepler_skills_engine::ScriptPolicy::Blocked;
+    state
+        .skills
+        .review_skill(organization_id, record.id, approve, approve, scripts)
+        .await?;
+    record.enabled = approve;
+    record.review_status = if approve {
+        kepler_skills_engine::ReviewStatus::Reviewed
+    } else {
+        kepler_skills_engine::ReviewStatus::Rejected
+    };
+    Ok(Some(registry_skill_document(&record)))
+}
+
 async fn load_governor_skill(
     state: &AppState,
     organization_id: Uuid,
@@ -2220,11 +2288,35 @@ pub async fn review_governor_skill(
         Ok(document) => document,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    let decision = s(&body, "decision", 30);
+    let known = ["approve", "quarantine", "deprecate"].contains(&decision.as_str());
+    if document.is_none() && known {
+        let approve = decision == "approve";
+        match review_registry_skill(&state, org, &skill_id, approve).await {
+            Ok(Some(skill)) => {
+                audit_governor(
+                    &state,
+                    &context,
+                    &format!("governor:skill:{decision}"),
+                    "skill",
+                    &skill_id,
+                    "success",
+                    format!(
+                        "Updated skill {} trustStatus={}",
+                        skill["slug"], skill["trustStatus"]
+                    ),
+                )
+                .await;
+                return Json(SkillResponse { skill }).into_response();
+            }
+            Ok(None) => {}
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
     let Some(document) = document.as_mut() else {
         return node_error(StatusCode::NOT_FOUND, "Skill not found.");
     };
-    let decision = s(&body, "decision", 30);
-    if decision != "approve" && decision != "quarantine" && decision != "deprecate" {
+    if !known {
         return node_error(
             StatusCode::BAD_REQUEST,
             "decision must be \"approve\", \"quarantine\", or \"deprecate\".",

@@ -30,6 +30,11 @@ const AGENTS: &[&str] = &[
 ];
 const SHELLS: &[&str] = &["bash", "sh", "dash", "ash", "busybox"];
 
+/// Whether a program is one of those agents.
+pub fn is_agent(program: &str) -> bool {
+    AGENTS.contains(&program)
+}
+
 impl Processes {
     pub fn read() -> Self {
         Self(read_table())

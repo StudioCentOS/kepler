@@ -85,3 +85,4 @@
 [data-cc-theme='catppuccin-latte'] .kp-wb polyline { stroke: color-mix(in srgb, var(--wb, var(--cc-text)) 55%, #3c3f58); }
 [data-cc-theme='catppuccin-latte'] .kp-wb-el.is-text:not(.is-gray) { color: color-mix(in srgb, var(--wb) 45%, #3c3f58); }
 [data-cc-theme='catppuccin-latte'] .kp-wb-el:not(.is-note, .is-image, .is-comment, .is-stroke, .is-text, .is-diamond) { border-color: color-mix(in srgb, var(--wb) 65%, #3c3f58); }
+@media (max-width: 520px) { .kp-wb-colors { margin: 0; } .kp-wb-colors button { width: 32px; height: 36px; } }

@@ -13568,6 +13568,68 @@
         }
       }
     },
+    "/api/v1/orchestrator/turns/{turn_id}/app-changes": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "report_app_changes",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "description": "The answer that asked for the changes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppChangesReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded. Only the first window that takes them makes the changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppChangesAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organization-brain/{entry_id}": {
       "get": {
         "tags": [
@@ -26348,6 +26410,37 @@
           }
         }
       },
+      "AppChanges": {
+        "type": "string",
+        "description": "What a window did with the changes to the app that an answer asked for.",
+        "enum": [
+          "taken",
+          "done"
+        ]
+      },
+      "AppChangesAnswer": {
+        "type": "object",
+        "required": [
+          "first"
+        ],
+        "properties": {
+          "first": {
+            "type": "boolean",
+            "description": "Whether the caller is the first to report this state."
+          }
+        }
+      },
+      "AppChangesReport": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/AppChanges"
+          }
+        }
+      },
       "ApplyDiffPayload": {
         "type": "object",
         "required": [
@@ -37561,48 +37654,67 @@
       },
       "OvhConfig": {
         "type": "object",
-        "required": [
-          "hostname",
-          "timezone",
-          "locale",
-          "username",
-          "ssh_key_path",
-          "git_username",
-          "git_email",
-          "default_branch",
-          "git_editor",
-          "mirror_country"
-        ],
+        "description": "What the environment says about the OVH server. A value nobody set is null: a made-up host name\nor time zone reads as a fact.",
         "properties": {
           "default_branch": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_editor": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_email": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "hostname": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "locale": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mirror_country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ssh_key_path": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "timezone": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -40462,6 +40574,13 @@
           "createdAt"
         ],
         "properties": {
+          "appChanges": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether a window took the changes to the app this answer asked for, or already made them."
+          },
           "artifacts": {
             "type": "array",
             "items": {}

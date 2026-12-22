@@ -275,72 +275,76 @@ pub fn select_contextual_skills<'a>(
         .collect()
 }
 
-pub fn builtin_catalog_seeds() -> Vec<SkillRecord> {
-    let entries = [
-        (
-            "spec-driven-development",
-            "Spec-Driven Development",
-            "Write explicit specifications before implementation.",
-            "addyosmani/agent-skills",
-            "MIT",
-        ),
-        (
-            "test-driven-development",
-            "Test-Driven Development",
-            "Red-green-refactor verification loop for code changes.",
-            "addyosmani/agent-skills",
-            "MIT",
-        ),
-        (
-            "security-and-hardening",
-            "Security & Hardening",
-            "Audit auth, RBAC, secrets, and sandbox policies.",
-            "addyosmani/agent-skills",
-            "MIT",
-        ),
-        (
-            "deep-research",
-            "Deep Research",
-            "Multi-agent primary source gathering and citation verification.",
-            "google-gemini/demolab",
-            "Apache-2.0",
-        ),
-        (
-            "gemini-frontend-design",
-            "Frontend Design",
-            "Art direction, typography, layout, and responsive UI verification.",
-            "google-gemini/demolab",
-            "Apache-2.0",
-        ),
-        (
-            "nano-banana-parallax",
-            "Nano Banana Parallax",
-            "Multi-plane 2.5D scene pipeline with browser visual QA.",
-            "google-gemini/demolab",
-            "Apache-2.0",
-        ),
-    ];
+/// Slug, name, description and text of the skills every workspace starts with.
+const BUILTIN: [(&str, &str, &str, &str); 6] = [
+    (
+        "spec-driven-development",
+        "Spec-Driven Development",
+        "Write explicit specifications before implementation.",
+        include_str!("../builtin/spec-driven-development.md"),
+    ),
+    (
+        "test-driven-development",
+        "Test-Driven Development",
+        "Red-green-refactor verification loop for code changes.",
+        include_str!("../builtin/test-driven-development.md"),
+    ),
+    (
+        "security-and-hardening",
+        "Security & Hardening",
+        "Audit auth, RBAC, secrets, and sandbox policies.",
+        include_str!("../builtin/security-and-hardening.md"),
+    ),
+    (
+        "deep-research",
+        "Deep Research",
+        "Multi-agent primary source gathering and citation verification.",
+        include_str!("../builtin/deep-research.md"),
+    ),
+    (
+        "gemini-frontend-design",
+        "Frontend Design",
+        "Art direction, typography, layout, and responsive UI verification.",
+        include_str!("../builtin/gemini-frontend-design.md"),
+    ),
+    (
+        "nano-banana-parallax",
+        "Nano Banana Parallax",
+        "Multi-plane 2.5D scene pipeline with browser visual QA.",
+        include_str!("../builtin/nano-banana-parallax.md"),
+    ),
+];
 
-    entries
-        .into_iter()
-        .filter_map(|(slug, name, desc, repo, license)| {
-            let md = format!(
-                "---\nname: {name}\ndescription: {desc}\nversion: 1.0.0\ncompatible_clis: [*]\n---\n\n# {name}\n\n{desc}\n"
+/// Workspaces made before the built-in skills had a text hold their title and description alone. They
+/// get the text when the skill is read; one that somebody changed stays as it is.
+pub fn with_builtin_text(mut skill: SkillRecord) -> SkillRecord {
+    let Some((_, name, about, text)) = BUILTIN.iter().find(|entry| entry.0 == skill.slug) else {
+        return skill;
+    };
+    if skill.body.trim() == format!("# {name}\n\n{about}") {
+        skill.body = format!("# {name}\n\n{text}");
+    }
+    skill
+}
+
+pub fn builtin_catalog_seeds() -> Vec<SkillRecord> {
+    let provenance = SkillProvenance {
+        author: "Kepler".into(),
+        license: "Apache-2.0".into(),
+        source_repo: None,
+        source_commit: None,
+    };
+    BUILTIN
+        .iter()
+        .filter_map(|(slug, name, about, text)| {
+            let markdown = format!(
+                "---\nname: {name}\ndescription: {about}\nversion: 1.0.0\ncompatible_clis: [*]\n---\n\n# {name}\n\n{text}"
             );
-            let mut rec = parse_skill_markdown(
-                &md,
-                SkillProvenance {
-                    author: repo.to_string(),
-                    license: license.to_string(),
-                    source_repo: Some(format!("https://github.com/{repo}")),
-                    source_commit: None,
-                },
-            )
-            .ok()?;
-            rec.slug = slug.to_string();
-            rec.review_status = ReviewStatus::Reviewed;
-            rec.enabled = true;
-            Some(rec)
+            let mut skill = parse_skill_markdown(&markdown, provenance.clone()).ok()?;
+            skill.slug = (*slug).to_string();
+            skill.review_status = ReviewStatus::Reviewed;
+            skill.enabled = true;
+            Some(skill)
         })
         .collect()
 }
@@ -412,5 +416,17 @@ mod tests {
             adapt_skill_for_cli(selected[0], "claude_code"),
             SkillAdaptation::NativeFile { .. }
         ));
+    }
+
+    #[test]
+    fn a_built_in_skill_without_its_text_gets_it_and_a_changed_one_stays() {
+        let whole = builtin_catalog_seeds().remove(1);
+        assert!(whole.body.contains("see it fail"), "{}", whole.body);
+        let mut hollow = whole.clone();
+        hollow.body = format!("# {}\n\n{}", whole.name, whole.description);
+        assert_eq!(with_builtin_text(hollow).body.trim(), whole.body.trim());
+        let mut changed = whole.clone();
+        changed.body = "# Test-Driven Development\n\nOur own way.".into();
+        assert_eq!(with_builtin_text(changed.clone()).body, changed.body);
     }
 }

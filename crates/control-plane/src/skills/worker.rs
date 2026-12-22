@@ -1,0 +1,222 @@
+//! The skills an agent works with: the ones of its profile, and the ones its order names.
+
+use std::collections::HashSet;
+
+use kepler_skills_engine::{ReviewStatus, SkillPermissions, SkillProvenance, SkillRecord};
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::SkillsStore;
+
+/// Skills one order reads. More than this and the order itself gets lost.
+const PER_ORDER: usize = 3;
+/// Characters kept from one skill.
+const SKILL_BUDGET: usize = 12_000;
+/// Skills listed to whoever writes the orders.
+const LISTED: usize = 40;
+
+/// Reviewed, switched on, and with something to teach: a title and its description repeated are not.
+fn usable(skill: &SkillRecord) -> bool {
+    let repeated = skill.name.len() + skill.description.len() + 20;
+    skill.enabled && skill.review_status == ReviewStatus::Reviewed && skill.body.len() > repeated
+}
+
+/// The skills an order names, written as "the skill `slug`".
+fn named(order: &str) -> HashSet<String> {
+    let text = order.to_ascii_lowercase();
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words
+        .windows(2)
+        .filter_map(|pair| match pair {
+            ["skill", slug] | [slug, "skill"] => Some((*slug).to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the worker reads before its order, or `None` when no skill is for it. A skill the order names
+/// comes before the ones of the profile, and only it may be one the model must not reach for by itself.
+pub fn block(skills: &[SkillRecord], assigned: &[String], order: &str) -> Option<String> {
+    let named = named(order);
+    let asked = |skill: &&SkillRecord| named.contains(&skill.slug.to_ascii_lowercase());
+    let own = |skill: &&SkillRecord| skill.model_invocable && assigned.contains(&skill.slug);
+    let chosen: Vec<&SkillRecord> = skills
+        .iter()
+        .filter(asked)
+        .chain(skills.iter().filter(|skill| !asked(skill) && own(skill)))
+        .filter(|skill| usable(skill))
+        .take(PER_ORDER)
+        .collect();
+    if chosen.is_empty() {
+        return None;
+    }
+    let mut out = String::from(
+        "# Skills for this work\nFollow them where they fit. The order below wins over a skill, and a \
+         file or a script a skill names may not be here.",
+    );
+    for skill in chosen {
+        let body: String = skill.body.trim().chars().take(SKILL_BUDGET).collect();
+        out.push_str(&format!("\n\n## Skill: {}\n{body}", skill.slug));
+    }
+    Some(out)
+}
+
+/// The skills whoever writes the orders can name, or `None` without any.
+pub fn listing(skills: &[SkillRecord]) -> Option<String> {
+    let lines: Vec<String> = skills
+        .iter()
+        .filter(|skill| usable(skill) && skill.model_invocable)
+        .take(LISTED)
+        .map(|skill| {
+            let about: String = skill.description.chars().take(160).collect();
+            format!("\n- {}: {}", skill.slug, about.replace('\n', " "))
+        })
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "# Skills of this workspace\nWhen one fits an order, write in a step \"Follow the skill \
+             `name`\": the worker then reads it whole.{}",
+            lines.concat()
+        )
+    })
+}
+
+/// A skill the owner took in by hand, as the ones of the registry are.
+fn from_document(document: &Value) -> Option<SkillRecord> {
+    let text = |key: &str| document[key].as_str().unwrap_or_default().to_string();
+    Some(SkillRecord {
+        id: Uuid::nil(),
+        slug: Some(text("slug")).filter(|slug| !slug.is_empty())?,
+        name: text("name"),
+        description: text("description"),
+        version: text("version"),
+        content_sha256: String::new(),
+        body: text("markdownBody"),
+        compatible_clis: vec!["*".to_string()],
+        provenance: SkillProvenance {
+            author: text("owner"),
+            license: String::new(),
+            source_repo: None,
+            source_commit: None,
+        },
+        permissions: SkillPermissions::default(),
+        review_status: ReviewStatus::Reviewed,
+        enabled: document["trustStatus"] == "approved",
+        model_invocable: true,
+        created_at: chrono::Utc::now(),
+    })
+}
+
+/// Both lists as one. The owner decided about a skill taken in by hand: it stands for the one of the
+/// registry with the same name, also when it is paused.
+fn together(registry: Vec<SkillRecord>, by_hand: &[Value]) -> Vec<SkillRecord> {
+    let mut all: Vec<SkillRecord> = by_hand.iter().filter_map(from_document).collect();
+    let taken: HashSet<String> = all.iter().map(|skill| skill.slug.clone()).collect();
+    let others = registry.into_iter();
+    all.extend(others.filter(|skill| !taken.contains(&skill.slug)));
+    all
+}
+
+impl SkillsStore {
+    /// The skills the prompts can use. Without them the work goes on.
+    pub async fn for_prompts(&self, organization: Uuid) -> Vec<SkillRecord> {
+        let by_hand: Result<Vec<Value>, _> =
+            sqlx::query_scalar("SELECT document FROM governor_skills WHERE organization_id = $1")
+                .bind(organization)
+                .fetch_all(&self.pool)
+                .await;
+        // Not knowing what is paused, nothing is given.
+        let read = match by_hand {
+            Ok(by_hand) => self
+                .list_records(organization)
+                .await
+                .map(|registry| together(registry, &by_hand)),
+            Err(error) => Err(error.into()),
+        };
+        read.map_err(|error| tracing::warn!(%error, "failed to read the skills"))
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kepler_skills_engine::parse_skill_markdown;
+    use serde_json::json;
+
+    fn skill(slug: &str) -> SkillRecord {
+        let text = format!(
+            "---\nname: {slug}\ndescription: About {slug}\nversion: 1.0.0\ncompatible_clis: [*]\n---\n\n\
+             # {slug}\n\nRule of {slug}: write the smallest change that the check accepts.\n"
+        );
+        let from = SkillProvenance {
+            author: "a".into(),
+            license: "MIT".into(),
+            source_repo: None,
+            source_commit: None,
+        };
+        let mut skill = parse_skill_markdown(&text, from).expect("skill");
+        skill.slug = slug.into();
+        skill.review_status = ReviewStatus::Reviewed;
+        skill.enabled = true;
+        skill
+    }
+
+    #[test]
+    fn a_worker_reads_the_skills_of_its_profile_and_of_its_order() {
+        let skills = [skill("api-rules"), skill("rust"), skill("page-looks")];
+        let own = ["api-rules".to_string()];
+        let text = block(&skills, &own, "1. Follow the skill `page-looks`.").expect("block");
+        assert!(text.contains("Rule of api-rules"), "{text}");
+        let first = text.find("Rule of page-looks").expect("named");
+        assert!(first < text.find("Rule of api-rules").expect("own"));
+        assert!(!text.contains("Rule of rust"), "{text}");
+        // A file or a language with the name of a skill does not call it.
+        assert!(block(&skills, &[], "1. Write `src/rust/a.rs` in rust.").is_none());
+    }
+
+    #[test]
+    fn a_skill_that_is_off_unreviewed_or_empty_reaches_nobody() {
+        let mut off = skill("off");
+        off.enabled = false;
+        let mut new = skill("new");
+        new.review_status = ReviewStatus::Unreviewed;
+        let mut hollow = skill("hollow");
+        hollow.body = "# hollow\n\nAbout hollow".into();
+        let skills = [off, new, hollow];
+        let own: Vec<String> = skills.iter().map(|skill| skill.slug.clone()).collect();
+        assert!(block(&skills, &own, "the skill off, the skill new").is_none());
+        assert!(listing(&skills).is_none());
+    }
+
+    #[test]
+    fn a_skill_paused_by_the_owner_stops_the_one_of_the_registry() {
+        let document = |slug: &str, trust: &str| {
+            json!({ "slug": slug, "name": slug, "description": "d", "trustStatus": trust,
+                "markdownBody": format!("Rule of the owner for {slug}: keep every answer short.") })
+        };
+        let by_hand = [
+            document("api-rules", "quarantined"),
+            document("ours", "approved"),
+        ];
+        let skills = together(vec![skill("api-rules"), skill("rust")], &by_hand);
+        let own = ["api-rules", "ours", "rust"].map(String::from);
+        let text = block(&skills, &own, "do it").expect("block");
+        assert!(text.contains("Rule of the owner for ours") && text.contains("Rule of rust"));
+        assert!(!text.contains("api-rules"), "{text}");
+    }
+
+    #[test]
+    fn a_command_of_the_user_is_not_offered_and_answers_only_to_its_name() {
+        let mut command = skill("deploy");
+        command.model_invocable = false;
+        let skills = [command, skill("api-rules")];
+        let list = listing(&skills).expect("list");
+        assert!(list.contains("- api-rules: About api-rules") && !list.contains("deploy"));
+        assert!(block(&skills, &["deploy".into()], "do it").is_none());
+        assert!(block(&skills, &[], "Use the skill deploy.").is_some());
+    }
+}

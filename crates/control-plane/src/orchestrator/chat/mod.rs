@@ -21,6 +21,7 @@ pub mod opencode;
 pub mod options;
 mod roster;
 pub mod store;
+mod terminal;
 pub mod why;
 
 /// One message in the Orchestrator thread. A turn is written by the control plane, not by the

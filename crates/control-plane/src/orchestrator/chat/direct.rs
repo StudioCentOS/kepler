@@ -29,8 +29,13 @@ a word or two about the work: it holds the rules every agent here follows.";
 
 /// The settings that connect the CLI to Kepler's own tools: the tool server, the address of this
 /// server and a token that stops working with the turn.
-pub fn mcp_config(binary: &Path, api_url: &str, token: &str) -> String {
-    serde_json::json!({
+pub fn mcp_config(
+    binary: &Path,
+    api_url: &str,
+    token: &str,
+    of_the_agent: serde_json::Map<String, serde_json::Value>,
+) -> String {
+    let mut config = serde_json::json!({
         "mcpServers": {
             "kepler": {
                 "command": binary,
@@ -44,8 +49,11 @@ pub fn mcp_config(binary: &Path, api_url: &str, token: &str) -> String {
                 }
             }
         }
-    })
-    .to_string()
+    });
+    if let Some(servers) = config["mcpServers"].as_object_mut() {
+        servers.extend(of_the_agent);
+    }
+    config.to_string()
 }
 
 /// The tool server to start: `KEPLER_MCP_BIN`, else the one next to this server, else the path.
@@ -163,8 +171,12 @@ mod tests {
             Path::new("/opt/kepler-mcp"),
             "http://127.0.0.1:3001",
             "kcli.t",
+            [("kepler-notes".to_string(), serde_json::json!({}))]
+                .into_iter()
+                .collect(),
         ))
         .unwrap();
+        assert!(config["mcpServers"]["kepler-notes"].is_object());
         let server = &config["mcpServers"]["kepler"];
         assert_eq!(server["command"], "/opt/kepler-mcp");
         assert_eq!(server["env"]["KEPLER_API_TOKEN"], "kcli.t");

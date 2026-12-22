@@ -75,6 +75,10 @@ pub fn router() -> Router<AppState> {
             post(super::actions::confirm_action),
         )
         .route(
+            "/api/v1/orchestrator/turns/{turn_id}/app-changes",
+            post(super::actions::report_app_changes),
+        )
+        .route(
             "/api/v1/orchestrator/pending-actions",
             get(super::actions::list_pending_actions),
         )
@@ -369,6 +373,12 @@ pub(crate) async fn begin_turn(
             "Project team",
             super::roster::load(&state.db, project_id).await,
         );
+        instructions.add(
+            "Skills",
+            crate::skills::worker::listing(
+                &state.skills.for_prompts(context.organization.id).await,
+            ),
+        );
         // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
         instructions.add("Board", super::board::load(&state.db, project_id).await);
         // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
@@ -392,6 +402,12 @@ pub(crate) async fn begin_turn(
             "Lead of the project",
             Some(super::lead::LEAD_PROMPT.to_string()),
         );
+        if let Some(project_id) = payload.project_id {
+            instructions.add(
+                "Orders cut off by a restart",
+                super::lead::cut_off_note(&state.db, project_id).await,
+            );
+        }
     } else {
         instructions.add(
             "Projects and their leads",
@@ -821,6 +837,13 @@ impl BackgroundTurn {
             (&self.direct, &self.backend)
         {
             // Made now and not when the message arrived: the turn may have waited in line.
+            let agent = self.state.agents.get(self.agent_id).await.ok().flatten();
+            let servers = crate::store_core::for_agents::load(
+                &self.state.db,
+                self.organization_id,
+                agent.as_ref(),
+            )
+            .await;
             let mcp = direct::mcp_binary().map(|binary| {
                 let token = crate::auth_delegated::mint(
                     self.user_id,
@@ -829,7 +852,8 @@ impl BackgroundTurn {
                     // The turn ends within ten minutes; the rest is slack.
                     15 * 60,
                 );
-                direct::mcp_config(&binary, &direct::local_api_url(), &token)
+                let servers = crate::store_core::for_agents::claude_file(&servers);
+                direct::mcp_config(&binary, &direct::local_api_url(), &token, servers)
             });
             let (stream, model) = claude::open_direct(
                 family,
@@ -1242,6 +1266,10 @@ pub async fn ask_for_plan(
     }
     if let Some(team) = super::roster::load(&state.db, project_id).await {
         system_prompt = format!("{system_prompt}\n\n{team}");
+    }
+    let skills = state.skills.for_prompts(organization_id).await;
+    if let Some(skills) = crate::skills::worker::listing(&skills) {
+        system_prompt = format!("{system_prompt}\n\n{skills}");
     }
     if let Some(examples) = super::examples::load(&state.db, project_id, prompt).await {
         system_prompt = format!("{system_prompt}\n\n{examples}");

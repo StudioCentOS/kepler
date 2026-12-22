@@ -241,6 +241,9 @@ pub struct RichBrainTurnRecord {
     /// Why it failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Whether a window took the changes to the app this answer asked for, or already made them.
+    #[serde(rename = "appChanges", skip_serializing_if = "Option::is_none")]
+    pub app_changes: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
 }
@@ -304,9 +307,21 @@ fn answer_state(
     }
 }
 
-/// One plan artifact from a `plan` event payload, with the turn's `dispatch`
-/// event folded in when present. The id is deterministic per turn so re-reads
-/// of the thread do not churn artifact identities.
+/// `done` once a window made the changes this answer asked for, `taken` while one is at it.
+fn app_changes_state(events: &[StoredEvent]) -> Option<String> {
+    let said: Vec<&str> = events
+        .iter()
+        .filter(|event| event.kind == "action_done")
+        .filter_map(|event| event.payload.get("window")?.as_str())
+        .collect();
+    let state = if said.contains(&"done") {
+        "done"
+    } else {
+        *said.first()?
+    };
+    Some(state.to_string())
+}
+
 /// The changes the Orchestrator made on the server, or proposed and is waiting on, one card each.
 /// A pending one the owner can still confirm shows its buttons; one that ran, failed, was dropped or
 /// is too old to confirm only reports.
@@ -368,6 +383,9 @@ fn action_artifacts(turn_id: Uuid, events: &[StoredEvent]) -> Vec<Value> {
         .collect()
 }
 
+/// One plan artifact from a `plan` event payload, with the turn's `dispatch`
+/// event folded in when present. The id is deterministic per turn so re-reads
+/// of the thread do not churn artifact identities.
 fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&Value>) -> Value {
     let orders = plan_payload
         .get("orders")
@@ -691,6 +709,7 @@ pub async fn list_stream_turns(
         let mut metrics: Option<Value> = None;
         let mut context = None;
         let mut artifacts: Vec<Value> = Vec::new();
+        let mut app_changes = None;
         if let Some(events) = events {
             let dispatch = events.iter().find(|e| e.kind == "dispatch");
             for event in events {
@@ -715,16 +734,13 @@ pub async fn list_stream_turns(
                 }
             }
             artifacts.extend(action_artifacts(row.id, events));
+            app_changes = app_changes_state(events);
             if row.role == "assistant" {
-                let last_at = events.iter().map(|e| e.created_at).max();
-                let duration_ms = last_at
-                    .map(|at| (at - row.created_at).num_milliseconds().max(0))
-                    .unwrap_or(0);
-                metrics = if events.iter().any(|e| e.kind == "done") {
-                    Some(json!({ "provider": "control-plane", "durationMs": duration_ms }))
-                } else {
-                    None
-                };
+                // What the owner did with the answer later is not time the answer took.
+                metrics = events.iter().find(|e| e.kind == "done").map(|done| {
+                    let took = (done.created_at - row.created_at).num_milliseconds();
+                    json!({ "provider": "control-plane", "durationMs": took.max(0) })
+                });
             }
         }
         turns.push(RichBrainTurnRecord {
@@ -741,6 +757,7 @@ pub async fn list_stream_turns(
             attachments: attachments_by_turn.remove(&row.id).unwrap_or_default(),
             state: standing,
             error,
+            app_changes,
             created_at: row.created_at,
         });
     }
@@ -2123,6 +2140,13 @@ mod tests {
                 3600,
             ),
         ];
+        assert_eq!(app_changes_state(&events), None);
+        let window = |state: &str| event("action_done", json!({ "window": state }), 0);
+        let taken = [window("taken")];
+        assert_eq!(app_changes_state(&taken).as_deref(), Some("taken"));
+        let made = [window("taken"), window("done")];
+        assert_eq!(app_changes_state(&made).as_deref(), Some("done"));
+        assert!(action_artifacts(turn, &made).is_empty());
         let cards = action_artifacts(turn, &events);
         let states: Vec<&str> = cards
             .iter()

@@ -5,6 +5,8 @@
 import type { EngineeringVertical, Project, TaskStatus, TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
+import { requestPage, requestTheme } from './appRequests';
+import { placeOf } from './place';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
@@ -17,7 +19,13 @@ export type AppAction =
   | { do: 'delete_task'; project: string; title: string }
   | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
-  | { do: 'draw'; project: string; shapes: BoardShape[] };
+  | { do: 'draw'; project: string; shapes: BoardShape[] }
+  | { do: 'edit_project'; project: string; name?: string; archived?: boolean; branch?: string }
+  | { do: 'edit_note'; project: string; title: string; text?: string; add?: string }
+  | { do: 'set_automation'; project: string; name: string; paused: boolean }
+  | { do: 'delete_automation'; project: string; name: string }
+  | { do: 'set_theme'; theme: 'dark' | 'light' }
+  | { do: 'open_page'; page: string; search?: string };
 
 // A team set-up is one team change plus a note for the project and one per agent: a dozen or more.
 const MAX_ACTIONS = 40;
@@ -100,6 +108,31 @@ export function readAction(json: string): AppAction | null {
       const drawn = shapes(raw.shapes);
       return project && drawn.length > 0 ? { do: 'draw', project, shapes: drawn } : null;
     }
+    case 'edit_project': {
+      const name = text(raw.name, 100) || undefined;
+      const branch = text(raw.branch, 200) || undefined;
+      const archived = typeof raw.archived === 'boolean' ? raw.archived : undefined;
+      return project && (name || branch || archived !== undefined) ? { do: 'edit_project', project, name, branch, archived } : null;
+    }
+    case 'edit_note': {
+      const title = text(raw.title, 200);
+      const change = { text: text(raw.text) || undefined, add: text(raw.add) || undefined };
+      return project && title && (change.text || change.add) ? { do: 'edit_note', project, title, ...change } : null;
+    }
+    case 'set_automation': {
+      const name = text(raw.name, 80);
+      return project && name && typeof raw.paused === 'boolean' ? { do: 'set_automation', project, name, paused: raw.paused } : null;
+    }
+    case 'delete_automation': {
+      const name = text(raw.name, 80);
+      return project && name ? { do: 'delete_automation', project, name } : null;
+    }
+    case 'set_theme':
+      return raw.theme === 'dark' || raw.theme === 'light' ? { do: 'set_theme', theme: raw.theme } : null;
+    case 'open_page': {
+      const page = text(raw.page, 40).toLowerCase();
+      return placeOf(`#${page}`) ? { do: 'open_page', page, search: text(raw.search, 100) || undefined } : null;
+    }
     default:
       return null;
   }
@@ -171,6 +204,8 @@ export function summarizeAction(action: AppAction): string {
       return `Card in ${action.project}: “${action.title}” deleted`;
     case 'add_goal':
       return `Goal in ${action.project}: “${action.title}”`;
+    case 'edit_note':
+      return `Note in ${action.project}: “${action.title}” ${action.text ? 'rewritten' : 'extended'}`;
     default:
       return describeAction(action);
   }
@@ -180,6 +215,7 @@ export function summarizeAction(action: AppAction): string {
 export function actionDetail(action: AppAction): string {
   if (action.do === 'add_note') return action.text;
   if ((action.do === 'add_task' || action.do === 'add_goal') && action.text) return action.text;
+  if (action.do === 'edit_note') return action.text ?? action.add ?? '';
   if (action.do === 'add_automation') return action.prompt;
   return '';
 }
@@ -214,6 +250,24 @@ export function describeAction(action: AppAction): string {
       return `Delete the card “${action.title}” from the Task board of ${action.project}`;
     case 'add_goal':
       return `Add the goal “${action.title}” to ${action.project}`;
+    case 'edit_project': {
+      const changes = [
+        action.name && `call it ${action.name}`,
+        action.branch && `work on the branch ${action.branch}`,
+        action.archived !== undefined && (action.archived ? 'move it to the archive' : 'take it out of the archive'),
+      ].filter(Boolean);
+      return `Project ${action.project}: ${changes.join(', ')}`;
+    }
+    case 'edit_note':
+      return `${action.text ? 'Rewrite' : 'Add to'} the note “${action.title}” of ${action.project}. ${action.text ?? action.add}`;
+    case 'set_automation':
+      return `${action.paused ? 'Pause' : 'Resume'} the automation ${action.name} of ${action.project}`;
+    case 'delete_automation':
+      return `Delete the automation ${action.name} of ${action.project}`;
+    case 'set_theme':
+      return `Use the ${action.theme} theme`;
+    case 'open_page':
+      return `Open ${action.page[0]!.toUpperCase()}${action.page.slice(1)}${action.search ? `, searching “${action.search}”` : ''}`;
     case 'add_automation': {
       const when = action.daily ? `every day at ${action.daily}` : action.every_minutes ? `every ${action.every_minutes} minutes` : 'when you press Run';
       return `Add the automation ${action.name} to ${action.project}, ${when}${action.human_first ? ' (human-first, waits for your confirmation)' : ' (runs through the Orchestrator)'}: ${action.prompt}`;
@@ -223,9 +277,9 @@ export function describeAction(action: AppAction): string {
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A human-first automation and a deleted card wait for the owner's confirmation click; everything else runs directly. */
+/** A human-first automation and what is deleted wait for the owner's confirmation click; everything else runs directly. */
 export function needsConfirmation(action: AppAction): boolean {
-  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task';
+  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task' || action.do === 'delete_automation';
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
@@ -260,6 +314,14 @@ export async function runAction(action: AppAction, projects: Project[], vertical
 
   // Starting the workers belongs to the plan card, which has the orders; here there is nothing to do.
   if (action.do === 'launch') return '';
+  if (action.do === 'set_theme') {
+    requestTheme(action.theme);
+    return '';
+  }
+  if (action.do === 'open_page') {
+    requestPage(placeOf(`#${action.page}`)!, action.search);
+    return '';
+  }
   // A project made by an earlier action of the same answer is not in the list yet.
   const project = find(action.project) ?? (await api.getProjects()).projects.find((item) => same(item.name, action.project));
   if (!project) throw new Error(`There is no project called ${action.project}.`);
@@ -293,6 +355,30 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     if (cards.length > 1) throw new Error(`${cards.length} cards in ${project.name} are called ${action.title}. Use the board.`);
     if (action.do === 'move_task') await api.updateTask(cards[0]!.id, { status: action.status });
     else await api.deleteTask(cards[0]!.id);
+  } else if (action.do === 'edit_project') {
+    if (action.name && !same(action.name, project.name) && find(action.name)) throw new Error(`The project ${action.name} already exists.`);
+    await api.updateProject(project.id, {
+      ...(action.name ? { name: action.name } : {}),
+      ...(action.branch ? { workBranch: action.branch } : {}),
+      ...(action.archived === undefined ? {} : { status: action.archived ? 'archived' : 'active' }),
+    });
+    // An archived project is not the one to go on working in.
+    if (action.archived) return '';
+  } else if (action.do === 'edit_note') {
+    const notes = (await api.getBrainNotes(project.id)).notes.filter((note) => same(note.title, action.title));
+    if (notes.length === 0) throw new Error(`There is no note called ${action.title} in ${project.name}.`);
+    if (notes.length > 1) throw new Error(`${notes.length} notes in ${project.name} are called ${action.title}. Use the Brain.`);
+    const held = notes[0]!;
+    // The same answer opened twice must not add the same words twice.
+    if (action.text || !held.content.includes(action.add!)) {
+      await api.updateBrainNote(project.id, held.id, { content: action.text ?? `${held.content.trimEnd()}\n\n${action.add}` });
+    }
+  } else if (action.do === 'set_automation' || action.do === 'delete_automation') {
+    const routines = (await api.getRoutines()).routines.filter((routine) => routine.projectId === project.id && same(routine.name, action.name));
+    if (routines.length === 0) throw new Error(`There is no automation called ${action.name} in ${project.name}.`);
+    if (routines.length > 1) throw new Error(`${routines.length} automations in ${project.name} are called ${action.name}. Use the Automations page.`);
+    if (action.do === 'set_automation') await api.updateRoutine(routines[0]!.id, { paused: action.paused });
+    else await api.deleteRoutine(routines[0]!.id);
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;

@@ -42,7 +42,7 @@ export interface MissionRuntimeBridge {
   /** Phase, failed attempts and last error of the live stream; absent until the stream client reports them. */
   realtime?: { phase?: string; attempt?: number; lastError?: string } | null;
   storageStats: {
-    storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+    storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
     llm: { geminiConfigured: boolean; configuredModelRoutes: number };
     vaultKeyMode?: 'persistent' | 'ephemeral';

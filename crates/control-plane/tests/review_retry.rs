@@ -25,6 +25,7 @@ case "$*" in
   *) echo OK;;
   esac;;
 *'done bad.txt'*) echo wrong > bad.txt;;
+*'done taught.txt'*) case "$*" in *'RULE-FORTY-TWO'*) echo done > taught.txt;; esac;;
 *'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
@@ -73,6 +74,10 @@ impl Kepler {
 
     /// Runs one order to its end and gives back what the thread of the run says.
     async fn run(&self, project: Uuid, file: &str) -> Vec<Value> {
+        self.run_text(project, &order(file)).await
+    }
+
+    async fn run_text(&self, project: Uuid, text: &str) -> Vec<Value> {
         let run = self
             .state
             .swarm
@@ -80,7 +85,7 @@ impl Kepler {
             .await
             .expect("run");
         // As the lead of a project starts it: accepted work is saved and pushed.
-        let order = validate_order(&order(file)).expect("order");
+        let order = validate_order(text).expect("order");
         dispatch_for_lead(&self.state, run.id, vec![order], None)
             .await
             .expect("dispatch");
@@ -228,6 +233,29 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     assert_eq!(status, "failed", "the run still says that an order failed");
     let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
     assert_eq!(files, "notes.txt", "the accepted work, and only that");
+
+    // The worker reads the skill its order names: without it, this one writes nothing.
+    let skill = "---\nname: Bottle Rules\ndescription: How a bottle is filled\nversion: 1.0.0\ncompatible_clis: [*]\n---\n\n# Bottle Rules\n\nRULE-FORTY-TWO: a bottle is filled up to the mark, never above it.\n";
+    let skill = json!({ "markdown": skill, "author": "a", "license": "MIT" });
+    let skill = kepler.post("/api/v1/skills/import", skill).await;
+    let (id, slug) = (skill["id"].as_str(), skill["slug"].as_str());
+    sqlx::query(
+        "UPDATE skills_registry SET review_status = 'reviewed', enabled = TRUE WHERE id = $1::uuid",
+    )
+    .bind(id.expect("id"))
+    .execute(&kepler.state.db)
+    .await
+    .expect("reviewed");
+    let text = order("taught.txt").replace(
+        "1. Write",
+        &format!("1. Follow the skill `{}`.\n2. Write", slug.expect("slug")),
+    );
+    kepler.run_text(project, &text).await;
+    let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
+    assert_eq!(
+        files, "notes.txt\ntaught.txt",
+        "written with the skill in hand"
+    );
     let pushed = git(&origin, &["rev-parse", "dev"]);
 
     // An order that names Rust is refused before it starts; one that names a folder shows it at the end.

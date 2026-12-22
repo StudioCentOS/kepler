@@ -81,6 +81,8 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
 
   const change = (setter: (value: string) => void) => (event: ChangeEvent<HTMLInputElement>) => setter(event.target.value);
 
+  const formFields: ReactNode[] = [];
+  /** The first field of the form takes the keyboard. */
   const field = (
     id: string,
     label: string,
@@ -101,6 +103,7 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         minLength: options.minLength,
         autoComplete: options.autoComplete,
         placeholder: options.placeholder,
+        autoFocus: formFields.length === 0,
         onChange: change(onChange),
       }),
     );
@@ -260,7 +263,6 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
     }
   }
 
-  const formFields: ReactNode[] = [];
   if (mode === 'owner') {
     formFields.push(field('owner-email', 'Work email', email, setEmail, { type: 'email', autoComplete: 'email' }));
     formFields.push(field('owner-name', 'Your name', name, setName, { autoComplete: 'name' }));

@@ -1,50 +1,50 @@
 #!/usr/bin/env node
-// Live proof of the AppImage: opens the artifact on a real display, types into the composer the way a
-// person would, and reads the turn the app saved.
+// Live proof of the AppImage against a control plane: opens the artifact on a display of its own, signs in
+// with the keyboard the way a person does, closes the app, opens it again and checks that it is still
+// signed in.
 //
 // Why not the DevTools Protocol: a packaged build refuses to start with `--remote-debugging-port`
-// (guard.ts), because the console would reach the bridge as a signed-in user. So the proof uses what
-// a person uses, mouse and keyboard on the display, and checks the app's database. The display is an
-// Xvnc on 600-899, never :0.
+// (guard.ts), because the console would reach the bridge as a signed-in user. So the proof types on the
+// display and reads what the app asks of the server, through a proxy that it puts in between. The app gets
+// its own home, session bus and keyring, so it never sees the ones of who runs it. The display is an Xvnc
+// on 600-799, never :0.
 //
-//   GEMINI_API_KEY=... ./scripts/prove-appimage.mjs Kepler.AppImage
+//   ./scripts/prove-appimage.mjs Kepler.AppImage http://127.0.0.1:18080
 //
-// Exits 0 only if the database shows a non-empty assistant turn after ours. "Not Found", no provider,
-// a blank screen or a timeout are failures: a script that cannot tell these apart would call a broken
-// artifact a success.
+// The control plane must let people sign up (KEPLER_ALLOW_SIGNUP=true): each run makes one account, so use
+// an instance made for tests. It needs Xvnc, ImageMagick, dbus-run-session and gnome-keyring-daemon.
+// Exits 0 only when the app signed in, kept the session in the keyring and used it after the restart.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-const image = process.argv[2];
-if (!image || !existsSync(image)) {
-  console.error('Usage: prove-appimage.mjs <AppImage> [turn text]');
-  process.exit(2);
-}
-if (!process.env.GEMINI_API_KEY?.trim()) {
-  console.error('GEMINI_API_KEY is missing: pass it through the environment, not a file.');
+const [image, server] = [process.argv[2], process.argv[3]];
+if (!image || !existsSync(image) || !server?.startsWith('http://')) {
+  console.error('Usage: prove-appimage.mjs <AppImage> http://<control plane>');
   process.exit(2);
 }
 
-const prompt = process.argv[3] || 'Answer in one sentence: what is 17 times 3?';
 const display = `:${600 + Math.floor(Math.random() * 200)}`;
 const rfbPort = 5900 + Math.floor(Math.random() * 99);
-const profile = mkdtempSync(join(tmpdir(), 'kepler-proof-'));
-const stateFile = join(profile, 'command-center.json');
-const database = join(profile, 'command-center.sqlite');
-const screenshots = process.env.KEPLER_PROOF_SHOTS || profile;
+const home = mkdtempSync(join(tmpdir(), 'kepler-proof-'));
+const kept = join(home, 'config', 'KEPLER', 'session.bin.json');
+const screenshots = process.env.KEPLER_PROOF_SHOTS || mkdtempSync(join(tmpdir(), 'kepler-proof-shots-'));
+const account = { email: `proof-${randomBytes(6).toString('hex')}@example.test`, password: randomBytes(12).toString('hex') };
 
 const children = [];
 const log = [];
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function launch(command, args, extraEnv = {}) {
-  const child = spawn(command, args, { env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+function launch(command, args, env) {
+  // A group of its own: the AppImage, the bus and the keyring all end together.
+  const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   const keep = (chunk) => {
     log.push(chunk.toString());
-    if (log.length > 800) log.shift();
+    if (log.length > 200) log.shift();
   };
   child.stdout.on('data', keep);
   child.stderr.on('data', keep);
@@ -52,101 +52,63 @@ function launch(command, args, extraEnv = {}) {
   return child;
 }
 
-function cleanup() {
-  for (const child of children.reverse()) {
-    try {
-      child.kill('SIGTERM');
-    } catch {
-      // already exited
-    }
+function end(child, signal = 'SIGTERM') {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // already exited
   }
 }
-process.on('exit', cleanup);
-process.on('SIGINT', () => {
-  cleanup();
-  process.exit(130);
+process.on('exit', () => {
+  for (const child of children.reverse()) end(child, 'SIGKILL');
+  rmSync(home, { recursive: true, force: true });
 });
+process.on('SIGINT', () => process.exit(130));
 
 const magickBinary = existsSync('/usr/bin/magick') ? 'magick' : 'convert';
-const magick = (args) => execFileSync(magickBinary, args, { maxBuffer: 64 * 1024 * 1024 });
-const magickText = (args) => execFileSync(magickBinary, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 
 function shot(name) {
-  try {
-    const file = join(screenshots, name);
-    execFileSync(magickBinary, ['import', '-display', display, '-window', 'root', file], { stdio: 'ignore' });
-    return file;
-  } catch {
-    return undefined;
-  }
+  const file = join(screenshots, name);
+  const args = ['-display', display, '-window', 'root', file];
+  execFileSync(magickBinary === 'magick' ? 'magick' : 'import', magickBinary === 'magick' ? ['import', ...args] : args, { stdio: 'ignore' });
+  return file;
 }
 
-/** Mean pixel: a white or black screen is not a window. */
-function looksPainted(file) {
-  if (!file || !existsSync(file)) return false;
-  try {
-    const value = Number(magickText([file, '-format', '%[fx:mean]', 'info:']).trim());
-    return Number.isFinite(value) && value > 0.01;
-  } catch {
-    return false;
-  }
-}
-
-/** The window rectangle: the pixels that are not the black of the background. */
-function windowBox(file) {
-  const [width, height] = magickText([file, '-format', '%w %h', 'info:']).trim().split(/\s+/).map(Number);
-  const pixels = magick([file, '-colorspace', 'gray', '-depth', '8', 'gray:-']);
-  if (pixels.length < width * height) throw new Error('screenshot shorter than expected');
-  let minX = width;
-  let minY = height;
-  let maxX = -1;
-  let maxY = -1;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (pixels[y * width + x] > 16) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  if (maxX < 0) throw new Error('screenshot is entirely black');
-  return { width: maxX - minX + 1, height: maxY - minY + 1, x: minX, y: minY };
-}
-
-function turns() {
-  if (!existsSync(database)) return [];
-  try {
-    const out = execFileSync(
-      'sqlite3',
-      ['-noheader', '-separator', '\u241f', database, 'select role, content from brain_stream_turns order by created_at asc'],
-      { encoding: 'utf8' },
-    );
-    return out
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [role, ...rest] = line.split('\u241f');
-        return { role, content: rest.join('\u241f') };
-      });
-  } catch {
-    return [];
-  }
-}
+/** How much the picture varies: a white, black or plain screen is not a window. */
+const detail = (file) =>
+  Number(execFileSync(magickBinary, [file, '-colorspace', 'gray', '-format', '%[fx:standard_deviation]', 'info:'], { encoding: 'utf8' }));
 
 async function waitFor(check, timeoutMs, what) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    // No catch: a check that reports "the app answered with an error" must stop the proof at once, not be
-    // retried for three minutes.
     const value = await check();
     if (value) return value;
-    await sleep(500);
+    await sleep(300);
   }
-  const tail = log.join('').split('\n').filter(Boolean).slice(-12).join('\n');
-  throw new Error(`Timeout (${what}). Last lines:\n${tail}`);
+  throw new Error(`timeout: ${what}. Last lines:\n${log.join('').split('\n').filter(Boolean).slice(-12).join('\n')}`);
 }
+
+/** Passes every request on and keeps method, path and answer, never a header or a body. */
+const seen = [];
+function proxy() {
+  const target = new URL(server);
+  const listener = createServer((incoming, outgoing) => {
+    const signed = Boolean(incoming.headers.authorization);
+    const onward = request(
+      { host: target.hostname, port: target.port || 80, method: incoming.method, path: incoming.url, headers: { ...incoming.headers, host: target.host } },
+      (answer) => {
+        seen.push({ call: `${incoming.method} ${incoming.url.split('?')[0]}`, status: answer.statusCode, signed });
+        outgoing.writeHead(answer.statusCode, answer.headers);
+        answer.pipe(outgoing);
+      },
+    );
+    onward.on('error', () => outgoing.destroy());
+    outgoing.on('close', () => onward.destroy());
+    incoming.pipe(onward);
+  });
+  return new Promise((done) => listener.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${listener.address().port}`)));
+}
+const asked = (call) => seen.find((entry) => entry.call === call && entry.status === 200);
 
 /** A minimal RFB client: mouse and keyboard on the display, without xdotool. */
 async function openRfb(port) {
@@ -218,88 +180,81 @@ async function openRfb(port) {
   return {
     click,
     type,
-    send: async () => {
-      await key(0xffe3, true); // Control_L
-      await key(0xff0d, true); // Return
-      await key(0xff0d, false);
-      await key(0xffe3, false);
+    press: async (code) => {
+      await key(code, true);
+      await key(code, false);
     },
     close: () => socket.end(),
   };
 }
 
 const main = async () => {
-  console.log(`display ${display}, profile ${profile}`);
-  launch('Xvnc', [display, '-geometry', '1600x1000', '-depth', '24', '-SecurityTypes', 'None', '-rfbport', String(rfbPort), '-localhost'], {
-    WAYLAND_DISPLAY: '',
+  const made = await fetch(new URL('/api/v1/auth/register', server), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(account),
   });
-  await sleep(2500);
+  if (!made.ok) throw new Error(`the control plane did not make the account: ${made.status}`);
 
-  launch(
-    image,
-    ['--no-sandbox', '--disable-gpu', '--mute-audio', '--ozone-platform=x11', `--user-data-dir=${profile}`],
-    { DISPLAY: display, WAYLAND_DISPLAY: '', AUTCIR_STATE_FILE: stateFile, ELECTRON_ENABLE_LOGGING: '1' },
-  );
+  const { WAYLAND_DISPLAY: _wayland, DBUS_SESSION_BUS_ADDRESS: _bus, KEPLER_DESKTOP_CREDENTIAL: _credential, ...rest } = process.env;
+  const env = { ...rest, HOME: home, DISPLAY: display, KEPLER_CONTROL_PLANE_URL: await proxy(), APPIMAGE_EXTRACT_AND_RUN: '1' };
+  for (const [name, folder] of [['XDG_CONFIG_HOME', 'config'], ['XDG_DATA_HOME', 'share'], ['XDG_CACHE_HOME', 'cache']]) {
+    env[name] = join(home, folder);
+    mkdirSync(env[name], { mode: 0o700 });
+  }
+  launch('Xvnc', [display, '-geometry', '1440x900', '-depth', '24', '-SecurityTypes', 'None', '-rfbport', String(rfbPort), '-localhost'], env);
+  await sleep(1500);
+  const open = () =>
+    launch('dbus-run-session', ['--', 'sh', '-c',
+      'printf proof | gnome-keyring-daemon --unlock --components=secrets >/dev/null; exec "$0" --no-sandbox --disable-gpu --mute-audio --ozone-platform=x11',
+      resolve(image)], env);
 
-  // The window is alive once the app has opened its database and the screen is not empty.
-  await waitFor(() => existsSync(database), 90_000, 'the app did not open its database');
-  await sleep(3000);
-  const before = shot('1-start.png');
-  if (!looksPainted(before)) throw new Error('the window is black or white: the app drew nothing');
-  console.log('window drawn:', before);
+  const first = open();
+  await waitFor(() => seen.length > 0, 60_000, 'the app never asked the control plane for anything');
+  await waitFor(() => detail(shot('1-sign-in.png')) > 0.02, 20_000, 'the window is empty');
+  await sleep(1500);
+  shot('1-sign-in.png');
 
   const rfb = await openRfb(rfbPort);
-  // The composer sits in the middle of the conversation column, below the thread. The point is computed
-  // on the real window rectangle, which changes with the screen and the app zoom.
-  const box = windowBox(before);
-  const spot = { x: box.x + Math.round(box.width * 0.4), y: box.y + Math.round(box.height * 0.52) };
-  console.log(`window ${box.width}x${box.height}+${box.x}+${box.y}, clicking ${spot.x},${spot.y}`);
-  await rfb.click(spot.x, spot.y);
-  await sleep(300);
-  await rfb.type(prompt);
-  await sleep(400);
-  const typed = shot('2-typed.png');
-  if (!looksPainted(typed)) throw new Error('the window disappeared after typing');
-  // If the text never reached the composer the screen is unchanged: stop here instead of waiting three
-  // minutes for an answer that will not come.
-  const difference = Number(
-    magickText([before, typed, '-compose', 'difference', '-composite', '-colorspace', 'gray', '-format', '%[fx:mean]', 'info:']).trim(),
-  );
-  console.log(`difference between the screen before and after typing: ${difference}`);
-  if (Number.isFinite(difference) && difference < 0.0005) {
-    throw new Error('the text did not reach the composer: the click missed');
-  }
-  await rfb.send();
-  console.log('turn sent, waiting for the answer in the database');
-
-  const answer = await waitFor(() => {
-    const all = turns();
-    const user = all.findIndex((turn) => turn.role === 'user' && turn.content.includes(prompt.slice(0, 20)));
-    if (user < 0) return null;
-    const reply = all.slice(user + 1).find((turn) => turn.role === 'assistant');
-    if (!reply) return null;
-    const text = reply.content.trim();
-    if (/^Not Found$/i.test(text) || /No live LLM provider/i.test(text)) {
-      throw new Error(`the app answered with an error instead of a model: ${text}`);
-    }
-    return text.length > 2 ? text : null;
-  }, 180_000, 'no model answer within 180 s');
-
-  const after = shot('3-answer.png');
-  console.log('\n--- answer read from the app database ---');
-  console.log(answer.slice(0, 600));
-  console.log('--- end ---');
-  console.log('screenshot with the answer:', after || 'not saved');
+  // The first field has the focus: the pointer only has to be over the window, which has no manager.
+  await rfb.type(account.email);
+  await rfb.press(0xff09); // Tab
+  await rfb.type(account.password);
+  await rfb.press(0xff0d); // Return
+  await waitFor(() => asked('POST /api/v1/auth/login'), 15_000, 'the sign-in did not reach the control plane');
+  await waitFor(() => existsSync(kept), 10_000, 'the session was not kept in the keyring');
+  if ((statSync(kept).mode & 0o077) !== 0) throw new Error('others can read the kept session');
+  if (Object.keys(JSON.parse(readFileSync(kept, 'utf8'))).join() !== 'v,origin,blob') throw new Error('the kept session has another shape');
+  await sleep(2000);
+  shot('2-signed-in.png');
+  console.log('signed in, session kept in the keyring');
   rfb.close();
+
+  end(first);
+  await waitFor(() => first.exitCode !== null || first.signalCode !== null, 15_000, 'the app did not close');
+  await sleep(1000);
+  seen.length = 0;
+  open();
+  await waitFor(() => seen.some((entry) => entry.signed && entry.status === 200), 60_000, 'the app did not come back signed in');
+  await sleep(4000);
+  shot('3-after-restart.png');
+  const refused = seen.filter((entry) => entry.status === 401 || entry.call === 'POST /api/v1/auth/login');
+  if (refused.length > 0) throw new Error(`the app came back signed out: ${refused[0].call} ${refused[0].status}`);
+  console.log(`opened again, still signed in: ${seen.filter((entry) => entry.signed).length} requests with the kept session`);
+  console.log(`screenshots: ${screenshots}`);
   console.log('PROOF PASSED');
 };
 
 main().then(
   () => process.exit(0),
   (error) => {
-    const fail = shot('9-failure.png');
     console.error('PROOF FAILED:', error.message);
-    if (fail) console.error('screenshot at the failure:', fail);
+    for (const entry of seen.slice(-12)) console.error(`  ${entry.status} ${entry.call}`);
+    try {
+      console.error('screenshot at the failure:', shot('9-failure.png'));
+    } catch {
+      // the display never opened
+    }
     process.exit(1);
   },
 );

@@ -1,3 +1,4 @@
+import { takeMarketSearch } from '../appRequests';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowLeft,
@@ -126,8 +127,8 @@ export function CustomizationsView({
   onRefresh,
   onToast,
 }: CustomizationsViewProps): ReactElement {
-  const [scope, setScope] = useState<MainScope>('installed');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(takeMarketSearch);
+  const [scope, setScope] = useState<MainScope>(search ? 'marketplace' : 'installed');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 

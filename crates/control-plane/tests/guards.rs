@@ -6523,20 +6523,20 @@ async fn store_roles_and_the_mcp_command_gate() {
         .post(
             "/api/v1/store/mcp",
             &member,
-            json!({ "curatedSlug": "github-mcp" }),
+            json!({ "curatedSlug": "sequential-thinking-mcp" }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{curated}");
-    assert_eq!(text(&curated["server"]["slug"]), "github-mcp");
+    assert_eq!(text(&curated["server"]["slug"]), "sequential-thinking-mcp");
     assert_eq!(text(&curated["server"]["source"]), "curated");
-    let github_id = text(&curated["server"]["id"]);
+    let curated_id = text(&curated["server"]["id"]);
 
     // Re-installing the same slug reports alreadyInstalled without a 201.
     let (status, again) = server
         .post(
             "/api/v1/store/mcp",
             &member,
-            json!({ "curatedSlug": "github-mcp" }),
+            json!({ "curatedSlug": "sequential-thinking-mcp" }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{again}");
@@ -6572,16 +6572,16 @@ async fn store_roles_and_the_mcp_command_gate() {
     let (status, patched) = server
         .call(
             Method::PATCH,
-            &format!("/api/v1/store/mcp/{github_id}"),
+            &format!("/api/v1/store/mcp/{curated_id}"),
             Some(&member.token),
-            json!({ "command": "npx -y @modelcontextprotocol/server-github" }),
+            json!({ "command": "npx -y @modelcontextprotocol/server-sequential-thinking" }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
     let (status, denied_patch) = server
         .call(
             Method::PATCH,
-            &format!("/api/v1/store/mcp/{github_id}"),
+            &format!("/api/v1/store/mcp/{curated_id}"),
             Some(&member.token),
             json!({ "command": "npx -y something-else" }),
         )
@@ -8372,6 +8372,32 @@ async fn governor_skills_capabilities_and_model_roles() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
     assert_eq!(text(&value["error"]), "Skill not found.", "{value}");
 
+    // A skill of the registry is on the same list, and is paused and approved from there.
+    for (decision, trust) in [("quarantine", "quarantined"), ("approve", "approved")] {
+        let (status, value) = server
+            .post(
+                "/api/v1/governor/skills/test-driven-development/review",
+                &owner,
+                json!({ "decision": decision }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        let (_, summary) = server
+            .call(
+                Method::GET,
+                "/api/v1/governor/summary",
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        let skills = summary["skills"].as_array().expect("skills");
+        let skill = skills
+            .iter()
+            .find(|skill| skill["slug"] == "test-driven-development")
+            .expect("the skill of the registry");
+        assert_eq!(skill["trustStatus"], trust, "{skill}");
+    }
+
     let (status, value) = server
         .post(
             "/api/v1/governor/skills/safe-helper/review",
@@ -8979,7 +9005,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     let owner = server.register().await;
 
     // Offline search: an unknown source coerces to `all`, the curated
-    // catalog (37 plugins + 21 MCP servers + 10 skills) answers, and no
+    // catalog (37 plugins + 20 MCP servers + 10 skills) answers, and no
     // live registry is claimed reachable.
     let (status, body) = server
         .call(
@@ -8993,7 +9019,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&body["source"]), "all");
     assert_eq!(body["liveRegistryReachable"], false);
     let items = body["items"].as_array().expect("items array");
-    assert_eq!(items.len(), 68, "curated catalog size: {body}");
+    assert_eq!(items.len(), 67, "curated catalog size: {body}");
     let skill = items
         .iter()
         .find(|item| item["slug"] == "anthropic-mcp-builder")
@@ -12645,7 +12671,7 @@ async fn repo_study_browser_inspect_and_run_stop() {
     assert!(
         inspection["issues"].as_array().is_some_and(|items| items
             .iter()
-            .any(|issue| issue["message"] == "1 of 1 image(s) missing alt text.")),
+            .any(|issue| issue["message"] == "1 of 1 pictures have no text for who cannot see them.")),
         "{inspected}"
     );
     assert!(
@@ -14606,7 +14632,7 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
         "{listed}"
     );
 
-    let mailbox = std::env::temp_dir()
+    let mailbox = kepler_control_plane::visual_workflows::mission::mailbox_base()
         .join("kepler-mission-grants")
         .join(org8)
         .join(&grant_id);

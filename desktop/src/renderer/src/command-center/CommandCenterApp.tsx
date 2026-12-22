@@ -51,7 +51,9 @@ import type { CustomizationsSubView } from './views/CustomizationsView';
 import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
-import { useTabState } from './tabMemory';
+import { useThemeRequests } from './appRequests';
+import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
+import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
 import { CloudView } from './views/CloudView';
 import {
@@ -119,7 +121,17 @@ function isStudioView(
   );
 }
 
+/** Before the first render: a page named in the address wins over the one this tab remembers. */
+function openedPlace(): Place | null {
+  const place = placeOf(window.location.hash);
+  if (!place) return null;
+  remember('board', place === 'board');
+  remember('view', place === 'board' ? 'mission_control' : place === 'inbox' ? 'automations' : place);
+  return place;
+}
+
 export function CommandCenterApp(): ReactElement {
+  const [firstPlace] = useState(openedPlace);
   const [themeId, setThemeId] = useState<AutCirThemeId>(() => {
     try {
       const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -136,7 +148,7 @@ export function CommandCenterApp(): ReactElement {
   const [org, setOrg] = useState<Organization | null>(null);
 
   const [activeView, updateActiveView] = useTabState<NavView>('view', 'mission_control', isNavView);
-  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('routines');
+  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>(firstPlace === 'inbox' ? 'approvals' : 'routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
@@ -150,7 +162,7 @@ export function CommandCenterApp(): ReactElement {
 
   const initialEntry: NavHistoryEntry = {
     view: activeView,
-    automationsTab: 'routines',
+    automationsTab,
     customSubView: 'main',
     agentsTab: 'team',
     settingsTab: 'appearance',
@@ -386,6 +398,19 @@ export function CommandCenterApp(): ReactElement {
     projectId?: string;
     repositoryId?: string;
   } | null>(null);
+  const openPlace = useCallback(
+    (place: Place) => {
+      if (place !== 'board') navigateTo(place);
+      else setPaletteCommand((last) => ({ seq: (last?.seq ?? 0) + 1, action: 'open_task_board' }));
+    },
+    [navigateTo],
+  );
+  useAddress(openPlace);
+  const inboxOpen = automationsTab === 'approvals';
+  useEffect(() => {
+    // The chat and the board share a view: the view itself says which of the two is open.
+    if (activeView !== 'mission_control') showAddress(hashOf(activeView, inboxOpen));
+  }, [activeView, inboxOpen]);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Domain state fetched strictly from /api/v1/*
@@ -426,6 +451,8 @@ export function CommandCenterApp(): ReactElement {
     },
     [showToast],
   );
+
+  useThemeRequests(handleSelectTheme);
 
   useEffect(() => {
     if (!toastMsg) return;

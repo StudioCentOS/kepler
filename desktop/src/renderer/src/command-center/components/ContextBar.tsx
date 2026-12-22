@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { agentMenu, defaultMember, projectMenu, teamMenu, type ContextActions, type ContextTarget, type ContextTeams } from '../contextMenu';
+import { AgentFace } from './AgentFace';
 import { CascadeMenu } from './CascadeMenu';
 
 export interface ContextBarProps {
@@ -75,7 +76,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
   const crumbs: Array<{ id: Crumb; kind: string; value: string; dot: string }> = [
     { id: 'project', kind: 'Project', value: project.name, dot: 'project' },
     { id: 'team', kind: 'Team', value: team === undefined ? '…' : team?.length ? `${team.length} agents` : 'Not set up', dot: 'team' },
-    { id: 'agent', kind: 'Agent', value: agent?.name ?? 'None', dot: 'agent' },
+    { id: 'agent', kind: 'Agent', value: agent?.name ?? (team === undefined ? '…' : 'None'), dot: 'agent' },
   ];
 
   return (
@@ -84,13 +85,17 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
         <button
           key={crumb.id}
           type="button"
-          className="kp-context-crumb"
+          className={`kp-context-crumb is-${crumb.id}`}
           aria-haspopup="menu"
           aria-expanded={open?.crumb === crumb.id}
           title={`${crumb.kind}: ${crumb.value}`}
           onClick={(event) => toggle(crumb.id, event.currentTarget)}
         >
-          <span className={`kp-cascade-dot is-${crumb.dot}`} style={crumb.id === 'project' ? { background: projectColor(projects, project.id) } : undefined} aria-hidden="true" />
+          {crumb.id === 'agent' && agent ? (
+            <AgentFace id={agent.agentId} name={agent.name} size={18} paused />
+          ) : (
+            <span className={`kp-cascade-dot is-${crumb.dot}`} style={crumb.id === 'project' ? { background: projectColor(projects, project.id) } : undefined} aria-hidden="true" />
+          )}
           <span className="kp-context-kind">{crumb.kind}</span>
           <span className="kp-context-value">{crumb.value}</span>
           <ChevronDown size={12} aria-hidden="true" />

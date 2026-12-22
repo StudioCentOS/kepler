@@ -484,7 +484,7 @@ fn parse_html_for_audit(
         issues.push(BrowserIssue {
             severity: "error".to_string(),
             message: format!(
-                "HTTP status {status_code} ({})",
+                "The page answered {status_code} ({}).",
                 if status_text.is_empty() {
                     "error"
                 } else {
@@ -496,26 +496,28 @@ fn parse_html_for_audit(
     if title.is_empty() {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
-            message: "Missing <title> tag in HTML document.".to_string(),
+            message: "The page has no title.".to_string(),
         });
     }
     if meta_description.is_empty() {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
-            message: "Missing <meta name=\"description\"> tag for SEO snippet.".to_string(),
+            message: "The page has no description for search results.".to_string(),
         });
     }
     if missing_alt > 0 {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
-            message: format!("{missing_alt} of {total_images} image(s) missing alt text."),
+            message: format!(
+                "{missing_alt} of {total_images} pictures have no text for who cannot see them."
+            ),
         });
     }
     if !placeholder_suspects.is_empty() {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
             message: format!(
-                "Detected {} possible placeholder image(s): {}",
+                "{} pictures look like placeholders: {}",
                 placeholder_suspects.len(),
                 placeholder_suspects
                     .iter()
@@ -529,22 +531,19 @@ fn parse_html_for_audit(
     if contains_placeholder(&visible_text_preview) {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
-            message: "Visible body copy contains placeholder wording (e.g. lorem/placeholder/illustrazione).".to_string(),
+            message: "The page still has placeholder text.".to_string(),
         });
     }
     if robots_allows_all == Some(false) {
         issues.push(BrowserIssue {
             severity: "warn".to_string(),
-            message: "/robots.txt contains Disallow: / blocking crawlers.".to_string(),
+            message: "robots.txt keeps search engines out of the whole site.".to_string(),
         });
     }
     if iframe_blocked {
         issues.push(BrowserIssue {
             severity: "info".to_string(),
-            message: format!(
-                "Site restricts iframe embedding ({}). Live DOM Snapshot & Chrome DevTools MCP bridge are active.",
-                frame_policy_header.clone().unwrap_or_default()
-            ),
+            message: "This site does not open inside another app.".to_string(),
         });
     }
 

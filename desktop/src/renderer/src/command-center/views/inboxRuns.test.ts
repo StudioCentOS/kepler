@@ -7,7 +7,7 @@ import { AutomationsView, type AutomationsViewProps } from './AutomationsView';
 it('keeps past runs folded under what needs an answer, two lines each', () => {
   const props = {
     activeTab: 'approvals', inboxTab: 'queue', projects: [], repositories: [], missions: [], approvals: [], incidents: [], notifications: [],
-    libraryHost: null, propertiesHost: null, currentUser: { id: 'u', role: 'owner' },
+    currentUser: { id: 'u', role: 'owner' },
     runtime: { workflows: [], signals: [], mandates: [], daemonState: 'online' },
     runs: [{ id: 'r1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', summary: 'A long goal' }],
     active: true,

@@ -112,3 +112,21 @@ test('moving, deleting and stopping are read, and a delete waits for the owner',
 test('hides a launch written without its JSON', () => {
   expect(splitActions('I start it.\nACTION: launch').body).toBe('I start it.');
 });
+
+test('a project, a note and an automation are changed by name, and only what was asked', () => {
+  expect(readAction('{"do":"edit_project","project":"shop","name":"Shop two"}')).toEqual({ do: 'edit_project', project: 'shop', name: 'Shop two', branch: undefined, archived: undefined });
+  expect(readAction('{"do":"edit_project","project":"shop"}')).toBeNull();
+  expect(readAction('{"do":"edit_note","project":"shop","title":"Tone"}')).toBeNull();
+  expect(readAction('{"do":"set_automation","project":"shop","name":"Sweep","paused":"yes"}')).toBeNull();
+  const archive = readAction('{"do":"edit_project","project":"shop","archived":true}')!;
+  expect(describeAction(archive)).toBe('Project shop: move it to the archive');
+  expect(needsConfirmation(archive)).toBe(false);
+  expect(needsConfirmation(readAction('{"do":"delete_automation","project":"shop","name":"Sweep"}')!)).toBe(true);
+});
+
+test('only a page and a theme that exist are opened', () => {
+  expect(readAction('{"do":"open_page","page":"Cloud"}')).toMatchObject({ do: 'open_page', page: 'cloud' });
+  expect(readAction('{"do":"open_page","page":"https://example.test"}')).toBeNull();
+  expect(readAction('{"do":"set_theme","theme":"blue"}')).toBeNull();
+  expect(describeAction(readAction('{"do":"open_page","page":"market","search":"review"}')!)).toBe('Open Market, searching “review”');
+});

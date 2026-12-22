@@ -1,3 +1,4 @@
+import { DeleteItem } from './ConversationMenu';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { isLeftNavActive } from '../leftNavActive';
 import { splitProjectGroups } from '../projectGroupSplit';
@@ -104,12 +105,10 @@ export interface KeplerLeftSidebarProps {
   busy: boolean;
   canGovern: boolean;
   canManage: boolean;
-  workflowsOpened: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
   onGoBack?: () => void;
   onGoForward?: () => void;
-  setWorkflowLibraryHost: (el: HTMLDivElement | null) => void;
   onCollapse: () => void;
   onExpand?: () => void;
   onSelectProject: (projectId: string | null) => void;
@@ -133,7 +132,6 @@ export interface KeplerLeftSidebarProps {
   onSpawnSquad?: () => void;
   onOpenAgentStudio: (mode: AgentStudioMode) => void;
   onOpenWorkspaceOnboarding?: () => void;
-  onOpenSettingsDialog?: (tab?: SettingsHubTab) => void;
   pinnedSessionIds?: Set<string>;
   onRenameConversation?: (sessionId: string, newTitle: string) => Promise<void>;
   onPinConversation?: (sessionId: string, pinned: boolean) => Promise<void>;
@@ -168,12 +166,10 @@ export function KeplerLeftSidebar({
   activePlanId,
   activeStreamSessionId,
   selectedSessionId,
-  workflowsOpened,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
   onGoForward,
-  setWorkflowLibraryHost,
   onCollapse,
   onExpand,
   onSelectProject,
@@ -191,7 +187,6 @@ export function KeplerLeftSidebar({
   onArchiveProject,
   onDeleteProject,
   onOpenWorkspaceOnboarding,
-  onOpenSettingsDialog,
   pinnedSessionIds,
   onRenameConversation,
   onPinConversation,
@@ -292,11 +287,7 @@ export function KeplerLeftSidebar({
   }, [openMenuId]);
 
   function openSettings(tab?: SettingsHubTab): void {
-    if (onOpenSettingsDialog) {
-      onOpenSettingsDialog(tab);
-    } else {
-      onNavigateView('settings', tab);
-    }
+    onNavigateView('settings', tab);
   }
 
   function renderConversationRow(item: WorkspaceMissionItem, prefix = 'conv'): ReactElement {
@@ -435,18 +426,12 @@ export function KeplerLeftSidebar({
                   </button>
                 )}
                 {onDeleteConversation && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="danger"
-                    onClick={() => {
+                  <DeleteItem
+                    onDelete={() => {
                       setOpenMenuId(null);
                       void onDeleteConversation(item.id);
                     }}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete</span>
-                  </button>
+                  />
                 )}
               </div>
             )}
@@ -870,17 +855,8 @@ export function KeplerLeftSidebar({
         </div>
       </div>
 
-      {/* Workflow node library portal */}
-      {workflowsOpened && (
-        <div
-          className="ag-sidebar-scroll kepler-node-dock"
-          hidden={centerMode !== 'workflows' && centerMode !== 'automations'}
-          ref={setWorkflowLibraryHost}
-        />
-      )}
-
       {/* 2. Calm Antigravity Navigation */}
-      <div className="kp-ag-left-scroll" hidden={centerMode === 'workflows'}>
+      <div className="kp-ag-left-scroll">
         {showSearch && (
           <div className="kp-ag-filter-wrap">
             <input
@@ -1016,7 +992,7 @@ export function KeplerLeftSidebar({
       </div>
 
       {/* Bottom: the places you go now and then, then Settings. */}
-      <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
+      <div className="kp-ag-bottom-stack kp-ag-single-footer">
         {/* Nobody at work and nobody in line: the row would say nothing. */}
         {agentPlaces && agentPlaces.busy + agentPlaces.waiting.length > 0 && <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />}
         <button

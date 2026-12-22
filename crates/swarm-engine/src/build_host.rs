@@ -43,8 +43,9 @@ exit "$code""#;
 /// no configuration or toolchain of the project is read. Then the check runs in `bwrap` with no network, and
 /// it sees the system libraries, the Rust tools and its own folder, nothing else. Without `bwrap` it fails.
 ///
-/// A lock keeps two checks out of one folder, and the time limit is here: closing ssh would leave the
-/// compiler running. `tar -m` dates the files now, so cargo reads every one again.
+/// A lock keeps two checks out of one folder, and the time limit is here: closing ssh leaves the compiler
+/// running. A worker that is stopped closes it, so the script looks at its parent, which is the connection:
+/// when that is gone it ends the check, or the next one would wait for the lock until the limit. `tar -m` dates the files now, so cargo reads every one again.
 const FAR: &str = r#"set -eu
 if [ "$(id -un)" != "$4" ] || [ "$(id -u)" = 0 ]; then
   echo "The build machine let Kepler in as $(id -un) and not as $4, so nothing was sent or compiled." >&2
@@ -61,6 +62,8 @@ base="$HOME/.cache/kepler-build/$1"
 mkdir -p "$base/target" "$cargo_home/registry" "$cargo_home/git"
 exec 9> "$base/lock"
 flock 9
+connected() { read -r _ _ _ now _ < "/proc/$$/stat" && [ "$now" = "$PPID" ]; }
+connected || exit 1
 rm -rf "$base/source"
 mkdir "$base/source"
 tar -xmf - -C "$base/source"
@@ -95,7 +98,12 @@ timeout -k 10 "$1" nice bwrap --unshare-all --die-with-parent --new-session --cl
   --setenv CARGO_HOME /build/cargo --setenv RUSTUP_HOME /build/rustup \
   --setenv CARGO_TARGET_DIR /build/target --setenv CARGO_NET_OFFLINE true \
   --setenv LANG C.UTF-8 --setenv TERM dumb --setenv CI 1 \
-  --chdir /build/source -- sh -c "$2" < /dev/null 9>&- || code=$?
+  --chdir /build/source -- sh -c "$2" < /dev/null 9>&- &
+check=$!
+(while connected; do sleep 2; done; kill "$check") < /dev/null > /dev/null 2>&1 9>&- &
+watch=$!
+wait "$check" || code=$?
+kill "$watch" 2> /dev/null || true
 exit "$code""#;
 
 /// Stands in for the compiler of an agent when the project compiles elsewhere. Cargo reads `RUSTC` from
@@ -379,6 +387,44 @@ mod tests {
                 assert!(here().contains("it got out"), "{tries}");
             }
         }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_check_ends_when_the_connection_that_asked_for_it_is_gone() {
+        if !has_sandbox() {
+            return;
+        }
+        // The connection is a process of its own, as the one of sshd is.
+        let connection = SSH.replace(
+            "HOME=$FAR exec sh",
+            "echo $$ > $FAR/connection\nHOME=$FAR sh",
+        );
+        let folder = place("closed", &connection);
+        let base = folder.join("far/.cache/kepler-build/p1");
+        let waited = |what: &dyn Fn() -> bool| {
+            (0..100).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                what()
+            })
+        };
+        std::thread::scope(|scope| {
+            let long = scope.spawn(|| check(&folder, "touch /build/target/began; sleep 40"));
+            let began = waited(&|| base.join("target/began").exists());
+            let connection = std::fs::read_to_string(folder.join("far/connection"));
+            run("kill", &["-9", connection.expect("pid").trim()], &folder);
+            let free = waited(&|| {
+                let lock = Command::new("flock")
+                    .arg("-n")
+                    .arg(base.join("lock"))
+                    .arg("true")
+                    .status();
+                lock.expect("flock").success()
+            });
+            assert!(began, "it never began");
+            assert!(free, "the check is still there");
+            let _ = long.join();
+        });
         let _ = std::fs::remove_dir_all(&folder);
     }
 

@@ -443,33 +443,33 @@ export function ProjectsReposView({
 
         <SideSheet
           open={showProjectForm}
-          title="New Project"
-          subtitle="Create a workspace to organize repositories, tasks, and agent runs."
+          title="New project"
+          subtitle="Its repositories, its team and its work stay together. You can add a repository after."
           onClose={() => setShowProjectForm(false)}
         >
           <form onSubmit={handleCreateProject} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Project Name</label>
-              <input className="cc-input" placeholder="Control Plane" value={projName} onChange={(e) => setProjName(e.target.value)} required autoFocus />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Project Key</label>
-              <input className="cc-input cc-mono" placeholder="CTRL" value={projKey} onChange={(e) => setProjKey(e.target.value)} maxLength={10} />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Environment</label>
+            <label className="cc-field">
+              <span className="cc-label">Name</span>
+              <input className="cc-input" placeholder="Shop website" value={projName} onChange={(e) => setProjName(e.target.value)} required autoFocus />
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Short name, used in the cards</span>
+              <input className="cc-input cc-mono" placeholder="SHOP" value={projKey} onChange={(e) => setProjKey(e.target.value)} maxLength={10} />
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Environment</span>
               <select className="cc-select" value={projEnv} onChange={(e) => setProjEnv(e.target.value as Project['environment'])}>
                 <option value="production">Production</option>
                 <option value="staging">Staging</option>
                 <option value="development">Development</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Description</label>
-              <input className="cc-input" placeholder="Scope, ownership, and SLOs" value={projDesc} onChange={(e) => setProjDesc(e.target.value)} />
-            </div>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Description</span>
+              <input className="cc-input" placeholder="What it is for" value={projDesc} onChange={(e) => setProjDesc(e.target.value)} />
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create Project</button>
+              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create the project</button>
               <button type="button" className="cc-btn" onClick={() => setShowProjectForm(false)}>Cancel</button>
             </div>
           </form>
@@ -813,8 +813,8 @@ export function ProjectsReposView({
         onClose={() => setShowRepoForm(false)}
       >
         <form onSubmit={handleConnectRepo} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="cc-field">
-            <label className="cc-label">GitHub Repository (owner/repo or URL)</label>
+          <label className="cc-field">
+            <span className="cc-label">GitHub Repository (owner/repo or URL)</span>
             <input
               className="cc-input cc-mono"
               placeholder="owner/repository"
@@ -823,9 +823,9 @@ export function ProjectsReposView({
               required
               autoFocus
             />
-          </div>
-          <div className="cc-field">
-            <label className="cc-label">Attach to Project</label>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">Attach to Project</span>
             <select
               className="cc-select"
               value={repoProjectId || projects[0]?.id || ''}
@@ -837,7 +837,7 @@ export function ProjectsReposView({
                 <option key={p.id} value={p.id}>{p.key} · {p.name}</option>
               ))}
             </select>
-          </div>
+          </label>
           <p className="cc-row-meta" style={{ margin: 0 }}>
             Public repositories work immediately. Configure GITHUB_TOKEN in Integrations for private repositories.
           </p>

@@ -1,5 +1,6 @@
 // The chat composer: where the work runs on top, what is typed in the middle, and below it the
 // pills that decide who answers and how much it may do by itself. Every choice here reaches the engine.
+import { enterSends } from '../enterSends';
 import {
   lazy,
   Suspense,
@@ -690,7 +691,7 @@ export function AntigravityComposer({
       }
     }
 
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (enterSends(e, window.matchMedia('(pointer: coarse)').matches)) {
       e.preventDefault();
       if (!busy && canManage && dockPrompt.trim()) {
         void onSubmit();
@@ -1005,7 +1006,7 @@ export function AntigravityComposer({
             <Square size={ICON_MD} aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" className="kp-ag-send-round" disabled={busy || !canManage || !dockPrompt.trim()} aria-label="Send message" title="Send message (Ctrl+Enter)">
+          <button type="submit" className="kp-ag-send-round" disabled={busy || !canManage || !dockPrompt.trim()} aria-label="Send message" title="Send message (Enter)">
             <ArrowUp size={ICON_LG} aria-hidden="true" />
           </button>
         )}

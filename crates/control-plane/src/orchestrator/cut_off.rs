@@ -11,7 +11,8 @@ use uuid::Uuid;
 use super::dispatch::{alert_not_safe, finish_run, worktree_root};
 use crate::state::AppState;
 
-const REASON: &str = "Kepler restarted while this order was at work, so it did not end.";
+/// What is left on an order that a restart cut off.
+pub(crate) const REASON: &str = "Kepler restarted while this order was at work, so it did not end.";
 
 static STOPPING: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(false).0);
 
@@ -139,7 +140,11 @@ async fn end(
     let what = if orders.is_empty() {
         "Its orders had ended, but their work was not saved yet.".to_string()
     } else {
-        format!("These orders did not end: {}.", orders.join("; "))
+        let titles: Vec<&str> = orders
+            .iter()
+            .map(|title| title.trim_end_matches('.'))
+            .collect();
+        format!("These orders did not end: {}.", titles.join("; "))
     };
     let place = if folders.is_empty() {
         "They had written nothing.".to_string()

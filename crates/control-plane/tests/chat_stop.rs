@@ -178,6 +178,20 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
         "{answer}"
     );
 
+    // The changes an answer asked for are made by one window, and every device sees that they were.
+    assert!(answer["appChanges"].is_null(), "{answer}");
+    let turn = answer["id"].as_str().expect("turn");
+    let report = format!("/api/v1/orchestrator/turns/{turn}/app-changes");
+    let taken = json!({ "state": "taken" });
+    assert_eq!(server.post(&report, taken.clone()).await["first"], true);
+    assert_eq!(server.post(&report, taken).await["first"], false);
+    let (_, answer) = server.standing(&session).await;
+    assert_eq!(answer["appChanges"], "taken", "{answer}");
+    let done = server.post(&report, json!({ "state": "done" })).await;
+    assert_eq!(done["first"], true);
+    let (_, answer) = server.standing(&session).await;
+    assert_eq!(answer["appChanges"], "done", "{answer}");
+
     // The other pages heard the start and the end.
     let mut heard = String::new();
     let mut frames = events.bytes_stream();

@@ -735,6 +735,9 @@ export const api = {
       `/orchestrator/turns/${encodeURIComponent(turnId)}/actions/${index}/confirm`,
       { method: 'POST', body: JSON.stringify({ decision }) },
     ),
+  /** Says that this window makes the changes an answer asked for, or made them. `first`: no other did before. */
+  reportAppChanges: (turnId: string, state: 'taken' | 'done') =>
+    request<{ first: boolean }>(`/orchestrator/turns/${encodeURIComponent(turnId)}/app-changes`, { method: 'POST', body: JSON.stringify({ state }) }),
   stopRun: (id: string) =>
     request<{ run: AgentRun }>(`/runs/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
 
@@ -1355,7 +1358,7 @@ export const api = {
   // Phase 12 — SQLite Stats, Streaming LLM Brain, Web-Electron Parity, & Full Agent/Vertical CRUD
   getStorageStats: () =>
     request<{
-      storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+      storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
       realtime: { connectedClients: number };
       llm: { geminiConfigured: boolean; configuredModelRoutes: number };
       vaultKeyMode?: 'persistent' | 'ephemeral';
@@ -1889,6 +1892,8 @@ export interface ClientRichBrainTurn {
   /** Where an answer stands on the server; `error` says why it failed. */
   state?: 'running' | 'done' | 'stopped' | 'failed';
   error?: string;
+  /** Whether a window, here or on another device, took or made the changes to the app of this answer. */
+  appChanges?: 'taken' | 'done';
   createdAt: string;
 }
 
