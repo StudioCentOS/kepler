@@ -4,6 +4,8 @@
 //! live broadcast streaming, resizing, input delivery, and lifecycle control.
 //! Adapted from architectural patterns in `herdr` (Apache-2.0).
 
+pub mod unit;
+
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::path::PathBuf;

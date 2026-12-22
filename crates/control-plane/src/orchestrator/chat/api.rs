@@ -18,6 +18,7 @@ use axum::{
     Json, Router,
 };
 use futures::stream::{Stream, StreamExt};
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -410,17 +411,7 @@ pub(crate) async fn begin_turn(
             "Direct conversation",
             Some(direct::DIRECT_PROMPT.to_string()),
         );
-        let mcp = direct::mcp_binary().map(|binary| {
-            let token = crate::auth_delegated::mint(
-                context.user.id,
-                context.organization.id,
-                chrono::Utc::now().timestamp(),
-                // The turn ends within ten minutes; the rest is slack.
-                15 * 60,
-            );
-            direct::mcp_config(&binary, &direct::local_api_url(), &token)
-        });
-        Some((folder, direct::session_for(conversation, resume), mcp))
+        Some((folder, direct::session_for(conversation, resume)))
     } else {
         None
     };
@@ -442,6 +433,7 @@ pub(crate) async fn begin_turn(
         direct,
         conversation_id,
         user_turn_id: user_turn.id,
+        user_id: context.user.id,
         headers: headers.clone(),
         tx,
     };
@@ -603,9 +595,10 @@ struct BackgroundTurn {
     /// The folder the model may read, when it is Claude and the project has one here.
     project_root: Option<std::path::PathBuf>,
     /// A direct conversation: the worktree the CLI works in and the CLI session it keeps.
-    direct: Option<(std::path::PathBuf, claude::Session, Option<String>)>,
+    direct: Option<(std::path::PathBuf, claude::Session)>,
     conversation_id: Option<String>,
     user_turn_id: Uuid,
+    user_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
     headers: HeaderMap,
     tx: mpsc::Sender<(String, Value)>,
@@ -713,6 +706,18 @@ impl BackgroundTurn {
                 .unwrap_or_else(|error| error.into_inner())
                 .push_str(text);
         };
+        let asked = self.history.last().map(|message| message.content.as_str());
+        let agent = AgentAtWork::new(
+            AgentKind::Chat,
+            asked
+                .unwrap_or_default()
+                .chars()
+                .take(100)
+                .collect::<String>(),
+        )
+        .of(self.organization_id, self.project_id)
+        .reference(self.conversation_id.clone());
+        let _place = self.state.runtime.places().take(agent).await;
         let (mut stream, answered_by) = self.open().await?;
         let mut answer = String::new();
         while let Some(chunk) = stream.next().await {
@@ -752,9 +757,20 @@ impl BackgroundTurn {
     }
 
     async fn open_with(&self, history: &[ChatMessage]) -> Result<(Tokens, AnsweredBy), String> {
-        if let (Some((folder, session, mcp)), Backend::Claude { family, effort }) =
+        if let (Some((folder, session)), Backend::Claude { family, effort }) =
             (&self.direct, &self.backend)
         {
+            // Made now and not when the message arrived: the turn may have waited in line.
+            let mcp = direct::mcp_binary().map(|binary| {
+                let token = crate::auth_delegated::mint(
+                    self.user_id,
+                    self.organization_id,
+                    chrono::Utc::now().timestamp(),
+                    // The turn ends within ten minutes; the rest is slack.
+                    15 * 60,
+                );
+                direct::mcp_config(&binary, &direct::local_api_url(), &token)
+            });
             let (stream, model) = claude::open_direct(
                 family,
                 effort.as_deref(),
@@ -1095,6 +1111,12 @@ pub async fn ask_for_plan(
     system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
 
     let history = vec![ChatMessage::text("user", prompt)];
+    let agent = AgentAtWork::new(
+        AgentKind::Session,
+        prompt.chars().take(100).collect::<String>(),
+    )
+    .of(organization_id, Some(project_id));
+    let _place = state.runtime.places().take(agent).await;
     let mut stream: Tokens = match &backend {
         Backend::Endpoint(config) => Box::pin(
             model::open_stream(config, &system_prompt, &history)

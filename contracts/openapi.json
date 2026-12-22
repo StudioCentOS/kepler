@@ -139,6 +139,36 @@
         }
       }
     },
+    "/api/v1/agent-places": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "list_agent_places",
+        "responses": {
+          "200": {
+            "description": "Agents at work and in line, of every project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPlacesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "tags": [
@@ -25858,6 +25888,76 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "AgentPlaceRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "since"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`chat`, `worker`, `review`, `session` or `terminal`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation or the terminal it belongs to."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it works, or waits."
+          }
+        }
+      },
+      "AgentPlacesResponse": {
+        "type": "object",
+        "required": [
+          "limit",
+          "busy",
+          "working",
+          "waiting"
+        ],
+        "properties": {
+          "busy": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are at work, those of other organizations included."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many agents may work together on this machine."
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPlaceRecord"
+            },
+            "description": "The line, first to start first."
+          },
+          "working": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPlaceRecord"
+            }
           }
         }
       },

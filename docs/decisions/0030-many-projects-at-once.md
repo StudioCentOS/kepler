@@ -1,0 +1,55 @@
+# 0030: Many projects at work at once
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+
+## Context
+
+Kepler becomes the only place where its owner works on several projects. Choosing a project used to end
+work in another one: the terminal panel closed its session when the project changed, the fifth terminal
+ended the oldest one of any project, and Stop closed a view while the model went on. Each run counted its
+own workers, so three projects together could start more agents than a workstation can hold.
+
+## Decision
+
+1. **The view and the work are separate.** Choosing a project, hiding a panel, reloading or closing the
+   page changes what is on screen. Work ends when it finishes or when its owner presses Stop or End.
+2. **Nothing with a program in it is ended to make room.** At the limit the new terminal is refused and
+   the open ones are listed with their project.
+3. **One limit for the machine.** An answer in chat, a worker, a review and an agent opened in a terminal
+   each take one of `KEPLER_MAX_AGENTS` places, three by default. The others wait in one line that every
+   page shows. An answer goes ahead of the workers, because a person is waiting for it. An ordinary
+   command in a terminal takes no place, nor does an agent that waits for its owner.
+4. **One unit for each agent.** Where a user's systemd is there, an agent and a terminal run in a unit of
+   their own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB by default, `off` to turn it off).
+5. **One orchestrator, one lead for each project.** The orchestrator splits work among the projects. The
+   lead of a project plans and reviews there, and the owner can open the project and talk to it. Clear
+   coding work goes to free models through TeamSwarm; a model paid by use is never chosen.
+6. **One list of what needs a person**, over all the projects: releases, money, customers and deletions.
+   The agents write, test and save on the working branch without asking.
+
+A project joins one at a time. Its present release chain stays until Kepler has done one trial release of
+it.
+
+## Acceptance
+
+| # | What must be true | Proof |
+|---|---|---|
+| 1 | Another project is chosen or the page reloaded, and terminals and answers go on and are found again | `LiveWebTerminal.test.ts`, `liveTurns.test.ts`, and by hand with two projects |
+| 2 | A full set of terminals refuses a new one and ends none | `a_full_set_of_terminals_refuses_a_new_one_and_ends_none` |
+| 3 | A silent program is not ended | `silence_ends_an_empty_shell_and_never_a_program` |
+| 4 | Stop ends the model and its commands on the server | `tests/chat_stop.rs` |
+| 5 | A failed or interrupted answer says so at once, also after a reload | `an_answer_says_at_once_whether_it_works_ended_or_failed` |
+| 6 | The fourth agent waits in a line that every page shows | `the_fourth_agent_waits_in_a_visible_line_and_a_chat_goes_first`, and by hand |
+| 7 | An agent over its memory limit ends alone | by hand, with a unit limited to a small size |
+| 8 | A request to the orchestrator about two projects reaches both leads | by hand |
+| 9 | What needs a person from every project is in one list | by hand |
+| 10 | A whole day of real work on three projects together loses nothing | the day's record |
+
+## Consequences
+
+- Work can wait: with three long workers a fourth order starts only when one ends.
+- An agent opened by hand in a terminal is counted when it prints something. It cannot be made to wait, so
+  the machine can pass the limit by the agents a person opens.
+- The panes of an external Herdr are not counted. A new one is refused when the places are taken.
+- Two servers on one machine have two lines.

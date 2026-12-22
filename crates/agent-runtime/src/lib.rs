@@ -3,6 +3,8 @@
 //! Implements the Unified Execution Protocol:
 //! `spawn`, `send_input`, `stream_output`, `interrupt`, `resume`, `observe`, `terminate`.
 
+pub mod places;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,7 +16,7 @@ use kepler_agent_adapters::{
     ResumeRequest,
 };
 use kepler_terminal_engine::{
-    CapturedOutput, TerminalError, TerminalManager, TerminalMode, TerminalOutputChunk,
+    unit, CapturedOutput, TerminalError, TerminalManager, TerminalMode, TerminalOutputChunk,
     TerminalSession, TerminalSpawnConfig,
 };
 use serde::{Deserialize, Serialize};
@@ -119,11 +121,24 @@ struct ManagedAgentSession {
 pub struct AgentRuntimeManager {
     terminals: TerminalManager,
     sessions: Arc<RwLock<HashMap<Uuid, Arc<ManagedAgentSession>>>>,
+    places: places::AgentPlaces,
 }
 
 impl AgentRuntimeManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A runtime whose agents share these places with everything else that runs agents here.
+    pub fn with_places(places: places::AgentPlaces) -> Self {
+        Self {
+            places,
+            ..Self::default()
+        }
+    }
+
+    pub fn places(&self) -> &places::AgentPlaces {
+        &self.places
     }
 
     pub async fn spawn(
@@ -165,14 +180,18 @@ impl AgentRuntimeManager {
             .clone()
             .or_else(|| invocation.working_directory.as_ref().map(PathBuf::from));
 
-        let (effective_env, effective_inherit) =
+        let (mut effective_env, effective_inherit) =
             build_sanitized_env(&invocation.env, policy.inherit_env, policy.sanitize_secrets);
 
+        if !effective_inherit {
+            effective_env.extend(unit::runtime_dir());
+        }
+        let (program, args) = unit::in_unit(invocation.program.clone(), invocation.args.clone());
         let terminal = self
             .terminals
             .spawn(TerminalSpawnConfig {
-                program: invocation.program.clone(),
-                args: invocation.args.clone(),
+                program,
+                args,
                 working_directory: working_dir,
                 env: effective_env,
                 inherit_env: effective_inherit,

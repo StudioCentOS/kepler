@@ -26,7 +26,10 @@ use axum::{
     Json, Router,
 };
 use chrono::{DateTime, Utc};
-use kepler_terminal_engine::{TerminalManager, TerminalMode, TerminalSession, TerminalSpawnConfig};
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind, AgentPlaces};
+use kepler_terminal_engine::{
+    unit, TerminalManager, TerminalMode, TerminalSession, TerminalSpawnConfig,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use utoipa::ToSchema;
@@ -2072,6 +2075,9 @@ const PTY_MAX_TOTAL: usize = 32;
 /// Below this much free memory no new terminal opens: the ones at work need it.
 const PTY_MIN_FREE_MIB: u64 = 1024;
 const PTY_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
+/// An agent that prints nothing for this long waits for its owner: it is not at work.
+const AGENT_QUIET: Duration = Duration::from_secs(20);
+const AGENT_WATCH_INTERVAL: Duration = Duration::from_secs(2);
 const PTY_REAP_INTERVAL: Duration = Duration::from_secs(60);
 const PTY_BUFFER_CHUNKS: usize = 300;
 const PTY_SUB_LIMIT: usize = 64;
@@ -2233,6 +2239,7 @@ impl WebPtyRegistry {
             return Err(PtyCreateError::Memory);
         }
         let (program, args) = shell_program();
+        let (program, args) = unit::in_unit(program, args);
         let config = TerminalSpawnConfig {
             program,
             args,
@@ -2455,6 +2462,46 @@ impl WebPtyRegistry {
         true
     }
 
+    /// Keeps the places of the machine told of the agents people run in the terminals.
+    pub fn watch_agents(&self, places: AgentPlaces) {
+        let registry = self.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(AGENT_WATCH_INTERVAL).await;
+                places.set_terminals(registry.agents(AGENT_QUIET).await);
+            }
+        });
+    }
+
+    async fn agents(&self, quiet: Duration) -> Vec<AgentAtWork> {
+        let sessions = self.sessions.read().await;
+        let active: Vec<&Arc<ManagedPty>> = sessions
+            .values()
+            .filter(|rec| !rec.is_closed())
+            .filter(|rec| {
+                let last = *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner());
+                last.elapsed() < quiet
+            })
+            .collect();
+        if active.is_empty() {
+            return Vec::new();
+        }
+        let processes = Processes::read();
+        let mut agents: Vec<AgentAtWork> = active
+            .into_iter()
+            .filter_map(|rec| {
+                let name = processes.agent_in(rec.terminal.pid()?)?;
+                let mut agent = AgentAtWork::new(AgentKind::Terminal, name)
+                    .of(rec.organization_id, rec.project_id)
+                    .reference(Some(rec.id.to_string()));
+                agent.since = rec.created_at;
+                Some(agent)
+            })
+            .collect();
+        agents.sort_by_key(|agent| agent.since);
+        agents
+    }
+
     /// The open terminals of a person in an organization, oldest first.
     pub async fn list(&self, user_id: Uuid, organization_id: Uuid) -> Vec<PtyInfo> {
         let processes = Processes::read();
@@ -2536,6 +2583,7 @@ fn shell_program() -> (String, Vec<String>) {
 
 fn pty_child_env() -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
+    env.extend(unit::runtime_dir());
     match std::env::var("PATH") {
         Ok(path) if !path.is_empty() => {
             env.insert("PATH".to_string(), path);
@@ -4735,5 +4783,31 @@ mod tests {
         assert_eq!(left, vec![working]);
         assert!(!left.contains(&empty));
         registry.close(working, user, Uuid::nil()).await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_agent_in_a_terminal_counts_and_a_command_does_not() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let script = std::env::temp_dir().join(format!("kepler-pty-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&script).expect("folder");
+        let script = script.join("claude");
+        std::fs::write(&script, "while :; do echo .; sleep 0.2; done").expect("script");
+        let agent = open(&registry, user, &format!("sh {}", script.display())).await;
+        let command = open(&registry, user, "while :; do echo .; sleep 0.2; done").await;
+        wait_running(&registry, user, 2).await;
+
+        let seen = registry.agents(Duration::from_secs(5)).await;
+        let seen: Vec<_> = seen
+            .iter()
+            .map(|agent| (agent.label.as_str(), agent.reference.clone()))
+            .collect();
+        assert_eq!(seen, [("claude", Some(agent.to_string()))]);
+        // One that says nothing waits for its owner.
+        assert!(registry.agents(Duration::ZERO).await.is_empty());
+        for id in [agent, command] {
+            registry.close(id, user, Uuid::nil()).await;
+        }
     }
 }

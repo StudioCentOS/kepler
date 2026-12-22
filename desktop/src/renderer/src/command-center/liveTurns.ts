@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SwarmBoardMessage, SwarmSubagentProgress } from '../../../shared/storeCatalog';
 import type { AgentRow } from './agentStatus';
-import type { ClientBrainArtifact, ClientBrainSessionSummary, ClientBrainToolTrace, ClientRichBrainTurn, StreamBrainDispatch } from './apiClient';
+import type { AgentPlacesView, ClientBrainArtifact, ClientBrainSessionSummary, ClientBrainToolTrace, ClientRichBrainTurn, StreamBrainDispatch } from './apiClient';
 
 export interface LiveTurn {
   projectId?: string;
@@ -129,11 +129,16 @@ export function refreshQueue(refresh: (withTurns: boolean) => void): { push: (wi
 
 /** The conversations being answered, as rows of the project they belong to: the ones this page follows,
  * and the ones the server says are at work, asked from another page or before a reload. */
-export function chatRows(turns: LiveTurns, sessions: ClientBrainSessionSummary[] = []): AgentRow[] {
-  const row = (key: string, projectId: string, at: string): AgentRow =>
-    ({ key: `chat:${key}`, state: 'working', name: 'Orchestrator', faceId: 'orchestrator', projectId, detail: 'Answering in chat', at });
+export function chatRows(turns: LiveTurns, sessions: ClientBrainSessionSummary[] = [], places: AgentPlacesView | null = null): AgentRow[] {
+  const inLine = new Set(places?.waiting.map((item) => item.reference));
+  const row = (id: string, projectId: string, at: string): AgentRow => {
+    const waits = inLine.has(id);
+    return { key: `chat:${id}`, state: waits ? 'waiting' : 'working', name: 'Orchestrator', faceId: 'orchestrator', projectId, detail: waits ? 'In line for a free agent' : 'Answering in chat', at };
+  };
   return [
     ...Object.entries(turns).flatMap(([id, turn]) => (turn.streaming && turn.projectId ? [row(id, turn.projectId, turn.startedAt)] : [])),
     ...sessions.flatMap((item) => (item.running && item.projectId && !turns[item.sessionId] ? [row(item.sessionId, item.projectId, item.lastTurnAt)] : [])),
+    ...(places?.working ?? []).flatMap((item): AgentRow[] => (item.kind === 'terminal' && item.projectId
+      ? [{ key: `terminal:${item.reference}`, state: 'working', name: item.label, faceId: item.label, projectId: item.projectId, detail: 'At work in a terminal', at: item.since }] : [])),
   ];
 }

@@ -103,13 +103,17 @@ impl AppState {
 
         let terminals = kepler_terminal_engine::TerminalManager::new();
         let pty = crate::workspace::WebPtyRegistry::new(terminals.clone());
+        let places = crate::agent_places::from_env();
+        let realtime = crate::realtime::RealtimeBus::new();
+        crate::agent_places::announce(&places, realtime.clone());
+        pty.watch_agents(places.clone());
 
         Ok(Self {
             db: pool.clone(),
             terminals,
             pty,
             agents,
-            runtime: AgentRuntimeManager::new(),
+            runtime: AgentRuntimeManager::with_places(places),
             tool_outputs: ToolOutputStore::new(pool.clone()),
             knowledge: KnowledgeStore::new(pool.clone()),
             skills: SkillsStore::new(pool.clone()),
@@ -125,7 +129,7 @@ impl AppState {
             teams,
             cloud: crate::cloud::CloudStore::new(pool.clone()),
             auth: AuthStore::new(pool),
-            realtime: crate::realtime::RealtimeBus::new(),
+            realtime,
             github_app: crate::github_app::GithubApp::from_env()?,
             push: crate::push::PushService::new()?,
             google_auth: crate::google_auth::GoogleAuth::from_env()?,

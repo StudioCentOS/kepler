@@ -397,6 +397,7 @@ use crate::{
         store_core::marketplace::install_marketplace_skill,
         store_core::marketplace::desktop_mcp_registry,
         store_core::marketplace::desktop_open_vsx,
+        agent_places::list_agent_places,
         realtime::stream_events,
         realtime::storage_stats,
         herdr::herdr_status,

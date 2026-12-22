@@ -56,6 +56,8 @@ import type { LeftNavGroupKey } from '../workspaceLayout';
 import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
+import type { AgentPlacesView } from '../apiClient';
+import { AgentPlaces } from './AgentPlaces';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
@@ -89,6 +91,7 @@ export interface KeplerLeftSidebarProps {
   runs: AgentRun[];
   skillsCount: number;
   agentRows: AgentRow[];
+  agentPlaces: AgentPlacesView | null;
   attentionCount: number;
   selectedVerticalId: string;
   activeWorkflowId?: string | null;
@@ -185,6 +188,7 @@ export function KeplerLeftSidebar({
   tasks,
   filteredVerticals,
   agentRows,
+  agentPlaces,
 }: KeplerLeftSidebarProps): ReactElement {
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
   const [showSearch, setShowSearch] = useState(false);
@@ -939,6 +943,7 @@ export function KeplerLeftSidebar({
 
       {/* Bottom: the places you go now and then, then Settings. */}
       <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
+        <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}

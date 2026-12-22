@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kepler_agent_adapters::GENERIC_CLI_RUNTIME;
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind, Place};
 use kepler_agent_runtime::{AgentRuntimeManager, RuntimeError};
 use kepler_swarm_board::{BoardError, Hub, Role};
 use serde::{Deserialize, Serialize};
@@ -412,6 +413,18 @@ pub struct SwarmEngine {
     board: Arc<Mutex<Option<BoardState>>>,
     output_sink: Option<Arc<dyn OutputSink>>,
     output_kind: OutputKind,
+    /// The organization and the project its agents work for, shown with them.
+    owner: Option<(Uuid, Uuid)>,
+}
+
+/// What a worker does, in one line: the goal of its order, or its id.
+fn task_label(task: &PlannedTask) -> String {
+    let goal = task
+        .prompt
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("GOAL:"));
+    let goal = goal.map(str::trim).filter(|goal| !goal.is_empty());
+    goal.unwrap_or(&task.id).chars().take(100).collect()
 }
 
 fn tasks_overlap(left: &PlannedTask, right: &PlannedTask) -> bool {
@@ -450,6 +463,36 @@ impl SwarmEngine {
             board: Arc::new(Mutex::new(None)),
             output_sink: None,
             output_kind: OutputKind::Worker,
+            owner: None,
+        }
+    }
+
+    pub fn with_owner(mut self, organization_id: Uuid, project_id: Uuid) -> Self {
+        self.owner = Some((organization_id, project_id));
+        self
+    }
+
+    /// Waits until this machine has a place for one more agent. `None` when the run was stopped.
+    async fn place(&self, task: &PlannedTask) -> Option<Place> {
+        let kind = match self.output_kind {
+            OutputKind::Review => AgentKind::Review,
+            _ => AgentKind::Worker,
+        };
+        let mut agent = AgentAtWork::new(kind, task_label(task));
+        if let Some((organization_id, project_id)) = self.owner {
+            agent = agent.of(organization_id, Some(project_id));
+        }
+        let take = self.manager.places().take(agent);
+        tokio::pin!(take);
+        loop {
+            tokio::select! {
+                place = &mut take => return Some(place),
+                () = tokio::time::sleep(Duration::from_millis(500)) => {
+                    if self.is_cancelled() {
+                        return None;
+                    }
+                }
+            }
         }
     }
 
@@ -810,14 +853,19 @@ impl SwarmEngine {
             }
         };
 
+        // The time in line is not time of the task.
+        let place = self.place(&task).await;
         let started = std::time::Instant::now();
-        if let Err(error) = self
+        if place.is_none() {
+            report.outcome = TaskOutcome::Cancelled;
+        } else if let Err(error) = self
             .run_task_inner(swarm_id, &task, &dependency_branches, &mut report)
             .await
         {
             report.outcome = TaskOutcome::Failed(error.to_string());
         }
         report.duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        drop(place);
         drop(permit);
 
         let detail = match &report.outcome {

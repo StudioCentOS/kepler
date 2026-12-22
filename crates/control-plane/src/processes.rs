@@ -12,6 +12,22 @@ struct Process {
 /// One reading of the process table. Empty where the system cannot be read.
 pub struct Processes(Option<Vec<Process>>);
 
+/// The agents people start by hand in a terminal, by the name of their program.
+const AGENTS: &[&str] = &[
+    "claude",
+    "codex",
+    "opencode",
+    "gemini",
+    "agy",
+    "aider",
+    "goose",
+    "amp",
+    "crush",
+    "copilot",
+    "cursor-agent",
+    "qwen",
+    "kimi",
+];
 const SHELLS: &[&str] = &["bash", "sh", "dash", "ash", "busybox"];
 
 impl Processes {
@@ -34,6 +50,28 @@ impl Processes {
             }
         }
         Some(found)
+    }
+
+    /// The agent running in the shell `pid`, when there is one.
+    pub fn agent_in(&self, pid: u32) -> Option<&'static str> {
+        let table = self.0.as_ref()?;
+        let mut candidates = self.below(pid)?;
+        candidates.push(pid);
+        table
+            .iter()
+            .filter(|process| candidates.contains(&process.pid))
+            .find_map(|process| {
+                // An agent written in a script language shows its interpreter as its name.
+                let command = std::fs::read(format!("/proc/{}/cmdline", process.pid));
+                let command = String::from_utf8_lossy(&command.unwrap_or_default()).into_owned();
+                let names = command
+                    .split('\0')
+                    .take(2)
+                    .filter_map(|word| word.rsplit('/').next())
+                    .chain([process.name.as_str()])
+                    .collect::<Vec<_>>();
+                AGENTS.iter().find(|agent| names.contains(agent)).copied()
+            })
     }
 
     /// Whether the shell `pid` has a program in it, in the foreground or not, or was replaced by one.
@@ -191,6 +229,32 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(200));
         let after = Processes::read().0.expect("process table");
         assert!(!after.iter().any(|process| below.contains(&process.pid)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_agent_in_a_shell_is_told_from_an_ordinary_command() {
+        let folder = std::env::temp_dir().join(format!("kepler-agent-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        // A script named like the agent, as the ones that run on an interpreter.
+        std::fs::write(folder.join("gemini"), "sleep 30; true").expect("script");
+        let shell = |script: String| {
+            std::process::Command::new("/bin/sh")
+                .args(["-c", &script])
+                .spawn()
+                .expect("shell")
+        };
+        let mut agent = shell(format!("/bin/sh {}/gemini; true", folder.display()));
+        let mut plain = shell("sleep 30; true".into());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let table = Processes::read();
+        let found = (table.agent_in(agent.id()), table.agent_in(plain.id()));
+        for child in [&mut agent, &mut plain] {
+            drop(ProcessTree::new(Some(child.id())));
+            let _ = child.wait();
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(found, (Some("gemini"), None));
     }
 
     #[test]

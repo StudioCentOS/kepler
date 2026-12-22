@@ -144,6 +144,17 @@ export function getSessionToken(): string | null {
 export const fetchWithSession = (path: string): Promise<Response | null> =>
   fetch(path, { headers: memoryToken ? { 'X-Kepler-Client': '1', Authorization: `Bearer ${memoryToken}` } : { 'X-Kepler-Client': '1' }, credentials: 'same-origin' }).catch(() => null);
 
+/** An agent at work, or in line for one of the places of this machine. */
+export interface AgentPlace {
+  kind: 'chat' | 'worker' | 'review' | 'session' | 'terminal';
+  label: string;
+  projectId?: string;
+  /** The conversation or the terminal it belongs to. */
+  reference?: string;
+  since: string;
+}
+export interface AgentPlacesView { limit: number; busy: number; working: AgentPlace[]; waiting: AgentPlace[] }
+
 export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; createdAt: string }
 
 export class ApiError extends Error {
@@ -1472,6 +1483,8 @@ export const api = {
       method: 'DELETE',
       body: JSON.stringify({ path, projectId }),
     }),
+
+  getAgentPlaces: () => request<AgentPlacesView>('/agent-places'),
 
   listStreamSessions: () =>
     request<{ sessions: ClientBrainSessionSummary[] }>('/brain/stream/sessions'),

@@ -6,6 +6,7 @@
 
 pub mod account_export;
 pub mod agent_copy;
+pub mod agent_places;
 pub mod agents;
 pub mod api;
 pub mod audit;

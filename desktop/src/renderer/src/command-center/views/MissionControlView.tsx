@@ -36,6 +36,7 @@ import {
   type ClientBrainToolTrace,
   type ClientRichBrainTurn,
   type ClientSessionTelemetry,
+  type AgentPlacesView,
 } from '../apiClient';
 import { answeringModelId } from '../composerCliChoices';
 import {
@@ -319,6 +320,9 @@ export function MissionControlView({
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
   // Every conversation being answered keeps its own live state, so another project can be looked at meanwhile.
   const liveTurns = useLiveTurns();
+  const [agentPlaces, setAgentPlaces] = useState<AgentPlacesView | null>(null);
+  const loadPlaces = useCallback(() => { void api.getAgentPlaces().then(setAgentPlaces, () => undefined); }, []);
+  useEffect(loadPlaces, [loadPlaces]);
   /** The failed answer whose reason the owner has read. */
   const [dismissedTurn, setDismissedTurn] = useState<string | null>(null);
   const live = liveTurns.of(activeStreamSessionId);
@@ -720,7 +724,8 @@ export function MissionControlView({
       ]);
     });
     const disconnect = connectRealtimeStream((evt) => {
-      if (evt.type === 'connected') return;
+      // A new connection may have missed some.
+      if (evt.type === 'connected' || evt.detail?.action === 'agents_changed') return loadPlaces();
       if (
         evt.type === 'workspace:updated' ||
         evt.type === 'agent:updated' ||
@@ -739,7 +744,7 @@ export function MissionControlView({
       refresh.clear();
       disconnect();
     };
-  }, [loadData, onRefresh, activeStreamSessionId, liveTurns.isStreaming]);
+  }, [loadData, loadPlaces, onRefresh, activeStreamSessionId, liveTurns.isStreaming]);
 
   // An answer this page is not streaming (it was reloaded meanwhile) is read again until it is written.
   useEffect(() => {
@@ -902,8 +907,8 @@ export function MissionControlView({
 
   // The sidebar tells which projects are at work: their agents, and the conversations being answered.
   const projectRows = useMemo(
-    () => [...agentStates, ...chatRows(liveTurns.all, streamSessionMeta)],
-    [agentStates, liveTurns.all, streamSessionMeta],
+    () => [...agentStates, ...chatRows(liveTurns.all, streamSessionMeta, agentPlaces)],
+    [agentStates, liveTurns.all, streamSessionMeta, agentPlaces],
   );
 
   const workspaceGroups = useMemo(() => {
@@ -2509,6 +2514,7 @@ export function MissionControlView({
         attentionCount={inbox.attentionCount}
         selectedVerticalId={selectedVerticalId}
         agentRows={projectRows}
+        agentPlaces={agentPlaces}
         activeWorkflowId={activeWorkflow?.id}
         activePlanId={activePlan?.id}
         activeStreamSessionId={activeStreamSessionId}
@@ -2974,6 +2980,7 @@ export function MissionControlView({
                         checkpoints={streamCheckpoints}
                         sessionId={activeStreamSessionId ?? undefined}
                         streaming={streaming}
+                        inLine={agentPlaces?.waiting.findIndex((item) => item.reference === activeStreamSessionId)}
                         liveThinking={live.thinking}
                         liveTools={live.tools}
                         liveDelta={live.delta}

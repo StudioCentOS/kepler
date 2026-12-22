@@ -779,6 +779,7 @@ async fn run_workers(
                 .and_then(|value| value.parse().ok()),
         },
     )
+    .with_owner(organization, project_id)
     .with_output_sink(output_sink)
     .with_output_kind(OutputKind::Worker);
 
@@ -1159,6 +1160,7 @@ async fn run_review(
                 .and_then(|value| value.parse().ok()),
         },
     )
+    .with_owner(organization, project_id)
     .with_output_sink(review_sink)
     .with_output_kind(OutputKind::Review);
     let plan = SwarmPlan {

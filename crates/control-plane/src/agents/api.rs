@@ -18,6 +18,7 @@ use kepler_agent_adapters::{InvocationRequest, GENERIC_CLI_RUNTIME};
 use kepler_agent_discovery::{
     discover_agents as run_discovery, AdapterTier, CapabilitySupport, DiscoveryStatus,
 };
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind};
 use kepler_agent_runtime::{AgentSessionStatus, ExecutionPolicy, SpawnAgentRequest};
 use kepler_terminal_engine::{OutputStream, TerminalMode};
 use serde::Deserialize;
@@ -937,6 +938,18 @@ pub async fn spawn_agent_session(
             )
         };
 
+    // The caller gets the session at once, so it cannot wait in the line: it is refused instead.
+    let places = state.runtime.places();
+    let agent = AgentAtWork::new(
+        AgentKind::Session,
+        payload.prompt.chars().take(100).collect::<String>(),
+    )
+    .of(context.organization.id, payload.project_id);
+    let Some(place) = places.try_take(agent) else {
+        return Err(ApiError::conflict(crate::agent_places::full(
+            places.view().limit,
+        )));
+    };
     let working_directory = payload.working_directory.clone().map(PathBuf::from);
     let snap = state
         .runtime
@@ -1029,6 +1042,7 @@ pub async fn spawn_agent_session(
     let sync_state = state.clone();
     let session_id = snap.id;
     tokio::spawn(async move {
+        let _place = place;
         loop {
             tokio::time::sleep(Duration::from_millis(150)).await;
             let Ok(observed) = sync_state.runtime.observe(session_id).await else {

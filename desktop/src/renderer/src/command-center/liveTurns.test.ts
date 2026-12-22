@@ -73,6 +73,13 @@ describe('an answer this page is not streaming', () => {
     expect(rows.map((row) => row.projectId)).toEqual(['alpha', 'beta']);
   });
 
+  it('tells an answer in line from one at work, and shows an agent in a terminal', () => {
+    act(() => { live.start('chat-a', 'alpha'); live.start('chat-b', 'beta'); });
+    const place = (kind: 'chat' | 'terminal', projectId: string, reference: string) => ({ kind, label: 'claude', projectId, reference, since: '' });
+    const rows = chatRows(live.all, [], { limit: 2, busy: 2, working: [place('chat', 'alpha', 'chat-a'), place('terminal', 'gamma', 'pty')], waiting: [place('chat', 'beta', 'chat-b')] });
+    expect(['alpha', 'beta', 'gamma'].map((id) => projectState(rows, id))).toEqual(['working', 'waiting', 'working']);
+  });
+
   it('is not drawn twice, and its final text replaces the empty one', () => {
     const turns = [turn({ id: 'u', role: 'user', content: 'hi' }), turn({ id: 'a', state: 'running' })];
     expect(settledTurns(turns, true).map((item) => item.id)).toEqual(['u']);

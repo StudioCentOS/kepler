@@ -70,6 +70,8 @@ export interface AntigravityThreadViewProps {
   checkpoints?: ClientBrainCheckpoint[];
   sessionId?: string;
   streaming: boolean;
+  /** How many wait before this answer for a free agent; absent or negative when it is at work. */
+  inLine?: number;
   liveThinking: string;
   liveTools: ClientBrainToolTrace[];
   liveDelta: string;
@@ -1528,6 +1530,7 @@ export function AntigravityThreadView({
   checkpoints = [],
   sessionId,
   streaming,
+  inLine = -1,
   liveThinking,
   liveTools,
   liveDelta,
@@ -1788,8 +1791,11 @@ export function AntigravityThreadView({
             <div className="kp-ag-assistant-head">
               <Loader2 size={13} className="kp-spin" style={{ color: 'var(--cc-accent)' }} />
               <span>Kepler Central Brain</span>
-              <span className="cc-mono kp-ag-badge live">Streaming</span>
+              <span className="cc-mono kp-ag-badge live">{inLine >= 0 ? 'In line' : 'Streaming'}</span>
             </div>
+            {inLine >= 0 && (
+              <p role="status">All the agents of this machine are at work. This answer starts by itself{inLine > 0 ? `, after ${inLine} before it` : ' when one ends'}.</p>
+            )}
 
             {(liveSwarmSubagents.length > 0 || liveSwarmMessages.length > 0) && (
               <SwarmCoordinatorPanel
@@ -1819,7 +1825,7 @@ export function AntigravityThreadView({
               </div>
             )}
 
-            <ThinkingAndToolsAccordion thinking={liveThinking} tools={liveTools} running />
+            {inLine < 0 && <ThinkingAndToolsAccordion thinking={liveThinking} tools={liveTools} running />}
             {liveDelta && <SafeMarkdownBlocks text={liveDelta} onOpenFile={onOpenFile} />}
             {liveArtifacts.map((art) => (
               <ArtifactCard

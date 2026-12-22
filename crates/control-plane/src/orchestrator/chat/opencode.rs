@@ -17,6 +17,7 @@ use tokio::time::Instant;
 
 use super::{claude, ChatMessage};
 use crate::processes::ProcessTree;
+use kepler_terminal_engine::unit::in_unit;
 
 const TURN_LIMIT: Duration = Duration::from_secs(600);
 
@@ -137,9 +138,13 @@ pub async fn open_stream(
     history: &[ChatMessage],
 ) -> Result<impl Stream<Item = Result<String, String>>, String> {
     let binary = binary().ok_or("OpenCode is not installed on this machine.")?;
-    let mut command = Command::new(binary);
+    let (program, args) = in_unit(
+        binary.to_string_lossy().into_owned(),
+        arguments(model, effort),
+    );
+    let mut command = Command::new(program);
     command
-        .args(arguments(model, effort))
+        .args(args)
         // Outside any project, so no repository instruction file is picked up.
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())

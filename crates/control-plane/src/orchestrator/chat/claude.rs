@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::ChatMessage;
 use crate::processes::ProcessTree;
+use kepler_terminal_engine::unit::in_unit;
 
 /// The model identifiers this backend answers to. The CLI resolves each family to its newest model.
 pub const MODELS: [(&str, &str); 3] = [
@@ -636,7 +637,8 @@ fn spawn_turn(
     prompt: String,
     files: Vec<PromptFile>,
 ) -> Result<(Turn, Arc<OnceLock<String>>), String> {
-    let mut command = Command::new(binary);
+    let (program, args) = in_unit(binary.to_string_lossy().into_owned(), args);
+    let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(cwd)

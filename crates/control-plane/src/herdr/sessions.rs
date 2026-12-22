@@ -2338,6 +2338,9 @@ pub async fn spawn_session(
         Ok(count) => count.max(0) as usize,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if let Some(message) = crate::agent_places::refusal(state.runtime.places()) {
+        return node_error(StatusCode::CONFLICT, message);
+    }
     if let Some(message) = vertical_launch_error(
         vertical.as_ref(),
         custom_agent.as_ref(),
