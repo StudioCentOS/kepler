@@ -721,23 +721,6 @@
   flex: 1.45 1 420px;
 }
 
-.cc-cloud-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px var(--cc-space-5);
-  font-size: var(--cc-fs-sm);
-}
-
-.cc-cloud-grid dt {
-  color: var(--cc-text-3);
-  margin: 0;
-}
-
-.cc-cloud-grid dd {
-  color: var(--cc-text);
-  margin: 0 0 var(--cc-space-2) 0;
-}
-
 @media (max-width: 1023px) {
   .cc-grid-2 {
     grid-template-columns: 1fr;
@@ -856,85 +839,6 @@
 }
 
 /* Models & Keys: fixed columns, the model id truncates instead of wrapping, actions stay visible. */
-.kp-route-table {
-  table-layout: fixed;
-}
-.kp-route-col-route {
-  width: 24%;
-}
-.kp-route-col-model {
-  width: 34%;
-}
-.kp-route-col-profile {
-  width: 18%;
-}
-.kp-route-col-status {
-  width: 120px;
-}
-.kp-route-col-actions {
-  width: 132px;
-}
-.kp-route-model-cell {
-  min-width: 0;
-}
-.kp-route-model-cell .kp-route-model-text {
-  display: inline-block;
-  max-width: calc(100% - 34px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.kp-route-actions {
-  white-space: nowrap;
-}
-
-@container kp-table (max-width: 1040px) {
-  .kp-route-table,
-  .kp-route-table tbody,
-  .kp-route-table tr,
-  .kp-route-table td {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-  .kp-route-table thead {
-    display: none;
-  }
-  .kp-route-table tr {
-    padding: var(--cc-space-2) 0;
-    border-bottom: 1px solid var(--cc-border);
-  }
-  .kp-route-table td {
-    border: 0;
-    padding: 4px 14px;
-  }
-  .kp-route-model-cell .kp-route-model-text {
-    max-width: calc(100% - 34px);
-  }
-  /* The header row is gone with the columns, so each cell carries the name of its column. */
-  .kp-route-table td[data-label] {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    text-align: right;
-  }
-  .kp-route-table td[data-label]::before {
-    content: attr(data-label);
-    font-weight: 600;
-    color: var(--cc-text-3);
-    text-align: left;
-    flex: 0 0 auto;
-  }
-  .kp-route-table td[data-label]:first-child {
-    text-align: left;
-  }
-  .kp-route-table td[data-label]:first-child::before {
-    content: none;
-  }
-}
-
 /* A narrow panel stacks each row as a card: the header row is gone, so every cell carries the name
    of its column in data-label. Tables without labels (markdown, editable grids) keep scrolling. */
 @container kp-table (max-width: 560px) {
@@ -1013,15 +917,6 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--cc-text);
-}
-
-/* The goal of a run can be a whole message with code in it. */
-.cc-row-title--clip {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
 }
 
 .cc-row-meta {
@@ -4411,6 +4306,14 @@
   padding-inline: var(--cc-space-3);
 }
 
+/* A mouse is precise: 44px is for fingers, and beside 13px text it makes every button look like a banner. */
+@media (min-width: 1024px) and (not (pointer: coarse)) {
+  .cc-btn,
+  .cc-input,
+  .cc-select { min-height: var(--cc-control-md); }
+  .cc-btn-sm { min-height: var(--cc-control-sm); }
+}
+
 /* Dense table rows may stay compact when another primary target exists */
 .cc-table td .cc-btn-sm,
 .kp-dense-action {
@@ -5388,6 +5291,8 @@
   gap: var(--cc-space-5);
   min-width: 0;
 }
+
+.kp-page-scroll { height: 100%; overflow-y: auto; }
 
 .kp-view-header {
   display: flex;

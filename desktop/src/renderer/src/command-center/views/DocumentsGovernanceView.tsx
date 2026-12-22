@@ -24,6 +24,7 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { ModelRoutesPanel } from './ModelRoutesPanel';
 import { MarkdownView } from '../MarkdownView';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -1432,101 +1433,20 @@ export function DocumentsGovernanceView({
       )}
 
       {govTab === 'router' && (
-        <div className="cc-panel">
-          <div className="cc-panel-head" style={{ flexWrap: 'wrap' }}>
-            <div>
-              <h2 className="cc-panel-title">Configured Model Routes ({modelRoutes.length})</h2>
-              <span className="cc-panel-sub">Selects strictly from enabled and configured routes with controlled fallback.</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleTestRouterResolve()}>
-                Test High-Complexity Route
-              </button>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddRouteSheet(true)}>
-                <Plus size={13} aria-hidden="true" /> Register Model Route
-              </button>
-            </div>
-          </div>
+        <div className="cc-stack-md">
           {rtResolution && (
-            <div className="cc-panel-body" style={{ paddingBottom: 0 }}>
-              <div className={`cc-alert ${rtResolution.selected ? 'ok' : 'warn'}`}>
-                {rtResolution.reason}
-                {rtResolution.fallbackChain.length > 0
-                  ? ` Fallback chain: ${rtResolution.fallbackChain.map((f) => f.name).join(' -> ')}`
-                  : ''}
-              </div>
+            <div className={`cc-alert ${rtResolution.selected ? 'ok' : 'warn'}`} role="status">
+              {rtResolution.reason}
+              {rtResolution.fallbackChain.length > 0 ? ` Then: ${rtResolution.fallbackChain.map((f) => f.name).join(', ')}` : ''}
             </div>
           )}
-          {modelRoutes.length === 0 ? (
-            <EmptyStateCard
-              title="No model routes configured"
-              description="Add routes pointing to your configured OpenHands, EROS, MCP, or compatible LLM providers."
-              actionLabel="Register Model Route"
-              onAction={() => setShowAddRouteSheet(true)}
-            />
-          ) : (
-            <div className="kp-table-wrap">
-              <table className="cc-table kp-route-table">
-                <thead>
-                  <tr>
-                    <th className="kp-route-col-route">Route</th>
-                    <th className="kp-route-col-model">Provider / Model</th>
-                    <th className="kp-route-col-profile">Profile</th>
-                    <th className="kp-route-col-status">Status</th>
-                    <th className="kp-route-col-actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {modelRoutes.map((rt) => (
-                    <tr key={rt.id}>
-                      <td data-label="Route">
-                        <div style={{ fontWeight: 500 }}>{rt.name}</div>
-                        <div className="cc-row-meta cc-mono">Priority {rt.priority} · {rt.totalRequests} reqs</div>
-                      </td>
-                      <td data-label="Provider / Model" className="cc-mono kp-route-model-cell">
-                        <span className="kp-route-model-text" title={`${rt.provider} / ${rt.modelId}`}>
-                          {rt.provider} / {rt.modelId}
-                        </span>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm cc-btn-ghost"
-                          title="Copy model ID"
-                          aria-label={`Copy model ID ${rt.modelId}`}
-                          onClick={() => {
-                            void navigator.clipboard
-                              .writeText(`${rt.provider}/${rt.modelId}`)
-                              .then(() => onToast('Model ID copied'))
-                              .catch(() => onToast('Could not copy the Model ID'));
-                          }}
-                        >
-                          <Copy size={12} aria-hidden="true" />
-                        </button>
-                      </td>
-                      <td data-label="Profile" className="cc-row-meta">
-                        {rt.complexity} · cost:{rt.costTier} · {rt.latencyTier}
-                      </td>
-                      <td data-label="Status">
-                        <StepStateBadge
-                          status={rt.enabled && rt.configured ? 'ready' : 'waiting'}
-                          detail={rt.enabled ? (rt.configured ? 'active' : 'unconfigured') : 'disabled'}
-                        />
-                      </td>
-                      <td data-label="Actions" className="kp-route-actions">
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleToggleRoute(rt)}>
-                            {rt.enabled ? 'Disable' : 'Enable'}
-                          </button>
-                          <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => void handleDeleteRoute(rt.id)} aria-label={`Delete route ${rt.name}`}>
-                            <Trash2 size={12} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <ModelRoutesPanel
+            routes={modelRoutes}
+            onAdd={() => setShowAddRouteSheet(true)}
+            onTest={() => void handleTestRouterResolve()}
+            onToggle={(route) => void handleToggleRoute(route)}
+            onDelete={(id) => void handleDeleteRoute(id)}
+          />
         </div>
       )}
 

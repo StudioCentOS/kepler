@@ -19,6 +19,7 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { formatRelativeTime, humanStatus } from '../agentManagerHelpers';
+import { SurfaceRow } from '../components/Surface';
 import { daemonLine, mandateLabel, mandateWhy } from '../mandateText';
 import { api } from '../apiClient';
 import { EmptyStateCard, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -386,30 +387,16 @@ export function AutomationsView({
           />
           {runs.length > 0 && (
             <div className="kp-view-page" style={{ paddingTop: 0 }}>
-              <section className="cc-panel" aria-label="Recent Agent Runs">
-                <div className="cc-panel-head">
-                  <div>
-                    <h2 className="cc-panel-title">Recent Execution Runs (<span className="cc-num">{runs.length}</span>)</h2>
-                    <span className="cc-panel-sub">Latest autonomous &amp; CLI execution history across repositories</span>
-                  </div>
-                </div>
-                <div className="cc-row-list">
-                  {runs.slice(0, 8).map((r) => (
-                    <div key={r.id} className="cc-row-item">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="cc-row-title cc-row-title--clip" title={r.summary}>{r.summary || r.branch || r.id}</div>
-                        <div className="cc-row-meta cc-mono">
-                          {r.provider || 'kepler'} · {formatRelativeTime(r.startedAt)}
-                        </div>
-                      </div>
-                      <StepStateBadge
-                        status={r.unproven ? 'unproven' : r.status}
-                        detail={humanStatus(r.status)}
-                      />
-                    </div>
+              <details className="kp-sf kp-sf-past">
+                <summary>Past runs of every project ({runs.length})</summary>
+                <ul className="kp-sf-rows">
+                  {runs.slice(0, 8).map((run) => (
+                    <SurfaceRow key={run.id} title={run.summary || run.branch || run.id} note={formatRelativeTime(run.startedAt)}>
+                      <StepStateBadge status={run.unproven ? 'unproven' : run.status} detail={humanStatus(run.status)} />
+                    </SurfaceRow>
                   ))}
-                </div>
-              </section>
+                </ul>
+              </details>
             </div>
           )}
         </div>

@@ -144,6 +144,8 @@ describe('columns', () => {
   it('keeps the six columns alike, whatever they hold and while a card is typed', () => {
     render({ tasks: [] });
     click(button('Add a card to Backlog'));
+    expect(host.querySelector('.kp-hb-cell .kp-hb-quick')).not.toBeNull();
+    expect(host.querySelector('.kp-hb-head .kp-hb-quick')).toBeNull();
     const heads = [...host.querySelectorAll('.kp-hb-head > span')];
     expect(heads).toHaveLength(6);
     for (const node of [host.querySelector('.kp-hb-head'), host.querySelector('.kp-hb-cells'), ...heads]) {

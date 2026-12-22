@@ -2152,7 +2152,6 @@ export interface ChatOptions {
 }
 
 /** Read-only view of cloud infrastructure (GET /api/v1/cloud/ovh/*). */
-export type CloudTab = 'overview' | 'ovh' | 'gcp' | 'deploys' | 'billing';
 
 export interface CloudOvhServices {
   docker: boolean;

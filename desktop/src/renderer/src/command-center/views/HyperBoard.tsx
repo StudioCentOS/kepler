@@ -572,24 +572,10 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
                     <Plus size={13} aria-hidden="true" />
                   </button>
                 </span>
-                {adding === column.status && (
-                  <input
-                    className="cc-input kp-hb-quick"
-                    aria-label={`New card in ${column.label}`}
-                    placeholder="Title, then Enter"
-                    value={quick}
-                    autoFocus
-                    onChange={(e) => setQuick(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') createIn(column.status);
-                      if (e.key === 'Escape') setAdding(null);
-                    }}
-                  />
-                )}
               </span>
             ))}
           </div>
-          {lanes.map((lane) => (
+          {lanes.map((lane, laneIndex) => (
             <section key={lane.id} className="kp-hb-lane" aria-label={lane.label}>
               {laneBy !== 'none' && (
                 <h3>
@@ -620,6 +606,20 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
                         if (id) move(id, column.status);
                       }}
                     >
+                      {laneIndex === 0 && adding === column.status && (
+                        <input
+                          className="cc-input kp-hb-quick"
+                          aria-label={`New card in ${column.label}`}
+                          placeholder="Title, then Enter"
+                          value={quick}
+                          autoFocus
+                          onChange={(e) => setQuick(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') createIn(column.status);
+                            if (e.key === 'Escape') setAdding(null);
+                          }}
+                        />
+                      )}
                       {lane.cells[column.status].map(card)}
                     </div>
                   );

@@ -195,16 +195,20 @@ export function SettingsHubView({
             onRefresh={onRefresh}
             onToast={onToast}
           />
-          <GovernorView
-            section="models"
-            hideHeader
-            projects={projects}
-            verticals={verticals}
-            currentUser={currentUser}
-            onRefresh={onRefresh}
-            onToast={onToast}
-          />
-          <BenchView embedded />
+          <Advanced title="Address and evaluation of each model">
+            <GovernorView
+              section="models"
+              hideHeader
+              projects={projects}
+              verticals={verticals}
+              currentUser={currentUser}
+              onRefresh={onRefresh}
+              onToast={onToast}
+            />
+          </Advanced>
+          <Advanced title="Scores of the models tried here">
+            <BenchView embedded />
+          </Advanced>
           <Advanced title="Remote endpoints, health probe and model comparison">
             <ModelTools canGovern={['owner', 'admin', 'devops'].includes(currentUser.role)} onToast={onToast} />
           </Advanced>
@@ -453,7 +457,7 @@ export function SettingsHubView({
               <Cpu size={15} aria-hidden="true" />
               <span className="kp-ag-nav-row-label">Models &amp; Keys</span>
             </span>
-            <span className="kp-ag-sidebar-meta cc-num">{modelRoutes.length}</span>
+            {modelRoutes.some((route) => route.configured) && <span className="kp-ag-sidebar-meta cc-num">{modelRoutes.filter((route) => route.configured).length}</span>}
           </button>
           <button
             type="button"
@@ -540,7 +544,7 @@ export function SettingsHubView({
             className={`kp-ag-seg-btn ${activeTab === 'models' ? 'active' : ''}`}
             onClick={() => onTabChange('models')}
           >
-            Models ({modelRoutes.length})
+            Models
           </button>
           <button
             type="button"

@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Cpu,
   FlaskConical,
-  Lock,
   PackageSearch,
   Plus,
   RefreshCw,
@@ -1250,17 +1249,6 @@ export function GovernorView({
           =============================================================== */}
           {activeTab === 'models' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="cc-intel-query-box" style={{ marginTop: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Lock size={14} />
-                  <span>Inkling-2-Mini Architectural Guardrail Policy</span>
-                </div>
-                <div className="cc-row-meta" style={{ marginTop: 4 }}>
-                  Candidate for <strong>Chief Intelligence Model</strong> via remote OpenAI-compatible <strong>vLLM / SGLang</strong> endpoint (&ge;32GB VRAM; not viable on local 8GB RTX 5060).
-                  Mandatory guardrails enforced by server: <code>requiresSandbox=true</code>, <code>confirmDestructiveOps=true</code>, <code>noDirectAdminAuthority=true</code>, bounded reasoning loops, and 10-task AutCir benchmark evaluation before promotion.
-                </div>
-              </div>
-
               <div className="cc-grid-2">
                 {modelRoutes.map((route) => (
                   <div key={route.id} className="cc-brain-step-card">

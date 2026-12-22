@@ -19,7 +19,6 @@ import type {
   AuthStatus,
   BrainSession,
   BudgetLimit,
-  CloudTab,
   EngineeringVertical,
   GovernancePolicy,
   Incident,
@@ -82,7 +81,6 @@ interface NavHistoryEntry {
   customSubView: CustomizationsSubView;
   agentsTab: AgentsHubTab;
   settingsTab: SettingsHubTab;
-  cloudTab: CloudTab;
 }
 
 const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof Workflow }> = [
@@ -140,7 +138,6 @@ export function CommandCenterApp(): ReactElement {
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
-  const [cloudTab, setCloudTab] = useState<CloudTab>('overview');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
@@ -154,7 +151,6 @@ export function CommandCenterApp(): ReactElement {
     customSubView: 'main',
     agentsTab: 'team',
     settingsTab: 'appearance',
-    cloudTab: 'overview',
   };
   const [historyState, setHistoryState] = useState<{ stack: NavHistoryEntry[]; index: number }>({
     stack: [initialEntry],
@@ -168,7 +164,6 @@ export function CommandCenterApp(): ReactElement {
     customSubView,
     agentsTab,
     settingsTab,
-    cloudTab,
   };
 
   const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
@@ -182,7 +177,6 @@ export function CommandCenterApp(): ReactElement {
     setCustomSubView(entry.customSubView);
     setAgentsTab(entry.agentsTab);
     setSettingsTab(entry.settingsTab);
-    setCloudTab(entry.cloudTab);
     setNavigationRevision((revision) => revision + 1);
 
     if (pushHistory) {
@@ -194,8 +188,7 @@ export function CommandCenterApp(): ReactElement {
           current.automationsTab === entry.automationsTab &&
           current.customSubView === entry.customSubView &&
           current.agentsTab === entry.agentsTab &&
-          current.settingsTab === entry.settingsTab &&
-          current.cloudTab === entry.cloudTab
+          current.settingsTab === entry.settingsTab
         ) {
           return prev;
         }
@@ -372,26 +365,9 @@ export function CommandCenterApp(): ReactElement {
         case 'cloud_ovh':
         case 'cloud_gcp':
         case 'cloud_deploys':
-        case 'cloud_billing': {
-          const nextCloudTab: CloudTab =
-            explicitTab === 'overview' ||
-            explicitTab === 'ovh' ||
-            explicitTab === 'gcp' ||
-            explicitTab === 'deploys' ||
-            explicitTab === 'billing'
-              ? explicitTab
-              : target === 'cloud_ovh'
-                ? 'ovh'
-                : target === 'cloud_gcp'
-                  ? 'gcp'
-                  : target === 'cloud_deploys'
-                    ? 'deploys'
-                    : target === 'cloud_billing'
-                      ? 'billing'
-                      : cur.cloudTab;
-          applyNavEntry({ ...cur, view: 'cloud', cloudTab: nextCloudTab }, true);
+        case 'cloud_billing':
+          applyNavEntry({ ...cur, view: 'cloud' }, true);
           return;
-        }
         default:
           applyNavEntry({ ...cur, view: 'mission_control' }, true);
       }
@@ -699,8 +675,7 @@ export function CommandCenterApp(): ReactElement {
       )}
       {activeView === 'cloud' && (
         <CloudView
-          activeTab={cloudTab}
-          onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, cloudTab: tab }, true)}
+          projects={projects}
           onRefresh={refreshAll}
         />
       )}
