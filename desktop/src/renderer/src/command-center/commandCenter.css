@@ -175,7 +175,7 @@
   --cc-border-strong: #b4b9c8;
   --cc-text: #383a50;
   --cc-text-2: #50536b;
-  --cc-text-3: #5c5f77;
+  --cc-text-3: #55586f;
   --cc-accent: #7c2ee6;
   --cc-accent-solid: #7c2ee6;
   --cc-accent-hover: #6620c7;
@@ -183,9 +183,9 @@
   --cc-primary-fg: #ffffff;
   --cc-ok: #1f6613;
   --cc-ok-subtle: rgba(39, 117, 25, 0.11);
-  --cc-warn: #8e5300;
+  --cc-warn: #7f4a00;
   --cc-warn-subtle: rgba(142, 83, 0, 0.12);
-  --cc-danger: #c40d35;
+  --cc-danger: #b00b2f;
   --cc-danger-subtle: rgba(196, 13, 53, 0.11);
   --cc-term-bg: #1e1e2e;
   --cc-term-bar: #181825;
@@ -959,8 +959,11 @@
 .kp-task-evidence .cc-input { flex: 1; min-width: 0; }
 
 /* Tabs & Segmented Switcher */
-.cc-tabs {
+.cc-tabs,
+.kp-hub-tabs {
   display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
   align-items: center;
   gap: 2px;
   background: color-mix(in srgb, var(--cc-text) 6%, transparent);
@@ -969,7 +972,8 @@
   padding: 3px;
 }
 
-.cc-tab {
+.cc-tab,
+.kp-hub-tab {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -986,12 +990,13 @@
   cursor: pointer;
 }
 
-.cc-tab.active {
+.cc-tab.active,
+.kp-hub-tab.active {
   background: var(--cc-surface-2);
   color: var(--cc-text);
 }
 
-[data-cc-theme='catppuccin-latte'] .cc-tab.active { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+[data-cc-theme='catppuccin-latte'] :is(.cc-tab, .kp-hub-tab).active { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
 /* Board Columns */
 .cc-board {
@@ -1233,9 +1238,10 @@
     padding: 12px;
   }
 
-  .cc-tabs {
-    max-width: 100%;
+  .cc-tabs,
+  .kp-hub-tabs {
     overflow-x: auto;
+    scrollbar-width: none;
   }
 }
 
@@ -5729,57 +5735,6 @@
 
 .cc-root .cc-btn:active:not(:disabled) {
   transform: scale(0.985);
-}
-
-.kp-hub-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--cc-space-1);
-  border-bottom: 1px solid var(--cc-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 1px;
-}
-
-.kp-hub-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.kp-hub-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cc-space-2);
-  min-height: 40px;
-  padding: 0 var(--cc-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--cc-text-3);
-  font-family: var(--cc-font-sans);
-  font-size: var(--cc-fs-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--cc-dur-fast) var(--cc-ease-standard),
-    border-color var(--cc-dur-fast) var(--cc-ease-standard),
-    background var(--cc-dur-fast) var(--cc-ease-standard);
-}
-
-.kp-hub-tab:hover {
-  color: var(--cc-text);
-  background: var(--cc-surface-hover);
-}
-
-.kp-hub-tab.active,
-.kp-hub-tab[aria-selected='true'] {
-  color: var(--cc-text);
-  border-bottom-color: var(--cc-accent);
-  font-weight: 600;
-}
-
-.kp-hub-tab.active svg,
-.kp-hub-tab[aria-selected='true'] svg {
-  color: var(--cc-accent);
 }
 
 /* Accessible In-App ConfirmDialog */

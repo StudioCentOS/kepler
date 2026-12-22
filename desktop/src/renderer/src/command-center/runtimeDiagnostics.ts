@@ -6,7 +6,7 @@ export interface Diagnosis {
   label: string;
   tone: DiagnosticTone;
   reason: string;
-  /** True when the way out is the Models & Keys tab. */
+  /** True when the way out is the Models tab. */
   opensModels?: boolean;
 }
 
@@ -82,7 +82,7 @@ export function describeRoutes(count: number, chat?: { name: string; available: 
   return {
     label: 'None configured',
     tone: 'warn',
-    reason: 'No model route is configured. Add a provider key in Models & Keys.',
+    reason: 'No model route is configured. Add a provider key in Settings, Models.',
     opensModels: true,
   };
 }

@@ -3177,16 +3177,6 @@ button.kp-list-row:hover {
   border-bottom-color: var(--cc-border);
 }
 
-.vdo-center-view .cc-tabs,
-.vdo-center-view .cc-tab-bar {
-  border-bottom-color: var(--cc-border);
-}
-
-.vdo-center-view .cc-tab.active {
-  color: var(--cc-accent);
-  border-bottom-color: var(--cc-accent);
-}
-
 /* Semantic Light Mode Overrides (preserve parchment/latte/light surface tokens) */
 
 /* ============================================================================
@@ -4002,25 +3992,6 @@ button.kp-list-row:hover {
 
 .kp-center .cc-table tr:hover td {
   background: var(--cc-surface-hover);
-}
-
-.kp-center .cc-tabs {
-  border-bottom: 1px solid var(--cc-border);
-  gap: 4px;
-}
-
-.kp-center .cc-tab {
-  background: transparent !important;
-  border: 0 !important;
-  border-bottom: 2px solid transparent !important;
-  border-radius: 0 !important;
-  color: var(--cc-text-3);
-}
-
-.kp-center .cc-tab.active,
-.kp-center .cc-tab[aria-selected="true"] {
-  color: var(--cc-text) !important;
-  border-bottom-color: var(--cc-text) !important;
 }
 
 [data-cc-mode="light"] .kp-ag-checkpoints-strip {

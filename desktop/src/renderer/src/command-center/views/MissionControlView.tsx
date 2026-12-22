@@ -355,7 +355,7 @@ export function MissionControlView({
     if (box && followBottom(box, threadPinned.current)) setThreadAway(false);
   }, [streamTurns, live, streaming]);
   const [storageStats, setStorageStats] = useState<{
-    storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+    storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
     llm: { geminiConfigured: boolean; configuredModelRoutes: number };
     vaultKeyMode?: 'persistent' | 'ephemeral';

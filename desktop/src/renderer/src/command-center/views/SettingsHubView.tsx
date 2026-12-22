@@ -61,11 +61,8 @@ interface SettingsHubViewProps {
 
 /** A badge whose text and tone come from a diagnosis; the reason is its tooltip and is also shown in the view. */
 function DiagnosticBadge({ diagnosis }: { diagnosis: Diagnosis }): ReactElement {
-  return (
-    <span className={`kp-step-badge kp-step-badge--${diagnosis.tone}`} title={diagnosis.reason}>
-      <span>{diagnosis.label}</span>
-    </span>
-  );
+  const state = ({ ok: 'ok', accent: 'ok', warn: 'warn', danger: 'bad', neutral: 'off' } as const)[diagnosis.tone];
+  return <StatePill state={state} title={diagnosis.reason}>{diagnosis.label}</StatePill>;
 }
 
 export function SettingsHubView({
@@ -291,12 +288,12 @@ export function SettingsHubView({
               {runtime.storageStats && (
                 <>
                   <SurfaceRow title="Database" note={`${runtime.storageStats.storage.auditRows ?? 0} events · ${runtime.storageStats.storage.streamTurns ?? 0} chat turns`}>
-                    <span className="cc-mono">{runtime.storageStats.storage.engine}</span>
+                    <StatePill state="ok">{runtime.storageStats.storage.engine === 'postgres' ? 'PostgreSQL' : runtime.storageStats.storage.engine}</StatePill>
                   </SurfaceRow>
                   <SurfaceRow title="Models" note={routes.reason}>
                     <DiagnosticBadge diagnosis={routes} />
                     {routes.opensModels && (
-                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>Open Models &amp; Keys</button>
+                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => onTabChange('models')}>Open Models</button>
                     )}
                   </SurfaceRow>
                   <SurfaceRow title="Gemini key">

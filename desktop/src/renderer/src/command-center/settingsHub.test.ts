@@ -178,11 +178,11 @@ describe('settings hub', () => {
     expect(container.textContent).toContain('Last error: SSE HTTP 500');
   });
 
-  it('offers Models & Keys when no route is configured', () => {
+  it('offers Models when no route is configured', () => {
     const onTabChange = vi.fn();
     act(() => root.render(createElement(SettingsHubView, { ...base, onTabChange, activeTab: 'runtime' } as never)));
     const button = Array.from(container.querySelectorAll('button')).find((node) =>
-      node.textContent?.includes('Open Models & Keys'),
+      node.textContent?.includes('Open Models'),
     );
     expect(button).toBeTruthy();
     act(() => button?.click());

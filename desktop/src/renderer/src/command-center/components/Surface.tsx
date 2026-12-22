@@ -37,8 +37,8 @@ export function SurfaceRow({ title, note, active, onOpen, children }: { title: s
   );
 }
 
-export function StatePill({ state, children }: { state: 'ok' | 'bad' | 'off' | 'plain'; children: ReactNode }): ReactElement {
-  return <span className={`kp-sf-pill is-${state}`}>{children}</span>;
+export function StatePill({ state, title, children }: { state: 'ok' | 'warn' | 'bad' | 'off' | 'plain'; title?: string; children: ReactNode }): ReactElement {
+  return <span className={`kp-sf-pill is-${state}`} title={title}>{children}</span>;
 }
 
 export function Meter({ label, value, share }: { label: string; value: string; share: number }): ReactElement {

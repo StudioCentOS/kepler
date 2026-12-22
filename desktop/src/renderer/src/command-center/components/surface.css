@@ -36,6 +36,7 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
 .kp-sf-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: var(--cc-fs-xs); color: var(--cc-text-2); white-space: nowrap; }
 .kp-sf-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--cc-text-3); }
 .kp-sf-pill.is-ok::before { background: var(--cc-ok); }
+.kp-sf-pill.is-warn::before { background: var(--cc-warn); }
 .kp-sf-pill.is-bad::before { background: var(--cc-danger); }
 .kp-sf-pill.is-off::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-text-3); }
 
