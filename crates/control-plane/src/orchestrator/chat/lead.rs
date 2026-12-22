@@ -75,6 +75,62 @@ pub async fn open(
     Ok(format!("lead-{project_id}-{}", since.timestamp_micros()))
 }
 
+/// The title of the conversation until it has one of its own.
+pub const UNTITLED: &str = "Lead";
+
+/// What a person asked first, as the title of a conversation: its first sentence, clipped.
+pub fn title_from(message: &str) -> Option<String> {
+    const LONGEST: usize = 70;
+    let mut text = message.trim();
+    for sender in ["From the Orchestrator:", "From the owner:"] {
+        text = text.strip_prefix(sender).unwrap_or(text).trim_start();
+    }
+    // A line in capitals is a heading over the request, unless it is all there is.
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let first = lines.next()?;
+    let line = std::iter::once(first)
+        .chain(lines)
+        .find(|line| line.chars().any(char::is_lowercase))
+        .unwrap_or(first)
+        .trim_start_matches(['-', '*', '#', ' ']);
+    let end = [". ", "? ", "! ", ": "]
+        .iter()
+        .filter_map(|stop| line.find(stop))
+        .min()
+        .unwrap_or(line.len());
+    let sentence = line[..end].trim_end_matches(['.', ':']);
+    if sentence.chars().count() <= LONGEST {
+        return Some(sentence.to_string());
+    }
+    let short: String = sentence.chars().take(LONGEST).collect();
+    let whole = short
+        .rsplit_once(' ')
+        .map_or(short.as_str(), |(head, _)| head);
+    Some(format!("{whole}..."))
+}
+
+/// Titles for the conversations of `leads`, from the first message a person wrote in each. What the
+/// Orchestrator passed on counts only when there is nothing else: it sends the same words to many.
+pub async fn titles(
+    pool: &PgPool,
+    organization_id: Uuid,
+    leads: &[String],
+) -> Result<std::collections::HashMap<String, String>, sqlx::Error> {
+    let first: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT ON (conversation_id) conversation_id, content FROM orchestrator_turns \
+         WHERE organization_id = $1 AND conversation_id = ANY($2) AND role = 'user' \
+         ORDER BY conversation_id, content LIKE 'From the %', created_at",
+    )
+    .bind(organization_id)
+    .bind(leads)
+    .fetch_all(pool)
+    .await?;
+    Ok(first
+        .into_iter()
+        .filter_map(|(id, message)| Some((id, title_from(&message)?)))
+        .collect())
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 struct Standing {
     id: Uuid,
@@ -287,6 +343,22 @@ mod tests {
         assert!(!is_lead(Some(&id), None));
         assert!(!is_lead(Some("stream-1234"), Some(project)));
         assert!(!is_lead(None, Some(project)));
+    }
+
+    #[test]
+    fn a_conversation_is_called_after_what_was_asked_first() {
+        let asked = "From the Orchestrator: Fix the login. Then tell me.\nMore";
+        assert_eq!(title_from(asked).as_deref(), Some("Fix the login"));
+        assert_eq!(
+            title_from("\n\nVersion 2.0 è pronta?").as_deref(),
+            Some("Version 2.0 è pronta?")
+        );
+        let long = title_from(&"parola ".repeat(40)).expect("title");
+        assert!(long.ends_with("parola...") && long.len() < 80, "{long}");
+        let headed = "From the Orchestrator: RULES FOR ALL\n- One order per job. And more";
+        assert_eq!(title_from(headed).as_deref(), Some("One order per job"));
+        assert_eq!(title_from("FIX IT").as_deref(), Some("FIX IT"));
+        assert_eq!(title_from("  "), None);
     }
 
     #[test]

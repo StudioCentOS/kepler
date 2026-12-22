@@ -51,6 +51,7 @@ import {
 } from '../apiClient';
 import { TurnWhyPanel } from './TurnWhyPanel';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
+import { changedWords, folderChanges, type FolderChanges } from '../folderChanges';
 import { planAttempts } from '../planAttempts';
 import { PlanDecisionCard } from './PlanDecisionCard';
 import { PlanCompare } from './PlanCompare';
@@ -1589,7 +1590,7 @@ export function AntigravityThreadView({
   const [webDrawerOpen, setWebDrawerOpen] = useState(false);
   const [gitDiffText, setGitDiffText] = useState<string>('');
   const [gitBranch, setGitBranch] = useState<string>('');
-  const [gitStat, setGitStat] = useState<{ files: number; added: number; removed: number } | null>(null);
+  const [gitStat, setGitStat] = useState<FolderChanges | null>(null);
   const [shellOutput, setShellOutput] = useState<string>('');
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [rewindingCpId, setRewindingCpId] = useState<string | null>(null);
@@ -1603,25 +1604,7 @@ export function AntigravityThreadView({
           if (active) setGitStat(null);
           return;
         }
-        const statusLines = (res.status || '')
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-        let added = 0;
-        let removed = 0;
-        for (const line of (res.diff || '').split('\n')) {
-          if (line.startsWith('+') && !line.startsWith('+++')) added += 1;
-          else if (line.startsWith('-') && !line.startsWith('---')) removed += 1;
-        }
-        if (statusLines.length > 0 || added > 0 || removed > 0) {
-          setGitStat({
-            files: statusLines.length || (added + removed > 0 ? 1 : 0),
-            added,
-            removed,
-          });
-        } else {
-          setGitStat(null);
-        }
+        setGitStat(folderChanges(res.status ?? '', res.diff ?? ''));
       })
       .catch(() => {
         if (active) setGitStat(null);
@@ -1646,8 +1629,8 @@ export function AntigravityThreadView({
         }
       }
     }
-    if (fileSet.size === 0) return null;
-    return { files: fileSet.size, added, removed };
+    if (fileSet.size === 0 || added + removed === 0) return null;
+    return { files: fileSet.size, added, removed, fresh: 0 };
   }, [turns]);
 
   const effectiveDiffStat = gitStat ?? artifactDiffStat;
@@ -1931,7 +1914,7 @@ export function AntigravityThreadView({
       )}
 
       {/* Antigravity Signature "X files changed +A -D > [Review]" Summary Bar */}
-      {effectiveDiffStat && effectiveDiffStat.files > 0 && (
+      {effectiveDiffStat && (
         <div className="kp-ag-files-changed-bar" role="region" aria-label="Workspace file changes">
           <button
             type="button"
@@ -1943,10 +1926,14 @@ export function AntigravityThreadView({
             }}
           >
             <span className="kp-ag-files-count">
-              {effectiveDiffStat.files} file{effectiveDiffStat.files === 1 ? '' : 's'} changed
+              {changedWords(effectiveDiffStat)}
             </span>
-            <span className="kp-ag-diff-plus cc-mono">+{effectiveDiffStat.added}</span>
-            <span className="kp-ag-diff-minus cc-mono">-{effectiveDiffStat.removed}</span>
+            {effectiveDiffStat.files > 0 && (
+              <>
+                <span className="kp-ag-diff-plus cc-mono">+{effectiveDiffStat.added}</span>
+                <span className="kp-ag-diff-minus cc-mono">-{effectiveDiffStat.removed}</span>
+              </>
+            )}
             <ChevronRight size={13} className="kp-ag-files-chev" aria-hidden="true" />
           </button>
 

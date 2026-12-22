@@ -230,7 +230,9 @@
   .kp-chat-empty { padding: 12px 8px 8px; justify-content: space-between; gap: 12px; }
   .kp-chat-dock { margin-top: auto; }
   .ag-composer-card.kp-composer { border-radius: 20px; }
-  .kp-pill > span { max-width: 112px; }
+  /* The words stay whole: the arrow of the menu gives way first. */
+  .kp-pill > span { max-width: 150px; }
+  .kp-composer-bar .kp-pill > svg:last-child:not(:first-child) { display: none; }
   .kp-pill.is-model > em { display: none; }
 }
 

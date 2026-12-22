@@ -9,6 +9,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use kepler_control_plane::orchestrator::{dispatch::dispatch_for_lead, orders::validate_order};
 use kepler_control_plane::{api, state::AppState};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -23,7 +24,7 @@ case "$*" in
   *'-m r/chats'*) echo 'It looks fine to me.';;
   *) echo OK;;
   esac;;
-*src/a.rs*) mkdir -p src; echo '// done' > src/a.rs;;
+*'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
 "#;
@@ -47,7 +48,7 @@ fn program(path: &Path, script: &str) {
 
 fn order(file: &str) -> String {
     format!(
-        "---\nmodel: opencode/a/one\nkind: file\nfiles:\n- {file}\nverify: grep -q done {file}\n---\nGOAL: the file says done.\n1. Write `{file}`.\nCHECK:\n- The file says done."
+        "---\nmodel: opencode/a/one\nkind: file\nfiles:\n- {file}\nverify: grep -rq done {file}\n---\nGOAL: the file says done.\n1. Write `{file}`.\nCHECK:\n- The file says done."
     )
 }
 
@@ -77,8 +78,11 @@ impl Kepler {
             .create_run(project, "goal".into(), None)
             .await
             .expect("run");
-        let path = format!("/api/v1/runs/{}/dispatch", run.id);
-        self.post(&path, json!({ "orders": [order(file)] })).await;
+        // As the lead of a project starts it: accepted work is saved and pushed.
+        let order = validate_order(&order(file)).expect("order");
+        dispatch_for_lead(&self.state, run.id, vec![order])
+            .await
+            .expect("dispatch");
         for _ in 0..400 {
             let events: Vec<Value> =
                 sqlx::query_scalar("SELECT payload FROM events WHERE run_id = $1 ORDER BY id")
@@ -193,7 +197,10 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
     assert_eq!(files, "notes.txt", "the file of the reviewer went nowhere");
 
-    let events = kepler.run(project, "src/a.rs").await;
+    // An order that names Rust is refused before it starts; one that names a folder shows it at the end.
+    let refused = validate_order(&order("src/a.rs")).expect_err("no compiler in the check");
+    assert_eq!(refused[0].rule, "compile");
+    let events = kepler.run(project, "src").await;
     let saved = events.iter().find(|event| event["saved"].is_boolean());
     let saved = saved.expect("where the work is");
     assert_eq!(saved["saved"], false, "{saved}");

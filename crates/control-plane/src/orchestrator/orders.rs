@@ -21,6 +21,9 @@ pub const CHOICE_WORDS: [&str; 5] = [
     "evaluate",
 ];
 
+/// Words of a goal that tell how the work is checked. The goal is the title of the job for the owner.
+const CHECK_PHRASES: [&str; 4] = ["byte for byte", "tests pass", "test passes", "check passes"];
+
 /// Source file suffixes used to tell a path from a symbol in a step.
 const SOURCE_SUFFIXES: [&str; 15] = [
     ".rs", ".ts", ".tsx", ".js", ".jsx", ".sql", ".md", ".yaml", ".yml", ".toml", ".py", ".go",
@@ -403,6 +406,25 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
             "verify",
             "The order has no `verify:` command: name the command that proves the work.",
         ));
+    }
+
+    // Said before a worker starts: at the end the work could only be left in its copy.
+    if order.kind.trim() != "report"
+        && changes_rust(&order.files)
+        && !compiles_rust(order.verify.as_deref().unwrap_or_default())
+    {
+        violations.push(OrderViolation::new(
+            "compile",
+            "The order changes Rust code and its `verify:` never runs the compiler: add `cargo check`, `cargo test` or `cargo clippy` to it.",
+        ));
+    }
+    for phrase in CHECK_PHRASES {
+        if contains_word(&order.goal, phrase) {
+            violations.push(OrderViolation::new(
+                "goal_is_check",
+                format!("`GOAL:` says \"{phrase}\", which is how the work is checked: say what the work changes, and leave the proof to `CHECK:`."),
+            ));
+        }
     }
 
     // One step names exactly one file of the perimeter. A step that names none, or two, leaves
@@ -1019,5 +1041,23 @@ CHECK:
         ] {
             assert!(!compiles_rust(command), "{command}");
         }
+    }
+
+    #[test]
+    fn rust_without_a_compiler_and_a_goal_that_is_a_check_are_refused_before_the_start() {
+        let rules = |text: &str| -> Vec<String> {
+            let refused = validate_order(text).err().unwrap_or_default();
+            refused
+                .into_iter()
+                .map(|violation| violation.rule)
+                .collect()
+        };
+        assert!(rules(VALID).is_empty(), "{:?}", rules(VALID));
+        let unbuilt = VALID.replace("verify: cargo test", "verify: sha256sum -c list");
+        assert_eq!(rules(&unbuilt), ["compile"]);
+        let goal = VALID.lines().find(|line| line.starts_with("GOAL:"));
+        let check = "GOAL: both files are identical, byte for byte, to the tested code.";
+        let checked = VALID.replace(goal.expect("goal"), check);
+        assert_eq!(rules(&checked), ["goal_is_check"]);
     }
 }

@@ -20,6 +20,16 @@ export function readOrder(text: string): PlanOrder {
   };
 }
 
+const ABOUT_THE_CHECK = /byte for byte|tests? pass(es)?\b|check passes/i;
+
+/** What a job is called: what it changes. A goal that only tells how it is checked gives way to the files. */
+export function jobTitle(order: PlanOrder): string {
+  const names = [...new Set(order.files.map((file) => `\`${file.split('/').pop()}\``))];
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more files`] : names;
+  const title = ABOUT_THE_CHECK.test(order.goal) && shown.length > 0 ? `Change ${shown.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : order.goal;
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 /** The reply without the orders the plan card already shows. Other code blocks stay. */
 export function withoutOrderBlocks(reply: string): string {
   return reply

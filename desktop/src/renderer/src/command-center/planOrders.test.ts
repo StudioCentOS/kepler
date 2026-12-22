@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { readOrder, withoutOrderBlocks } from './planOrders';
+import { describe, expect, it, test } from 'vitest';
+import { jobTitle, readOrder, withoutOrderBlocks } from './planOrders';
 
 const order = `
 ---
@@ -30,4 +30,12 @@ test('an order is read as goal, files, check and specialist', () => {
 test('the reply loses the order blocks and keeps everything else', () => {
   const reply = `Here is the plan.\n\n\`\`\`\n${order}\n\`\`\`\n\n\`\`\`js\nconst a = 1;\n\`\`\``;
   expect(withoutOrderBlocks(reply)).toBe('Here is the plan.\n\n```js\nconst a = 1;\n```');
+});
+
+describe('the title of a job', () => {
+  it('says what changes, not how it is checked', () => {
+    const order = (goal: string) => readOrder(`---\nfiles:\n- a.rs\n---\nGOAL: ${goal}\n1. In \`a.rs\`, borrow the names.\n`);
+    expect(jobTitle(order('the list builds from borrowed names.'))).toBe('The list builds from borrowed names.');
+    expect(jobTitle(order('both files are identical, byte for byte, to the tested code.'))).toBe('Change `a.rs`');
+  });
 });

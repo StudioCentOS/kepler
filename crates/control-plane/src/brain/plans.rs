@@ -925,14 +925,43 @@ pub async fn list_sessions(State(state): State<AppState>, headers: HeaderMap) ->
     .await;
     match rows {
         Ok(rows) => {
-            let sessions: Vec<SessionRecord> = rows
+            let mut sessions: Vec<SessionRecord> = rows
                 .into_iter()
                 .map(SessionRecord::from)
                 .filter(|session| can_see(privileged, &accessible, session.project_id))
                 .collect();
+            name_leads(&state, context.organization.id, &mut sessions).await;
             Json(SessionListResponse { sessions }).into_response()
         }
         Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+/// Every project has a conversation called "Lead": in a list they are told apart by what was asked.
+async fn name_leads(state: &AppState, organization: Uuid, sessions: &mut [SessionRecord]) {
+    use crate::orchestrator::chat::lead;
+    let unnamed = |session: &SessionRecord| {
+        session.title == lead::UNTITLED && session.project_id == Some(session.id)
+    };
+    let ids: Vec<String> = sessions
+        .iter()
+        .filter(|session| unnamed(session))
+        .map(|session| session.id.to_string())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    match lead::titles(&state.db, organization, &ids).await {
+        Ok(titles) => {
+            for session in sessions.iter_mut().filter(|session| unnamed(session)) {
+                if let Some(title) = titles.get(&session.id.to_string()) {
+                    session.title.clone_from(title);
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the conversations of the leads keep their plain title")
+        }
     }
 }
 

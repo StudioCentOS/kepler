@@ -312,6 +312,9 @@
 .kp-ag-user-text[data-cut] { max-height: 12.5em; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
 .kp-ag-user-more { min-height: 32px; padding: 0; border: 0; background: none; color: var(--cc-accent); font: inherit; font-size: 13px; cursor: pointer; }
 
+/* The conversation with the lead of a project: its title is what was asked, this is who answers. */
+.kp-ag-lead { flex: none; padding: 0 6px; border-radius: var(--cc-radius-pill); background: var(--cc-surface-2); font-size: 11px; color: var(--cc-text-2); }
+
 /* What belongs to a project sits under it: who works, then its chats. */
 .kp-ag-ws-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-left: 14px; }
 .cc-root .kp-ag-ws-work button.kp-ag-at-work { color: var(--cc-text); }

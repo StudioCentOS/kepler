@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { runStory, shortTime } from '../../../../shared/runJobs';
 import type { EngineeringVertical } from '../../../../shared/commandCenter';
-import { readOrder } from '../planOrders';
+import { jobTitle, readOrder } from '../planOrders';
 import { MarkdownView } from '../MarkdownView';
 import { ResultActions } from './ResultActions';
 import { useRunEvents } from '../useRunEvents';
@@ -104,7 +104,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
               <details className="kp-job" open={Boolean(report) || undefined}>
                 <summary>
                   <ChevronRight className="kp-job-turn" size={14} aria-hidden="true" />
-                  <span className="kp-job-goal">{withInlineCode(order.goal.charAt(0).toUpperCase() + order.goal.slice(1))}</span>
+                  <span className="kp-job-goal">{withInlineCode(jobTitle(order))}</span>
                   {facts.length > 0 && <span className="kp-job-facts">{facts.join(' · ')}</span>}
                   {now && <ProgressStatus progress={now} />}
                   {now?.outcome && !report && <span className="kp-job-why">{firstLine(now.outcome)}</span>}
@@ -125,6 +125,12 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                     </ol>
                   )}
                   <dl className="kp-job-details">
+                    {jobTitle(order).toLowerCase() !== order.goal.toLowerCase() && (
+                      <>
+                        <dt>Goal</dt>
+                        <dd>{order.goal}</dd>
+                      </>
+                    )}
                     {order.files.length > 0 && (
                       <>
                         <dt>Files</dt>

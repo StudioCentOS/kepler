@@ -11,7 +11,7 @@ use kepler_control_plane::{api, state::AppState};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const ORDER: &str = "---\nmodel: auto\nkind: file\nfiles:\n- src/greet.rs\nverify: test -s src/greet.rs\n---\nGOAL: `greet` returns the name it is given.\n1. Create the function in `src/greet.rs`.\nCHECK:\n- The file is there.";
+const ORDER: &str = "---\nmodel: auto\nkind: file\nfiles:\n- src/greet.rs\nverify: cargo check\n---\nGOAL: `greet` returns the name it is given.\n1. Create the function in `src/greet.rs`.\nCHECK:\n- The file is there.";
 
 fn says(text: &str) -> String {
     json!({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": text}}})

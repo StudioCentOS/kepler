@@ -4958,7 +4958,7 @@ button.kp-list-row:hover {
 /* Antigravity TopBar Polish */
 .kp-ag-topbar-title-wrap {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
 }

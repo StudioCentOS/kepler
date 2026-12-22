@@ -62,6 +62,7 @@ import { AgentPlaces, placesLabel } from './AgentPlaces';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
+import { isLead } from '../liveTurns';
 
 export interface KeplerLeftSidebarProps {
   open: boolean;
@@ -365,6 +366,7 @@ export function KeplerLeftSidebar({
             <ListChecks size={12} aria-hidden="true" style={{ flexShrink: 0, opacity: isCurrent ? 1 : 0.6 }} />
           )}
           <span className="kp-ag-truncate">{item.title}</span>
+          {item.title !== 'Lead' && projects.some((project) => isLead(item.id, project.id)) && <span className="kp-ag-lead">Lead</span>}
           <span className="kp-ag-conv-meta cc-num">{formatRelativeTime(item.timestamp)}</span>
         </button>
 
