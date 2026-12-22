@@ -177,3 +177,27 @@ test('pressing a project opens its latest chat, never a plan, and nothing when i
   assert.equal(projectChatTarget(group([])), null);
   assert.deepEqual(projectChatTarget(group([mission('only', 'chat', 'not a date')])), { kind: 'chat', id: 'only' });
 });
+
+test('workflow subtitle says "1 step" for one entry and "2 steps" for two', () => {
+  const repos = [] as Repository[];
+  const plans = [] as OrchestrationPlan[];
+  const wfOne = {
+    id: 'wf-1',
+    title: 'Single step',
+    repositoryFullName: 'a/b',
+    currentStage: 'done',
+    stageHistory: [{}],
+    createdAt: '2026-12-02T10:00:00.000Z',
+  } as unknown as ClosedLoopWorkflow;
+  const wfTwo = {
+    id: 'wf-2',
+    title: 'Two steps',
+    repositoryFullName: 'a/b',
+    currentStage: 'done',
+    stageHistory: [{}, {}],
+    createdAt: '2026-12-02T10:00:00.000Z',
+  } as unknown as ClosedLoopWorkflow;
+
+  assert.equal(groupMissionsByWorkspace(repos, [wfOne], plans)[0].missions[0].subtitle, '1 step');
+  assert.equal(groupMissionsByWorkspace(repos, [wfTwo], plans)[0].missions[0].subtitle, '2 steps');
+});
