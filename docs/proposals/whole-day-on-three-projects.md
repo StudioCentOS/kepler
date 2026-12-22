@@ -42,6 +42,8 @@ Each line is checked and written down. One that is missing stops the start.
    - er0s, `dev`: a push starts no workflow. They start from `main`, which only its signed queue moves. Kepler
      pushes `dev` there and nothing else: it never touches `main`, and never starts the queue, the gate or a
      release.
+     GitHub does not show the protections of this repository on its present plan, so the first push to `dev`
+     is looked at before the start.
 6. The free models answer. A gateway that other programs use at the same time has no place left for the
    three leads: on 2026-12-22 a gateway with three places refused all of them.
 7. No other agent works in the three projects, inside or outside Herdr.
