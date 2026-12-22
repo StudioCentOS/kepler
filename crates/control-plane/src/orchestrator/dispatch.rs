@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kepler_swarm_engine::{
+    compiles_rust,
     routing::{thompson_order, ModelRecord},
     AgentLaunch, BuildHost, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent,
     SwarmPlan, TaskOutcome, TaskReport, WorktreeManager,
@@ -19,7 +20,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::orders::{changes_rust, compiles_rust, Order};
+use super::orders::{changes_rust, Order};
 use super::review::{parse_verdict, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict};
 use crate::agents::AgentRegistration;
 use crate::error::ApiError;

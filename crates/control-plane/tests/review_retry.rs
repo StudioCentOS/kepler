@@ -219,7 +219,7 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     let text = order("src/a.rs").replace("grep -rq done src/a.rs", "cargo check");
     let compiled = validate_order(&text).expect("order");
     let refused = dispatch_for_lead(&kepler.state, run.id, vec![compiled]).await;
-    let refused = format!("{:?}", refused.err().expect("nothing starts"));
+    let refused = format!("{:?}", refused.expect_err("nothing starts"));
     assert!(refused.contains("no build machine"), "{refused}");
     std::env::remove_var("KEPLER_COMPILE_HERE");
 

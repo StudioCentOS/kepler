@@ -290,7 +290,9 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         let call = server
             .http
             .patch(format!("{}/api/v1/projects/{alpha}", server.url));
-        let call = call.bearer_auth(token).json(&json!({ "buildHost": host }));
+        let call = call
+            .bearer_auth(&server.token)
+            .json(&json!({ "buildHost": host }));
         assert_eq!(call.send().await.expect("call").status(), status, "{host}");
     }
     let projects = server.get("/api/v1/projects").await;
