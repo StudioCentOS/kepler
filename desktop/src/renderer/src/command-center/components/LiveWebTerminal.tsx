@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
-import { api, connectWebPtySocket } from '../apiClient';
+import { Power, RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
+import { api, ApiError, connectWebPty } from '../apiClient';
+import { forgetTerminal, projectTerminal, rememberTerminal } from '../projectTerminals';
 
 export interface LiveWebTerminalProps {
   projectId?: string;
@@ -13,7 +14,6 @@ export interface LiveWebTerminalProps {
 export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): ReactElement {
   const [cwdLabel, setCwdLabel] = useState('workspace');
   const [mode, setMode] = useState('connecting');
-  const [transport, setTransport] = useState<'ws' | 'sse'>('ws');
   const [status, setStatus] = useState<'starting' | 'live' | 'closed' | 'error'>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -22,41 +22,67 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
   const fitRef = useRef<FitAddon | null>(null);
   const connRef = useRef<{ sendInput: (d: string) => void; resize: (c: number, r: number) => void; close: () => void } | null>(null);
   const sessionRef = useRef<string | null>(null);
+  /** Grows every time the view changes terminal, so a late answer is recognised. */
+  const viewRef = useRef(0);
 
-  function closeActiveConnection(): void {
+  /** Stops looking at the terminal. The program in it goes on. */
+  function detach(): void {
+    viewRef.current += 1;
     connRef.current?.close();
     connRef.current = null;
-    if (sessionRef.current) {
-      const sid = sessionRef.current;
-      sessionRef.current = null;
-      void api.closeWebPtySession(sid).catch(() => undefined);
+    sessionRef.current = null;
+  }
+
+  /** Ends the terminal and the program in it: only when the owner asks. */
+  async function endSession(): Promise<void> {
+    const sid = sessionRef.current;
+    detach();
+    if (!sid) return;
+    forgetTerminal(projectId, sid);
+    await api.closeWebPtySession(sid).catch(() => undefined);
+  }
+
+  /** The terminal this project already has, when it is still alive on the server. */
+  async function openTerminal(cols: number, rows: number): Promise<{ id: string; label?: string; mode?: string }> {
+    const kept = projectTerminal(projectId);
+    if (kept) {
+      const alive = await api.resizeWebPtySession(kept, cols, rows).then(() => true, (error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return false;
+        throw error;
+      });
+      if (alive) return { id: kept };
+      forgetTerminal(projectId, kept);
     }
+    const { session } = await api.createWebPtySession({ projectId, cols, rows });
+    rememberTerminal(projectId, session.id);
+    return { id: session.id, label: session.cwdLabel, mode: session.mode };
   }
 
   async function startSession(): Promise<void> {
-    closeActiveConnection();
+    detach();
+    const view = viewRef.current;
     setStatus('starting');
     setErrorMsg(null);
     const term = termRef.current;
     if (term) {
-      term.clear();
-      term.writeln('\x1b[90mConnecting Kepler WebSocket PTY session…\x1b[0m');
+      term.reset();
+      term.writeln('\x1b[90mConnecting to the terminal…\x1b[0m');
     }
 
     try {
       const cols = term?.cols ?? 100;
       const rows = term?.rows ?? 22;
-      const created = await api.createWebPtySession({ projectId, cols, rows });
-      const sid = created.session.id;
+      const { id: sid, label, mode: kind } = await openTerminal(cols, rows);
+      // Another project was chosen meanwhile: its own view is up, this terminal waits.
+      if (viewRef.current !== view) return;
       sessionRef.current = sid;
-      setCwdLabel(created.session.cwdLabel);
-      setMode(created.session.mode);
+      if (label) setCwdLabel(label);
+      if (kind) setMode(kind);
 
-      const conn = connectWebPtySocket(sid, {
+      const conn = connectWebPty(sid, {
         onReady: (info) => {
-          setCwdLabel(info.cwdLabel || created.session.cwdLabel);
+          if (info.cwdLabel) setCwdLabel(info.cwdLabel);
           setMode(info.mode);
-          setTransport(info.transport);
           setStatus('live');
           termRef.current?.focus();
           try {
@@ -74,6 +100,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
         onExit: (code) => {
           termRef.current?.writeln(`\r\n\x1b[33m[process exited with code ${code}]\x1b[0m`);
           setStatus('closed');
+          forgetTerminal(projectId, sid);
         },
         onError: (err) => {
           setErrorMsg(err);
@@ -82,6 +109,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       });
       connRef.current = conn;
     } catch (err) {
+      if (viewRef.current !== view) return;
       setErrorMsg(err instanceof Error ? err.message : 'Unable to start live terminal session');
       setStatus('error');
     }
@@ -142,7 +170,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       observer.disconnect();
       dataDisp.dispose();
       resizeDisp.dispose();
-      closeActiveConnection();
+      detach();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -172,7 +200,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />
           <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
-            {status === 'live' ? `${mode} · ${transport.toUpperCase()}` : status}
+            {status === 'live' ? mode : status}
           </span>
         </div>
         <div className="kp-ag-row-left" style={{ gap: 4 }}>
@@ -211,11 +239,26 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
             type="button"
             className="kp-ag-mini-btn"
             title="Restart terminal"
-            onClick={() => void startSession()}
+            onClick={() => void endSession().then(startSession)}
           >
             <RotateCw size={10} />
           </button>
-          <button type="button" className="ag-icon-btn" aria-label="Close terminal" onClick={onClose}>
+          <button
+            type="button"
+            className="kp-ag-mini-btn"
+            title="End terminal: stops the program in it"
+            aria-label="End terminal"
+            disabled={status !== 'live'}
+            onClick={() =>
+              void endSession().then(() => {
+                termRef.current?.writeln('\r\n\x1b[33m[terminal ended]\x1b[0m');
+                setStatus('closed');
+              })
+            }
+          >
+            <Power size={10} />
+          </button>
+          <button type="button" className="ag-icon-btn" title="Hide terminal: the program keeps running" aria-label="Hide terminal" onClick={onClose}>
             <X size={13} />
           </button>
         </div>

@@ -92,6 +92,7 @@ import { KeplerTopBar } from '../components/KeplerTopBar';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
+import { chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
 import { SettingsDialog } from '../components/SettingsDialog';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
@@ -316,16 +317,18 @@ export function MissionControlView({
   const [streamCheckpoints, setStreamCheckpoints] = useState<ClientBrainCheckpoint[]>([]);
   const [streamTelemetry, setStreamTelemetry] = useState<ClientSessionTelemetry | null>(null);
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
-  const [streaming, setStreaming] = useState(false);
-  const [liveThinking, setLiveThinking] = useState('');
-  const [liveTools, setLiveTools] = useState<ClientBrainToolTrace[]>([]);
-  const [liveDelta, setLiveDelta] = useState('');
-  const [liveArtifacts, setLiveArtifacts] = useState<ClientBrainArtifact[]>([]);
-  const [liveSwarmSubagents, setLiveSwarmSubagents] = useState<SwarmSubagentProgress[]>([]);
-  const [liveSwarmMessages, setLiveSwarmMessages] = useState<SwarmBoardMessage[]>([]);
-  const [liveDispatch, setLiveDispatch] = useState<StreamBrainDispatch | null>(null);
+  // Every conversation being answered keeps its own live state, so another project can be looked at meanwhile.
+  const liveTurns = useLiveTurns();
+  const live = liveTurns.of(activeStreamSessionId);
+  // After a reload the live view is gone while the server still writes: the empty answer says so.
+  const awaitingAnswer = !live.streaming && !live.error && isUnfinished(streamTurns.at(-1));
+  const streaming = live.streaming || awaitingAnswer;
+  const streamError = live.error;
+  const activeSessionRef = useRef(activeStreamSessionId);
+  activeSessionRef.current = activeStreamSessionId;
+  /** The conversation asked for last: a slower one that arrives after it is not shown. */
+  const wantedSessionRef = useRef<string | null>(null);
   const [sideQuestionTrigger, setSideQuestionTrigger] = useState<{ text: string; rev: number } | null>(null);
-  const [streamError, setStreamError] = useState<string | null>(null);
   // The thread follows a streaming answer while the owner is at the bottom, and lets go when they scroll up.
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const threadPinned = useRef(true);
@@ -338,7 +341,7 @@ export function MissionControlView({
   useLayoutEffect(() => {
     const box = threadScrollRef.current;
     if (box && followBottom(box, threadPinned.current)) setThreadAway(false);
-  }, [streamTurns, liveDelta, liveThinking, liveTools, liveArtifacts, liveDispatch, streamError, streaming]);
+  }, [streamTurns, live, streaming]);
   const [storageStats, setStorageStats] = useState<{
     storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
@@ -347,12 +350,6 @@ export function MissionControlView({
     mcpStdioPool?: { activeConnections: number; maxConnections: number; entries: Array<{ serverId: string; command: string; toolCount: number; lastUsedAt: string }> };
     hostWorkspaceEnabled: boolean;
   } | null>(null);
-  const streamAbortRef = useRef<AbortController | null>(null);
-  const streamSessionRef = useRef<string | null>(null);
-  const streamingRef = useRef(false);
-  useEffect(() => {
-    streamingRef.current = streaming;
-  }, [streaming]);
 
   // Persistent Dual-Sidebar IDE Layout Preferences
   const [layoutPrefs, setLayoutPrefs] = useState<WorkspaceLayoutPrefs>(() => {
@@ -702,10 +699,25 @@ export function MissionControlView({
 
   // Real-time Server-Sent Events subscription (auto-refreshes state on backend mutations)
   useEffect(() => {
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = refreshQueue((withTurns) => {
+      void Promise.all([
+        loadData(),
+        onRefresh(),
+        withTurns && activeStreamSessionId && !liveTurns.isStreaming(activeStreamSessionId)
+          ? api
+              .listStreamTurns(activeStreamSessionId)
+              .then((r) => {
+                if (activeSessionRef.current !== activeStreamSessionId) return;
+                setStreamTurns(r.turns);
+                if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
+                if (r.telemetry) setStreamTelemetry(r.telemetry);
+              })
+              .catch(() => undefined)
+          : Promise.resolve(),
+      ]);
+    });
     const disconnect = connectRealtimeStream((evt) => {
       if (evt.type === 'connected') return;
-      if (streamingRef.current) return;
       if (
         evt.type === 'workspace:updated' ||
         evt.type === 'agent:updated' ||
@@ -715,40 +727,31 @@ export function MissionControlView({
         evt.type === 'herdr:updated' ||
         evt.type === 'herdr:pty'
       ) {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          void Promise.all([
-            loadData(),
-            onRefresh(),
-            activeStreamSessionId && (evt.type === 'brain:updated' || evt.type === 'herdr:updated')
-              ? api
-                  .listStreamTurns(activeStreamSessionId)
-                  .then((r) => {
-                    setStreamTurns(r.turns);
-                    if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
-                    if (r.telemetry) setStreamTelemetry(r.telemetry);
-                  })
-                  .catch(() => undefined)
-              : Promise.resolve(),
-          ]);
-        }, evt.type === 'herdr:pty' ? 250 : 450);
+        // While an answer is being written the other projects still move, at a calmer pace.
+        const delay = liveTurns.isStreaming(activeStreamSessionId) ? 1500 : evt.type === 'herdr:pty' ? 250 : 450;
+        refresh.push(evt.type === 'brain:updated' || evt.type === 'herdr:updated', delay);
       }
     }, setRealtimeStatus);
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      refresh.clear();
       disconnect();
     };
-  }, [loadData, onRefresh, activeStreamSessionId]);
+  }, [loadData, onRefresh, activeStreamSessionId, liveTurns.isStreaming]);
 
-  // A reply is aborted only when the owner leaves its conversation or the view. Aborting on every
-  // re-run of the effect above cut the first answer of each new conversation.
+  // An answer this page is not streaming (it was reloaded meanwhile) is read again until it is written.
   useEffect(() => {
-    if (streamSessionRef.current && streamSessionRef.current !== activeStreamSessionId) {
-      streamAbortRef.current?.abort();
-      streamSessionRef.current = null;
-    }
-  }, [activeStreamSessionId]);
-  useEffect(() => () => streamAbortRef.current?.abort(), []);
+    if (!awaitingAnswer || !activeStreamSessionId) return;
+    const sessionId = activeStreamSessionId;
+    const timer = setInterval(() => {
+      void api
+        .listStreamTurns(sessionId)
+        .then((r) => {
+          if (activeSessionRef.current === sessionId) setStreamTurns(r.turns);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [awaitingAnswer, activeStreamSessionId]);
 
   useEffect(() => {
     if (!mandateRepoId && repositories.length > 0) setMandateRepoId(repositories[0].id);
@@ -782,18 +785,8 @@ export function MissionControlView({
         setSettingsDialogOpen((v) => !v);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        streamAbortRef.current?.abort();
-        setStreaming(false);
         setActiveStreamSessionId(null);
         setStreamTurns([]);
-        setLiveThinking('');
-        setLiveTools([]);
-        setLiveDelta('');
-        setLiveArtifacts([]);
-        setLiveSwarmSubagents([]);
-        setLiveSwarmMessages([]);
-        setLiveDispatch(null);
-        setStreamError(null);
         setSelectedWorkflowId(null);
         setSelectedPlanId(null);
         onNavigate('mission_control');
@@ -904,6 +897,12 @@ export function MissionControlView({
     [streamSessionMeta],
   );
 
+  // The sidebar tells which projects are at work: their agents, and the conversations being answered.
+  const projectRows = useMemo(
+    () => [...agentStates, ...chatRows(liveTurns.all, awaitingAnswer ? streamTurns.at(-1) : undefined)],
+    [agentStates, liveTurns.all, awaitingAnswer, streamTurns],
+  );
+
   const workspaceGroups = useMemo(() => {
     const metaById = new Map(streamSessionMeta.map((m) => [m.sessionId, m]));
     const enhancedBrainSessions = brainSessions.map((s) => {
@@ -1000,19 +999,10 @@ export function MissionControlView({
   };
 
   const resetStreamConversation = useCallback(() => {
-    streamAbortRef.current?.abort();
-    setStreaming(false);
+    wantedSessionRef.current = null;
     setActiveStreamSessionId(null);
     setStreamTurns([]);
     setStreamTelemetry(null);
-    setLiveThinking('');
-    setLiveTools([]);
-    setLiveDelta('');
-    setLiveArtifacts([]);
-    setLiveSwarmSubagents([]);
-    setLiveSwarmMessages([]);
-    setLiveDispatch(null);
-    setStreamError(null);
     setComposerAttachments([]);
   }, []);
 
@@ -1109,6 +1099,7 @@ export function MissionControlView({
     const effectiveAgentId = overrides && 'agentId' in overrides ? overrides.agentId : (selectedAgentId || undefined);
     const effectiveVerticalId = overrides?.verticalId ?? selectedVerticalId;
     setBusy(true);
+    let answering: string | null = null;
     try {
       const repo = activeRepo;
       const projectId = activeProjectId;
@@ -1139,15 +1130,11 @@ export function MissionControlView({
         setComposerAttachments([]);
         onNavigate('mission_control');
         setCenterMode('agent_thread');
-        setStreamError(null);
-        setLiveThinking('');
-        setLiveTools([]);
-        setLiveDelta('');
-        setLiveArtifacts([]);
-        setLiveSwarmSubagents([]);
-        setLiveSwarmMessages([]);
-        setLiveDispatch(null);
-        setStreaming(true);
+        const signal = liveTurns.start(session.id, projectId);
+        wantedSessionRef.current = session.id;
+        answering = session.id;
+        // Only this conversation is busy: the owner can go on in another project.
+        setBusy(false);
 
         const optimisticUserTurn: ClientRichBrainTurn = {
           id: `usr-${Date.now()}`,
@@ -1167,10 +1154,10 @@ export function MissionControlView({
         };
         setStreamTurns((prev) => [...prev, optimisticUserTurn]);
 
-        streamAbortRef.current?.abort();
-        const controller = new AbortController();
-        streamAbortRef.current = controller;
-        streamSessionRef.current = session.id;
+        // After Stop, late events of this answer are ignored. They never touch another conversation.
+        const write: typeof liveTurns.patch = (id, change) => {
+          if (!signal.aborted) liveTurns.patch(id, change);
+        };
 
         let lastSubagentRefresh = 0;
 
@@ -1193,77 +1180,57 @@ export function MissionControlView({
             attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
           },
           {
-            onThinking: (text) => setLiveThinking(text),
-            onToolCall: (trace) => {
-              setLiveTools((prev) => {
-                const idx = prev.findIndex((t) => t.id === trace.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = trace;
-                  return next;
-                }
-                return [...prev, trace];
-              });
-            },
+            onThinking: (text) => write(session.id, () => ({ thinking: text })),
+            onToolCall: (trace) => write(session.id, (turn) => ({ tools: upsert(turn.tools, trace) })),
             onSwarmSubagent: (subagent) => {
-              setLiveSwarmSubagents((prev) => {
-                const idx = prev.findIndex((s) => s.id === subagent.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = subagent;
-                  return next;
-                }
-                return [...prev, subagent];
-              });
+              write(session.id, (turn) => ({ subagents: upsert(turn.subagents, subagent) }));
               const now = Date.now();
               if (now - lastSubagentRefresh > 750) {
                 lastSubagentRefresh = now;
                 void loadData();
               }
             },
-            onSwarmMessage: (message) => {
-              setLiveSwarmMessages((prev) =>
-                prev.some((m) => m.id === message.id) ? prev : [...prev, message],
-              );
-            },
-            onDelta: (text) => setLiveDelta((prev) => prev + text),
-            onArtifact: (artifact) => {
-              setLiveArtifacts((prev) => [...prev.filter((a) => a.id !== artifact.id), artifact]);
-            },
-            onDispatch: (dispatch) => setLiveDispatch(dispatch),
+            onSwarmMessage: (message) => write(session.id, (turn) => ({ messages: upsert(turn.messages, message) })),
+            onDelta: (text) => write(session.id, (turn) => ({ delta: turn.delta + text })),
+            onArtifact: (artifact) => write(session.id, (turn) => ({ artifacts: upsert(turn.artifacts, artifact) })),
+            onDispatch: (dispatch) => write(session.id, () => ({ dispatch })),
             onDone: (turn) => {
-              setStreamTurns((prev) => [...prev, turn]);
-              setLiveThinking('');
-              setLiveTools([]);
-              setLiveDelta('');
-              setLiveArtifacts([]);
-              setLiveDispatch(null);
-              if (!isSwarmTurn) {
-                setLiveSwarmSubagents([]);
-                setLiveSwarmMessages([]);
+              const onScreen = activeSessionRef.current === session.id;
+              if (onScreen) setStreamTurns((prev) => upsert(prev, turn));
+              else onToast(`${projects.find((project) => project.id === projectId)?.name ?? 'Kepler'}: the answer is ready.`);
+              if (isSwarmTurn) {
+                write(session.id, () => ({ streaming: false, thinking: '', tools: [], delta: '', artifacts: [], dispatch: null }));
+              } else {
+                liveTurns.forget(session.id);
               }
-              setStreaming(false);
               void Promise.all([
                 loadData(),
                 onRefresh(),
-                api
-                  .listStreamTurns(session.id)
-                  .then((r) => {
-                    if (r.telemetry) setStreamTelemetry(r.telemetry);
-                    if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
-                  })
-                  .catch(() => undefined),
+                onScreen
+                  ? api
+                      .listStreamTurns(session.id)
+                      .then((r) => {
+                        if (activeSessionRef.current !== session.id) return;
+                        if (r.telemetry) setStreamTelemetry(r.telemetry);
+                        if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
+                      })
+                      .catch(() => undefined)
+                  : Promise.resolve(),
               ]);
             },
             onError: (errMsg) => {
-              setStreamError(errMsg);
-              setStreaming(false);
+              if (signal.aborted) return;
+              liveTurns.patch(session.id, () => ({ streaming: false, error: errMsg }));
               onToast(errMsg);
             },
           },
-          controller.signal,
+          signal,
         );
-        setStreaming(false);
+        // The connection can end before the answer does: read what the server has.
+        if (liveTurns.isStreaming(session.id)) {
+          liveTurns.forget(session.id);
+          if (activeSessionRef.current === session.id) void loadPersistedThreadTurns(session.id);
+        }
       } else {
         const res = await api.spawnHerdrSession({
           cliId: dockCliId,
@@ -1289,7 +1256,13 @@ export function MissionControlView({
         await loadData();
       }
     } catch (err) {
-      setStreaming(false);
+      const stopped = err instanceof Error && err.name === 'AbortError';
+      if (answering && !stopped) {
+        // A dropped connection is not a failed answer: the server goes on, and the thread says so.
+        liveTurns.forget(answering);
+        if (activeSessionRef.current === answering) void loadPersistedThreadTurns(answering);
+      }
+      if (stopped) return;
       const msg = err instanceof Error ? err.message : 'Mission dispatch failed';
       if (msg.toLowerCase().includes('local') || msg.toLowerCase().includes('checkout') || msg.includes('409')) {
         onToast(`${msg} — Use "Attach Local Workspace" at the top of the workspace.`);
@@ -1830,21 +1803,19 @@ export function MissionControlView({
   };
 
   const loadPersistedThreadTurns = useCallback(async (sessionId: string) => {
+    wantedSessionRef.current = sessionId;
     try {
       const [turnsRes, cpRes] = await Promise.all([
         api.listStreamTurns(sessionId),
         api.listSessionCheckpoints(sessionId).catch(() => ({ sessionId, checkpoints: [] })),
       ]);
+      // Another conversation was opened while this one was loading.
+      if (wantedSessionRef.current !== sessionId) return;
+      liveTurns.settle(sessionId);
       setActiveStreamSessionId(sessionId);
       setStreamTurns(turnsRes.turns);
       setStreamCheckpoints(cpRes.checkpoints ?? []);
       setStreamTelemetry(turnsRes.telemetry ?? null);
-      setStreamError(null);
-      setLiveThinking('');
-      setLiveTools([]);
-      setLiveDelta('');
-      setLiveArtifacts([]);
-      setLiveDispatch(null);
     } catch {
       // Session may not have rich turns yet
     }
@@ -2189,8 +2160,7 @@ export function MissionControlView({
       onSelectRepoId={setDockRepoId}
       onSubmit={(p) => dispatchMission(p)}
       onStopStream={() => {
-        streamAbortRef.current?.abort();
-        setStreaming(false);
+        if (activeStreamSessionId) liveTurns.stop(activeStreamSessionId);
         setBusy(false);
         onToast('Stopped response stream.');
       }}
@@ -2525,7 +2495,7 @@ export function MissionControlView({
         skillsCount={totalStoreCount}
         attentionCount={inbox.attentionCount}
         selectedVerticalId={selectedVerticalId}
-        agentRows={agentStates}
+        agentRows={projectRows}
         activeWorkflowId={activeWorkflow?.id}
         activePlanId={activePlan?.id}
         activeStreamSessionId={activeStreamSessionId}
@@ -2987,17 +2957,17 @@ export function MissionControlView({
                     {/* Live Streaming Central Brain Thread (Thinking, Tools, Plan & Diff Artifacts, Web Shell) */}
                     {hasStreamThread && (
                       <AntigravityThreadView
-                        turns={streamTurns}
+                        turns={settledTurns(streamTurns, streaming)}
                         checkpoints={streamCheckpoints}
                         sessionId={activeStreamSessionId ?? undefined}
                         streaming={streaming}
-                        liveThinking={liveThinking}
-                        liveTools={liveTools}
-                        liveDelta={liveDelta}
-                        liveArtifacts={liveArtifacts}
-                        liveSwarmSubagents={liveSwarmSubagents}
-                        liveSwarmMessages={liveSwarmMessages}
-                  liveDispatch={liveDispatch}
+                        liveThinking={live.thinking}
+                        liveTools={live.tools}
+                        liveDelta={live.delta}
+                        liveArtifacts={live.artifacts}
+                        liveSwarmSubagents={live.subagents}
+                        liveSwarmMessages={live.messages}
+                        liveDispatch={live.dispatch}
                         streamError={streamError}
                         projectId={chatProjectId || undefined}
                         agents={agents.length > 0 ? agents : herdrAgents}
@@ -3012,7 +2982,9 @@ export function MissionControlView({
                         onOpenReview={() => {
                           setInspectorOpen(true);
                         }}
-                        onDismissError={() => setStreamError(null)}
+                        onDismissError={() => {
+                          if (activeStreamSessionId) liveTurns.forget(activeStreamSessionId);
+                        }}
                         onSteerWithComment={(steerPrompt) => {
                           setComposerMode('planning');
                           void dispatchMission(steerPrompt);

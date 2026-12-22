@@ -2306,117 +2306,34 @@ export function connectWebPtyStream(
   };
 }
 
-export function connectWebPtySocket(
-  sessionId: string,
-  handlers: {
-    onReady?: (info: { id: string; cwdLabel: string; mode: string; transport: 'ws' | 'sse' }) => void;
-    onData?: (chunk: string) => void;
-    onExit?: (exitCode: number) => void;
-    onError?: (err: string) => void;
-  },
-): { sendInput: (data: string) => void; resize: (cols: number, rows: number) => void; close: () => void } {
+/** Looks at a terminal: what it printed so far, then what it prints. Closing the view leaves it running. */
+export function connectWebPty(sessionId: string, handlers: Parameters<typeof connectWebPtyStream>[1]): { sendInput: (data: string) => void; resize: (cols: number, rows: number) => void; close: () => void } {
   let closed = false;
-  let readyReceived = false;
-  let ws: WebSocket | null = null;
-  let sseCleanup: (() => void) | null = null;
-
-  const fallbackToSse = () => {
-    if (closed || sseCleanup) return;
-    sseCleanup = connectWebPtyStream(sessionId, {
-      onReady: (info) => handlers.onReady?.({ ...info, transport: 'sse' }),
-      onData: handlers.onData,
-      onExit: handlers.onExit,
-      onError: handlers.onError,
-    });
+  let pendingInput = '';
+  let writing: Promise<void> | null = null;
+  const flushInput = async (): Promise<void> => {
+    while (pendingInput) {
+      const chunk = pendingInput.slice(0, 4096);
+      pendingInput = pendingInput.slice(chunk.length);
+      await api.writeWebPtyInput(sessionId, chunk).catch(() => undefined);
+    }
+    writing = null;
   };
-
-  try {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/api/v1/workspace/pty/ws?sessionId=${encodeURIComponent(sessionId)}`;
-    ws = new WebSocket(url);
-
-    ws.addEventListener('open', () => {
-      if (closed || !ws) return;
-      if (memoryToken) {
-        ws.send(JSON.stringify({ type: 'auth', token: memoryToken }));
-      }
-    });
-
-    ws.addEventListener('message', (evt) => {
-      if (closed) return;
-      try {
-        const msg = JSON.parse(String(evt.data ?? '{}')) as Record<string, unknown>;
-        if (msg.type === 'ready') {
-          readyReceived = true;
-          handlers.onReady?.({
-            id: String(msg.id ?? sessionId),
-            cwdLabel: String(msg.cwdLabel ?? ''),
-            mode: String(msg.mode ?? 'node-pty'),
-            transport: 'ws',
-          });
-        } else if (msg.type === 'data' && typeof msg.chunk === 'string') {
-          handlers.onData?.(msg.chunk);
-        } else if (msg.type === 'exit') {
-          handlers.onExit?.(Number(msg.exitCode ?? 0));
-        } else if (msg.type === 'error' && typeof msg.error === 'string') {
-          handlers.onError?.(msg.error);
-        }
-      } catch {
-        // Ignore malformed frame
-      }
-    });
-
-    ws.addEventListener('error', () => {
-      if (!readyReceived && !closed) {
-        try {
-          ws?.close();
-        } catch {
-          // Ignore
-        }
-        ws = null;
-        fallbackToSse();
-      }
-    });
-
-    ws.addEventListener('close', () => {
-      if (!readyReceived && !closed) {
-        ws = null;
-        fallbackToSse();
-      }
-    });
-  } catch {
-    fallbackToSse();
-  }
+  const stopReading = connectWebPtyStream(sessionId, handlers);
 
   return {
-    sendInput: (data: string) => {
+    sendInput: (data) => {
       if (closed) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'input', data }));
-      } else {
-        void api.writeWebPtyInput(sessionId, data).catch(() => undefined);
-      }
+      // One request at a time: keys sent in parallel arrive in another order. What is typed meanwhile goes together.
+      pendingInput += data;
+      writing ??= flushInput();
     },
-    resize: (cols: number, rows: number) => {
-      if (closed) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'resize', cols, rows }));
-      } else {
-        void api.resizeWebPtySession(sessionId, cols, rows).catch(() => undefined);
-      }
+    resize: (cols, rows) => {
+      if (!closed) void api.resizeWebPtySession(sessionId, cols, rows).catch(() => undefined);
     },
     close: () => {
       closed = true;
-      sseCleanup?.();
-      sseCleanup = null;
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // Ignore
-        }
-        ws = null;
-      }
+      stopReading();
     },
   };
 }

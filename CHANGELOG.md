@@ -15,6 +15,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
+- A page reloaded while an answer is being written shows it at work, then its text, instead of an empty answer.
+- While one conversation answers, the other projects keep updating and accept messages. The sidebar shows a state for every open project.
+- Keys typed quickly in the web terminal no longer change order.
 - The spoken-command program is `kepler-desktop-control`. As `kepler-desktop` it replaced the launcher of the app, and the menu icon opened nothing. `install.sh` keeps the launcher it finds, the Arch package no longer installs a `kepler` that hides the command-line client, and CI refuses two programs with one name.
 - A launch from the menu that cannot start says why in a notification.
 - The `.deb` asks for the ALSA and GBM libraries. On a minimal system 0.6.0 installed and did not start.

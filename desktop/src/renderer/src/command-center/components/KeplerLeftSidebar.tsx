@@ -541,6 +541,8 @@ export function KeplerLeftSidebar({
     const project = group.projectId ? projects.find((item) => item.id === group.projectId) : undefined;
     const isRenaming = Boolean(group.projectId && renamingProjectId === group.projectId);
     const isArchived = project?.status === 'archived';
+    // Every open project says where it stands, looked at or not.
+    const state = projectState(agentRows, group.projectId ?? '') ?? 'idle';
     const toggleWs = () => setCollapsedWorkspaces((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
     const commitRename = () => {
       const next = projectRenameDraft.trim();
@@ -594,12 +596,7 @@ export function KeplerLeftSidebar({
                 <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
               )}
               <span className="kp-ag-truncate">{group.name}</span>
-              {projectState(agentRows, group.projectId ?? '') && (
-                <AttentionGlyph
-                  state={projectState(agentRows, group.projectId ?? '')!}
-                  label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
-                />
-              )}
+              {group.projectId && !isArchived && <AttentionGlyph state={state} label={attentionLabel(state)} />}
             </button>
           )}
           <div className="kp-ag-ws-actions">

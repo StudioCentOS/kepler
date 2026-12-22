@@ -3849,6 +3849,8 @@ button.kp-list-row:hover {
   background: var(--cc-term-bar);
   font-size: 11px;
 }
+/* On a phone the ready-made commands make room for the buttons that act on the terminal. */
+@media (max-width: 819px) { .kp-web-pty-head .kp-ag-cli-chip { display: none; } }
 
 .kp-web-pty-out {
   flex: 1;
