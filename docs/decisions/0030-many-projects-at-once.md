@@ -75,6 +75,7 @@ it.
 | 19 | One order that fails does not hold back the accepted ones, and nothing of it is pushed | `the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here`, `accepted_work_built_on_refused_work_is_not_saved` |
 | 20 | A lead hears which of its orders failed and why | `a_failed_order_goes_back_to_the_lead_with_its_reason`, and by hand |
 | 21 | A fault of the build machine is said in words and does not cost the worker a try | `a_fault_of_the_build_machine_does_not_send_the_worker_back`, `a_missing_version_of_rust_is_said_in_words` |
+| 22 | When a project compiles elsewhere, its agents cannot start the compiler on this computer | `an_agent_cannot_compile_here_when_the_project_compiles_elsewhere` |
 
 ## Consequences
 

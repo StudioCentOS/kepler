@@ -5,6 +5,9 @@
 //! would from here. The check is written by a model, so it runs there in a sandbox, without the network,
 //! and the account on the machine is one made for builds.
 
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
 /// Where the checks of a project that compile Rust run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildHost {
@@ -95,6 +98,26 @@ timeout -k 10 "$1" nice bwrap --unshare-all --die-with-parent --new-session --cl
   --chdir /build/source -- sh -c "$2" < /dev/null 9>&- || code=$?
 exit "$code""#;
 
+/// Stands in for the compiler of an agent when the project compiles elsewhere. Cargo reads `RUSTC` from
+/// the environment, so it stops wherever cargo is found, while `cargo fmt` still works.
+const NO_COMPILER: &str = "#!/bin/sh
+echo 'This computer does not compile Rust. Do not try again: finish, and Kepler compiles your work on another machine.' >&2
+exit 1
+";
+
+/// Writes [`NO_COMPILER`] in `folder` and returns its path. It is written aside and moved, because two
+/// agents of one run ask for it together.
+pub(crate) fn no_compiler(folder: &Path) -> std::io::Result<PathBuf> {
+    let place = folder.join("no-rustc");
+    if !place.is_file() {
+        let aside = folder.join(format!("no-rustc-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&aside, NO_COMPILER)?;
+        std::fs::set_permissions(&aside, std::fs::Permissions::from_mode(0o755))?;
+        std::fs::rename(&aside, &place)?;
+    }
+    Ok(place)
+}
+
 /// The name of the script in its arguments: what runs there can be silent for long while it compiles.
 pub(crate) const NAME: &str = "kepler-build";
 
@@ -151,7 +174,6 @@ pub fn compiles_rust(command: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
     fn run(program: &str, args: &[&str], folder: &Path) {

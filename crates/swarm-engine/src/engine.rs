@@ -1405,6 +1405,15 @@ impl SwarmEngine {
                 .env
                 .insert("KEPLER_SWARM_AGENT".to_string(), agent.to_string());
         }
+        // An agent asked not to compile did it all the same, and the compiler took its memory.
+        if let (Some(_), Some(_), Some(folder)) =
+            (&self.config.build_host, agent, directory.parent())
+        {
+            let stand_in = build_host::no_compiler(folder).map_err(WorktreeError::from)?;
+            launch
+                .env
+                .insert("RUSTC".to_string(), stand_in.display().to_string());
+        }
         let snapshot = spawn_agent(&self.manager, &launch, prompt, directory).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
@@ -2113,6 +2122,29 @@ mod tests {
             engine.verify_launch(&tmp, "grep -q x a", None).command,
             "bwrap"
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_agent_cannot_compile_here_when_the_project_compiles_elsewhere() {
+        // What cargo does first: it asks the compiler named in the environment for its version.
+        let compile = "echo x > a.txt; ${RUSTC:-true} -vV && echo compiled-here";
+        for (elsewhere, refused) in [(true, true), (false, false)] {
+            let mut config = config(None, 0);
+            config.build_host = elsewhere.then(|| BuildHost {
+                destination: "ci@builder".into(),
+                folder: "p".into(),
+            });
+            let (engine, repo, root) = setup(config);
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "compile".to_string(),
+                    tasks: vec![task("a", compile, &[], &["a.txt"])],
+                })
+                .await
+                .expect("swarm runs");
+            assert_eq!(!report.tasks[0].succeeded(), refused, "{report:?}");
+            teardown(&repo, &root);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
