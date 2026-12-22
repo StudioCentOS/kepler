@@ -12,6 +12,7 @@ pub mod claude;
 pub mod codex;
 pub mod context;
 mod direct;
+pub(crate) use direct::repository_root as attached_folder;
 mod examples;
 pub mod lead;
 pub mod live;

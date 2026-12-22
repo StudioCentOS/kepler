@@ -381,7 +381,12 @@ fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
         })
 }
 
-async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, ApiError> {
+/// The folder the workers start from: the indexed repository, else the one attached to the project.
+async fn repository_root(
+    state: &AppState,
+    organization: Uuid,
+    project_id: Uuid,
+) -> Result<String, ApiError> {
     let root: Option<String> = sqlx::query_scalar(
         "SELECT root_path FROM knowledge_repositories WHERE project_id = $1 ORDER BY indexed_at DESC LIMIT 1",
     )
@@ -389,9 +394,17 @@ async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, A
     .fetch_optional(&state.db)
     .await
     .map_err(ApiError::internal)?;
-    root.ok_or_else(|| {
-        ApiError::validation("This project has no indexed repository: add one before dispatching.")
-    })
+    if let Some(root) = root {
+        return Ok(root);
+    }
+    super::chat::attached_folder(&state.db, organization, project_id)
+        .await
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .ok_or_else(|| {
+            ApiError::validation(
+                "This project has no folder on this machine: add one before dispatching.",
+            )
+        })
 }
 
 /// Tells every open client that this run's tasks changed, so the panel shows who is working now
@@ -498,7 +511,7 @@ pub async fn dispatch_run(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Run not found"))?;
     let organization = organization_id(state, run_id).await?;
-    let root = repository_root(state, run.project_id).await?;
+    let root = repository_root(state, organization, run.project_id).await?;
 
     // The roster of the version this run pinned at creation. A later version never reaches it.
     let members = match run.team_version_id {

@@ -231,6 +231,34 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
 /// nothing but an order counts too. Prose is never guessed into an order, because a guess would
 /// dispatch work nobody wrote.
 pub fn extract_orders(text: &str) -> Vec<String> {
+    let mut orders = fenced_blocks(text);
+    orders.retain(|block| parse_order(block).is_ok());
+    if orders.is_empty() {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() && parse_order(trimmed).is_ok() {
+            orders.push(trimmed.to_string());
+        }
+    }
+    orders
+}
+
+/// Blocks written as an order that cannot be read as one, with the reason. Without this the answer
+/// looks complete, the reader finds no order and nothing starts.
+fn unreadable_orders(text: &str) -> Vec<String> {
+    fenced_blocks(text)
+        .iter()
+        .filter(|block| {
+            let mut lines = block.lines().map(str::trim);
+            lines.next() == Some("---")
+                && lines.any(|line| line.starts_with("GOAL:") || line.starts_with("model:"))
+        })
+        .filter_map(|block| parse_order(block).err())
+        .map(|violation| format!("An order cannot be read: {}", violation.message))
+        .collect()
+}
+
+/// The fenced blocks of a reply, in order.
+fn fenced_blocks(text: &str) -> Vec<String> {
     let mut orders = Vec::new();
     let mut current = String::new();
     // Length of the fence that opened the block, and how many blocks are open inside it.
@@ -256,7 +284,7 @@ pub fn extract_orders(text: &str) -> Vec<String> {
                 inner -= 1;
             } else if ticks >= outer {
                 let candidate = current.trim().to_string();
-                if !candidate.is_empty() && parse_order(&candidate).is_ok() {
+                if !candidate.is_empty() {
                     orders.push(candidate);
                 }
                 current.clear();
@@ -266,13 +294,6 @@ pub fn extract_orders(text: &str) -> Vec<String> {
         }
         current.push_str(line);
         current.push('\n');
-    }
-
-    if orders.is_empty() {
-        let trimmed = text.trim();
-        if !trimmed.is_empty() && parse_order(trimmed).is_ok() {
-            orders.push(trimmed.to_string());
-        }
     }
 
     orders
@@ -429,7 +450,7 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
 /// Why the dispatcher would refuse the orders written in an answer, one line per broken rule.
 /// Empty when the answer carries no order or every order passes.
 pub fn refusal_reasons(answer: &str) -> Vec<String> {
-    let mut reasons = Vec::new();
+    let mut reasons = unreadable_orders(answer);
     for (index, text) in extract_orders(answer).iter().enumerate() {
         if let Err(violations) = validate_order(text) {
             for violation in violations {
@@ -778,6 +799,19 @@ CHECK:
 
         // A reply that is nothing but an order still counts.
         assert_eq!(extract_orders(VALID).len(), 1);
+    }
+
+    #[test]
+    fn an_order_whose_front_matter_is_not_closed_is_refused_and_not_ignored() {
+        let second = VALID.match_indices("---").nth(1).expect("closing").0;
+        let open = format!("{}{}", &VALID[..second], &VALID[second + 4..]);
+        let reply = format!("I start it.\n\n```\n{}\n```\n", open.trim_end());
+        assert!(extract_orders(&reply).is_empty());
+        let reasons = refusal_reasons(&reply);
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        assert!(reasons[0].contains("not closed"), "{reasons:?}");
+        // A block that only shows something is not an order.
+        assert!(refusal_reasons("```\n---\ntitle: a page\n```").is_empty());
     }
 
     #[test]

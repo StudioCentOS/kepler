@@ -931,6 +931,12 @@ impl BackgroundTurn {
     ) -> Option<(Vec<PlannedOrder>, bool, Vec<Order>)> {
         let texts = extract_orders(answer);
         if texts.is_empty() {
+            // Orders were written and none can be read: the answer does not pass for a done one.
+            let reasons = refusal_reasons(answer);
+            if !reasons.is_empty() {
+                let message = format!("Nothing was started. {}", reasons.join(" "));
+                self.fail(turn_id, message).await;
+            }
             return None;
         }
 
