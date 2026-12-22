@@ -3852,6 +3852,10 @@ button.kp-list-row:hover {
 /* On a phone the ready-made commands make room for the buttons that act on the terminal. */
 @media (max-width: 819px) { .kp-web-pty-head .kp-ag-cli-chip { display: none; } }
 
+.kp-web-pty-taken { margin: 0 10px 6px; padding: 0; list-style: none; max-height: 45%; overflow-y: auto; font-size: 12px; }
+.kp-web-pty-taken li { display: flex; align-items: center; gap: 8px; min-height: 34px; border-top: 1px solid var(--cc-border); }
+.kp-web-pty-taken .cc-mono { flex: 1; min-width: 0; color: var(--cc-text-3); font-size: 11px; }
+
 .kp-web-pty-out {
   flex: 1;
   min-height: 0;

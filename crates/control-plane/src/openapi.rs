@@ -90,6 +90,7 @@ use crate::{
         workspace::remove_worktree,
         workspace::worktree_diff,
         workspace::merge_worktree,
+        workspace::list_pty_sessions,
         workspace::create_pty_session,
         crate::worktree_jobs::start_worktree_job,
         crate::worktree_jobs::list_worktree_jobs,

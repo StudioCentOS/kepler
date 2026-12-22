@@ -36,6 +36,7 @@ use crate::{
     api::{auth::node_error, guards},
     auth::AuthContext,
     error::ApiError,
+    processes::Processes,
     repositories::{github_token, host_workspace_allowed, redact_token},
     state::AppState,
 };
@@ -75,7 +76,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/workspace/worktrees/diff", get(worktree_diff))
         .route("/api/v1/workspace/worktrees/merge", post(merge_worktree))
-        .route("/api/v1/workspace/pty/sessions", post(create_pty_session))
+        .route(
+            "/api/v1/workspace/pty/sessions",
+            get(list_pty_sessions).post(create_pty_session),
+        )
         .route(
             "/api/v1/workspace/pty/sessions/{session_id}/stream",
             get(stream_pty_session),
@@ -2063,8 +2067,10 @@ fn shell_true_present(line: &str) -> bool {
 // R3c-2: PTY sessions, isolated worktrees, attach-current and clone-github.
 // ---------------------------------------------------------------------------
 
-const PTY_MAX_PER_USER: usize = 4;
-const PTY_MAX_TOTAL: usize = 16;
+const PTY_MAX_PER_USER: usize = 12;
+const PTY_MAX_TOTAL: usize = 32;
+/// Below this much free memory no new terminal opens: the ones at work need it.
+const PTY_MIN_FREE_MIB: u64 = 1024;
 const PTY_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
 const PTY_REAP_INTERVAL: Duration = Duration::from_secs(60);
 const PTY_BUFFER_CHUNKS: usize = 300;
@@ -2080,6 +2086,10 @@ pub struct PtyInfo {
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
     pub closed: bool,
+    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<Uuid>,
+    /// Whether a program runs in it now. Such a terminal ends only when its owner asks.
+    pub running: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -2118,6 +2128,7 @@ struct ManagedPty {
     id: Uuid,
     owner_user_id: Uuid,
     organization_id: Uuid,
+    project_id: Option<Uuid>,
     cwd_label: String,
     created_at: DateTime<Utc>,
     terminal: TerminalSession,
@@ -2130,13 +2141,27 @@ struct ManagedPty {
 }
 
 impl ManagedPty {
-    fn info(&self) -> PtyInfo {
+    fn is_closed(&self) -> bool {
+        *self.closed.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is_running(&self, processes: &Processes) -> bool {
+        !self.is_closed()
+            && self
+                .terminal
+                .pid()
+                .is_none_or(|pid| processes.shell_is_busy(pid))
+    }
+
+    fn info(&self, processes: &Processes) -> PtyInfo {
         PtyInfo {
             id: self.id,
             cwd_label: self.cwd_label.clone(),
             mode: "pty".to_string(),
             created_at: self.created_at,
-            closed: *self.closed.lock().unwrap_or_else(|e| e.into_inner()),
+            closed: self.is_closed(),
+            project_id: self.project_id,
+            running: self.is_running(processes),
         }
     }
 }
@@ -2148,6 +2173,7 @@ fn broadcast_pty(rec: &ManagedPty, event: &PtyEvent) {
 
 pub enum PtyCreateError {
     Capacity,
+    Memory,
     Spawn(String),
 }
 
@@ -2155,6 +2181,8 @@ pub enum PtyCreateError {
 pub struct WebPtyRegistry {
     terminals: TerminalManager,
     sessions: Arc<tokio::sync::RwLock<HashMap<Uuid, Arc<ManagedPty>>>>,
+    /// One terminal opens at a time, so two requests never pass the limit together.
+    opening: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl WebPtyRegistry {
@@ -2162,13 +2190,14 @@ impl WebPtyRegistry {
         let registry = Self {
             terminals,
             sessions: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+            opening: Arc::default(),
         };
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let reaper = registry.clone();
             handle.spawn(async move {
                 loop {
                     tokio::time::sleep(PTY_REAP_INTERVAL).await;
-                    reaper.reap_idle().await;
+                    reaper.reap_idle(PTY_IDLE_TTL).await;
                 }
             });
         }
@@ -2179,36 +2208,29 @@ impl WebPtyRegistry {
         &self,
         user_id: Uuid,
         organization_id: Uuid,
+        project_id: Option<Uuid>,
         cwd: &Path,
         cols: f64,
         rows: f64,
     ) -> Result<PtyInfo, PtyCreateError> {
-        self.reap_idle().await;
+        let _opening = self.opening.lock().await;
+        self.reap_idle(PTY_IDLE_TTL).await;
+        // At the limit the new terminal is refused. An open one is never ended to make room.
         {
             let sessions = self.sessions.read().await;
-            let mut mine: Vec<(Instant, Arc<ManagedPty>)> = sessions
-                .values()
+            let open = sessions.values().filter(|rec| !rec.is_closed());
+            let mine = open
+                .clone()
                 .filter(|rec| {
-                    rec.owner_user_id == user_id
-                        && !*rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                    rec.owner_user_id == user_id && rec.organization_id == organization_id
                 })
-                .map(|rec| {
-                    (
-                        *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
-                        rec.clone(),
-                    )
-                })
-                .collect();
-            drop(sessions);
-            mine.sort_by_key(|(at, _)| *at);
-            if mine.len() >= PTY_MAX_PER_USER {
-                if let Some((_, victim)) = mine.first() {
-                    self.terminate_record(victim).await;
-                }
+                .count();
+            if mine >= PTY_MAX_PER_USER || open.count() >= PTY_MAX_TOTAL {
+                return Err(PtyCreateError::Capacity);
             }
         }
-        if self.sessions.read().await.len() >= PTY_MAX_TOTAL {
-            return Err(PtyCreateError::Capacity);
+        if crate::processes::available_memory_mib().is_some_and(|free| free < PTY_MIN_FREE_MIB) {
+            return Err(PtyCreateError::Memory);
         }
         let (program, args) = shell_program();
         let config = TerminalSpawnConfig {
@@ -2233,6 +2255,7 @@ impl WebPtyRegistry {
             id,
             owner_user_id: user_id,
             organization_id,
+            project_id,
             cwd_label: cwd
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -2307,7 +2330,7 @@ impl WebPtyRegistry {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         });
-        Ok(rec.info())
+        Ok(rec.info(&Processes::read()))
     }
 
     async fn owned(
@@ -2399,7 +2422,7 @@ impl WebPtyRegistry {
             .unwrap_or_else(|e| e.into_inner())
             .unwrap_or(0);
         Some(PtySubscribe {
-            info: rec.info(),
+            info: rec.info(&Processes::read()),
             replay,
             closed: closed_now,
             exit_code: exit_code_now,
@@ -2432,32 +2455,43 @@ impl WebPtyRegistry {
         true
     }
 
-    pub async fn list(&self, user_id: Uuid) -> Vec<PtyInfo> {
+    /// The open terminals of a person in an organization, oldest first.
+    pub async fn list(&self, user_id: Uuid, organization_id: Uuid) -> Vec<PtyInfo> {
+        let processes = Processes::read();
         let sessions = self.sessions.read().await;
-        sessions
+        let mut open: Vec<PtyInfo> = sessions
             .values()
-            .filter(|rec| rec.owner_user_id == user_id)
-            .map(|rec| rec.info())
-            .collect()
+            .filter(|rec| rec.owner_user_id == user_id && rec.organization_id == organization_id)
+            .filter(|rec| !rec.is_closed())
+            .map(|rec| rec.info(&processes))
+            .collect();
+        open.sort_by_key(|info| info.created_at);
+        open
     }
 
-    async fn reap_idle(&self) {
+    /// Forgets the terminals that ended, and ends the silent ones with nothing running in them. A
+    /// program that prints nothing for hours is still a program at work.
+    async fn reap_idle(&self, silent_for: Duration) {
         let stale: Vec<Arc<ManagedPty>> = {
             let sessions = self.sessions.read().await;
             let now = Instant::now();
             sessions
                 .values()
                 .filter(|rec| {
-                    *rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                    rec.is_closed()
                         || now.duration_since(
                             *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
-                        ) > PTY_IDLE_TTL
+                        ) > silent_for
                 })
                 .cloned()
                 .collect()
         };
-        for rec in stale {
-            self.terminate_record(&rec).await;
+        if stale.is_empty() {
+            return;
+        }
+        let processes = Processes::read();
+        for rec in stale.iter().filter(|rec| !rec.is_running(&processes)) {
+            self.terminate_record(rec).await;
             self.sessions.write().await.remove(&rec.id);
             let _ = self.terminals.remove(rec.id).await;
         }
@@ -2606,6 +2640,34 @@ fn pty_host_gate() -> Result<(), Response> {
     }
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PtySessionListResponse {
+    pub sessions: Vec<PtyInfo>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace/pty/sessions",
+    tag = "workspace-pty",
+    responses(
+        (status = 200, description = "The caller's open terminals, of every project", body = PtySessionListResponse),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_pty_sessions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    Json(PtySessionListResponse {
+        sessions: state
+            .pty
+            .list(context.user.id, context.organization.id)
+            .await,
+    })
+    .into_response()
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/workspace/pty/sessions",
@@ -2655,6 +2717,7 @@ pub async fn create_pty_session(
         .create(
             context.user.id,
             context.organization.id,
+            project_id,
             &root.path,
             payload.cols.unwrap_or(100.0),
             payload.rows.unwrap_or(24.0),
@@ -2671,7 +2734,11 @@ pub async fn create_pty_session(
             .into_response(),
         Err(PtyCreateError::Capacity) => node_error(
             StatusCode::TOO_MANY_REQUESTS,
-            "Terminal capacity reached. Close a session and retry.",
+            "Every terminal place is taken. End one to open another.",
+        ),
+        Err(PtyCreateError::Memory) => node_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "This machine is short of memory. End a terminal to open another.",
         ),
         Err(PtyCreateError::Spawn(error)) => {
             tracing::error!(%error, "pty spawn failed");
@@ -4596,5 +4663,77 @@ mod tests {
         assert_eq!(extract_symbol_at(content, 0, 14), "beta");
         assert_eq!(extract_symbol_at(content, 1, 8), "line");
         assert_eq!(extract_symbol_at(content, 9, 0), "");
+    }
+
+    async fn open(registry: &WebPtyRegistry, user: Uuid, script: &str) -> Uuid {
+        let info = registry
+            .create(user, Uuid::nil(), None, &std::env::temp_dir(), 80.0, 24.0)
+            .await
+            .unwrap_or_else(|_| panic!("the terminal opens"));
+        assert!(
+            registry
+                .write_input(info.id, user, Uuid::nil(), &format!("{script}\n"))
+                .await
+        );
+        info.id
+    }
+
+    /// Waits until `count` terminals have a program in them.
+    async fn wait_running(registry: &WebPtyRegistry, user: Uuid, count: usize) {
+        for _ in 0..100 {
+            let list = registry.list(user, Uuid::nil()).await;
+            if list.iter().filter(|info| info.running).count() == count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the programs did not start");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_full_set_of_terminals_refuses_a_new_one_and_ends_none() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let mut ids = Vec::new();
+        for _ in 0..PTY_MAX_PER_USER {
+            ids.push(open(&registry, user, "sleep 60").await);
+        }
+        wait_running(&registry, user, PTY_MAX_PER_USER).await;
+
+        let refused = registry
+            .create(user, Uuid::nil(), None, &std::env::temp_dir(), 80.0, 24.0)
+            .await;
+        assert!(matches!(refused, Err(PtyCreateError::Capacity)));
+        wait_running(&registry, user, PTY_MAX_PER_USER).await;
+
+        // Ending one, by hand, makes room.
+        assert!(registry.close(ids[0], user, Uuid::nil()).await);
+        ids[0] = open(&registry, user, "true").await;
+        for id in ids {
+            registry.close(id, user, Uuid::nil()).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn silence_ends_an_empty_shell_and_never_a_program() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let working = open(&registry, user, "sleep 60").await;
+        let empty = open(&registry, user, "true").await;
+        wait_running(&registry, user, 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        registry.reap_idle(Duration::ZERO).await;
+        let left: Vec<Uuid> = registry
+            .list(user, Uuid::nil())
+            .await
+            .iter()
+            .map(|info| info.id)
+            .collect();
+        assert_eq!(left, vec![working]);
+        assert!(!left.contains(&empty));
+        registry.close(working, user, Uuid::nil()).await;
     }
 }

@@ -144,6 +144,8 @@ export function getSessionToken(): string | null {
 export const fetchWithSession = (path: string): Promise<Response | null> =>
   fetch(path, { headers: memoryToken ? { 'X-Kepler-Client': '1', Authorization: `Bearer ${memoryToken}` } : { 'X-Kepler-Client': '1' }, credentials: 'same-origin' }).catch(() => null);
 
+export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; createdAt: string }
+
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -1499,6 +1501,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ yaml }),
     }).then((agent) => ({ agent: registrationToAgent(agent) })),
+
+  /** The open terminals of every project. `running` says a program is at work in it. */
+  listWebPtySessions: () => request<{ sessions: WebPtySession[] }>('/workspace/pty/sessions'),
 
   createWebPtySession: (body?: { projectId?: string; cols?: number; rows?: number }) =>
     request<{ ok: boolean; session: { id: string; cwdLabel: string; mode: string; createdAt: string } }>(

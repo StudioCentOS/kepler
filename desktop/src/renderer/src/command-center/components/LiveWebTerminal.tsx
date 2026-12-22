@@ -3,19 +3,23 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Power, RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
-import { api, ApiError, connectWebPty } from '../apiClient';
+import { api, ApiError, connectWebPty, type WebPtySession } from '../apiClient';
 import { forgetTerminal, projectTerminal, rememberTerminal } from '../projectTerminals';
 
 export interface LiveWebTerminalProps {
   projectId?: string;
+  /** The projects by id, to say where an open terminal is. */
+  projectNames?: Record<string, string>;
   onClose: () => void;
 }
 
-export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): ReactElement {
+export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveWebTerminalProps): ReactElement {
   const [cwdLabel, setCwdLabel] = useState('workspace');
   const [mode, setMode] = useState('connecting');
   const [status, setStatus] = useState<'starting' | 'live' | 'closed' | 'error'>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  /** The open terminals, shown when the server has no place for another one. */
+  const [taken, setTaken] = useState<WebPtySession[]>([]);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<XTerm | null>(null);
@@ -58,11 +62,18 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
     return { id: session.id, label: session.cwdLabel, mode: session.mode };
   }
 
+  /** Ends the terminal the owner picked, then opens the one that had no place. */
+  async function endOther(id: string): Promise<void> {
+    await api.closeWebPtySession(id).catch(() => undefined);
+    await startSession();
+  }
+
   async function startSession(): Promise<void> {
     detach();
     const view = viewRef.current;
     setStatus('starting');
     setErrorMsg(null);
+    setTaken([]);
     const term = termRef.current;
     if (term) {
       term.reset();
@@ -112,6 +123,9 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       if (viewRef.current !== view) return;
       setErrorMsg(err instanceof Error ? err.message : 'Unable to start live terminal session');
       setStatus('error');
+      if (!(err instanceof ApiError && err.status === 429)) return;
+      const open = await api.listWebPtySessions().catch(() => ({ sessions: [] }));
+      if (viewRef.current === view) setTaken(open.sessions);
     }
   }
 
@@ -268,6 +282,25 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
         <div className="kp-ag-banner error" style={{ margin: '6px 10px' }}>
           <span>{errorMsg}</span>
         </div>
+      )}
+      {taken.length > 0 && (
+        <ul className="kp-web-pty-taken" aria-label="Open terminals">
+          {taken.map((item) => {
+            const name = projectNames[item.projectId ?? ''] ?? item.cwdLabel;
+            return (
+              <li key={item.id}>
+                <span className={`kp-status-dot ${item.running ? 'warn' : ''}`} />
+                <span>{name}</span>
+                <span className="cc-mono">
+                  {item.running ? 'program running' : 'nothing running'} · opened {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <button type="button" className="kp-ag-cli-chip" aria-label={`End the terminal of ${name}`} onClick={() => void endOther(item.id)}>
+                  End
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <div ref={hostRef} className="kp-web-pty-xterm" />

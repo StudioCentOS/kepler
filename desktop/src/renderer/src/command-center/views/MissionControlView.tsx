@@ -3524,6 +3524,7 @@ export function MissionControlView({
                   {terminalTab === 'shell' || !activeSession ? (
                     <LiveWebTerminal
                       projectId={dockProjectId || adaptiveContext.currentProject?.id}
+                      projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))}
                       onClose={() => setTerminalOpen(false)}
                     />
                   ) : (

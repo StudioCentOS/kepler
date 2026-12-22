@@ -24529,6 +24529,34 @@
       }
     },
     "/api/v1/workspace/pty/sessions": {
+      "get": {
+        "tags": [
+          "workspace-pty"
+        ],
+        "operationId": "list_pty_sessions",
+        "responses": {
+          "200": {
+            "description": "The caller's open terminals, of every project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PtySessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "workspace-pty"
@@ -38831,7 +38859,8 @@
           "cwdLabel",
           "mode",
           "createdAt",
-          "closed"
+          "closed",
+          "running"
         ],
         "properties": {
           "closed": {
@@ -38850,6 +38879,17 @@
           },
           "mode": {
             "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a program runs in it now. Such a terminal ends only when its owner asks."
           }
         }
       },
@@ -38861,6 +38901,20 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PtySessionListResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PtyInfo"
+            }
           }
         }
       },

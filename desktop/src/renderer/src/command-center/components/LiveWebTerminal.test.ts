@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const server = vi.hoisted(() => ({ alive: new Set<string>(), looking: new Set<string>(), made: 0 }));
+const server = vi.hoisted(() => ({ alive: new Set<string>(), looking: new Set<string>(), made: 0, places: 99 }));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit(): void {} } }));
 vi.mock('@xterm/xterm', () => ({
@@ -23,10 +23,14 @@ vi.mock('../apiClient', () => {
     ApiError,
     api: {
       createWebPtySession: vi.fn(async ({ projectId }: { projectId?: string }) => {
+        if (server.alive.size >= server.places) throw new ApiError(429, 'Every terminal place is taken.');
         const id = `${projectId}-${(server.made += 1)}`;
         server.alive.add(id);
         return { ok: true, session: { id, cwdLabel: projectId, mode: 'pty', createdAt: '' } };
       }),
+      listWebPtySessions: vi.fn(async () => ({
+        sessions: [...server.alive].map((id) => ({ id, cwdLabel: id, projectId: id.split('-')[0], running: true, createdAt: '2026-01-01T10:00:00Z' })),
+      })),
       resizeWebPtySession: vi.fn(async (id: string) => {
         if (!server.alive.has(id)) throw new ApiError(404, 'gone');
         return { ok: true };
@@ -46,7 +50,7 @@ import { LiveWebTerminal } from './LiveWebTerminal';
 let host: HTMLDivElement;
 let root: Root;
 const look = async (projectId: string): Promise<void> => {
-  await act(async () => { root.render(createElement(LiveWebTerminal, { projectId, onClose: () => undefined })); });
+  await act(async () => { root.render(createElement(LiveWebTerminal, { projectId, projectNames: { alpha: 'Alpha', beta: 'Beta' }, onClose: () => undefined })); });
 };
 const press = async (label: string): Promise<void> => {
   await act(async () => { host.querySelector<HTMLButtonElement>(`[aria-label="${label}"], [title="${label}"]`)!.click(); });
@@ -55,7 +59,7 @@ const press = async (label: string): Promise<void> => {
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
   localStorage.clear();
-  server.alive.clear(); server.looking.clear(); server.made = 0;
+  server.alive.clear(); server.looking.clear(); server.made = 0; server.places = 99;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -88,4 +92,16 @@ it('ends it only when asked, and opens a new one when the kept one is gone', asy
   server.alive.clear();
   await look('alpha');
   expect([...server.alive]).toEqual(['alpha-3']);
+});
+
+it('says which terminals are open, and where, when there is no place left', async () => {
+  server.places = 2;
+  await look('alpha');
+  await look('beta');
+  await look('gamma');
+  expect([...server.alive]).toEqual(['alpha-1', 'beta-2']);
+  expect(host.querySelector('[aria-label="Open terminals"]')?.textContent).toMatch(/Alpha.*program running.*Beta/);
+  await press('End the terminal of Beta');
+  expect([...server.alive]).toEqual(['alpha-1', 'gamma-3']);
+  expect(host.querySelector('[aria-label="Open terminals"]')).toBeNull();
 });
