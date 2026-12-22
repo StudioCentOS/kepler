@@ -983,9 +983,22 @@ impl BackgroundTurn {
         turn_id: Uuid,
         plan: &Option<(Vec<PlannedOrder>, bool, Vec<Order>)>,
     ) -> usize {
-        let Some((_, true, orders)) = plan else {
+        let Some((planned, valid, orders)) = plan else {
             return 0;
         };
+        if !valid {
+            // The plans of a lead start by themselves, so one that did not start is said aloud.
+            if self.asker.lead {
+                let reasons: Vec<&str> = planned
+                    .iter()
+                    .flat_map(|order| &order.violations)
+                    .map(|violation| violation.message.as_str())
+                    .collect();
+                let message = format!("Nothing was started. {}", reasons.join(" "));
+                self.fail(turn_id, message).await;
+            }
+            return 0;
+        }
         // A direct conversation names no run: a valid plan gets one, so the team starts by itself.
         let run_id = match self.run_id {
             Some(run_id) => run_id,

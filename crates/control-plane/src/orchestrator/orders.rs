@@ -108,9 +108,11 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
             "The order must start with the front matter delimiter `---`.",
         ));
     }
+    // Free models forget the second delimiter, or write it at the end. `GOAL:` is no front matter key,
+    // so the first one ends the front matter as surely as the delimiter does.
     let end = lines[start + 1..]
         .iter()
-        .position(|line| line.trim() == "---")
+        .position(|line| line.trim() == "---" || line.trim_start().starts_with("GOAL:"))
         .map(|offset| start + 1 + offset)
         .ok_or_else(|| {
             OrderViolation::new(
@@ -178,9 +180,9 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
     let mut check: Vec<String> = Vec::new();
     let mut in_check = false;
 
-    for line in &lines[end + 1..] {
+    for line in &lines[end..] {
         let trimmed = line.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed == "---" {
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("GOAL:") {
@@ -802,12 +804,22 @@ CHECK:
     }
 
     #[test]
-    fn an_order_whose_front_matter_is_not_closed_is_refused_and_not_ignored() {
+    fn a_forgotten_or_misplaced_second_delimiter_does_not_lose_the_order() {
         let second = VALID.match_indices("---").nth(1).expect("closing").0;
         let open = format!("{}{}", &VALID[..second], &VALID[second + 4..]);
-        let reply = format!("I start it.\n\n```\n{}\n```\n", open.trim_end());
-        assert!(extract_orders(&reply).is_empty());
-        let reasons = refusal_reasons(&reply);
+        let expected = parse_order(VALID).expect("order");
+        for written in [open.trim_end().to_string(), format!("{open}---")] {
+            let orders = extract_orders(&format!("I start it.\n\n```\n{written}\n```\n"));
+            assert_eq!(orders.len(), 1, "{written}");
+            assert_eq!(validate_order(&orders[0]).expect("valid"), expected);
+        }
+    }
+
+    #[test]
+    fn an_order_that_cannot_be_read_is_refused_and_not_ignored() {
+        let reply = "I start it.\n\n```\n---\nmodel: auto\nkind: file\nDo the thing.\n```\n";
+        assert!(extract_orders(reply).is_empty());
+        let reasons = refusal_reasons(reply);
         assert_eq!(reasons.len(), 1, "{reasons:?}");
         assert!(reasons[0].contains("not closed"), "{reasons:?}");
         // A block that only shows something is not an order.
