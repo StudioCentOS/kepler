@@ -97,6 +97,7 @@ use crate::{
         crate::worktree_jobs::get_worktree_job,
         crate::worktree_jobs::cancel_worktree_job,
         crate::worktree_jobs::retry_task,
+        crate::orchestrator::review_again::review_again,
         workspace::stream_pty_session,
         workspace::pty_input,
         workspace::pty_resize,

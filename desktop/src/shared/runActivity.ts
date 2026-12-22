@@ -85,10 +85,11 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     const reviewer = text(payload.reviewer);
     const notes = list(payload.notes);
     const who = reviewer ? ` by ${reviewer.split('/').pop()}` : '';
+    const silent = payload.answered === false;
     return {
       key,
       tone: passed ? 'ok' : 'fail',
-      title: passed ? `Review approved${who}` : `Review rejected${who}`,
+      title: passed ? `Review approved${who}` : silent ? `No verdict${who}` : `Review rejected${who}`,
       detail: notes.length > 0 ? notes.join(' · ') : undefined,
     };
   }

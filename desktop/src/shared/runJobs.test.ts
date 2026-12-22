@@ -34,6 +34,16 @@ describe('a run told as jobs', () => {
     expect(runStory(lost, orders).jobs.every((job) => job.steps.length === 0)).toBe(true);
   });
 
+  it('offers the review again only when nobody judged the work, and once', () => {
+    const review = (id: number, payload: object): RunStreamEvent => ({ id, kind: 'review', created_at: at(id), payload: { task_id: 'id-1', passed: false, ...payload } });
+    const silent = review(1, { answered: false, delivery: { branch: 'work/greet' } });
+    const unjudged = (events: RunStreamEvent[]): string | undefined => runStory(events, orders).jobs[0]!.unjudged;
+    expect(unjudged([silent])).toBe('id-1');
+    expect(unjudged([review(1, { answered: true })])).toBeUndefined();
+    expect(unjudged([silent, review(2, { answered: false, again: true })])).toBeUndefined();
+    expect(runStory([silent], orders).jobs[0]!.steps[0]!.title).toBe('No verdict');
+  });
+
   it('names a task like the engine does', () => {
     expect([engineName(['a/b/greet.test.ts']), engineName([])]).toEqual(['greet', 'order']);
     expect([shortTime(45_000), shortTime(3_900_000)]).toEqual(['45s', '1h 5m']);

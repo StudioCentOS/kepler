@@ -10,6 +10,8 @@ export interface RunJob {
   /** Milliseconds between the first and the last event of the job. */
   ms: number;
   steps: Array<RunActivityLine & { at: number }>;
+  /** The order whose review gave no verdict: the review alone can be asked again, once. */
+  unjudged?: string;
 }
 
 export interface RunStory {
@@ -38,6 +40,7 @@ export function runStory(events: RunStreamEvent[], orders: Array<{ files: string
     const found = orders.findIndex((order, index) => order.taskId === task || names[index] === name || names[index] === name.replace(/-\d+$/, ''));
     const job = jobs[found >= 0 ? found : jobs.length === 1 ? 0 : -1];
     if (!job) continue;
+    if (event.kind === 'review') job.unjudged = payload.answered === false && payload.again !== true && payload.delivery ? task : undefined;
     if (payload.type === 'task_started') job.attempts = Math.max(job.attempts, Number(payload.attempt ?? 1));
     job.steps.push({ ...line, at: Date.parse(event.created_at ?? '') });
   }

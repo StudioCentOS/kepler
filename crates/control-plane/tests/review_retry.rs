@@ -22,10 +22,12 @@ case "$*" in
   case "$*" in
   *'-m r/edits'*) echo mine > stray.txt; echo OK;;
   *'-m r/chats'*) echo 'It looks fine to me.';;
+  *'-m r/refuses'*) echo 'FAIL again.txt:1 the text is wrong';;
   *) echo OK;;
   esac;;
 *'done bad.txt'*) echo wrong > bad.txt;;
 *'done taught.txt'*) case "$*" in *'RULE-FORTY-TWO'*) echo done > taught.txt;; esac;;
+*'done again.txt'*) echo done > again.txt;;
 *'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
@@ -70,6 +72,48 @@ impl Kepler {
         let text = answer.text().await.expect("body");
         assert!(status.is_success(), "{path}: {status} {text}");
         serde_json::from_str(&text).expect("json")
+    }
+
+    /// Asks for the review of the only order of `run` once more: the status and the text of the answer.
+    async fn review_again(&self, run: Uuid) -> (u16, String) {
+        let task: Uuid = sqlx::query_scalar("SELECT id FROM tasks WHERE run_id = $1")
+            .bind(run)
+            .fetch_one(&self.state.db)
+            .await
+            .expect("task");
+        let url = format!("{}/api/v1/tasks/{task}/review-again", self.url);
+        let answer = self.http.post(url).bearer_auth(&self.token).send().await;
+        let answer = answer.expect("post");
+        (answer.status().as_u16(), answer.text().await.expect("body"))
+    }
+
+    /// Waits for the end of `run` and gives back how it ended.
+    async fn end(&self, run: Uuid) -> String {
+        for _ in 0..400 {
+            let status: String = sqlx::query_scalar("SELECT status FROM runs WHERE id = $1")
+                .bind(run)
+                .fetch_one(&self.state.db)
+                .await
+                .expect("status");
+            if status == "done" || status == "failed" {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the run did not end");
+    }
+
+    /// An order whose only reviewer never gives a verdict, to its end.
+    async fn without_verdict(&self, project: Uuid) -> Uuid {
+        std::env::set_var("KEPLER_REVIEW_MODEL", "opencode/r/chats");
+        let run = self.state.swarm.create_run(project, "goal".into(), None);
+        let run = run.await.expect("run").id;
+        let order = validate_order(&order("again.txt")).expect("order");
+        dispatch_for_lead(&self.state, run, vec![order], None)
+            .await
+            .expect("dispatch");
+        assert_eq!(self.end(run).await, "failed");
+        run
     }
 
     /// Runs one order to its end and gives back what the thread of the run says.
@@ -269,6 +313,51 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     assert!(reason.contains("never ran the compiler"), "{saved}");
     assert_eq!(git(&origin, &["rev-parse", "dev"]), pushed);
     assert_eq!(git(&work, &["rev-parse", "dev"]), pushed);
+
+    // The review alone is asked again. Work that changed after its delivery is refused: with one more
+    // commit, and with a file beside it.
+    let run = kepler.without_verdict(project).await;
+    let copy = folder
+        .join("worktrees")
+        .join(run.to_string())
+        .join("task-again");
+    let delivered = git(&copy, &["rev-parse", "HEAD"]);
+    std::fs::write(copy.join("more.txt"), "more").expect("file");
+    let (status, text) = kepler.review_again(run).await;
+    assert_eq!(status, 409, "{text}");
+    assert!(text.contains("changed after it was delivered"), "{text}");
+    git(&copy, &["add", "more.txt"]);
+    git(&copy, &["commit", "-q", "-m", "more"]);
+    let (status, text) = kepler.review_again(run).await;
+    assert_eq!(status, 409, "{text}");
+    git(&copy, &["reset", "-q", "--hard", &delivered]);
+
+    // The reviewer says no: nothing is saved, and it is not asked until it says yes.
+    std::env::set_var("KEPLER_REVIEW_MODEL", "opencode/r/refuses");
+    let (status, text) = kepler.review_again(run).await;
+    assert_eq!(status, 202, "{text}");
+    assert_eq!(kepler.end(run).await, "failed");
+    assert_eq!(git(&origin, &["rev-parse", "dev"]), pushed);
+    std::env::set_var("KEPLER_REVIEW_MODEL", "opencode/r/clear");
+    let (status, text) = kepler.review_again(run).await;
+    assert_eq!(status, 409, "{text}");
+
+    // The reviewer says OK: the delivered work is saved and pushed, and the worker did not run again.
+    let run = kepler.without_verdict(project).await;
+    std::env::set_var("KEPLER_REVIEW_MODEL", "opencode/r/clear");
+    let (status, text) = kepler.review_again(run).await;
+    assert_eq!(status, 202, "{text}");
+    assert_eq!(kepler.end(run).await, "done");
+    let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
+    assert_eq!(files, "again.txt\nnotes.txt\ntaught.txt");
+    let attempts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM task_attempts a JOIN tasks t ON t.id = a.task_id WHERE t.run_id = $1",
+    )
+    .bind(run)
+    .fetch_one(&kepler.state.db)
+    .await
+    .expect("attempts");
+    assert_eq!(attempts, 1);
 
     // A computer that must not compile starts no order that compiles, until the project has a build machine.
     std::env::set_var("KEPLER_COMPILE_HERE", "off");

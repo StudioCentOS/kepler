@@ -169,6 +169,10 @@ pub fn router() -> Router<AppState> {
             post(cancel_worktree_job),
         )
         .route("/api/v1/tasks/{task_id}/retry", post(retry_task))
+        .route(
+            "/api/v1/tasks/{task_id}/review-again",
+            post(crate::orchestrator::review_again::review_again),
+        )
 }
 
 #[derive(Debug, Deserialize, Default, ToSchema)]

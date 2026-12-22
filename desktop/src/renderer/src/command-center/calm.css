@@ -290,6 +290,8 @@
 .kp-job[open] > summary > .kp-job-why { display: none; }
 .kp-job-body { display: grid; gap: 12px; padding: 4px 0 16px 24px; }
 .kp-job-body .kp-decision-outcome { margin: 0; }
+.kp-job-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.kp-job-again > p { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--cc-text-2); }
 .kp-job-steps { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 13px; color: var(--cc-text-2); list-style: none; }
 .kp-job-steps > li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
 .kp-job-steps > li::before { content: ''; position: absolute; top: 0.5em; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--cc-text-3); }

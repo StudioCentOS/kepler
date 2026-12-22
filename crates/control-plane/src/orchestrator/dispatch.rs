@@ -16,7 +16,7 @@ use kepler_swarm_engine::{
     SwarmPlan, TaskOutcome, TaskReport, WorktreeError, WorktreeManager,
 };
 use rand::Rng;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -54,7 +54,7 @@ pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
 
 /// `KEPLER_WORKER_MODEL` and `KEPLER_REVIEW_MODEL` may list several models of one runtime, comma separated: when one stays
 /// silent, the next one takes the task over.
-fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
+pub(super) fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
     let mut entries = configured
         .split(',')
         .map(str::trim)
@@ -291,12 +291,15 @@ fn other_than_writer(
 }
 
 /// How many reviewers are asked before a review without a verdict counts as failed.
-const MAX_REVIEWERS: usize = 3;
+pub(super) const MAX_REVIEWERS: usize = 3;
 
 /// One launch for each model that may review, in order. The review changes model by itself, because it
 /// must do so for more than silence: an answer without a verdict, a changed file, an error.
+///
+/// A reviewer with nobody behind it is asked twice: work must not count as refused because the only
+/// reviewer once said nothing.
 fn reviewers_in_order(reviewer: &AgentLaunch) -> Vec<AgentLaunch> {
-    std::iter::once(reviewer.model.clone())
+    let mut reviewers: Vec<AgentLaunch> = std::iter::once(reviewer.model.clone())
         .chain(reviewer.fallbacks.iter().cloned().map(Some))
         .take(MAX_REVIEWERS)
         .map(|model| AgentLaunch {
@@ -304,7 +307,11 @@ fn reviewers_in_order(reviewer: &AgentLaunch) -> Vec<AgentLaunch> {
             fallbacks: Vec::new(),
             ..reviewer.clone()
         })
-        .collect()
+        .collect();
+    if let [only] = reviewers.as_slice() {
+        reviewers.push(only.clone());
+    }
+    reviewers
 }
 
 /// The readable name of a launch, recorded on the attempt and on the review row.
@@ -403,7 +410,7 @@ pub(super) fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
 }
 
 /// The folder the workers start from: the indexed repository, else the one attached to the project.
-async fn repository_root(
+pub(super) async fn repository_root(
     state: &AppState,
     organization: Uuid,
     project_id: Uuid,
@@ -430,7 +437,7 @@ async fn repository_root(
 
 /// Tells every open client that this run's tasks changed, so the panel shows who is working now
 /// without waiting for the person to press a button.
-async fn announce(state: &AppState, run_id: Uuid) {
+pub(super) async fn announce(state: &AppState, run_id: Uuid) {
     if let Ok(organization) = organization_id(state, run_id).await {
         state
             .realtime
@@ -474,6 +481,63 @@ struct Assignment {
     order: Order,
     worker: AgentLaunch,
     attempt_id: Option<Uuid>,
+    /// Accepted work goes on the working branch by itself.
+    save: bool,
+}
+
+/// What a worker delivered, kept with a review that gave no verdict: the review alone can then be asked
+/// again, on this work and no other.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Delivery {
+    pub order: Order,
+    /// `runtime/model` of the worker and of the models behind it. Never its settings: they hold keys.
+    pub worker: String,
+    pub models: Vec<String>,
+    pub branch: String,
+    pub commit: String,
+    pub folder: PathBuf,
+    pub files: Vec<String>,
+    pub unproven: Option<String>,
+    pub save: bool,
+}
+
+impl Delivery {
+    fn of(assignment: &Assignment, result: &TaskReport) -> Option<Self> {
+        let worker = &assignment.worker;
+        let chain: Vec<String> = std::iter::once(worker.model.clone())
+            .chain(worker.fallbacks.iter().cloned().map(Some))
+            .map(|model| {
+                launch_label(&AgentLaunch {
+                    model,
+                    ..worker.clone()
+                })
+            })
+            .collect();
+        Some(Self {
+            order: assignment.order.clone(),
+            worker: chain.join(","),
+            models: result.models.clone(),
+            branch: result.branch.clone()?,
+            commit: result.commit_sha.clone()?,
+            folder: result.worktree_path.clone()?,
+            files: result.changed_files.clone(),
+            unproven: result.unproven.clone(),
+            save: assignment.save,
+        })
+    }
+
+    pub fn report(&self) -> TaskReport {
+        TaskReport {
+            outcome: TaskOutcome::Succeeded,
+            branch: Some(self.branch.clone()),
+            commit_sha: Some(self.commit.clone()),
+            worktree_path: Some(self.folder.clone()),
+            changed_files: self.files.clone(),
+            models: self.models.clone(),
+            unproven: self.unproven.clone(),
+            ..empty_report(TaskOutcome::Succeeded)
+        }
+    }
 }
 
 /// The worker of an order, resolved from the run's pinned roster. `None` means the roster, the
@@ -505,7 +569,10 @@ async fn resolve_worker(
 
 /// The reviewer of the pinned version. `None` keeps today's behaviour: `KEPLER_REVIEW_MODEL`, or
 /// the worker itself when that variable is unset.
-async fn resolve_reviewer(state: &AppState, members: &[TeamMember]) -> Option<(Uuid, AgentLaunch)> {
+pub(super) async fn resolve_reviewer(
+    state: &AppState,
+    members: &[TeamMember],
+) -> Option<(Uuid, AgentLaunch)> {
     let member = reviewer_member(members)?;
     let registration = state.agents.get(member.agent_id).await.ok().flatten()?;
     if !registration.enabled {
@@ -544,7 +611,7 @@ const NOWHERE_TO_COMPILE: &str =
     Write one in Settings, Projects, Where Rust is compiled, then start again.";
 
 /// Whether the check of the order runs the compiler.
-fn compiles(order: &Order) -> bool {
+pub(super) fn compiles(order: &Order) -> bool {
     compiles_rust(order.verify.as_deref().unwrap_or_default())
 }
 
@@ -784,6 +851,7 @@ async fn dispatch(
             order: order.clone(),
             worker,
             attempt_id,
+            save,
         });
     }
 
@@ -999,7 +1067,7 @@ async fn run_workers(
         accepted = stands_alone(accepted, &needs);
         if !accepted.is_empty() {
             uncompiled.retain(|id| accepted.contains_key(id));
-            match gather(&root, &worktrees, run_id, accepted.values()).await {
+            match gather(&root, &worktrees, run_id, "accepted", accepted.values()).await {
                 Ok(gathered) => {
                     partial = true;
                     copy = Some(gathered);
@@ -1067,15 +1135,16 @@ fn stands_alone(
 }
 
 /// Merges `branches` in a new copy of the project and gives back its folder.
-async fn gather(
+pub(super) async fn gather(
     root: &str,
     worktrees: &Path,
     run_id: Uuid,
+    name: &str,
     branches: impl Iterator<Item = &String>,
 ) -> Result<PathBuf, WorktreeError> {
     let manager =
         WorktreeManager::new(root, worktrees).with_flat_prefix(run_branch_prefix("work", run_id));
-    let copy = manager.create(run_id, "accepted", "HEAD").await?;
+    let copy = manager.create(run_id, name, "HEAD").await?;
     for branch in branches {
         manager.merge(&copy, branch).await?;
     }
@@ -1090,7 +1159,7 @@ const UNCOMPILED: &str =
 /// where it is. Work that is still only on this machine is shown as not safe, there and in the alerts.
 /// `uncompiled` work does not even reach the branch, because the next push would take it along.
 #[allow(clippy::too_many_arguments)]
-async fn save_work(
+pub(super) async fn save_work(
     state: &AppState,
     run_id: Uuid,
     organization: Uuid,
@@ -1155,7 +1224,7 @@ async fn save_work(
 
 /// Says where the work of a run is when it was not saved: refused, stopped, or waiting for a merge.
 /// Nothing deletes these copies by itself.
-async fn say_kept(
+pub(super) async fn say_kept(
     state: &AppState,
     run_id: Uuid,
     organization: Uuid,
@@ -1334,6 +1403,7 @@ async fn finalize_task(
             },
             reviewer: "report".to_string(),
             cost_usd: None,
+            answered: true,
         }
     } else {
         run_review(
@@ -1349,6 +1419,7 @@ async fn finalize_task(
             &assignment.worker,
             reviewer,
             review_model,
+            0,
         )
         .await
     };
@@ -1394,6 +1465,8 @@ async fn finalize_task(
                 "passed": review.verdict.ok,
                 "verdict": verdict_text,
                 "notes": review.verdict.notes,
+                "answered": review.answered,
+                "delivery": (!review.answered).then(|| Delivery::of(assignment, result)).flatten(),
             }),
         )
         .await;
@@ -1475,18 +1548,22 @@ async fn finalize_task(
     (done, cost)
 }
 
-struct ReviewOutcome {
-    verdict: ReviewVerdict,
-    reviewer: String,
+pub(super) struct ReviewOutcome {
+    pub verdict: ReviewVerdict,
+    pub reviewer: String,
     /// What the review itself cost, when the runtime told us.
-    cost_usd: Option<f64>,
+    pub cost_usd: Option<f64>,
+    /// A reviewer gave a verdict. Without one the work was refused, and nobody judged it.
+    pub answered: bool,
 }
 
 /// Runs the cold review on the worker's branch. A reviewer that gives no verdict, or changes a file,
 /// is replaced by the next model, in a copy of its own. When nobody gives one it is a `FAIL`, never a
 /// pass.
+///
+/// `asked_before` counts the reviewers of an earlier review, whose copies are still there.
 #[allow(clippy::too_many_arguments)]
-async fn run_review(
+pub(super) async fn run_review(
     state: &AppState,
     run_id: Uuid,
     organization: Uuid,
@@ -1499,6 +1576,7 @@ async fn run_review(
     worker: &AgentLaunch,
     reviewer: Option<&(Uuid, AgentLaunch)>,
     review_model: Option<&str>,
+    asked_before: usize,
 ) -> ReviewOutcome {
     let reviewer_process = match reviewer {
         Some((_, launch)) => launch.clone(),
@@ -1535,9 +1613,9 @@ async fn run_review(
     let mut last = failed_review(&name, "no reviewer could be started");
     for (index, launch) in reviewers.iter().enumerate() {
         // The first keeps the plain name; a second copy with the same one would collide.
-        let id = match index {
+        let id = match index + asked_before {
             0 => format!("review-{}", task_name(order)),
-            _ => format!("review-{}-{}", task_name(order), index + 1),
+            before => format!("review-{}-{}", task_name(order), before + 1),
         };
         let asked = ask_reviewer(
             state,
@@ -1695,6 +1773,7 @@ async fn ask_reviewer(
                         verdict,
                         reviewer: name,
                         cost_usd: review.cost_usd,
+                        answered: true,
                     }),
                     None => Err(ReviewOutcome {
                         cost_usd: review.cost_usd,
@@ -1763,6 +1842,7 @@ fn failed_review(reviewer: &str, reason: impl Into<String>) -> ReviewOutcome {
         },
         reviewer: reviewer.to_string(),
         cost_usd: None,
+        answered: false,
     }
 }
 
@@ -1848,6 +1928,34 @@ fn summary_for(result: &TaskReport) -> String {
     }
 }
 
+fn empty_report(outcome: TaskOutcome) -> TaskReport {
+    TaskReport {
+        task_id: String::new(),
+        outcome,
+        attempts: 0,
+        branch: None,
+        worktree_path: None,
+        changed_files: Vec::new(),
+        exit_code: None,
+        models: Vec::new(),
+        commit_sha: None,
+        verify_exit_code: None,
+        unproven: None,
+        input_tokens: None,
+        output_tokens: None,
+        cost_usd: None,
+        duration_ms: 0,
+        worker_output: String::new(),
+        worker_output_id: None,
+        worker_output_bytes: 0,
+        worker_output_truncated: false,
+        verify_output: None,
+        verify_output_id: None,
+        verify_output_bytes: 0,
+        verify_output_truncated: false,
+    }
+}
+
 async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment, summary: &str) {
     record_status(
         state,
@@ -1855,31 +1963,7 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
         assignment,
         "failed",
         summary,
-        &TaskReport {
-            task_id: String::new(),
-            outcome: TaskOutcome::Failed(summary.to_string()),
-            attempts: 0,
-            branch: None,
-            worktree_path: None,
-            changed_files: Vec::new(),
-            exit_code: None,
-            models: Vec::new(),
-            commit_sha: None,
-            verify_exit_code: None,
-            unproven: None,
-            input_tokens: None,
-            output_tokens: None,
-            cost_usd: None,
-            duration_ms: 0,
-            worker_output: String::new(),
-            worker_output_id: None,
-            worker_output_bytes: 0,
-            worker_output_truncated: false,
-            verify_output: None,
-            verify_output_id: None,
-            verify_output_bytes: 0,
-            verify_output_truncated: false,
-        },
+        &empty_report(TaskOutcome::Failed(summary.to_string())),
     )
     .await;
 }
@@ -2509,5 +2593,9 @@ mod tests {
             .collect();
         assert_eq!(names, ["a/one", "b/two", "c/three"]);
         assert!(asked.iter().all(|one| one.fallbacks.is_empty()));
+        // The only one there is gets a second chance to answer.
+        let alone = reviewers_in_order(&worker_chain("opencode/a/one").expect("chain"));
+        assert_eq!(alone.len(), 2);
+        assert_eq!(alone[0], alone[1]);
     }
 }

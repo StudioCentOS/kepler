@@ -1687,6 +1687,10 @@ export const api = {
   deleteStorePlugin: (id: string) =>
     request<{ ok: boolean }>(`/store/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  /** Asks a reviewer about delivered work once more; the work itself is not done again. */
+  reviewAgain: (taskId: string) =>
+    request<{ ok: boolean }>(`/tasks/${encodeURIComponent(taskId)}/review-again`, { method: 'POST' }),
+
   searchOfficialMarketplace: (params: { source?: OfficialMarketSource; q?: string; live?: boolean }) => {
     const qs = new URLSearchParams();
     if (params.source) qs.set('source', params.source);

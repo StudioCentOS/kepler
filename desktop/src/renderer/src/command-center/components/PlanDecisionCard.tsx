@@ -5,6 +5,7 @@ import type { EngineeringVertical } from '../../../../shared/commandCenter';
 import { jobTitle, readOrder } from '../planOrders';
 import { MarkdownView } from '../MarkdownView';
 import { ResultActions } from './ResultActions';
+import { ReviewAgain } from './ReviewAgain';
 import { useRunEvents } from '../useRunEvents';
 
 export interface PlanProgress {
@@ -76,7 +77,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
   const [note, setNote] = useState('');
   const launched = progress.length > 0;
   const plan = useMemo(() => orders.map(readOrder), [orders]);
-  const events = useRunEvents(runId);
+  const events = useRunEvents(runId, progress.some((task) => ['running', 'in_progress', 'pending', 'review'].includes(task.status)));
   const story = runStory(events, plan.map((order, index) => ({ files: order.files, taskId: progress[index]?.taskId })));
   const replaced = Boolean(attempt && attempt.number < attempt.of);
 
@@ -146,6 +147,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
                     <dt>Agent</dt>
                     <dd>{specialistName(order.vertical, verticals)}</dd>
                   </dl>
+                  {now?.status === 'failed' && job.unjudged && !replaced && <ReviewAgain taskId={job.unjudged} />}
                   {/* Work that is on the branch already has nothing left to merge or to discard. */}
                   {now?.status === 'done' && now.branch && story.place?.tone !== 'ok' && <ResultActions projectId={projectId} branch={now.branch} />}
                   <details className="kp-decision-order">
