@@ -3001,7 +3001,7 @@ export function MissionControlView({
                         projects={projects}
                         onAppChanged={(projectId) => {
                           if (projectId) handleSelectProjectContext(projectId);
-                          void Promise.all([loadData(), onRefresh()]);
+                          void Promise.all([loadData(), onRefresh(), refreshStoreData()]);
                         }}
                         onRepromptTurn={handleRepromptTurn}
                         onOpenReview={() => {

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{PgPool, Row};
@@ -255,6 +257,26 @@ pub async fn list_turns(
         .collect::<anyhow::Result<Vec<_>>>()?;
     turns.reverse();
     Ok(turns)
+}
+
+/// What Kepler reported about the actions of these answers, in the order they ran.
+pub async fn action_reports(
+    pool: &PgPool,
+    turn_ids: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, Vec<String>>> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT turn_id, payload->>'message' FROM orchestrator_events \
+         WHERE turn_id = ANY($1) AND kind = 'action_done' AND payload->>'message' IS NOT NULL \
+         ORDER BY id",
+    )
+    .bind(turn_ids)
+    .fetch_all(pool)
+    .await?;
+    let mut reports: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (turn_id, message) in rows {
+        reports.entry(turn_id).or_default().push(message);
+    }
+    Ok(reports)
 }
 
 pub async fn list_events(pool: &PgPool, turn_id: Uuid) -> anyhow::Result<Vec<TurnEvent>> {

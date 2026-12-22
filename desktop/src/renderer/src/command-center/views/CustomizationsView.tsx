@@ -1,3 +1,4 @@
+import { installFromMarket } from '../marketInstall';
 import { takeMarketSearch } from '../appRequests';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
@@ -510,49 +511,14 @@ export function CustomizationsView({
     setBusyKey(item.id);
     setPluginError(null);
     try {
-      if (item.kind === 'mcp') {
-        await api.installStoreMcpServer({
-          curatedSlug: item.liveFromRegistry ? undefined : item.slug,
-          name: item.name,
-          slug: item.slug,
-          description: item.description,
-          transport: item.transport || (item.endpointUrl ? 'http' : 'stdio'),
-          endpointUrl: item.endpointUrl,
-          command: item.command,
-          tools: item.tools,
-          source: item.liveFromRegistry ? 'registry' : 'curated',
-        });
-        await runtime.onRefreshStore();
-        onToast(`Installed MCP Server "${item.name}"`);
-      } else if (item.kind === 'skill') {
-        const res = await api.installMarketplaceSkill({
-          slug: item.slug,
-          name: item.name,
-          publisher: item.publisher,
-          description: item.description,
-          tags: item.tags,
-          rawSkillUrl: item.rawSkillUrl,
-          markdownBody: item.markdownBody,
-        });
+      const said = await installFromMarket(item);
+      if (item.kind === 'skill') {
         await runtime.onRefreshMission();
         loadRegistrySkills();
-        onToast(`Installed SKILL.md "${res.skill.name}"${res.fetchedLive ? ' (live from GitHub)' : ''}`);
       } else {
-        await api.installStorePlugin({
-          curatedSlug: item.liveFromRegistry ? undefined : item.slug,
-          name: item.name,
-          slug: item.slug,
-          publisher: item.publisher,
-          version: item.version,
-          description: item.description,
-          category: (item.category as InstalledPlugin['category']) || 'language',
-          capabilities: item.capabilities,
-          source: item.source === 'open_vsx' ? 'open_vsx' : item.source === 'anthropic' ? 'anthropic' : item.source === 'openai' ? 'openai' : item.source === 'google' ? 'google' : item.source === 'mcp_market' ? 'mcp_market' : 'antigravity',
-          docsUrl: item.docsUrl,
-        });
         await runtime.onRefreshStore();
-        onToast(`Installed "${item.name}"`);
       }
+      onToast(said);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : `Failed to install ${item.name}`;

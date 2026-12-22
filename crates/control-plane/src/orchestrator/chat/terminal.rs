@@ -167,6 +167,21 @@ pub async fn read(
     ))
 }
 
+/// Waits until the program stops writing, for a minute at most. It starts to answer a moment after the
+/// text arrives, so the first quiet does not count.
+pub async fn settle(state: &AppState, headers: &HeaderMap, organization_id: Uuid, name: &str) {
+    let Ok(terminal) = find(state, headers, organization_id, name).await else {
+        return;
+    };
+    tokio::time::sleep(STILL * 2).await;
+    for _ in 0..60 {
+        match screen_of(state, headers, terminal.id).await {
+            Ok(screen) if screen.quiet < STILL => tokio::time::sleep(STILL / 2).await,
+            _ => return,
+        }
+    }
+}
+
 pub async fn stop(
     state: &AppState,
     headers: &HeaderMap,

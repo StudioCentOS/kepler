@@ -6,6 +6,7 @@ import type { EngineeringVertical, Project, TaskStatus, TeamAssignableAgent } fr
 import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { requestPage, requestTheme } from './appRequests';
+import { installFromMarket } from './marketInstall';
 import { placeOf } from './place';
 import { teamMembers } from './teamChoice';
 
@@ -25,6 +26,8 @@ export type AppAction =
   | { do: 'set_automation'; project: string; name: string; paused: boolean }
   | { do: 'delete_automation'; project: string; name: string }
   | { do: 'set_theme'; theme: 'dark' | 'light' }
+  | { do: 'install'; name: string }
+  | { do: 'equip_agent'; agent: string; give: string[]; take: string[] }
   | { do: 'open_page'; page: string; search?: string };
 
 // A team set-up is one team change plus a note for the project and one per agent: a dozen or more.
@@ -129,6 +132,15 @@ export function readAction(json: string): AppAction | null {
     }
     case 'set_theme':
       return raw.theme === 'dark' || raw.theme === 'light' ? { do: 'set_theme', theme: raw.theme } : null;
+    case 'install': {
+      const name = text(raw.name, 120);
+      return name ? { do: 'install', name } : null;
+    }
+    case 'equip_agent': {
+      const agent = text(raw.agent, 100);
+      const [give, take] = [names(raw.give), names(raw.take)];
+      return agent && give.length + take.length > 0 ? { do: 'equip_agent', agent, give, take } : null;
+    }
     case 'open_page': {
       const page = text(raw.page, 40).toLowerCase();
       return placeOf(`#${page}`) ? { do: 'open_page', page, search: text(raw.search, 100) || undefined } : null;
@@ -266,6 +278,12 @@ export function describeAction(action: AppAction): string {
       return `Delete the automation ${action.name} of ${action.project}`;
     case 'set_theme':
       return `Use the ${action.theme} theme`;
+    case 'install':
+      return `Install ${action.name} from the Market`;
+    case 'equip_agent':
+      return [action.give.length > 0 && `Give ${action.give.join(', ')} to ${action.agent}`, action.take.length > 0 && `Take ${action.take.join(', ')} from ${action.agent}`]
+        .filter(Boolean)
+        .join('. ');
     case 'open_page':
       return `Open ${action.page[0]!.toUpperCase()}${action.page.slice(1)}${action.search ? `, searching “${action.search}”` : ''}`;
     case 'add_automation': {
@@ -300,6 +318,29 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
   await api.updateProjectTeam(projectId, { members, note: 'Asked to the Orchestrator' });
 }
 
+/** Gives an agent skills, plugins and tool servers of the workspace by name, or takes them back. */
+async function equipAgent(name: string, give: string[], take: string[]): Promise<void> {
+  const [{ agents }, governor, store, tools] = await Promise.all([api.getOrganisationAgents(), api.getGovernorSummary(), api.getStorePlugins(), api.getStoreMcpServers()]);
+  const agent = agents.find((item) => same(item.name, name));
+  if (!agent) throw new Error(`There is no agent called ${name}.`);
+  const has = { skills: new Set(agent.assigned_skill_slugs), plugins: new Set(agent.assigned_plugin_ids), servers: new Set(agent.assigned_mcp_server_ids) };
+  const find = (wanted: string): { of: Set<string>; id: string } => {
+    const skill = governor.skills.find((item) => item.trustStatus === 'approved' && (same(item.name, wanted) || same(item.slug, wanted)));
+    if (skill) return { of: has.skills, id: skill.slug };
+    const plugin = store.plugins.find((item) => same(item.name, wanted));
+    if (plugin?.notConnected) throw new Error(`${plugin.name} is not connected yet. ${plugin.notConnected}`);
+    if (plugin) return { of: has.plugins, id: plugin.id };
+    const server = tools.servers.find((item) => same(item.name, wanted));
+    if (server) return { of: has.servers, id: server.id };
+    throw new Error(`${wanted} is not installed, or waits for your review.`);
+  };
+  // Every name is found before anything changes: half a change would be told as a whole one.
+  const [given, taken] = [give.map(find), take.map(find)];
+  given.forEach(({ of, id }) => of.add(id));
+  taken.forEach(({ of, id }) => of.delete(id));
+  await api.updateAgent(agent.id, { assignedSkillSlugs: [...has.skills], assignedPluginIds: [...has.plugins], assignedMcpServerIds: [...has.servers] });
+}
+
 /** Runs one owner-authorized action. Returns the project it touched. */
 export async function runAction(action: AppAction, projects: Project[], verticals: EngineeringVertical[]): Promise<string> {
   const find = (name: string): Project | undefined => projects.find((project) => same(project.name, name));
@@ -316,6 +357,18 @@ export async function runAction(action: AppAction, projects: Project[], vertical
   if (action.do === 'launch') return '';
   if (action.do === 'set_theme') {
     requestTheme(action.theme);
+    return '';
+  }
+  if (action.do === 'install') {
+    // Only what ships with Kepler: a program somebody published is chosen by the owner on the page.
+    const { items } = await api.searchOfficialMarketplace({ q: action.name, live: false });
+    const found = items.filter((item) => same(item.name, action.name));
+    if (found.length !== 1) throw new Error(`${action.name} is not in Kepler's own catalogue. Choose it in the Market.`);
+    await installFromMarket(found[0]!);
+    return '';
+  }
+  if (action.do === 'equip_agent') {
+    await equipAgent(action.agent, action.give, action.take);
     return '';
   }
   if (action.do === 'open_page') {

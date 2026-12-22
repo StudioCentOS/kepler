@@ -492,7 +492,7 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
   },
   {
     slug: 'google-developer-knowledge',
-    name: 'Google Developer Knowledge',
+    name: 'Google Developer Knowledge MCP',
     description: 'Search the official documentation of Google Search, Cloud, Android, Chrome and Firebase. No key.',
     transport: 'http',
     defaultEndpointUrl: 'https://developerknowledge.googleapis.com/mcp',

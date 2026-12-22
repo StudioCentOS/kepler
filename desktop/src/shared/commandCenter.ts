@@ -63,6 +63,9 @@ export interface TeamAssignableAgent {
   slug?: string | null;
   /** The instructions the agent receives with every order. */
   system_prompt?: string;
+  assigned_skill_slugs?: string[];
+  assigned_plugin_ids?: string[];
+  assigned_mcp_server_ids?: string[];
 }
 
 export interface ProjectTeam {

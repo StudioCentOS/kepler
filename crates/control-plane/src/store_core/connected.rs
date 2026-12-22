@@ -3,8 +3,8 @@
 //! the Market, in a group of their own, and cannot be installed until something is behind them.
 
 use super::catalog::{
-    CuratedPluginCatalogItem, CURATED_MCP_CATALOG, CURATED_PLUGIN_CATALOG,
-    WORKSPACE_GATE_PLUGIN_SLUGS,
+    CuratedPluginCatalogItem, CURATED_MCP_CATALOG, CURATED_OFFICIAL_SKILLS_CATALOG,
+    CURATED_PLUGIN_CATALOG, WORKSPACE_GATE_PLUGIN_SLUGS,
 };
 
 /// An extension of an editor: the agents have no editor to load it in.
@@ -109,6 +109,20 @@ pub fn what_is_missing(slug: &str, companion: Option<&str>, source: &str) -> Opt
 
 pub fn missing_in(item: &CuratedPluginCatalogItem) -> Option<String> {
     what_is_missing(item.slug, item.companion_mcp_slug, "")
+}
+
+/// The names of what the chat may install: Kepler's own catalogue, without what does nothing.
+pub fn installable() -> Vec<&'static str> {
+    let plugins = CURATED_PLUGIN_CATALOG
+        .iter()
+        .filter(|item| missing_in(item).is_none());
+    let mut names: Vec<&str> = plugins.map(|item| item.name).collect();
+    names.extend(CURATED_MCP_CATALOG.iter().map(|item| item.name));
+    names.extend(CURATED_OFFICIAL_SKILLS_CATALOG.iter().map(|item| item.name));
+    // A name held by two of them names neither: the page is the place to choose.
+    let all = names.clone();
+    names.retain(|name| all.iter().filter(|other| *other == name).count() == 1);
+    names
 }
 
 #[cfg(test)]
