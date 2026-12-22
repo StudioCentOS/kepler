@@ -59,8 +59,9 @@ const MAX_SHARED_CONFIG_BYTES: u64 = 64 * 1024;
 /// `target` defaults to `source`. Sources must be real directories inside the repository; missing
 /// sources are skipped so a committed config works before a directory exists. Targets must be
 /// safe repo-relative paths inside the new worktree and absent (or already linked to the source).
-/// The worktree gets an absolute symlink to the main checkout's directory; nothing outside the
-/// repository can be linked.
+/// The worktree gets a copy that shares the blocks of the disk, where the disk can do that, so what an
+/// agent installs stays in its own worktree. Elsewhere it gets an absolute symlink to the main checkout's
+/// directory. Nothing outside the repository can be linked.
 const WORKTREE_SHARED_FILE: &str = ".kepler-worktree-shared";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -857,6 +858,21 @@ async fn copy_included_files(
     Ok(())
 }
 
+/// Copies a directory without taking room on the disk. False when the disk or the system cannot.
+fn clone_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let cloned = std::process::Command::new("cp")
+        .args(["-a", "--reflink=always", "--"])
+        .args([source, destination])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !cloned && destination.is_dir() {
+        // It can stop half way.
+        std::fs::remove_dir_all(destination)?;
+    }
+    Ok(cloned)
+}
+
 fn link_shared_directories(
     repo_canon: &Path,
     worktree_canon: &Path,
@@ -969,14 +985,16 @@ fn link_shared_directories(
                 "shared directory target already exists: {target_raw}"
             )));
         }
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&source_canon, &destination)?;
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(&source_canon, &destination)?;
-        #[cfg(not(any(unix, windows)))]
-        return Err(WorktreeError::Setup(
-            "shared directory symlinks are not supported on this platform".to_string(),
-        ));
+        if !clone_directory(&source_canon, &destination)? {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&source_canon, &destination)?;
+            #[cfg(windows)]
+            std::os::windows::fs::symlink_dir(&source_canon, &destination)?;
+            #[cfg(not(any(unix, windows)))]
+            return Err(WorktreeError::Setup(
+                "shared directory symlinks are not supported on this platform".to_string(),
+            ));
+        }
         setup.linked_dirs.push(target_raw.to_string());
     }
     Ok(())
@@ -1236,12 +1254,18 @@ mod tests {
             "unlisted ignored file must not be copied"
         );
         let link = tree.path.join("cache-link");
-        let link_meta = std::fs::symlink_metadata(&link).expect("link metadata");
-        assert!(link_meta.file_type().is_symlink());
+        let linked = std::fs::symlink_metadata(&link).expect("metadata");
         assert_eq!(
             std::fs::read_to_string(link.join("nested/data.txt")).expect("shared content"),
             "shared\n"
         );
+        // What an agent writes there reaches the project only where the disk cannot make a copy.
+        let probe = root.join("probe");
+        let can_copy = clone_directory(&repo.join("shared-cache"), &probe).expect("probe");
+        assert_eq!(linked.file_type().is_symlink(), !can_copy);
+        std::fs::write(link.join("nested/data.txt"), "installed\n").expect("install");
+        let project = std::fs::read_to_string(repo.join("shared-cache/nested/data.txt"));
+        assert_eq!(project.expect("project") == "shared\n", can_copy);
         // The link is not work of the agent, also when `.gitignore` only names the directory.
         assert_eq!(
             manager.worktree_changes(&tree).await.expect("changes"),

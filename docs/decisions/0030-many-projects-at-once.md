@@ -80,6 +80,7 @@ it.
 | 24 | A file that the check leaves in the copy is not counted as the work of the agent | `files_left_by_the_check_are_not_the_work_of_the_agent` |
 | 25 | A worker that dies because the server is told to stop is not recorded as failed: the run stays open and the next server ends it as in 23 | `a_worker_that_dies_because_the_server_stops_is_not_a_failure` |
 | 26 | pnpm does not install the packages again in a copy, where they are a link to those of the project | `pnpm_never_installs_again_in_a_copy` |
+| 27 | What an agent installs stays in its own copy: the shared folders of a project are copied without taking room, where the disk can do that, and linked elsewhere | `copies_only_listed_gitignored_files_and_links_shared_directories` |
 
 ## Consequences
 
