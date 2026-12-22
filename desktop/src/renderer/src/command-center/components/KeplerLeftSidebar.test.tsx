@@ -37,8 +37,6 @@ function props(over: Partial<KeplerLeftSidebarProps>): KeplerLeftSidebarProps {
     busy: false,
     canGovern: true,
     canManage: true,
-    workflowsOpened: false,
-    setWorkflowLibraryHost: noop,
     onCollapse: noop,
     onSelectProject: noop,
     onToggleGroup: noop,

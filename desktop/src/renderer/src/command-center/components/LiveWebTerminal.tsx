@@ -243,7 +243,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
       <div className="kp-web-pty-head">
         <div className="kp-ag-row-left">
           <Terminal size={13} style={{ color: 'var(--cc-accent)' }} />
-          <span className="cc-mono" style={{ fontSize: 12, fontWeight: 500 }}>
+          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 12, fontWeight: 500 }}>
             Terminal · {cwdLabel}
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />

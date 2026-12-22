@@ -32,8 +32,6 @@ export interface AutomationsViewProps {
   repositories: Repository[];
   focusedProjectId?: string;
   missions: HerdrSession[];
-  libraryHost: HTMLElement | null;
-  propertiesHost: HTMLElement | null;
   initialBrief?: { projectId: string; text: string };
   onBrain: (projectId: string, sessionId?: string) => void;
   approvals: Approval[];
@@ -58,8 +56,6 @@ export function AutomationsView({
   repositories,
   focusedProjectId,
   missions,
-  libraryHost,
-  propertiesHost,
   initialBrief,
   onBrain,
   approvals,
@@ -183,8 +179,6 @@ export function AutomationsView({
           projects={projects}
           missions={missions}
           focusedProjectId={focusedProjectId}
-          libraryHost={libraryHost}
-          propertiesHost={propertiesHost}
           onBrain={onBrain}
           initialBrief={initialBrief}
           active={active && activeTab === 'workflows'}

@@ -1082,6 +1082,7 @@
 @media (max-width: 767px) {
   .cc-root :is(.ag-icon-btn, .kp-ag-seg-btn, .kp-context-crumb, .cc-btn, .kp-rt-btn, .kp-ag-nav-row, .kp-ag-subtle-btn) { min-height: 36px; }
   .cc-root .ag-icon-btn { min-width: 36px; }
+  .kp-topbar-search { min-width: 36px; height: 36px; }
   /* This menu hangs from the body, outside the page. */
   button.kp-cm-item, .kp-cm-effort button, .kp-cm-item[role] { min-height: 36px; }
   .cc-root :is(.kp-recent-chip, .kp-pill, .cc-tab, .kp-hub-tab, .kp-first-run-open, .kp-wb-pages button, .kp-wb-bar button, .kp-graph-zoom button) { min-height: 36px; }

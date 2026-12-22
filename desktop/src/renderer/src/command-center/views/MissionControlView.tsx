@@ -533,8 +533,6 @@ export function MissionControlView({
     setBrowserOpen(true);
     setRightOpen(true);
   }, [setRightOpen, setSidebarOpen]);
-  const [workflowLibraryHost, setWorkflowLibraryHost] = useState<HTMLDivElement | null>(null);
-  const [workflowPropertiesHost, setWorkflowPropertiesHost] = useState<HTMLDivElement | null>(null);
   const [sidebarFilter, setSidebarFilter] = useState('');
 
   const [selectedVerticalId, setSelectedVerticalId] = useState<string>('');
@@ -2358,7 +2356,6 @@ export function MissionControlView({
     return activeProjects;
   }, [activeProjects, projects, effectiveFocusedProjectId]);
   // The node library and properties belong to the workflow canvas only; board and routines take the width.
-  const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2535,12 +2532,10 @@ export function MissionControlView({
         busy={busy}
         canGovern={canGovern}
         canManage={canManage}
-        workflowsOpened={workflowsOpened && workflowCanvasUp}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={onGoBack}
         onGoForward={onGoForward}
-        setWorkflowLibraryHost={setWorkflowLibraryHost}
         onCollapse={() => setSidebarOpen(false)}
         onExpand={() => setSidebarOpen(true)}
         onSelectProject={handleSelectProjectContext}
@@ -2767,8 +2762,6 @@ export function MissionControlView({
                   repositories={repositories}
                   focusedProjectId={effectiveFocusedProjectId ?? undefined}
                   missions={herdrSessions}
-                  libraryHost={workflowLibraryHost}
-                  propertiesHost={workflowPropertiesHost}
                   initialBrief={workflowBrief}
                   onBrain={onWorkflowBrain}
                   approvals={approvals}
@@ -3766,10 +3759,7 @@ export function MissionControlView({
           <KeplerRightSidebar
             open={rightOpen}
             width={inspectorWidth}
-            activeTab={rightTab}
-            centerMode={centerMode}
             browserOpen={browserOpen}
-            workflowsOpened={workflowsOpened && workflowCanvasUp}
             fullscreen={rightFullscreen}
             requestedPanelView={requestedPanelView}
             panelViewRevision={panelViewRevision}
@@ -3778,7 +3768,6 @@ export function MissionControlView({
             projects={projects}
             agentRows={agentStates}
             selectedVerticalId={selectedVerticalId}
-            setWorkflowPropertiesHost={setWorkflowPropertiesHost}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {
               setBrowserOpen(false);

@@ -3861,6 +3861,7 @@ button.kp-list-row:hover {
   --cc-danger: #f38ba8;
 }
 .kp-web-pty-head > .kp-ag-row-left:last-child { flex: none; }
+.kp-web-pty-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .kp-web-pty-head .kp-ag-mini-btn, .kp-web-pty-tabs .kp-ag-mini-btn { width: 28px; height: 28px; border-color: transparent; background: none; }
 .kp-web-pty-tabs { display: flex; align-items: center; gap: 4px; padding: 4px 10px; overflow-x: auto; flex: none; }
 .kp-web-pty-tabs .kp-ag-cli-chip { flex: none; }

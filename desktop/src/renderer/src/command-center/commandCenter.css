@@ -5045,8 +5045,9 @@
   font-size: var(--cc-fs-base);
 }
 
-.kp-palette-input:focus {
+.cc-root .kp-palette-input:is(:focus, :focus-visible) {
   outline: none;
+  box-shadow: none;
 }
 
 .kp-palette-list {
