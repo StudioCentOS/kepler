@@ -53,11 +53,9 @@ fn unit() -> Option<&'static Vec<String>> {
 /// available. The program must see `XDG_RUNTIME_DIR`: `runtime_dir` gives it.
 pub fn in_unit(program: String, args: Vec<String>) -> (String, Vec<String>) {
     // A program that is not there must fail by its own name, not inside a unit.
-    let found = std::path::Path::new(&program).is_absolute()
-        && std::path::Path::new(&program).is_file()
-        || std::env::var_os("PATH").is_some_and(|path| {
-            std::env::split_paths(&path).any(|folder| folder.join(&program).is_file())
-        });
+    let found = std::env::var_os("PATH").is_some_and(|path| {
+        std::env::split_paths(&path).any(|folder| folder.join(&program).is_file())
+    });
     match unit().filter(|_| found) {
         Some(unit) => wrap(unit, program, args),
         None => (program, args),
