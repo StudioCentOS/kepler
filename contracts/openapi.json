@@ -37561,48 +37561,67 @@
       },
       "OvhConfig": {
         "type": "object",
-        "required": [
-          "hostname",
-          "timezone",
-          "locale",
-          "username",
-          "ssh_key_path",
-          "git_username",
-          "git_email",
-          "default_branch",
-          "git_editor",
-          "mirror_country"
-        ],
+        "description": "What the environment says about the OVH server. A value nobody set is null: a made-up host name\nor time zone reads as a fact.",
         "properties": {
           "default_branch": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_editor": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_email": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "hostname": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "locale": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mirror_country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ssh_key_path": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "timezone": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

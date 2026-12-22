@@ -3098,7 +3098,8 @@ pub async fn create_grant_handler(
     }
     let grant_id = Uuid::new_v4().to_string();
     let run_id = Uuid::new_v4().to_string();
-    let dir = match mission::grant_mailbox_dir(context.organization.id, &grant_id) {
+    let base = mission::mailbox_base();
+    let dir = match mission::open_mailbox(&base, context.organization.id, &grant_id) {
         Ok(dir) => dir,
         Err(_) => {
             return node_error(
@@ -3107,12 +3108,6 @@ pub async fn create_grant_handler(
             );
         }
     };
-    if std::fs::create_dir_all(&dir).is_err() {
-        return node_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Could not open the mission workflow grant.",
-        );
-    }
     let expires_at = Utc::now() + Duration::minutes(15);
     let inserted = sqlx::query(
         "INSERT INTO mission_grants \
