@@ -19,3 +19,12 @@ export function splitProjectGroups<G extends ProjectGroupLike>(
   const archived = groups.filter((group) => Boolean(group.projectId) && !active.includes(group));
   return { active, archived };
 }
+
+/** The same rule for the list of projects: a project without a run is still a project. */
+export function splitProjects<P extends { id: string; status: string }>(
+  projects: P[],
+  focusedProjectId: string | null | undefined,
+): { active: P[]; archived: P[] } {
+  const archived = projects.filter((project) => project.status === 'archived' && project.id !== focusedProjectId);
+  return { active: projects.filter((project) => !archived.includes(project)), archived };
+}

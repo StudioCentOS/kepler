@@ -16,8 +16,9 @@ import {
   UserPlus,
   UserMinus,
 } from 'lucide-react';
-import type { AgentRun, EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
+import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
 import { ProjectIntelligencePanel } from './ProjectIntelligencePanel';
@@ -27,7 +28,6 @@ interface ProjectsReposViewProps {
   projects: Project[];
   focusedProjectId?: string;
   onProjectAction?: (projectId: string, action: 'mission_control' | 'workflows' | 'brain') => void;
-  runs?: AgentRun[];
   repositories: Repository[];
   tasks: Task[];
   documents: KnowledgeDocument[];
@@ -43,7 +43,6 @@ export function ProjectsReposView({
   projects,
   focusedProjectId,
   onProjectAction,
-  runs = [],
   repositories,
   tasks,
   documents,
@@ -92,20 +91,9 @@ export function ProjectsReposView({
       return `${p.key} ${p.name} ${p.description ?? ''} ${p.environment}`.toLowerCase().includes(q);
     });
   }, [projects, projSearch, projStatusFilter]);
-  const projectIdsWithRuns = useMemo(
-    () => new Set(runs.map((run) => run.projectId).filter((id): id is string => Boolean(id))),
-    [runs],
-  );
-  const activeProjects = useMemo(
-    () =>
-      projects.filter(
-        (p) => p.status !== 'archived' && (projectIdsWithRuns.has(p.id) || p.id === focusedProjectId),
-      ),
-    [projects, projectIdsWithRuns, focusedProjectId],
-  );
-  const archivedProjects = useMemo(
-    () => projects.filter((p) => !activeProjects.some((active) => active.id === p.id)),
-    [projects, activeProjects],
+  const { active: activeProjects, archived: archivedProjects } = useMemo(
+    () => splitProjects(projects, focusedProjectId),
+    [projects, focusedProjectId],
   );
   const hasProjectQuery = Boolean(projSearch.trim()) || projStatusFilter !== 'all';
   const listedProjects = hasProjectQuery ? filteredProjects : activeProjects;
@@ -810,7 +798,7 @@ export function ProjectsReposView({
           )}
           {archivedProjects.length > 0 && !hasProjectQuery && (
             <details className="kp-past-chats kp-project-archive">
-              <summary>Archived and linked ({archivedProjects.length})</summary>
+              <summary>Archived ({archivedProjects.length})</summary>
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
                 These projects are outside active work.
               </div>

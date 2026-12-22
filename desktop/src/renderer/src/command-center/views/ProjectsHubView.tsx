@@ -96,7 +96,6 @@ export function ProjectsHubView({
           mode="projects"
           hideHeader
           projects={projects}
-          runs={runs}
           focusedProjectId={focusedProjectId}
           onProjectAction={onProjectAction}
           repositories={repositories}
@@ -114,7 +113,6 @@ export function ProjectsHubView({
           mode="repositories"
           hideHeader
           projects={projects}
-          runs={runs}
           focusedProjectId={focusedProjectId}
           onProjectAction={onProjectAction}
           repositories={repositories}
