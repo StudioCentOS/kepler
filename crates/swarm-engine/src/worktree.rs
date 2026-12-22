@@ -920,6 +920,30 @@ async fn git_raw(dir: &Path, args: &[&str]) -> Result<Vec<u8>, WorktreeError> {
     }
 }
 
+/// The numbers of the lines of `file` that are new or different since `before`.
+pub(crate) async fn changed_lines(
+    dir: &Path,
+    before: &str,
+    file: &str,
+) -> Result<Vec<usize>, WorktreeError> {
+    let diff = git(
+        dir,
+        &["diff", "--no-ext-diff", "-U0", before, "HEAD", "--", file],
+    )
+    .await?;
+    let mut lines = Vec::new();
+    for hunk in diff.lines().filter(|line| line.starts_with("@@ ")) {
+        let Some(added) = hunk.split(' ').find_map(|part| part.strip_prefix('+')) else {
+            continue;
+        };
+        let (start, count) = added.split_once(',').unwrap_or((added, "1"));
+        if let (Ok(start), Ok(count)) = (start.parse::<usize>(), count.parse::<usize>()) {
+            lines.extend(start..start + count);
+        }
+    }
+    Ok(lines)
+}
+
 fn short_id(id: Uuid) -> String {
     id.simple().to_string().chars().take(8).collect()
 }

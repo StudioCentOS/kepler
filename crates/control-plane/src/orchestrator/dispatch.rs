@@ -881,21 +881,39 @@ async fn run_workers(
     let copy = copy.filter(|_| save && !failed);
     if let Some(copy) = copy {
         if !run_is_stopped(&state, run_id).await {
-            save_work(&state, run_id, Path::new(&root), &copy).await;
+            save_work(
+                &state,
+                run_id,
+                organization,
+                project_id,
+                Path::new(&root),
+                &copy,
+            )
+            .await;
         }
     }
     finish_run(&state, run_id, failed, &[], spent_usd).await;
 }
 
-/// Puts the accepted work on the project's working branch and says in the run's thread where it is,
-/// or why it stayed in its copy.
-async fn save_work(state: &AppState, run_id: Uuid, root: &Path, copy: &Path) {
-    let payload = match crate::workspace::save_on_working_branch(root, copy).await {
-        Ok(branch) => serde_json::json!({ "saved": true, "branch": branch }),
-        Err(reason) => {
-            tracing::warn!(%run_id, %reason, "the work of the run was not saved on the working branch");
-            serde_json::json!({ "saved": false, "reason": reason })
+/// Puts the accepted work on the project's working branch, pushes it, and says in the run's thread
+/// where it is. Work that is still only on this machine is shown as not safe, there and in the alerts.
+async fn save_work(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    root: &Path,
+    copy: &Path,
+) {
+    // One at a time: two runs of a project share its folder.
+    static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _saving = SAVING.lock().await;
+    let (branch, reason) = match crate::workspace::save_on_working_branch(root, copy).await {
+        Ok(branch) => {
+            let pushed = super::safekeeping::push(root, &branch).await;
+            (Some(branch), pushed.err())
         }
+        Err(reason) => (None, Some(reason)),
     };
     let _ = state
         .swarm
@@ -903,9 +921,46 @@ async fn save_work(state: &AppState, run_id: Uuid, root: &Path, copy: &Path) {
             run_id,
             "orchestrator".to_string(),
             "work_saved".to_string(),
-            payload,
+            serde_json::json!({
+                "saved": branch.is_some(),
+                "branch": branch,
+                "safe": reason.is_none(),
+                "reason": reason,
+            }),
         )
         .await;
+    let Some(reason) = reason else {
+        return;
+    };
+    tracing::warn!(%run_id, %reason, "the work of the run is only on this machine");
+    let place = branch.map_or_else(
+        || "in its own copy".to_string(),
+        |branch| format!("on {branch}"),
+    );
+    if let Err(error) = crate::inbox::add_notification(
+        state,
+        organization,
+        crate::inbox::NewNotification {
+            source: "agent",
+            severity: "warning",
+            kind: "failed",
+            title: "Work not safe: only on this machine".to_string(),
+            body: format!("Accepted work is {place} and was not pushed. {reason}"),
+            project_id: Some(project_id),
+            task_id: None,
+            session_id: None,
+            approval_id: None,
+            workspace_id: None,
+            entity_type: Some("run".to_string()),
+            entity_id: Some(run_id.to_string()),
+            assigned_user_id: None,
+            mentioned_user_ids: Vec::new(),
+        },
+    )
+    .await
+    {
+        tracing::warn!(%error, %run_id, "failed to say that the work is not safe");
+    }
 }
 
 /// True when the task reached `done`: worker succeeded, evidence passed and the review said OK.

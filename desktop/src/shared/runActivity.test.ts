@@ -114,13 +114,14 @@ describe('runActivityLine', () => {
   });
 
   it('says where the work of a run was saved, or why it was not', () => {
-    expect(runActivityLine({ id: 8, kind: 'work_saved', payload: { saved: true, branch: 'dev' } })).toMatchObject({
+    expect(runActivityLine({ id: 8, kind: 'work_saved', payload: { saved: true, safe: true, branch: 'dev' } })).toMatchObject({
       tone: 'ok',
-      title: 'Saved on dev',
+      title: 'Saved on dev and pushed',
     });
-    expect(runActivityLine({ id: 9, kind: 'work_saved', payload: { saved: false, reason: 'The folder is on main.' } })).toMatchObject({
+    expect(runActivityLine({ id: 9, kind: 'work_saved', payload: { saved: true, safe: false, branch: 'dev', reason: 'No remote.' } })).toMatchObject({
       tone: 'fail',
-      detail: 'The folder is on main.',
+      title: 'Not safe, only on this machine: saved on dev, not pushed',
+      detail: 'No remote.',
     });
   });
 });

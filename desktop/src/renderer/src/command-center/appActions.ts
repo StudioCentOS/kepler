@@ -143,6 +143,8 @@ export function splitActions(answer: string): { body: string; actions: AppAction
     if (line.trimStart().startsWith('```')) fenced = !fenced;
     const match = fenced ? null : /^\s*(?:[-*]\s+)?`?ACTION:\s*(\{.*\})`?\s*$/.exec(line);
     if (match && isServerAction(match[1]!)) continue;
+    // Some models write the launch without its JSON. The plan has its own button, or started by itself.
+    if (!fenced && /^\s*`?ACTION:\s*launch`?\s*$/.test(line)) continue;
     const action = match ? readAction(match[1]!) : null;
     if (action && actions.length < MAX_ACTIONS) actions.push(action);
     // A valid action past the limit is counted, never left in the answer as raw JSON.

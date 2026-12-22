@@ -112,12 +112,13 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
   }
 
   if (kind === 'work_saved') {
-    const saved = payload.saved === true;
-    const branch = text(payload.branch);
+    const branch = text(payload.branch) || 'the working branch';
+    const place = payload.saved === true ? `saved on ${branch}, not pushed` : 'still in its own copy';
+    const safe = payload.safe === true;
     return {
       key,
-      tone: saved ? 'ok' : 'fail',
-      title: saved ? `Saved on ${branch || 'the working branch'}` : 'Not saved: the work is still in its own copy',
+      tone: safe ? 'ok' : 'fail',
+      title: safe ? `Saved on ${branch} and pushed` : `Not safe, only on this machine: ${place}`,
       detail: text(payload.reason) || undefined,
     };
   }

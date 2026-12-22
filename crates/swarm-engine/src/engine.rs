@@ -15,6 +15,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::cost::{parse_usage, PriceTable, Usage};
+use crate::countercheck::break_work;
 use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
 use crate::plan::{
     critical_path_heights, critical_path_order, path_is_owned, paths_overlap, PlanError,
@@ -1143,6 +1144,7 @@ impl SwarmEngine {
 
         if let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) {
             let launch = self.verify_launch(&worktree.path);
+            let started = std::time::Instant::now();
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
                 .await?;
@@ -1170,9 +1172,43 @@ impl SwarmEngine {
                     output_preview(&verification.output, 2000, &verify_stored)
                 ))));
             }
+            if !task.read_only && !self.is_cancelled() {
+                let limit = started.elapsed().as_secs() * 3 + 30;
+                if !self
+                    .notices_broken_work(worktree, before, launch, command, limit)
+                    .await?
+                {
+                    report.verify_exit_code = None;
+                    return Ok(Err(AttemptFailure::Rejected(format!(
+                        "the check does not check the work: Kepler broke the changed code on purpose and `{command}` still passed. Make that command run the test, and the test look at the result: a test function that is only defined never runs."
+                    ))));
+                }
+            }
         }
 
         Ok(Ok(()))
+    }
+
+    /// Breaks the work, runs its check again and puts the work back. False when the check stayed
+    /// green. A check that hangs on broken work has noticed it, so it gets `limit` seconds at most.
+    async fn notices_broken_work(
+        &self,
+        worktree: &Worktree,
+        before: &str,
+        mut launch: AgentLaunch,
+        command: &str,
+        limit: u64,
+    ) -> Result<bool, SwarmError> {
+        let changed = self.worktrees.changed_since(worktree, before).await?;
+        let Some(broken) = break_work(&worktree.path, before, &changed).await? else {
+            return Ok(true);
+        };
+        launch.timeout_secs = Some(launch.timeout_secs.unwrap_or(limit).min(limit));
+        let run = self.run_agent(&launch, command, &worktree.path, None).await;
+        broken.restore().map_err(WorktreeError::from)?;
+        let noticed = !run?.succeeded();
+        tracing::info!(%noticed, command, "ran the check on work broken on purpose");
+        Ok(noticed)
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
@@ -1906,6 +1942,40 @@ mod tests {
         );
         assert_ne!(worker.verify_exit_code, Some(0));
         teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_check_that_stays_green_on_broken_work_refuses_the_task() {
+        let write = "printf 'x = 2 * 3\\n' > calc.py; printf 'def test_x():\\n    assert x == 6\\n' > test_calc.py";
+        for (check, accepted) in [
+            // It looks at the work, so breaking the work turns it red.
+            ("grep -q '2 [*] 3' calc.py", true),
+            // It is green whatever the work does, like a test that nobody calls.
+            ("test -f test_calc.py", false),
+        ] {
+            let (engine, repo, root) = setup(config(None, 0));
+            let mut worker = task("a", write, &[], &["calc.py", "test_calc.py"]);
+            worker.verify = Some(check.to_string());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "verify".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let worker = &report.tasks[0];
+            assert_eq!(worker.succeeded(), accepted, "{check}: {worker:?}");
+            if let TaskOutcome::Failed(reason) = &worker.outcome {
+                assert!(reason.contains("does not check the work"), "{reason}");
+            }
+            let path = worker.worktree_path.as_ref().expect("worktree");
+            assert_eq!(
+                std::fs::read_to_string(path.join("calc.py")).expect("read"),
+                "x = 2 * 3\n",
+                "the work is put back"
+            );
+            teardown(&repo, &root);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -108,3 +108,7 @@ test('moving, deleting and stopping are read, and a delete waits for the owner',
   expect(split.actions).toEqual([]);
   expect(split.body).toBe('Stopping.\nDone.');
 });
+
+test('hides a launch written without its JSON', () => {
+  expect(splitActions('I start it.\nACTION: launch').body).toBe('I start it.');
+});

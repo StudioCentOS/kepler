@@ -6,6 +6,7 @@ pub mod dispatch;
 pub mod manipulator;
 pub mod orders;
 pub mod review;
+mod safekeeping;
 
 use anyhow::{Context, Result};
 use serde::Serialize;

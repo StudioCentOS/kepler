@@ -3657,7 +3657,7 @@ async fn merge_isolated_worktree(
 
 /// Saves the accepted work of a run on the working branch of the project, with nobody asked: that is
 /// `dev`, or the current branch of a project that has no `dev`. A folder on another branch, or with
-/// changes of its own, is left as it is. Nothing is pushed. Returns the branch that has the work.
+/// changes of its own, is left as it is. Returns the branch that has the work.
 pub(crate) async fn save_on_working_branch(root: &Path, copy: &Path) -> Result<String, String> {
     let current = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
         .await

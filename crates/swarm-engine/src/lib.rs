@@ -5,6 +5,7 @@
 //! by a separate command, and is finally merged into an integration branch.
 
 pub mod cost;
+mod countercheck;
 pub mod engine;
 pub mod output;
 pub mod plan;

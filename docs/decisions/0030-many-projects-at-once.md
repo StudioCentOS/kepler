@@ -32,7 +32,8 @@ own workers, so three projects together could start more agents than a workstati
 6. **One list of what needs a person**, over all the projects: releases, money, customers and deletions.
    The agents write, test and save on the working branch without asking: when every order of a lead's run
    passes its check and its review, Kepler merges the work into the project's folder, only if that is on the
-   working branch and clean. It pushes nothing. The list is the Inbox. A lead asks
+   working branch and clean, then scans `dev` for secrets and pushes it: never another branch, never by
+   force. Work that stays on one machine is shown as not safe. The list is the Inbox. A lead asks
    with the `ask_owner` action, which waits two weeks; only an owner or an admin of the project answers, for
    that request and once, and the answer starts the lead again. The token of an agent cannot answer, nor
    write in the conversation of a lead. Blocked tasks, waiting sessions and the other approvals stay where
