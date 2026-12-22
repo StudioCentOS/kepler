@@ -1068,7 +1068,9 @@ impl BackgroundTurn {
     /// Runs the answer's server actions. Stopping workers runs now; the rest is recorded as pending
     /// and waits for the owner's own client to confirm it.
     async fn run_actions(&self, turn_id: Uuid, answer: &str) {
-        for (index, action) in super::actions::read_actions(answer).into_iter().enumerate() {
+        let actions = super::actions::read_actions(answer);
+        let run = actions.len();
+        for (index, action) in actions.into_iter().enumerate() {
             if action.needs_confirmation() {
                 self.note(
                     "action_pending",
@@ -1105,6 +1107,19 @@ impl BackgroundTurn {
                     "action": action.describe(),
                     "ok": ok,
                     "message": message,
+                }),
+            )
+            .await;
+        }
+        for (index, action) in super::actions::fenced_actions(answer).iter().enumerate() {
+            self.note(
+                "action_done",
+                json!({
+                    "turn_id": turn_id,
+                    "index": run + index,
+                    "action": action.describe(),
+                    "ok": false,
+                    "message": "Not done: the line is in a code block, so it counts as an example.",
                 }),
             )
             .await;

@@ -95,9 +95,10 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         )
     };
     let both = says(&format!(
-        "I write to both.\n{}\n{}\n",
+        "I write to both.\n{}\n{}\n```\n{}\n```\n",
         tell("Alpha", "Fix the login"),
-        tell("Beta", "Update the prices")
+        tell("Beta", "Update the prices"),
+        tell("Beta", "Only an example")
     ));
     let ask =
         json!({"do": "ask_owner", "about": "release", "title": "Ship 2.0", "text": "All is green"});
@@ -163,7 +164,8 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         .iter()
         .map(|card| &card["actionState"])
         .collect();
-    assert_eq!(states, ["done", "done"], "{cards}");
+    // The line in a code block reached nobody, and the answer says so.
+    assert_eq!(states, ["done", "done", "failed"], "{cards}");
 
     // The lead of Alpha tried to give its work to Beta: refused, and Beta got one message only.
     let card = first[1]["artifacts"][0].clone();

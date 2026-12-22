@@ -170,6 +170,16 @@ impl ServerAction {
 
 /// The server actions in an answer, in order. Lines inside a code fence are only text.
 pub fn read_actions(answer: &str) -> Vec<ServerAction> {
+    actions_in(answer, false)
+}
+
+/// The actions that stand in a code fence. They are not run, and the owner is told: a model can put
+/// one there by mistake and then say that it did it.
+pub fn fenced_actions(answer: &str) -> Vec<ServerAction> {
+    actions_in(answer, true)
+}
+
+fn actions_in(answer: &str, in_fence: bool) -> Vec<ServerAction> {
     let mut actions = Vec::new();
     let mut fenced = false;
     for line in answer.lines() {
@@ -178,7 +188,7 @@ pub fn read_actions(answer: &str) -> Vec<ServerAction> {
             fenced = !fenced;
             continue;
         }
-        if fenced {
+        if fenced != in_fence {
             continue;
         }
         let line = line
@@ -842,6 +852,7 @@ mod tests {
     fn a_line_inside_a_code_fence_is_only_text() {
         let answer = "Example:\n```\nACTION: {\"do\":\"stop_workers\",\"project\":\"Alpha\"}\n```";
         assert!(read_actions(answer).is_empty());
+        assert_eq!(fenced_actions(answer).len(), 1);
     }
 
     #[test]
