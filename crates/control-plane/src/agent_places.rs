@@ -39,6 +39,9 @@ pub fn refusal(places: &AgentPlaces) -> Option<String> {
 }
 
 pub fn full(limit: usize) -> String {
+    if limit == 1 {
+        return "1 agent is already at work on this machine. Try again when one ends.".to_string();
+    }
     format!("{limit} agents are already at work on this machine. Try again when one ends.")
 }
 
@@ -152,5 +155,17 @@ mod tests {
         let agent = |organization| AgentAtWork::new(AgentKind::Chat, "x").of(organization, None);
         let seen = records(vec![agent(mine), agent(Uuid::new_v4())], mine);
         assert_eq!(seen.len(), 1);
+    }
+
+    #[test]
+    fn full_refusal_uses_agent_singular_for_limit_one() {
+        assert_eq!(
+            full(1),
+            "1 agent is already at work on this machine. Try again when one ends."
+        );
+        assert_eq!(
+            full(3),
+            "3 agents are already at work on this machine. Try again when one ends."
+        );
     }
 }
