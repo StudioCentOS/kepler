@@ -36,16 +36,13 @@ impl Server {
     /// The conversation in the list, and its last answer.
     async fn standing(&self, session: &str) -> (Value, Value) {
         let list = self.get("/api/v1/brain/stream/sessions").await;
-        let listed = list["sessions"].as_array().expect("sessions").iter();
-        let listed = listed.filter(|item| item["sessionId"] == session).cloned();
+        let mut listed = list["sessions"].as_array().expect("sessions").iter();
+        let listed = listed.find(|item| item["sessionId"] == session).cloned();
         let thread = self
             .get(&format!("/api/v1/brain/stream/sessions/{session}/turns"))
             .await;
         let answer = thread["turns"].as_array().expect("turns").last().cloned();
-        (
-            listed.last().unwrap_or_default(),
-            answer.unwrap_or_default(),
-        )
+        (listed.unwrap_or_default(), answer.unwrap_or_default())
     }
 }
 
