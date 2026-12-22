@@ -9,8 +9,8 @@ const MEMORY_MAX: &str = "4G";
 
 /// `systemd-run` replaces itself with the program, so the process id and the pipes stay the same. It
 /// would also rewrite every `$` of the arguments, and a prompt has them: `--expand-environment=no`.
-fn unit_args(memory: &str) -> Vec<String> {
-    [
+fn unit_args(memory: &str, server: Option<&str>) -> Vec<String> {
+    let mut args = [
         "--user",
         "--scope",
         "--quiet",
@@ -18,10 +18,23 @@ fn unit_args(memory: &str) -> Vec<String> {
         "--expand-environment=no",
         &format!("--property=MemoryMax={memory}"),
         "--property=MemorySwapMax=512M",
-        "--",
     ]
     .map(str::to_string)
-    .to_vec()
+    .to_vec();
+    args.extend(server.map(|unit| format!("--property=BindsTo={unit}")));
+    args.push("--".to_string());
+    args
+}
+
+/// The unit of the same user's systemd this server runs in, from its `/proc/self/cgroup`. The units of
+/// the agents end with it: outside its own unit, an agent would go on alone after the server stops.
+fn server_unit(cgroup: &str) -> Option<&str> {
+    let (_, inside) = cgroup.trim().split_once("/user@")?;
+    inside
+        .split('/')
+        .skip(1)
+        .filter(|part| part.ends_with(".service") || part.ends_with(".scope"))
+        .reduce(|_, inner| inner)
 }
 
 /// The arguments that open a unit here, tried once with a program that does nothing.
@@ -34,7 +47,8 @@ fn unit() -> Option<&'static Vec<String>> {
             "off" => return None,
             memory => memory,
         };
-        let args = unit_args(memory);
+        let cgroup = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+        let args = unit_args(memory, server_unit(&cgroup));
         let works = cfg!(target_os = "linux")
             && std::process::Command::new("systemd-run")
                 .args(&args)
@@ -82,11 +96,23 @@ mod tests {
     #[test]
     fn the_program_and_its_arguments_reach_the_unit_untouched() {
         let prompt = "it costs $5, ${HOME} and 100%";
-        let (program, args) = wrap(&unit_args("2G"), "claude".into(), vec![prompt.into()]);
+        let (program, args) = wrap(&unit_args("2G", None), "claude".into(), vec![prompt.into()]);
         assert_eq!(program, "systemd-run");
         assert!(args.contains(&"--property=MemoryMax=2G".to_string()));
         assert!(args.contains(&"--expand-environment=no".to_string()));
         assert_eq!(args[args.len() - 3..], ["--", "claude", prompt]);
+    }
+
+    #[test]
+    fn an_agent_ends_with_the_server_that_started_it() {
+        let user = "0::/user.slice/user-1000.slice/user@1000.service/app.slice";
+        let service = format!("{user}/kepler.service\n");
+        assert_eq!(server_unit(&service), Some("kepler.service"));
+        assert!(unit_args("2G", server_unit(&service))
+            .contains(&"--property=BindsTo=kepler.service".to_string()));
+        // A unit of the system is not known to the user's systemd: naming it would fail.
+        assert_eq!(server_unit("0::/system.slice/kepler.service\n"), None);
+        assert_eq!(server_unit("0::/\n"), None);
     }
 
     /// Runs the real thing where a user's systemd is there, and the plain program elsewhere.

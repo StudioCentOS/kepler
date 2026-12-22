@@ -21,7 +21,8 @@ own workers, so three projects together could start more agents than a workstati
    page shows. An answer goes ahead of the workers, because a person is waiting for it. An ordinary
    command in a terminal takes no place, nor does an agent that waits for its owner.
 4. **One unit for each agent.** Where a user's systemd is there, an agent and a terminal run in a unit of
-   their own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB by default, `off` to turn it off).
+   their own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB by default, `off` to turn it off). These units end
+   with the unit of the server, so no agent goes on alone.
 5. **One orchestrator, one lead for each project.** The orchestrator splits work among the projects. The
    lead of a project plans and reviews there, and the owner can open the project and talk to it. Clear
    coding work goes to free models through TeamSwarm; a model paid by use is never chosen.
