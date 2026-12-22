@@ -15,7 +15,8 @@ forgotten; 43 held work that was never merged. A branch per session hides work i
 
 1. A repository has `main` and `dev` only. `dev` is the one working branch; `main` holds releases.
 2. An agent works in its own clone of the project, one folder per agent, made once and reused
-   (`crates/control-plane/src/agent_copy.rs`). The clone is on `dev`, or on the default branch of a
+   (`crates/control-plane/src/agent_copy.rs`). The clone is on the working branch chosen for the
+   project ([decision 0030](0030-many-projects-at-once.md)), else on `dev`, or on the default branch of a
    project that has no `dev`, and pushes where the project pushes.
 3. The agent commits only the files it changed, runs `git pull --rebase` and pushes to `dev` at once.
    It never makes a branch. A copy with uncommitted work is left as it is.

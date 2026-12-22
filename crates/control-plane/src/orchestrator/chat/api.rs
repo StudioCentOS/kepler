@@ -438,7 +438,13 @@ pub(crate) async fn begin_turn(
         _ => None,
     };
     let direct = if let (Some(root), Some(conversation)) = (&attached, &conversation_id) {
-        let folder = direct::working_copy(root, conversation)
+        let branch = match payload.project_id {
+            Some(project) => crate::work_branch::chosen(&state.db, project)
+                .await
+                .map_err(ApiError::validation)?,
+            None => None,
+        };
+        let folder = direct::working_copy(root, conversation, branch.as_deref())
             .await
             .map_err(ApiError::validation)?;
         let resume = history

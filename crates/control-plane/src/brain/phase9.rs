@@ -2126,6 +2126,7 @@ async fn provision_workspace(
     plan: &PlanRecord,
     step: &StepRecord,
     primary_repo: Option<&RepoLite>,
+    chosen: Result<Option<String>, String>,
     ts: DateTime<Utc>,
 ) -> WorkspaceRecord {
     let id = short_id("wks");
@@ -2201,7 +2202,11 @@ async fn provision_workspace(
         .as_deref()
         .filter(|id| !id.trim().is_empty())
         .unwrap_or(step.vertical_id.as_str());
-    match crate::agent_copy::agent_copy(&root, agent).await {
+    let copy = match chosen {
+        Ok(branch) => crate::agent_copy::agent_copy(&root, agent, branch.as_deref()).await,
+        Err(error) => Err(error),
+    };
+    match copy {
         Ok(copy) => WorkspaceRecord {
             mode: Some("agent_copy".to_string()),
             // The commit the copy starts from: the project's checkout may be on another branch.
@@ -2631,7 +2636,11 @@ pub async fn schedule_plan(
 
         let new_workspace = if needs_workspace {
             let step_snapshot = plan.steps[eligible.index].clone();
-            Some(provision_workspace(&plan, &step_snapshot, primary_repo, ts).await)
+            let chosen = match plan.project_id {
+                Some(project) => crate::work_branch::chosen(&state.db, project).await,
+                None => Ok(None),
+            };
+            Some(provision_workspace(&plan, &step_snapshot, primary_repo, chosen, ts).await)
         } else {
             None
         };

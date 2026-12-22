@@ -142,6 +142,8 @@ export interface Project {
   description: string;
   status: 'active' | 'paused' | 'archived';
   environment: 'production' | 'staging' | 'development';
+  /** Where accepted work is saved and pushed. Nothing means `dev`, where there is one. */
+  workBranch?: string | null;
   ownerId: string;
   memberIds: string[];
   repositoryIds?: string[];

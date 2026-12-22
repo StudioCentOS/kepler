@@ -2557,8 +2557,8 @@ pub async fn spawn_session(
         );
     };
 
-    // The agent works in its own copy of the project on the working branch (`dev`, or the default
-    // branch), made once per agent and reused. The project's checkout gets no branch and no worktree.
+    // The agent works in its own copy of the project on the working branch (the one
+    // chosen for it, else `dev` or the default branch), made once per agent and reused. The project's checkout gets no branch and no worktree.
     let mut working_directory = input_cwd.clone();
     let mut base_commit_sha: Option<String> = None;
     let mut base_branch: Option<String> = None;
@@ -2566,7 +2566,15 @@ pub async fn spawn_session(
     if machine_label.is_none() {
         let root = repo_path.clone().unwrap_or_else(|| input_cwd.clone());
         let root = std::fs::canonicalize(&root).unwrap_or(root);
-        let copy = match crate::agent_copy::agent_copy(&root, profile.id).await {
+        let chosen = match project_id {
+            Some(project) => crate::work_branch::chosen(&state.db, project).await,
+            None => Ok(None),
+        };
+        let copy = match chosen {
+            Ok(branch) => crate::agent_copy::agent_copy(&root, profile.id, branch.as_deref()).await,
+            Err(error) => Err(error),
+        };
+        let copy = match copy {
             Ok(copy) => copy,
             Err(error) => {
                 audit_herdr(

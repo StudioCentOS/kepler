@@ -1,6 +1,6 @@
 //! One copy of the shared working branch for each agent.
 //!
-//! A repository has one working branch, `dev` (or its default branch when it has no `dev`), and
+//! A repository has one working branch, the one chosen for the project, else `dev` or its default branch, and
 //! `main` holds releases. An agent does not get a worktree or a branch of its own: it gets a clone
 //! of the project in a folder named after the agent, made once and reused, checked out on the
 //! working branch, with the project's own `origin`. The agent commits there and pushes to the
@@ -13,6 +13,8 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tokio::process::Command;
+
+use crate::work_branch::{missing, DEFAULT};
 
 /// Git runs in a folder an agent writes to, so nothing from that folder runs with it.
 const SAFE_GIT: [&str; 4] = [
@@ -30,7 +32,7 @@ const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCopy {
     pub path: PathBuf,
-    /// The working branch the copy is on: `dev`, or the default branch when there is no `dev`.
+    /// The working branch the copy is on: the chosen one, else `dev`, else the default branch.
     pub branch: String,
     /// True when the copy had uncommitted changes and was left as it was.
     pub kept_local_changes: bool,
@@ -160,16 +162,22 @@ async fn git(dir: &Path, args: &[&str], limit: Duration) -> Result<String, Strin
     }
 }
 
-/// `dev` when the remote has it, else the remote's default branch.
-async fn working_branch(copy: &Path) -> Result<String, String> {
+/// The branch chosen for the project, which has to be on the remote. Without a choice, `dev` when the
+/// remote has it, else the remote's default branch.
+async fn working_branch(copy: &Path, chosen: Option<&str>) -> Result<String, String> {
     let heads = git(
         copy,
         &["branch", "-r", "--format=%(refname:short)"],
         LOCAL_TIMEOUT,
     )
     .await?;
-    if heads.lines().any(|line| line.trim() == "origin/dev") {
-        return Ok("dev".to_string());
+    let wanted = chosen.unwrap_or(DEFAULT);
+    let reference = format!("origin/{wanted}");
+    if heads.lines().any(|line| line.trim() == reference) {
+        return Ok(wanted.to_string());
+    }
+    if chosen.is_some() {
+        return Err(missing(wanted));
     }
     let head = git(
         copy,
@@ -184,9 +192,13 @@ async fn working_branch(copy: &Path) -> Result<String, String> {
 }
 
 /// Makes or refreshes the copy of `repository` for `agent` and returns it on the working branch.
-pub async fn agent_copy(repository: &Path, agent: &str) -> Result<AgentCopy, String> {
+pub async fn agent_copy(
+    repository: &Path,
+    agent: &str,
+    chosen: Option<&str>,
+) -> Result<AgentCopy, String> {
     let root = copy_root().ok_or("HOME is not set, so the copies folder cannot be chosen.")?;
-    agent_copy_in(&root, repository, agent).await
+    agent_copy_in(&root, repository, agent, chosen).await
 }
 
 /// As [`agent_copy`], under an explicit root.
@@ -194,6 +206,7 @@ pub async fn agent_copy_in(
     root: &Path,
     repository: &Path,
     agent: &str,
+    chosen: Option<&str>,
 ) -> Result<AgentCopy, String> {
     let agent = slug(agent);
     if agent.is_empty() {
@@ -226,10 +239,18 @@ pub async fn agent_copy_in(
         FETCH_TIMEOUT,
     )
     .await;
-    let branch = working_branch(&folder).await?;
+    let branch = working_branch(&folder, chosen).await?;
 
     let changes = git(&folder, &["status", "--porcelain"], LOCAL_TIMEOUT).await?;
     if !changes.is_empty() {
+        // Work begun before the choice would be pushed to the other branch.
+        let current = git(&folder, &["branch", "--show-current"], LOCAL_TIMEOUT).await?;
+        if chosen.is_some() && current != branch {
+            return Err(format!(
+                "The copy of this agent has changes on {current}, and the working branch is {branch}. Finish them there first: {}",
+                folder.display()
+            ));
+        }
         return Ok(AgentCopy {
             path: folder,
             branch,
@@ -345,7 +366,7 @@ mod tests {
         let (base, project, copies) = fixture(true);
         let before = refs_and_worktrees(&project);
 
-        let copy = agent_copy_in(&copies, &project, "Claude Code")
+        let copy = agent_copy_in(&copies, &project, "Claude Code", None)
             .await
             .unwrap();
 
@@ -361,7 +382,9 @@ mod tests {
     #[tokio::test]
     async fn the_same_agent_reuses_its_copy_and_receives_new_work_from_dev() {
         let (base, project, copies) = fixture(true);
-        let first = agent_copy_in(&copies, &project, "codex").await.unwrap();
+        let first = agent_copy_in(&copies, &project, "codex", None)
+            .await
+            .unwrap();
 
         run(&project, &["checkout", "-q", "dev"]);
         std::fs::write(project.join("later.txt"), "later\n").unwrap();
@@ -369,10 +392,14 @@ mod tests {
         run(&project, &["commit", "-q", "-m", "later"]);
         run(&project, &["push", "-q", "origin", "dev"]);
 
-        let second = agent_copy_in(&copies, &project, "codex").await.unwrap();
+        let second = agent_copy_in(&copies, &project, "codex", None)
+            .await
+            .unwrap();
         assert_eq!(first.path, second.path);
         assert!(second.path.join("later.txt").exists());
-        let other = agent_copy_in(&copies, &project, "opencode").await.unwrap();
+        let other = agent_copy_in(&copies, &project, "opencode", None)
+            .await
+            .unwrap();
         assert_ne!(other.path, first.path, "each agent has its own copy");
         let _ = std::fs::remove_dir_all(base);
     }
@@ -380,10 +407,14 @@ mod tests {
     #[tokio::test]
     async fn a_copy_with_work_in_progress_is_left_as_it_is() {
         let (base, project, copies) = fixture(true);
-        let copy = agent_copy_in(&copies, &project, "codex").await.unwrap();
+        let copy = agent_copy_in(&copies, &project, "codex", None)
+            .await
+            .unwrap();
         std::fs::write(copy.path.join("dev.txt"), "half done\n").unwrap();
 
-        let again = agent_copy_in(&copies, &project, "codex").await.unwrap();
+        let again = agent_copy_in(&copies, &project, "codex", None)
+            .await
+            .unwrap();
         assert!(again.kept_local_changes);
         assert_eq!(
             std::fs::read_to_string(again.path.join("dev.txt")).unwrap(),
@@ -395,9 +426,36 @@ mod tests {
     #[tokio::test]
     async fn a_project_without_dev_works_on_its_default_branch() {
         let (base, project, copies) = fixture(false);
-        let copy = agent_copy_in(&copies, &project, "codex").await.unwrap();
+        let copy = agent_copy_in(&copies, &project, "codex", None)
+            .await
+            .unwrap();
         assert_eq!(copy.branch, "main");
         assert!(copy.path.join("README.md").exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn the_branch_chosen_for_the_project_wins_and_is_never_made() {
+        let (base, project, copies) = fixture(true);
+        let refused = agent_copy_in(&copies, &project, "codex", Some("harness"))
+            .await
+            .unwrap_err();
+        assert_eq!(refused, missing("harness"));
+
+        run(&project, &["push", "-q", "origin", "main:harness"]);
+        let copy = agent_copy_in(&copies, &project, "codex", Some("harness"))
+            .await
+            .unwrap();
+        assert_eq!(copy.branch, "harness");
+        assert_eq!(run(&copy.path, &["branch", "--show-current"]), "harness");
+        assert!(!copy.path.join("dev.txt").exists(), "not on dev");
+
+        // Changes left on the old branch are not taken to the new one.
+        std::fs::write(copy.path.join("README.md"), "half done\n").unwrap();
+        let refused = agent_copy_in(&copies, &project, "codex", Some("dev"))
+            .await
+            .unwrap_err();
+        assert!(refused.contains("has changes on harness"), "{refused}");
         let _ = std::fs::remove_dir_all(base);
     }
 
@@ -405,8 +463,8 @@ mod tests {
     async fn two_starts_at_once_share_one_complete_copy() {
         let (base, project, copies) = fixture(true);
         let (one, two) = tokio::join!(
-            agent_copy_in(&copies, &project, "codex"),
-            agent_copy_in(&copies, &project, "codex")
+            agent_copy_in(&copies, &project, "codex", None),
+            agent_copy_in(&copies, &project, "codex", None)
         );
         let one = one.unwrap();
         assert_eq!(one, two.unwrap());

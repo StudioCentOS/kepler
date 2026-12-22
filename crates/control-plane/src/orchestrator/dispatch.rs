@@ -531,6 +531,15 @@ async fn dispatch(
         .ok_or_else(|| ApiError::validation("Run not found"))?;
     let organization = organization_id(state, run_id).await?;
     let root = repository_root(state, organization, run.project_id).await?;
+    // Before any task exists: work on a project with no place to save it does not start.
+    let chosen = crate::work_branch::chosen(&state.db, run.project_id)
+        .await
+        .map_err(ApiError::validation)?;
+    if let Some(branch) = chosen.as_deref() {
+        crate::work_branch::ready(Path::new(&root), branch)
+            .await
+            .map_err(ApiError::validation)?;
+    }
 
     // The roster of the version this run pinned at creation. A later version never reaches it.
     let members = match run.team_version_id {
@@ -925,9 +934,16 @@ async fn save_work(
     // One at a time: two runs of a project share its folder.
     static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _saving = SAVING.lock().await;
-    let (branch, reason) = match crate::workspace::save_on_working_branch(root, copy).await {
-        Ok(branch) => {
-            let pushed = super::safekeeping::push(root, &branch).await;
+    let saved = match crate::work_branch::chosen(&state.db, project_id).await {
+        Ok(chosen) => crate::workspace::save_on_working_branch(root, copy, chosen.as_deref())
+            .await
+            .map(|branch| (branch, chosen)),
+        Err(reason) => Err(reason),
+    };
+    let (branch, reason) = match saved {
+        Ok((branch, chosen)) => {
+            let working = chosen.as_deref().unwrap_or(crate::work_branch::DEFAULT);
+            let pushed = super::safekeeping::push(root, &branch, working).await;
             (Some(branch), pushed.err())
         }
         Err(reason) => (None, Some(reason)),

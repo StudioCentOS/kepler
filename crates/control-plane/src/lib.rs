@@ -54,6 +54,7 @@ pub mod teamswarm;
 pub mod tool_outputs;
 pub mod visual_workflows;
 pub mod webhooks;
+pub mod work_branch;
 pub mod workflow;
 pub mod workspace;
 pub mod worktree_jobs;

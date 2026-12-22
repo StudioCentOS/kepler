@@ -268,6 +268,26 @@ async fn a_request_about_two_projects_reaches_both_leads() {
     }
     assert_eq!(server.turns(&alpha).await.len(), 2);
 
+    // Where the work goes is chosen by a person, and is never a release branch.
+    for (token, branch, status) in [
+        (&agent, "harness", 403),
+        (&server.token, "main", 422),
+        (&server.token, "harness", 200),
+    ] {
+        let call = server
+            .http
+            .patch(format!("{}/api/v1/projects/{alpha}", server.url));
+        let body = json!({ "workBranch": branch });
+        let answer = call.bearer_auth(token).json(&body).send().await;
+        assert_eq!(answer.expect("call").status(), status, "{branch}");
+    }
+    let projects = server.get("/api/v1/projects").await;
+    let of = |id: &str| {
+        let mut all = projects["projects"].as_array().expect("projects").iter();
+        all.find(|project| project["id"] == id).expect("project")["workBranch"].clone()
+    };
+    assert_eq!((of(&alpha), of(&beta)), (json!("harness"), Value::Null));
+
     // What waits in the list is in the state the Orchestrator reports from, and so is what is not proven.
     let report = format!("report-{}", Uuid::new_v4().simple());
     server.ask(&report, &alpha, "How is it going").await;

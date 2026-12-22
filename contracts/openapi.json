@@ -39014,6 +39014,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "workBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch where accepted work is saved and pushed. Nothing means `dev`, where there is one."
           }
         }
       },
@@ -43634,6 +43641,13 @@
               "string",
               "null"
             ]
+          },
+          "workBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch where accepted work is saved and pushed; empty goes back to `dev`."
           }
         }
       },

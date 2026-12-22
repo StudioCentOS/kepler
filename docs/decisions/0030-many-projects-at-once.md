@@ -32,8 +32,10 @@ own workers, so three projects together could start more agents than a workstati
 6. **One list of what needs a person**, over all the projects: releases, money, customers and deletions.
    The agents write, test and save on the working branch without asking: when every order of a lead's run
    passes its check and its review, Kepler merges the work into the project's folder, only if that is on the
-   working branch and clean, then scans `dev` for secrets and pushes it: never another branch, never by
-   force. Work that stays on one machine is shown as not safe. Work that was not accepted is not pushed: it is
+   working branch and clean, then scans that branch for secrets and pushes it: never another branch,
+   never by force. The working branch is a setting of the project, chosen by a person: `dev` for one project,
+   another name for the next, never `main` or `master`. If the remote does not have it, or the folder is on
+   another branch, no work starts and the reason is shown. Kepler does not create it. Work that stays on one machine is shown as not safe. Work that was not accepted is not pushed: it is
    shown as present only on this machine, with its folder, and Kepler never deletes it by itself. Work that
    no check looks at is marked as not proven and never shown as passed: only a test that fails on work broken
    on purpose is a proof, not a compiler or a missing tool. Such work is counted apart, and Kepler itself
@@ -65,6 +67,7 @@ it.
 | 13 | Each project remembers whether its terminal panel is open | `keeps the panel open or closed for each project`, and by hand |
 | 14 | A check that does not look at the work refuses it, or marks it as not proven when the work has no test | `a_check_that_stays_green_on_broken_work_refuses_the_task`, `work_that_no_check_looks_at_is_accepted_as_not_proven`, `only_a_failed_test_is_a_proof` |
 | 15 | Work that was not accepted is shown with its folder and is still there | `says in which folder work that was not accepted is kept`, and by hand |
+| 16 | Work starts only if the working branch of the project is on the remote, and is pushed only there | `a_project_starts_only_when_its_branch_is_on_the_remote_and_in_the_folder`, `the_branch_chosen_for_the_project_wins_and_is_never_made`, and by hand |
 
 ## Consequences
 

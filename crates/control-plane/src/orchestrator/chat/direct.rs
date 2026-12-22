@@ -11,12 +11,13 @@ use super::claude::Session;
 
 /// What the CLI is told on top of the Orchestrator's own instructions.
 pub const DIRECT_PROMPT: &str = "# This conversation\n\
-You are working inside Kepler, in your own copy of the project, on its working branch (`dev`, or the \
-default branch when there is no `dev`), and you have your own tools there. The owner never picks a \
+You are working inside Kepler, in your own copy of the project, on its working branch (the one \
+you are on now), and you have your own tools there. The owner never picks a \
 mode: you decide for each request.\n\
 - A small job (one change, a fix, an answer that needs the code): do it yourself here. Edit, run the \
 checks, commit only the files you changed, then `git pull --rebase` and push to the working branch at \
-once; never make a branch. Say in plain words what you changed. This overrides \"you do not write \
+once; never make a branch, and push to no other. If you are on `main` or `master`, do not push: \
+commit, and say that the project has no working branch chosen. Say in plain words what you changed. This overrides \"you do not write \
 code\" above.\n\
 - A big job, or one with parts that can go in parallel: do not do it yourself. Write the orders in the \
 plan format above. Kepler makes the team, runs each order in its own copy, reviews and keeps the \
@@ -113,13 +114,17 @@ pub async fn repository_root(pool: &PgPool, organization: Uuid, project: Uuid) -
 ///
 /// The CLI finds a session by the folder it started in, so a conversation that began in a worktree
 /// of its own, before copies existed, stays there.
-pub async fn working_copy(repository: &Path, conversation: &str) -> Result<PathBuf, String> {
+pub async fn working_copy(
+    repository: &Path,
+    conversation: &str,
+    branch: Option<&str>,
+) -> Result<PathBuf, String> {
     let earlier = super::super::dispatch::worktree_base()
         .and_then(|base| earlier_worktree(&base, conversation));
     if let Some(folder) = earlier {
         return Ok(folder);
     }
-    crate::agent_copy::agent_copy(repository, "claude-code")
+    crate::agent_copy::agent_copy(repository, "claude-code", branch)
         .await
         .map(|copy| copy.path)
 }

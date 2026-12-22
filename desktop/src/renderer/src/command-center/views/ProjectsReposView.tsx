@@ -131,6 +131,18 @@ export function ProjectsReposView({
     }
   }
 
+  async function handleUpdateWorkBranch(e: FormEvent<HTMLFormElement>, projectId: string): Promise<void> {
+    e.preventDefault();
+    const workBranch = String(new FormData(e.currentTarget).get('workBranch') ?? '').trim();
+    try {
+      await api.updateProject(projectId, { workBranch });
+      await onRefresh();
+      onToast(workBranch ? `Working branch set to ${workBranch}` : 'Working branch: dev, where the project has it');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to update project');
+    }
+  }
+
   async function handleDeleteProject(project: Project): Promise<void> {
     try {
       await api.deleteProject(project.id);
@@ -614,6 +626,33 @@ export function ProjectsReposView({
                 <p style={{ margin: '0 0 14px', color: 'var(--cc-text-2)' }}>
                   {activeProject.description || 'No project description provided.'}
                 </p>
+
+                <form
+                  key={`${activeProject.id}:${activeProject.workBranch ?? ''}`}
+                  onSubmit={(e) => void handleUpdateWorkBranch(e, activeProject.id)}
+                  style={{ margin: '0 0 14px' }}
+                >
+                  <label htmlFor="project-work-branch" style={{ display: 'block', fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                    Working branch
+                  </label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="project-work-branch"
+                      name="workBranch"
+                      className="cc-input cc-mono"
+                      style={{ minWidth: 0 }}
+                      defaultValue={activeProject.workBranch ?? ''}
+                      placeholder="dev"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby="project-work-branch-note"
+                    />
+                    <button type="submit" className="cc-btn cc-btn-sm">Save</button>
+                  </div>
+                  <p id="project-work-branch-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
+                    Accepted work is saved and pushed here. It must be on the remote already: if it is not, no work starts.
+                  </p>
+                </form>
 
                 {onProjectAction && <div className="vdo-workspace-actions" role="group" aria-label="Project actions">
                   <button className="cc-btn cc-btn-primary" type="button" onClick={() => onProjectAction(activeProject.id, 'mission_control')}>Start agent mission</button>

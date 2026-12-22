@@ -3655,36 +3655,28 @@ async fn merge_isolated_worktree(
     }
 }
 
-/// Saves the accepted work of a run on the working branch of the project, with nobody asked: that is
-/// `dev`, or the current branch of a project that has no `dev`. A folder on another branch, or with
-/// changes of its own, is left as it is. Returns the branch that has the work.
-pub(crate) async fn save_on_working_branch(root: &Path, copy: &Path) -> Result<String, String> {
+/// Saves the accepted work of a run on the working branch of the project, with nobody asked: the one
+/// chosen for it, else `dev`, or the current branch of a project that has no `dev`. A folder on another
+/// branch, or with changes of its own, is left as it is. Returns the branch that has the work.
+pub(crate) async fn save_on_working_branch(
+    root: &Path,
+    copy: &Path,
+    chosen: Option<&str>,
+) -> Result<String, String> {
     let current = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
         .await
         .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
     let current = current.trim();
-    let has_dev = git_output(
-        root,
-        &["rev-parse", "--verify", "--quiet", "refs/heads/dev"],
-        3,
-    )
-    .await
-    .is_ok()
-        || git_output(
-            root,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                "refs/remotes/origin/dev",
-            ],
-            3,
-        )
-        .await
-        .is_ok();
-    if has_dev && current != "dev" {
+    let working = chosen.unwrap_or(crate::work_branch::DEFAULT);
+    let mut expected = chosen.is_some();
+    for place in ["refs/heads", "refs/remotes/origin"] {
+        let reference = format!("{place}/{working}");
+        let look = ["rev-parse", "--verify", "--quiet", &reference];
+        expected = expected || git_output(root, &look, 3).await.is_ok();
+    }
+    if expected && current != working {
         return Err(format!(
-            "The project's folder is on {current} and its working branch is dev. Switch it to dev, then merge the result."
+            "The project's folder is on {current} and its working branch is {working}. Switch it to {working}, then merge the result."
         ));
     }
     merge_isolated_worktree(root, &copy.to_string_lossy(), None)
@@ -4640,7 +4632,7 @@ mod tests {
         // No `dev`: the branch the project is on is the one it works on.
         let first = copy("first");
         assert_eq!(
-            save_on_working_branch(&repo, &first).await.as_deref(),
+            save_on_working_branch(&repo, &first, None).await.as_deref(),
             Ok("main")
         );
         assert!(repo.join("first").exists());
@@ -4648,24 +4640,47 @@ mod tests {
         // With a `dev`, nothing is written while the folder is on the release branch.
         git(&repo, &["branch", "dev"]);
         let second = copy("second");
-        let refused = save_on_working_branch(&repo, &second).await.unwrap_err();
+        let refused = save_on_working_branch(&repo, &second, None)
+            .await
+            .unwrap_err();
         assert!(refused.contains("is on main"), "{refused}");
         assert!(!repo.join("second").exists());
 
         // Changes of the owner stop it too, and stay as they were.
         git(&repo, &["checkout", "-q", "dev"]);
         std::fs::write(repo.join("first"), "the owner's").expect("write");
-        assert!(save_on_working_branch(&repo, &second).await.is_err());
+        assert!(save_on_working_branch(&repo, &second, None).await.is_err());
         assert_eq!(
             std::fs::read_to_string(repo.join("first")).expect("read"),
             "the owner's"
         );
         git(&repo, &["checkout", "-q", "--", "first"]);
         assert_eq!(
-            save_on_working_branch(&repo, &second).await.as_deref(),
+            save_on_working_branch(&repo, &second, None)
+                .await
+                .as_deref(),
             Ok("dev")
         );
         assert!(repo.join("second").exists());
+
+        // A branch chosen for the project wins over `dev`, on which the folder is.
+        let third = copy("third");
+        let refused = save_on_working_branch(&repo, &third, Some("harness"))
+            .await
+            .unwrap_err();
+        assert!(
+            refused.contains("is on dev and its working branch is harness"),
+            "{refused}"
+        );
+        assert!(!repo.join("third").exists());
+        git(&repo, &["checkout", "-q", "-b", "harness"]);
+        assert_eq!(
+            save_on_working_branch(&repo, &third, Some("harness"))
+                .await
+                .as_deref(),
+            Ok("harness")
+        );
+        assert!(repo.join("third").exists());
         std::fs::remove_dir_all(&repo).expect("clean up");
     }
 

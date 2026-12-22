@@ -169,6 +169,9 @@ pub struct UpdateProjectPayload {
     pub status: Option<String>,
     #[serde(default)]
     pub environment: Option<String>,
+    /// The branch where accepted work is saved and pushed; empty goes back to `dev`.
+    #[serde(default, rename = "workBranch")]
+    pub work_branch: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -251,6 +254,20 @@ pub async fn update_project(
         }
         None => None,
     };
+    let work_branch = payload.work_branch.map(|name| name.trim().to_string());
+    if let Some(name) = work_branch.as_deref() {
+        // Where the work goes is a choice of a person.
+        if crate::api::auth::is_agent(&headers) {
+            return node_error(
+                StatusCode::FORBIDDEN,
+                "Only a person chooses the working branch of a project.",
+            );
+        }
+        let refusal = crate::work_branch::refusal(name).filter(|_| !name.is_empty());
+        if let Some(reason) = refusal {
+            return ApiError::validation(reason).into_response();
+        }
+    }
     match state
         .update_project_record(
             project_id,
@@ -258,6 +275,7 @@ pub async fn update_project(
             payload.description.as_deref(),
             status.as_deref(),
             environment.as_deref(),
+            work_branch.as_deref(),
         )
         .await
     {
