@@ -112,14 +112,13 @@ import { useOpenOnNewWork } from '../useOpenOnNewWork';
 import { OPEN_SESSION_EVENT } from '../useLiveSessions';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
-import type { ProjectsHubTab } from './ProjectsHubView';
 import { SettingsHubView, type SettingsHubTab } from './SettingsHubView';
 
 interface Props {
   activeView: string;
   focusedProjectId?: string;
   onSelectProject: (projectId: string | null) => void;
-  onOpenProjectSpace: (projectId: string) => void;
+  onProjectAction: (projectId: string, action: 'mission_control' | 'workflows' | 'brain') => void;
   projects: Project[];
   repositories: Repository[];
   verticals: EngineeringVertical[];
@@ -143,12 +142,11 @@ interface Props {
     automations: AutomationsTab;
     inbox: InboxHubTab;
     customSub: CustomizationsSubView;
-    projects: ProjectsHubTab;
     agents: AgentsHubTab;
     settings: SettingsHubTab;
   };
   onChangeHubTab: (
-    hub: 'automations' | 'inbox' | 'customSub' | 'projects' | 'agents' | 'settings',
+    hub: 'automations' | 'inbox' | 'customSub' | 'agents' | 'settings',
     tab: string,
   ) => void;
   currentUser: UserPublic;
@@ -219,7 +217,7 @@ export function MissionControlView({
   activeView,
   focusedProjectId,
   onSelectProject,
-  onOpenProjectSpace,
+  onProjectAction,
   projects,
   repositories,
   verticals,
@@ -2590,8 +2588,9 @@ export function MissionControlView({
           setTerminalOpen(true);
         }}
         onOpenProjectSpace={(projectId) => {
-          onOpenProjectSpace(projectId);
-          if (leftIsOverlay()) setSidebarOpen(false);
+          onSelectProject(projectId);
+          setSettingsDialogTab('projects');
+          setSettingsDialogOpen(true);
         }}
         onOpenLead={(projectId) => {
           handleSelectProjectContext(projectId);
@@ -2915,6 +2914,12 @@ export function MissionControlView({
                   currentUser={currentUser}
                   themeId={themeId}
                   onSelectTheme={onSelectTheme}
+                  focusedProjectId={focusedProjectId}
+                  tasks={tasks}
+                  onProjectAction={(projectId, action) => {
+                    setSettingsDialogOpen(false);
+                    onProjectAction(projectId, action);
+                  }}
                   projects={projects}
                   repositories={repositories}
                   verticals={verticals}
@@ -3928,6 +3933,12 @@ export function MissionControlView({
           currentUser={currentUser}
           themeId={themeId}
           onSelectTheme={onSelectTheme}
+          focusedProjectId={focusedProjectId}
+          tasks={tasks}
+          onProjectAction={(projectId, action) => {
+            setSettingsDialogOpen(false);
+            onProjectAction(projectId, action);
+          }}
           projects={projects}
           repositories={repositories}
           verticals={verticals}

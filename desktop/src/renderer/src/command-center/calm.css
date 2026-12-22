@@ -1008,3 +1008,7 @@
   color: var(--cc-text-3);
   font-size: 12px;
 }
+
+/* The project that was opened comes before the list of all of them. */
+.kp-settings-projects .cc-grid-main-side { grid-template-columns: minmax(0, 1fr); }
+.kp-settings-projects .cc-grid-main-side > :last-child { order: -1; }

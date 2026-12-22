@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Activity, Cpu, LogOut, Palette, ShieldCheck, X } from 'lucide-react';
+import { Activity, Cpu, FolderKanban, LogOut, Palette, ShieldCheck, X } from 'lucide-react';
 import type {
   AuditEvent,
   BudgetLimit,
@@ -11,6 +11,7 @@ import type {
   ModelRoute,
   Project,
   Repository,
+  Task,
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { StepStateBadge } from '../components/UiStates';
@@ -21,10 +22,11 @@ import type { AutCirThemeId } from '../themes';
 import { BenchView } from './BenchView';
 import { DocumentsGovernanceView } from './DocumentsGovernanceView';
 import { GovernorView } from './GovernorView';
+import { ProjectsReposView } from './ProjectsReposView';
 import { ThemeStudioView } from './ThemeStudioView';
 import { WorkspaceToolsView } from './WorkspaceToolsView';
 
-export type SettingsHubTab = 'appearance' | 'models' | 'governance' | 'runtime';
+export type SettingsHubTab = 'appearance' | 'projects' | 'models' | 'governance' | 'runtime';
 
 interface SettingsHubViewProps {
   activeTab: SettingsHubTab;
@@ -36,6 +38,9 @@ interface SettingsHubViewProps {
   currentUser: UserPublic;
   themeId: AutCirThemeId;
   onSelectTheme: (themeId: AutCirThemeId) => void;
+  focusedProjectId?: string;
+  tasks: Task[];
+  onProjectAction: (projectId: string, action: 'mission_control' | 'workflows' | 'brain') => void;
   projects: Project[];
   repositories: Repository[];
   verticals: EngineeringVertical[];
@@ -56,6 +61,7 @@ interface SettingsHubViewProps {
 
 const TAB_TITLES: Record<SettingsHubTab, string> = {
   appearance: 'Appearance',
+  projects: 'Projects',
   models: 'Models & Keys',
   governance: 'Team & Governance',
   runtime: 'Runtime',
@@ -80,6 +86,9 @@ export function SettingsHubView({
   currentUser,
   themeId,
   onSelectTheme,
+  focusedProjectId,
+  tasks,
+  onProjectAction,
   projects,
   repositories,
   verticals,
@@ -128,6 +137,39 @@ export function SettingsHubView({
           <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
 
           <WorkspaceToolsView desktop={desktop} section="updates" hideHeader />
+        </div>
+      )}
+
+      {activeTab === 'projects' && (
+        <div className="kp-settings-projects" key={focusedProjectId ?? 'projects'}>
+          <ProjectsReposView
+            mode="projects"
+            hideHeader
+            projects={projects}
+            focusedProjectId={focusedProjectId}
+            onProjectAction={onProjectAction}
+            repositories={repositories}
+            tasks={tasks}
+            documents={documents}
+            members={members}
+            verticals={verticals}
+            onRefresh={onRefresh}
+            onToast={onToast}
+          />
+          <ProjectsReposView
+            mode="repositories"
+            hideHeader
+            projects={projects}
+            focusedProjectId={focusedProjectId}
+            onProjectAction={onProjectAction}
+            repositories={repositories}
+            tasks={tasks}
+            documents={documents}
+            members={members}
+            verticals={verticals}
+            onRefresh={onRefresh}
+            onToast={onToast}
+          />
         </div>
       )}
 
@@ -393,6 +435,17 @@ export function SettingsHubView({
           </button>
           <button
             type="button"
+            className={`kp-ag-nav-row ${activeTab === 'projects' ? 'active' : ''}`}
+            onClick={() => onTabChange('projects')}
+          >
+            <span className="kp-ag-nav-row-left">
+              <FolderKanban size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Projects</span>
+            </span>
+            <span className="kp-ag-sidebar-meta cc-num">{projects.length}</span>
+          </button>
+          <button
+            type="button"
             className={`kp-ag-nav-row ${activeTab === 'models' ? 'active' : ''}`}
             onClick={() => onTabChange('models')}
           >
@@ -470,6 +523,15 @@ export function SettingsHubView({
             onClick={() => onTabChange('appearance')}
           >
             Appearance
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'projects'}
+            className={`kp-ag-seg-btn ${activeTab === 'projects' ? 'active' : ''}`}
+            onClick={() => onTabChange('projects')}
+          >
+            Projects ({projects.length})
           </button>
           <button
             type="button"

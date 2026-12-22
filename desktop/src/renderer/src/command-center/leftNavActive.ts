@@ -9,7 +9,7 @@ export interface LeftNavState {
 const OWNING_CENTER_MODES = new Set(['board', 'automations', 'workflows']);
 
 // Views that replace the whole workspace: while one is open, no center mode may light another destination.
-const STANDALONE_VIEWS = new Set(['brain', 'cloud', 'settings', 'projects']);
+const STANDALONE_VIEWS = new Set(['brain', 'cloud', 'settings', 'tasks']);
 
 export function isLeftNavActive(id: string, { activeView, centerMode, orchestratorOpen }: LeftNavState): boolean {
   if (STANDALONE_VIEWS.has(activeView)) return id === activeView;
@@ -24,7 +24,6 @@ export function isLeftNavActive(id: string, { activeView, centerMode, orchestrat
     // Opening the board or automations from the Market leaves the view on `plugins`; the Market is then not lit.
     return !orchestratorOpen && !OWNING_CENTER_MODES.has(centerMode) && (centerMode === 'plugins' || activeView === 'plugins');
   }
-  if (id === 'projects') return activeView === 'projects';
   if (id === 'settings') return activeView === 'settings';
   return activeView === id;
 }

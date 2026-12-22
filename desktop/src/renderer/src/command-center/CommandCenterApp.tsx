@@ -51,7 +51,7 @@ import type { AutomationsTab } from './views/AutomationsView';
 import type { CustomizationsSubView } from './views/CustomizationsView';
 import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
-import { ProjectsHubView, type ProjectsHubTab } from './views/ProjectsHubView';
+import { TasksView } from './views/TasksView';
 import type { SettingsHubTab } from './views/SettingsHubView';
 import { CloudView } from './views/CloudView';
 import {
@@ -71,7 +71,7 @@ export type NavView =
   | 'automations'
   | 'swarm'
   | 'plugins'
-  | 'projects'
+  | 'tasks'
   | 'workflows'
   | 'settings'
   | 'cloud';
@@ -81,7 +81,6 @@ interface NavHistoryEntry {
   automationsTab: AutomationsTab;
   customSubView: CustomizationsSubView;
   agentsTab: AgentsHubTab;
-  projectsTab: ProjectsHubTab;
   settingsTab: SettingsHubTab;
   cloudTab: CloudTab;
 }
@@ -91,7 +90,7 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
   { id: 'orchestrator', label: 'Orchestrator', group: 'Workspace', icon: Network },
   { id: 'agents', label: 'Agents', group: 'Workspace', icon: Bot },
   { id: 'mission_control', label: 'Conversations', group: 'Threads', icon: MessageSquare },
-  { id: 'projects', label: 'Projects', group: 'Engineering', icon: FolderKanban },
+  { id: 'tasks', label: 'Tasks', group: 'Engineering', icon: FolderKanban },
   { id: 'cloud', label: 'Cloud', group: 'System', icon: Cloud },
   { id: 'automations', label: 'Automations', group: 'System', icon: Workflow },
   { id: 'plugins', label: 'Plugins', group: 'System', icon: Puzzle },
@@ -139,7 +138,6 @@ export function CommandCenterApp(): ReactElement {
   const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
-  const [projectsTab, setProjectsTab] = useState<ProjectsHubTab>('projects');
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [cloudTab, setCloudTab] = useState<CloudTab>('overview');
@@ -155,7 +153,6 @@ export function CommandCenterApp(): ReactElement {
     automationsTab: 'routines',
     customSubView: 'main',
     agentsTab: 'team',
-    projectsTab: 'projects',
     settingsTab: 'appearance',
     cloudTab: 'overview',
   };
@@ -170,7 +167,6 @@ export function CommandCenterApp(): ReactElement {
     automationsTab,
     customSubView,
     agentsTab,
-    projectsTab,
     settingsTab,
     cloudTab,
   };
@@ -185,7 +181,6 @@ export function CommandCenterApp(): ReactElement {
     setAutomationsTab(entry.automationsTab);
     setCustomSubView(entry.customSubView);
     setAgentsTab(entry.agentsTab);
-    setProjectsTab(entry.projectsTab);
     setSettingsTab(entry.settingsTab);
     setCloudTab(entry.cloudTab);
     setNavigationRevision((revision) => revision + 1);
@@ -199,7 +194,6 @@ export function CommandCenterApp(): ReactElement {
           current.automationsTab === entry.automationsTab &&
           current.customSubView === entry.customSubView &&
           current.agentsTab === entry.agentsTab &&
-          current.projectsTab === entry.projectsTab &&
           current.settingsTab === entry.settingsTab &&
           current.cloudTab === entry.cloudTab
         ) {
@@ -336,18 +330,12 @@ export function CommandCenterApp(): ReactElement {
           );
           return;
         }
-        case 'projects':
-        case 'repositories':
         case 'tasks': {
-          const nextProjTab: ProjectsHubTab =
-            explicitTab === 'projects' || explicitTab === 'repositories' || explicitTab === 'tasks'
-              ? explicitTab
-              : target === 'repositories' || target === 'tasks'
-                ? target
-                : cur.projectsTab;
-          applyNavEntry({ ...cur, view: 'projects', projectsTab: nextProjTab }, true);
+          applyNavEntry({ ...cur, view: 'tasks' }, true);
           return;
         }
+        case 'projects':
+        case 'repositories':
         case 'settings':
         case 'themes':
         case 'bench':
@@ -361,8 +349,11 @@ export function CommandCenterApp(): ReactElement {
             explicitTab === 'appearance' ||
             explicitTab === 'models' ||
             explicitTab === 'governance' ||
-            explicitTab === 'runtime'
+            explicitTab === 'runtime' ||
+            explicitTab === 'projects'
               ? explicitTab
+              : target === 'projects' || target === 'repositories'
+                ? 'projects'
               : explicitTab === 'team' || target === 'governance' || target === 'governor'
                 ? 'governance'
                 : target === 'themes'
@@ -538,7 +529,7 @@ export function CommandCenterApp(): ReactElement {
         api.getNotifications().then((result) => setNotifications(result.notifications)),
       );
     }
-    if (activeView === 'projects' || activeView === 'settings') {
+    if (activeView === 'tasks' || activeView === 'settings') {
       requests.push(api.getTeam().then((result) => setMembers(result.members)));
     }
     if (activeView === 'settings') {
@@ -641,11 +632,11 @@ export function CommandCenterApp(): ReactElement {
     switch (target.kind) {
       case 'project':
       case 'new-project':
-        navigateTo('projects', 'projects');
+        navigateTo('settings', 'projects');
         return;
       case 'tasks':
         setTaskFilter({ projectId: target.projectId, agentId: target.agentId, taskId: target.taskId });
-        navigateTo('projects', 'tasks');
+        navigateTo('tasks');
         return;
       case 'brain':
         setBrainFocus({ scope: target.scope, agentId: target.agentId });
@@ -714,25 +705,15 @@ export function CommandCenterApp(): ReactElement {
           onRefresh={refreshAll}
         />
       )}
-      {activeView === 'projects' && (
-        <ProjectsHubView
-          activeTab={projectsTab}
-          onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, projectsTab: tab }, true)}
-          projects={projects}
-          runs={runs}
-          repositories={repositories}
+      {activeView === 'tasks' && (
+        <TasksView
+          treeFilter={taskFilter}
           tasks={tasks}
-          documents={documents}
+          projects={projects}
+          repositories={repositories}
           members={members}
           agents={agents}
-          verticals={verticals}
           currentUser={user}
-          focusedProjectId={focusedProjectId}
-          taskFilter={taskFilter}
-          onProjectAction={(projectId, action) => {
-            setFocusedProjectId(projectId);
-            navigateTo(action);
-          }}
           onRefresh={refreshAll}
           onToast={showToast}
         />
@@ -746,9 +727,9 @@ export function CommandCenterApp(): ReactElement {
         activeView={activeView}
         focusedProjectId={focusedProjectId}
         onSelectProject={(projectId) => setFocusedProjectId(projectId ?? undefined)}
-        onOpenProjectSpace={(projectId) => {
+        onProjectAction={(projectId, action) => {
           setFocusedProjectId(projectId);
-          navigateTo('projects', 'projects');
+          navigateTo(action);
         }}
         projects={projects}
         repositories={repositories}
@@ -773,7 +754,6 @@ export function CommandCenterApp(): ReactElement {
           automations: automationsTab,
           inbox: inboxTab,
           customSub: customSubView,
-          projects: projectsTab,
           agents: agentsTab,
           settings: settingsTab,
         }}
@@ -785,8 +765,6 @@ export function CommandCenterApp(): ReactElement {
             setInboxTab(tab as InboxHubTab);
           } else if (hub === 'customSub') {
             applyNavEntry({ ...cur, view: 'plugins', customSubView: tab as CustomizationsSubView }, true);
-          } else if (hub === 'projects') {
-            applyNavEntry({ ...cur, projectsTab: tab as ProjectsHubTab }, true);
           } else if (hub === 'agents') {
             applyNavEntry({ ...cur, agentsTab: tab as AgentsHubTab }, true);
           } else if (hub === 'settings') {
@@ -835,7 +813,7 @@ export function CommandCenterApp(): ReactElement {
         onSelectView={(viewId) => navigateTo(viewId)}
         onSelectProject={(projectId) => {
           setFocusedProjectId(projectId);
-          navigateTo('projects', 'projects');
+          navigateTo('settings', 'projects');
         }}
         onSelectRepository={(repo) => {
           setFocusedProjectId(repo.projectId);
