@@ -70,7 +70,7 @@
   --xy-edge-stroke-width: 2;
   --xy-edge-stroke-selected: var(--kw-gold);
 }
-.kw-canvas-empty { position: absolute; inset: 36% 0 auto; text-align: center; pointer-events: none; }
+.kw-canvas-empty { display: grid; justify-items: center; position: absolute; inset: 36% 0 auto; text-align: center; pointer-events: none; }
 .kw-tile { width: 184px; height: 64px; padding: 12px; background: var(--kw-panel); border: 1px solid var(--kw-border); border-radius: 8px; }
 .kw-tile[data-selected='true'] { border-color: var(--kw-gold); }
 .kw-node-category { display: flex; gap: 6px; align-items: center; color: var(--kw-blue); font-size: 11px; margin-bottom: 5px; }

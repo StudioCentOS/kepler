@@ -3843,6 +3843,23 @@ button.kp-list-row:hover {
 /* On a phone the ready-made commands make room for the buttons that act on the terminal. */
 @media (max-width: 819px) { .kp-web-pty-head .kp-ag-cli-chip { display: none; } }
 
+/* The terminal is dark on every theme, so what lies on it takes the dark colours. */
+.kp-web-pty {
+  --cc-bg: #1e1e2e;
+  --cc-surface: #181825;
+  --cc-surface-2: #313244;
+  --cc-surface-hover: #3b3d52;
+  --cc-border: rgba(205, 214, 244, 0.1);
+  --cc-border-strong: rgba(205, 214, 244, 0.19);
+  --cc-text: #cdd6f4;
+  --cc-text-2: #bac2de;
+  --cc-text-3: #9da4be;
+  --cc-accent: #cba6f7;
+  --cc-accent-subtle: rgba(203, 166, 247, 0.14);
+  --cc-ok: #a6e3a1;
+  --cc-warn: #f9e2af;
+  --cc-danger: #f38ba8;
+}
 .kp-web-pty-head > .kp-ag-row-left:last-child { flex: none; }
 .kp-web-pty-head .kp-ag-mini-btn, .kp-web-pty-tabs .kp-ag-mini-btn { width: 28px; height: 28px; border-color: transparent; background: none; }
 .kp-web-pty-tabs { display: flex; align-items: center; gap: 4px; padding: 4px 10px; overflow-x: auto; flex: none; }

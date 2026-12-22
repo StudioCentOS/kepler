@@ -284,17 +284,17 @@ export function ApprovalsInboxView({
           onClose={() => setShowReqForm(false)}
         >
           <form onSubmit={handleCreateApproval} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Approval Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Approval Title</span>
               <input className="cc-input" placeholder="Promote API release to production" value={aprTitle} onChange={(e) => setAprTitle(e.target.value)} required />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Target Resource / Scope</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Target Resource / Scope</span>
               <input className="cc-input cc-mono" placeholder="org/service-repo@main" value={aprResource} onChange={(e) => setAprResource(e.target.value)} required />
-            </div>
+            </label>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Decision Type</label>
+              <label className="cc-field">
+                <span className="cc-label">Decision Type</span>
                 <select className="cc-select" value={aprType} onChange={(e) => setAprType(e.target.value as ApprovalType)}>
                   <option value="plan">Execution Plan</option>
                   <option value="pull_request">Pull Request Merge</option>
@@ -303,25 +303,25 @@ export function ApprovalsInboxView({
                   <option value="access_change">Access / RBAC Change</option>
                   <option value="policy_change">Policy Change</option>
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Risk Level</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Risk Level</span>
                 <select className="cc-select" value={aprRisk} onChange={(e) => setAprRisk(e.target.value as RiskLevel)}>
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
                   <option value="critical">Critical</option>
                 </select>
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Technical Context</label>
+            <label className="cc-field">
+              <span className="cc-label">Technical Context</span>
               <textarea className="cc-textarea" value={aprContext} onChange={(e) => setAprContext(e.target.value)} placeholder="Diff summary, affected services, and verification runs" />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Rationale &amp; Rollback Plan</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Rationale &amp; Rollback Plan</span>
               <textarea className="cc-textarea" value={aprRationale} onChange={(e) => setAprRationale(e.target.value)} placeholder="Why this change is safe and how to roll back" />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Submit Request</button>
               <button type="button" className="cc-btn" onClick={() => setShowReqForm(false)}>Cancel</button>
@@ -336,27 +336,27 @@ export function ApprovalsInboxView({
           onClose={() => setShowIncForm(false)}
         >
           <form onSubmit={handleDeclareIncident} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Incident Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Incident Title</span>
               <input className="cc-input" placeholder="Elevated 5xx error rate on gateway" value={incTitle} onChange={(e) => setIncTitle(e.target.value)} required />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Severity</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Severity</span>
               <select className="cc-select" value={incSeverity} onChange={(e) => setIncSeverity(e.target.value as IncidentSeverity)}>
                 <option value="sev1">SEV-1 (Critical Outage)</option>
                 <option value="sev2">SEV-2 (Major Degradation)</option>
                 <option value="sev3">SEV-3 (Minor Impact)</option>
                 <option value="sev4">SEV-4 (Low / Tracking)</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Customer / Service Impact</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Customer / Service Impact</span>
               <input className="cc-input" value={incImpact} onChange={(e) => setIncImpact(e.target.value)} placeholder="Deployment webhooks delayed" />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Initial Summary</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Initial Summary</span>
               <input className="cc-input" value={incSummary} onChange={(e) => setIncSummary(e.target.value)} placeholder="Observed during rollout" />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-danger" disabled={busy}>Declare Incident</button>
               <button type="button" className="cc-btn" onClick={() => setShowIncForm(false)}>Cancel</button>
