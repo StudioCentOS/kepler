@@ -3655,6 +3655,43 @@ async fn merge_isolated_worktree(
     }
 }
 
+/// Saves the accepted work of a run on the working branch of the project, with nobody asked: that is
+/// `dev`, or the current branch of a project that has no `dev`. A folder on another branch, or with
+/// changes of its own, is left as it is. Nothing is pushed. Returns the branch that has the work.
+pub(crate) async fn save_on_working_branch(root: &Path, copy: &Path) -> Result<String, String> {
+    let current = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+    let current = current.trim();
+    let has_dev = git_output(
+        root,
+        &["rev-parse", "--verify", "--quiet", "refs/heads/dev"],
+        3,
+    )
+    .await
+    .is_ok()
+        || git_output(
+            root,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/remotes/origin/dev",
+            ],
+            3,
+        )
+        .await
+        .is_ok();
+    if has_dev && current != "dev" {
+        return Err(format!(
+            "The project's folder is on {current} and its working branch is dev. Switch it to dev, then merge the result."
+        ));
+    }
+    merge_isolated_worktree(root, &copy.to_string_lossy(), None)
+        .await
+        .map(|outcome| outcome.main_branch)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WorktreeEntryResponse {
     pub ok: bool,
@@ -4569,6 +4606,68 @@ pub async fn clone_github(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn accepted_work_is_saved_on_the_working_branch_and_never_beside_it() {
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        let repo = std::env::temp_dir().join(format!("kepler-save-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).expect("dir");
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let copy = |name: &str| {
+            let path = repo.join(".kepler-worktrees").join(name);
+            let text = path.display().to_string();
+            git(&repo, &["worktree", "add", "-q", "-b", name, &text]);
+            std::fs::write(path.join(name), "work").expect("write");
+            git(&path, &["add", name]);
+            git(&path, &["commit", "-q", "-m", name]);
+            path
+        };
+
+        // No `dev`: the branch the project is on is the one it works on.
+        let first = copy("first");
+        assert_eq!(
+            save_on_working_branch(&repo, &first).await.as_deref(),
+            Ok("main")
+        );
+        assert!(repo.join("first").exists());
+
+        // With a `dev`, nothing is written while the folder is on the release branch.
+        git(&repo, &["branch", "dev"]);
+        let second = copy("second");
+        let refused = save_on_working_branch(&repo, &second).await.unwrap_err();
+        assert!(refused.contains("is on main"), "{refused}");
+        assert!(!repo.join("second").exists());
+
+        // Changes of the owner stop it too, and stay as they were.
+        git(&repo, &["checkout", "-q", "dev"]);
+        std::fs::write(repo.join("first"), "the owner's").expect("write");
+        assert!(save_on_working_branch(&repo, &second).await.is_err());
+        assert_eq!(
+            std::fs::read_to_string(repo.join("first")).expect("read"),
+            "the owner's"
+        );
+        git(&repo, &["checkout", "-q", "--", "first"]);
+        assert_eq!(
+            save_on_working_branch(&repo, &second).await.as_deref(),
+            Ok("dev")
+        );
+        assert!(repo.join("second").exists());
+        std::fs::remove_dir_all(&repo).expect("clean up");
+    }
 
     #[tokio::test]
     async fn a_swarm_worktree_of_this_repository_is_accepted_and_nothing_else() {

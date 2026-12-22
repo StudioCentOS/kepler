@@ -111,6 +111,17 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     };
   }
 
+  if (kind === 'work_saved') {
+    const saved = payload.saved === true;
+    const branch = text(payload.branch);
+    return {
+      key,
+      tone: saved ? 'ok' : 'fail',
+      title: saved ? `Saved on ${branch || 'the working branch'}` : 'Not saved: the work is still in its own copy',
+      detail: text(payload.reason) || undefined,
+    };
+  }
+
   if (kind === 'run_finished') {
     const status = text(payload.status) || 'done';
     const cost = typeof payload.cost_usd === 'number' ? payload.cost_usd : null;

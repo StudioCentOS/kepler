@@ -112,4 +112,15 @@ describe('runActivityLine', () => {
     const lines = runActivityLines(events);
     expect(lines.map((line) => line.title)).toEqual(['Worker started', 'Evidence failed']);
   });
+
+  it('says where the work of a run was saved, or why it was not', () => {
+    expect(runActivityLine({ id: 8, kind: 'work_saved', payload: { saved: true, branch: 'dev' } })).toMatchObject({
+      tone: 'ok',
+      title: 'Saved on dev',
+    });
+    expect(runActivityLine({ id: 9, kind: 'work_saved', payload: { saved: false, reason: 'The folder is on main.' } })).toMatchObject({
+      tone: 'fail',
+      detail: 'The folder is on main.',
+    });
+  });
 });

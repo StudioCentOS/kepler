@@ -89,10 +89,18 @@ pub fn review_prompt(order: &Order, changed: &[String], diff: &str) -> String {
         changed.join(", "),
         cap_lines(diff, DIFF_LINE_CAP)
     ));
+    if let Some(command) = order.verify.as_deref().map(str::trim) {
+        if !command.is_empty() {
+            out.push_str(&format!("THE CHECK THAT RAN: `{command}`\n\n"));
+        }
+    }
     out.push_str(
         "Answer with `SCORE: <1-10>` and one summary line: `OK` when the change is ready, or one \
          `FAIL <file>:<line> <why>` line for every defect you can prove. A score below 9 is a \
-         failure; judge only what the diff shows.\n",
+         failure; judge only what the diff shows.\n\
+         A check that cannot fail is a defect. When the diff adds or changes a test, follow what the \
+         command below really executes: a test function nobody calls, or a file that only defines \
+         tests when it is run as a script, checks nothing.\n",
     );
     out
 }
@@ -193,6 +201,12 @@ mod tests {
         assert!(prompt.contains("more lines"), "long diff must be capped");
         assert!(prompt.contains("`OK`"));
         assert!(prompt.contains("SCORE:"));
+        // Without the command the reviewer cannot see that a test is defined and never run.
+        let mut checked = order();
+        checked.verify = Some("python3 test_a.py".to_string());
+        let prompt = review_prompt(&checked, &["test_a.py".to_string()], "x");
+        assert!(prompt.contains("THE CHECK THAT RAN: `python3 test_a.py`"));
+        assert!(prompt.contains("a test function nobody calls"));
     }
 
     #[test]

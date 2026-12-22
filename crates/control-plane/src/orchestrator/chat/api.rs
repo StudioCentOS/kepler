@@ -999,7 +999,12 @@ impl BackgroundTurn {
             None => return 0,
         };
 
-        match super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await {
+        let started = if self.asker.lead {
+            super::super::dispatch::dispatch_for_lead(&self.state, run_id, orders.clone()).await
+        } else {
+            super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await
+        };
+        match started {
             Ok(tasks) => {
                 let count = tasks.len();
                 self.note(

@@ -504,6 +504,25 @@ pub async fn dispatch_run(
     run_id: Uuid,
     orders: Vec<Order>,
 ) -> Result<Vec<DispatchedTask>, ApiError> {
+    dispatch(state, run_id, orders, false).await
+}
+
+/// Starts a run of a project's lead: work that passes its check and its review is saved on the
+/// working branch by itself, as decision 0030 says.
+pub async fn dispatch_for_lead(
+    state: &AppState,
+    run_id: Uuid,
+    orders: Vec<Order>,
+) -> Result<Vec<DispatchedTask>, ApiError> {
+    dispatch(state, run_id, orders, true).await
+}
+
+async fn dispatch(
+    state: &AppState,
+    run_id: Uuid,
+    orders: Vec<Order>,
+    save: bool,
+) -> Result<Vec<DispatchedTask>, ApiError> {
     let run = state
         .swarm
         .get_run(run_id)
@@ -722,6 +741,7 @@ pub async fn dispatch_run(
             worktrees,
             reviewer,
             review_model,
+            save,
         )
         .await;
     });
@@ -741,6 +761,7 @@ async fn run_workers(
     worktrees: PathBuf,
     reviewer: Option<(Uuid, AgentLaunch)>,
     review_model: Option<String>,
+    save: bool,
 ) {
     let Some(worker) = plan.tasks.first().and_then(|task| task.launch.clone()) else {
         tracing::warn!(%run_id, "dispatch received a plan with no task");
@@ -808,6 +829,7 @@ async fn run_workers(
     let _ = forward.await;
 
     let mut spent_usd: Option<f64> = None;
+    let mut copy = None;
     let failed = match outcome {
         Ok(report) => {
             let by_name: BTreeMap<String, &TaskReport> = report
@@ -816,6 +838,11 @@ async fn run_workers(
                 .map(|task| (task.task_id.clone(), task))
                 .collect();
             let mut failed = !report.conflicts.is_empty();
+            // An order that only reports commits nothing, so there is nothing to save.
+            let changed = report.tasks.iter().any(|task| task.commit_sha.is_some());
+            if changed && report.integration_branch.is_some() {
+                copy = Some(worktrees.join("integration"));
+            }
             for assignment in &tasks {
                 let Some(result) = by_name.get(&assignment.plan_id) else {
                     let message = "the engine returned no report for this task".to_string();
@@ -851,7 +878,34 @@ async fn run_workers(
             true
         }
     };
+    let copy = copy.filter(|_| save && !failed);
+    if let Some(copy) = copy {
+        if !run_is_stopped(&state, run_id).await {
+            save_work(&state, run_id, Path::new(&root), &copy).await;
+        }
+    }
     finish_run(&state, run_id, failed, &[], spent_usd).await;
+}
+
+/// Puts the accepted work on the project's working branch and says in the run's thread where it is,
+/// or why it stayed in its copy.
+async fn save_work(state: &AppState, run_id: Uuid, root: &Path, copy: &Path) {
+    let payload = match crate::workspace::save_on_working_branch(root, copy).await {
+        Ok(branch) => serde_json::json!({ "saved": true, "branch": branch }),
+        Err(reason) => {
+            tracing::warn!(%run_id, %reason, "the work of the run was not saved on the working branch");
+            serde_json::json!({ "saved": false, "reason": reason })
+        }
+    };
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            "orchestrator".to_string(),
+            "work_saved".to_string(),
+            payload,
+        )
+        .await;
 }
 
 /// True when the task reached `done`: worker succeeded, evidence passed and the review said OK.
