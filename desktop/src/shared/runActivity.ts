@@ -130,7 +130,8 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     return {
       key,
       tone: accepted ? 'info' : 'fail',
-      title: accepted ? 'Not merged yet, only on this machine' : 'Work not accepted, only on this machine',
+      title: payload.cut_off === true ? 'Cut off by a restart, only on this machine'
+        : accepted ? 'Not merged yet, only on this machine' : 'Work not accepted, only on this machine',
       detail: list(payload.folders).join(' · ') || undefined,
     };
   }

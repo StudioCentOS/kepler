@@ -391,7 +391,7 @@ pub(crate) fn worktree_base() -> Option<PathBuf> {
 }
 
 /// Where the worktrees live: outside the repository, one directory per run.
-fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
+pub(super) fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
     worktree_base()
         .map(|base| base.join(run_id.to_string()))
         .ok_or_else(|| {
@@ -786,6 +786,7 @@ async fn dispatch(
     let reviewer = resolve_reviewer(state, &members).await;
     let state = state.clone();
     tokio::spawn(async move {
+        let _held = super::cut_off::hold(&state, run_id).await;
         run_workers(
             state,
             run_id,
@@ -1176,7 +1177,7 @@ async fn say_kept(
     }
 }
 
-async fn alert_not_safe(
+pub(super) async fn alert_not_safe(
     state: &AppState,
     run_id: Uuid,
     organization: Uuid,
@@ -2000,7 +2001,7 @@ async fn run_is_stopped(state: &AppState, run_id: Uuid) -> bool {
         .is_some_and(|run| run.status == "stopped")
 }
 
-async fn finish_run(
+pub(super) async fn finish_run(
     state: &AppState,
     run_id: Uuid,
     failed: bool,

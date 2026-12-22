@@ -38,6 +38,12 @@ async fn main() {
         .await
         .expect("failed to initialize application state");
 
+    match kepler_control_plane::orchestrator::cut_off::close(&state).await {
+        Ok(count) if count > 0 => tracing::warn!(count, "ended the runs cut off by a restart"),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "failed to look for runs cut off by a restart"),
+    }
+
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {

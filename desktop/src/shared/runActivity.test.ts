@@ -143,5 +143,6 @@ describe('runActivityLine', () => {
       title: 'Work not accepted, only on this machine',
       detail: '/copies/task-a',
     });
+    expect(runActivityLine({ id: 15, kind: 'work_kept', payload: { accepted: false, cut_off: true, folders: [] } })?.title).toBe('Cut off by a restart, only on this machine');
   });
 });
