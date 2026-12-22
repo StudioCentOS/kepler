@@ -4741,45 +4741,43 @@
   white-space: nowrap;
 }
 
-.kp-step-badge--running {
+.kp-step-badge--accent {
   border-color: var(--cc-accent);
   background: var(--cc-accent-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--running svg {
+.kp-step-badge--accent svg {
   color: var(--cc-accent);
 }
 
-.kp-step-badge--waiting,
-.kp-step-badge--blocked {
+.kp-step-badge--warn {
   border-color: var(--cc-warn);
   background: var(--cc-warn-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--waiting svg,
-.kp-step-badge--blocked svg {
+.kp-step-badge--warn svg {
   color: var(--cc-warn);
 }
 
-.kp-step-badge--completed {
+.kp-step-badge--ok {
   border-color: var(--cc-ok);
   background: var(--cc-ok-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--completed svg {
+.kp-step-badge--ok svg {
   color: var(--cc-ok);
 }
 
-.kp-step-badge--failed {
+.kp-step-badge--danger {
   border-color: var(--cc-danger);
   background: var(--cc-danger-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--failed svg {
+.kp-step-badge--danger svg {
   color: var(--cc-danger);
 }
 
