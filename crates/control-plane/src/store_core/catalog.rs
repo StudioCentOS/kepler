@@ -292,6 +292,18 @@ pub const CURATED_MCP_CATALOG: &[CuratedMcpCatalogItem] = &[
         secret_env_var: Some("SENTRY_AUTH_TOKEN"),
         mcp_app_spec: None,
     },
+    CuratedMcpCatalogItem {
+        slug: "google-developer-knowledge",
+        name: "Google Developer Knowledge",
+        description: "Search the official documentation of Google Search, Cloud, Android, Chrome and Firebase. No key.",
+        transport: "http",
+        default_endpoint_url: Some("https://developerknowledge.googleapis.com/mcp"),
+        default_command: None,
+        category: "docs",
+        tools: &["search_documents", "answer_query", "get_documents"],
+        secret_env_var: None,
+        mcp_app_spec: None,
+    },
 ];
 
 pub const CURATED_PLUGIN_CATALOG: &[CuratedPluginCatalogItem] = &[
@@ -459,7 +471,7 @@ pub const CURATED_PLUGIN_CATALOG: &[CuratedPluginCatalogItem] = &[
         built_in: Some(true),
         setup_required: None,
         default_disabled: None,
-        companion_mcp_slug: None,
+        companion_mcp_slug: Some("google-developer-knowledge"),
         secret_env_var: None,
         setup_hint: None,
         docs_url: None,

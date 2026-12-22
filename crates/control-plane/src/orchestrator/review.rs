@@ -4,6 +4,7 @@
 //! engine refuses the review if it writes a single file, so "read-only" is checked, not promised.
 //! A verdict the parse does not recognise never passes: silence is a failure.
 
+use kepler_agent_adapters::{CLAUDE_CODE_RUNTIME, OPENCODE_RUNTIME};
 use kepler_swarm_engine::AgentLaunch;
 
 use super::orders::Order;
@@ -82,7 +83,7 @@ pub fn review_prompt(
     unproven: Option<&str>,
 ) -> String {
     let mut out = String::from(
-        "You are the reviewer. You may read files and run read-only commands. \
+        "You are the reviewer. You may read and search files, and nothing else. \
          Do not edit, create or delete a single file.\n\n",
     );
     out.push_str(&format!("WORKER GOAL: {}\n", order.goal));
@@ -146,6 +147,28 @@ pub fn reviewer_launch(
         Some(line) => super::dispatch::launch_for_model(line),
         None => Ok(worker.clone()),
     }
+}
+
+/// The same agent with nothing but its eyes. The diff and the files are what it judges; what it wrote or
+/// ran would reach the computer before anybody saw it. Codex and the others keep their own limits.
+pub fn read_only(mut launch: AgentLaunch) -> AgentLaunch {
+    crate::store_core::for_agents::unequip(&mut launch);
+    match launch.runtime.as_str() {
+        OPENCODE_RUNTIME => {
+            let rule = |action: &str, effect: &str| serde_json::json!({ "action": action, "resource": "*", "effect": effect });
+            let rules = serde_json::json!({ "permissions": [
+                rule("*", "deny"), rule("read", "allow"), rule("glob", "allow"), rule("grep", "allow"),
+            ] });
+            let variable = crate::store_core::for_agents::OPENCODE_CONFIG;
+            launch.env.insert(variable.to_string(), rules.to_string());
+        }
+        CLAUDE_CODE_RUNTIME => launch.base_args.extend([
+            "--disallowedTools".to_string(),
+            "Edit,Write,NotebookEdit,Bash,Task,WebFetch,WebSearch".to_string(),
+        ]),
+        _ => {}
+    }
+    launch
 }
 
 /// A stable name for the reviewer, recorded on the review row.
@@ -253,6 +276,34 @@ mod tests {
         };
         assert_eq!(reviewer_name(&launch), "claude_code/sonnet");
         assert_eq!(reviewer_launch(&launch, None).unwrap(), launch);
+    }
+
+    #[test]
+    fn the_reviewer_starts_without_hands() {
+        let worker = |line: &str| super::super::dispatch::launch_for_model(line).unwrap();
+        let judge = read_only(worker("opencode/a/one"));
+        let rules: serde_json::Value =
+            serde_json::from_str(&judge.env["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        // The last rule that matches wins: everything is closed first, then reading opens.
+        let effect = |action: &str| {
+            let mut rules = rules["permissions"].as_array().unwrap().iter();
+            let last = rules.rfind(|rule| rule["action"] == "*" || rule["action"] == action);
+            last.unwrap()["effect"].as_str().unwrap().to_string()
+        };
+        assert_eq!(
+            (effect("read"), effect("grep")),
+            ("allow".into(), "allow".into())
+        );
+        assert_eq!(
+            (effect("edit"), effect("shell")),
+            ("deny".into(), "deny".into())
+        );
+        let judge = read_only(worker("claude_code/sonnet"));
+        let closed = judge.base_args.last().unwrap();
+        assert!(
+            closed.contains("Edit,Write") && closed.contains("Bash"),
+            "{closed}"
+        );
     }
 
     #[test]

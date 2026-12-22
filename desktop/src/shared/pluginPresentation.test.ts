@@ -25,7 +25,7 @@ test('a plugin that needs a credential is not configured until the vault has it'
   assert.equal(pluginStageTone('needs-setup'), 'warn');
 });
 
-test('a companion MCP server counts as a requirement of its own', () => {
+test('a companion MCP server comes with the plugin, installed by itself or not', () => {
   const facts = {
     installed: true,
     setupRequired: true,
@@ -33,20 +33,20 @@ test('a companion MCP server counts as a requirement of its own', () => {
     secretEnvVar: 'STRIPE_SECRET_KEY',
     companionMcpSlug: 'stripe-mcp',
   };
-  assert.equal(pluginStage({ ...facts, hasSecret: true }, noMcp), 'needs-setup');
-  assert.equal(pluginStage({ ...facts, hasSecret: true }, withMcp('stripe-mcp')), 'configured');
+  assert.equal(pluginStage({ ...facts, hasSecret: true }, noMcp), 'configured');
+  assert.equal(pluginStage({ ...facts, hasSecret: false }, withMcp('stripe-mcp')), 'needs-setup');
 
   const requirements = pluginRequirements({ ...facts, hasSecret: false }, noMcp);
   assert.deepEqual(
     requirements.map((requirement) => [requirement.key, requirement.met]),
     [
       ['secret', false],
-      ['companion-mcp', false],
+      ['companion-mcp', true],
     ],
   );
 });
 
-test('diagnostics name the missing credential and the missing tool server', () => {
+test('diagnostics name the missing credential', () => {
   const facts = {
     installed: true,
     setupRequired: true,
@@ -57,7 +57,6 @@ test('diagnostics name the missing credential and the missing tool server', () =
   };
   assert.deepEqual(pluginDiagnostics(facts, noMcp), [
     'Credential FIGMA_TOKEN is not set, so the plugin cannot authenticate.',
-    'Companion MCP server figma-mcp is missing, so its tools are not reachable.',
   ]);
   assert.deepEqual(pluginDiagnostics({ ...facts, hasSecret: true }, withMcp('figma-mcp')), []);
 });
@@ -73,4 +72,13 @@ test('a disabled plugin keeps its requirements but is reported as disabled', () 
 test('a catalog item is available, not installed', () => {
   assert.equal(pluginStage({ installed: false, builtIn: true }, noMcp), 'available');
   assert.deepEqual(pluginDiagnostics({ installed: false }, noMcp), []);
+});
+
+test('a plugin with nothing behind it never reads as installed or ready', () => {
+  const facts = { builtIn: true, enabled: true, notConnected: 'Missing: a server.' };
+  for (const installed of [true, false]) {
+    const stage = pluginStage({ ...facts, installed }, noMcp);
+    assert.equal(stage, 'not-connected');
+    assert.equal(pluginStageTone(stage), 'muted');
+  }
 });

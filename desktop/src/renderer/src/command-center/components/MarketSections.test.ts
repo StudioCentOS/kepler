@@ -57,6 +57,14 @@ const render = (query = '', shown = cards): void => {
 };
 
 describe('Market sections', () => {
+  it('keeps what does nothing apart from what works', () => {
+    render('', [...cards, { key: 'idea', kind: 'installed_plugin' as const, notConnected: 'Missing: a server.' }] as typeof cards);
+    const inGroup = (title: string): string[] =>
+      [...host.querySelectorAll(`section[aria-label="${title}"] [data-card]`)].map((card) => card.getAttribute('data-card') ?? '');
+    expect(inGroup('Plugins')).toEqual(['p1']);
+    expect(inGroup('Not connected yet')).toEqual(['idea']);
+  });
+
   it('shows the first cards of a group, and all of them on demand', () => {
     const many = Array.from({ length: 6 }, (_, i) => ({ key: `p${i}`, kind: 'installed_plugin' as const }));
     render('', many);

@@ -23,6 +23,7 @@
 //! and audit actions mirror Node route by route.
 
 pub mod catalog;
+pub mod connected;
 pub mod for_agents;
 pub mod marketplace;
 pub mod probes;
@@ -1257,6 +1258,9 @@ pub struct PluginRecord {
     #[serde(rename = "hasSecret")]
     pub has_secret: bool,
     pub capabilities: Vec<String>,
+    /// Present when the plugin gives nothing to the agents: what is missing.
+    #[serde(rename = "notConnected", skip_serializing_if = "Option::is_none")]
+    pub not_connected: Option<String>,
     pub enabled: bool,
     pub source: String,
     #[serde(rename = "installedAt")]
@@ -1329,7 +1333,11 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
     } else {
         true
     };
+    let companion = connected::companion(&row.slug, row.companion_mcp_slug.as_deref());
+    let companion = companion.map(str::to_string);
+    let missing = connected::what_is_missing(&row.slug, companion.as_deref(), &row.source);
     PluginRecord {
+        not_connected: missing,
         configured,
         has_secret,
         id: row.id,
@@ -1342,7 +1350,7 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
         ecosystem: row.ecosystem,
         built_in: row.built_in,
         setup_required: row.setup_required,
-        companion_mcp_slug: row.companion_mcp_slug,
+        companion_mcp_slug: companion,
         secret_env_var: row.secret_env_var,
         setup_hint: row.setup_hint,
         docs_url: row.docs_url,
@@ -1473,7 +1481,8 @@ pub struct PluginResponse {
         (status = 200, description = "Plugin already installed", body = PluginInstallResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
-        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "Nothing is behind the plugin yet", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn create_plugin(
@@ -1592,6 +1601,16 @@ pub async fn create_plugin(
     }
 
     let raw_source = str_port(body.get("source"), 32);
+    // A card without anything behind it is not a feature. One that the owner writes by hand is theirs.
+    let missing = match (raw_source.as_str(), curated) {
+        ("open_vsx", _) => Some(connected::OPEN_VSX.to_string()),
+        (_, Some(item)) => connected::missing_in(item),
+        _ => None,
+    };
+    if let Some(reason) = missing {
+        let refusal = format!("{name} is not connected yet. {reason}");
+        return node_error(StatusCode::CONFLICT, &refusal);
+    }
     let source: &str = match raw_source.as_str() {
         "open_vsx" | "antigravity" | "anthropic" | "openai" | "google" | "mcp_market" => {
             match raw_source.as_str() {
@@ -2844,7 +2863,7 @@ mod tests {
 
     #[test]
     fn catalog_integrity_counts_and_companions() {
-        assert_eq!(CURATED_MCP_CATALOG.len(), 20);
+        assert_eq!(CURATED_MCP_CATALOG.len(), 21);
         assert_eq!(CURATED_PLUGIN_CATALOG.len(), 37);
         let mut mcp_slugs: Vec<&str> = CURATED_MCP_CATALOG.iter().map(|item| item.slug).collect();
         let total = mcp_slugs.len();

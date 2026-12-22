@@ -112,6 +112,8 @@ export function AgentsHubView({
   const [studioSkills, setStudioSkills] = useState<string[]>([]);
   const [studioMcps, setStudioMcps] = useState<string[]>([]);
   const [studioPlugins, setStudioPlugins] = useState<string[]>([]);
+  // An agent is given only what works.
+  const usefulPlugins = runtime.storePlugins.filter((plugin) => !plugin.notConnected);
   const [studioTools, setStudioTools] = useState<string[]>(['git', 'shell', 'tests', 'mcp']);
   const [studioToolInput, setStudioToolInput] = useState('');
   const [studioMaxRuns, setStudioMaxRuns] = useState(3);
@@ -822,14 +824,14 @@ export function AgentsHubView({
                 </div>
               )}
 
-              {runtime.storePlugins.length > 0 && (
+              {usefulPlugins.length > 0 && (
                 <div className="kp-field">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Puzzle size={11} style={{ color: 'var(--cc-accent)' }} />
                     Plugins ({studioPlugins.length})
                   </span>
                   <div className="kp-studio-pick-grid">
-                    {runtime.storePlugins.map((plg) => {
+                    {usefulPlugins.map((plg) => {
                       const active = studioPlugins.includes(plg.id);
                       return (
                         <button

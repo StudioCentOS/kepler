@@ -87,6 +87,8 @@ export interface CuratedPluginCatalogItem {
   secretEnvVar?: string;
   setupHint?: string;
   docsUrl?: string;
+  /** What is missing, when nothing is behind the plugin. The server says it. */
+  notConnected?: string;
   capabilities: string[];
 }
 
@@ -109,6 +111,8 @@ export interface InstalledPlugin {
   configured?: boolean;
   hasSecret?: boolean;
   capabilities: string[];
+  /** Present when the plugin gives nothing to the agents: what is missing. */
+  notConnected?: string;
   enabled: boolean;
   source: 'curated' | 'open_vsx' | 'custom' | 'antigravity' | 'anthropic' | 'openai' | 'google' | 'mcp_market';
   installedAt: string;
@@ -152,6 +156,8 @@ export interface LiveMarketplaceItem {
   markdownBody?: string;
   docsUrl?: string;
   mcpAppSpec?: 'SEP-1865';
+  /** Present when nothing is behind the card: what is missing. It cannot be installed. */
+  notConnected?: string;
 }
 
 export type JsonHookEvent =
@@ -484,6 +490,15 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     tools: ['list_issues', 'get_issue_events', 'get_release_health'],
     secretEnvVar: 'SENTRY_AUTH_TOKEN',
   },
+  {
+    slug: 'google-developer-knowledge',
+    name: 'Google Developer Knowledge',
+    description: 'Search the official documentation of Google Search, Cloud, Android, Chrome and Firebase. No key.',
+    transport: 'http',
+    defaultEndpointUrl: 'https://developerknowledge.googleapis.com/mcp',
+    category: 'docs',
+    tools: ['search_documents', 'answer_query', 'get_documents'],
+  },
 ];
 
 export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
@@ -606,6 +621,7 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     category: 'docs',
     ecosystem: 'google_cloud',
     builtIn: true,
+    companionMcpSlug: 'google-developer-knowledge',
     capabilities: ['official_docs_grounding', 'api_migration_check'],
   },
   {

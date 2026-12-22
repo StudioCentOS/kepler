@@ -89,6 +89,8 @@ interface UnifiedPluginCard {
   installedPlugin?: InstalledPlugin;
   marketplaceItem?: LiveMarketplaceItem;
   alreadyInstalled?: boolean;
+  /** What is missing: the card says it instead of its promise, and offers no install. */
+  notConnected?: string;
 }
 
 const INTEGRATION_DESCRIPTIONS: Record<string, string> = {
@@ -278,20 +280,22 @@ export function CustomizationsView({
             secretEnvVar: plugin.secretEnvVar,
             companionMcpSlug: plugin.companionMcpSlug,
             endpointUrl: plugin.endpointUrl,
+            notConnected: plugin.notConnected,
           },
           { installedMcpSlugs },
         );
         const tag: UnifiedPluginCard['tag'] =
           stage === 'needs-setup'
             ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'warn' }
-            : stage === 'disabled' || stage === 'native'
+            : stage === 'disabled' || stage === 'native' || stage === 'not-connected'
               ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'muted' }
               : { label: PLUGIN_STAGE_LABELS[stage], tone: 'ok' };
         list.push({
           key: `plg:${plugin.id}`,
           kind: 'installed_plugin',
           name: plugin.name,
-          description: plugin.description,
+          description: plugin.notConnected ?? plugin.description,
+          notConnected: plugin.notConnected,
           tag,
           iconKey: `${plugin.slug} ${plugin.category} ${plugin.ecosystem ?? ''}`,
           installedPlugin: plugin,
@@ -341,7 +345,8 @@ export function CustomizationsView({
         key: item.id,
         kind: 'marketplace_item',
         name: item.name,
-        description: item.description,
+        description: item.notConnected ?? item.description,
+        notConnected: item.notConnected,
         meta: sourceLabel,
         tag: isInstalled
           ? undefined
@@ -1035,7 +1040,20 @@ export function CustomizationsView({
         </div>
 
         <div className="kp-ag-cust-menu-wrap">
-          {card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
+          {card.notConnected && card.marketplaceItem && !card.alreadyInstalled ? (
+            <button
+              type="button"
+              className="kp-ag-cust-more"
+              aria-label={`Details for ${card.name}`}
+              title="What it is and what is missing"
+              onClick={() => {
+                setPluginError(null);
+                setDetailMarket(card.marketplaceItem!);
+              }}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          ) : card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1248,6 +1266,7 @@ export function CustomizationsView({
                 companionMcpSlug: detailMarket.companionMcpSlug,
                 secretEnvVar: detailMarket.secretEnvVar,
                 docsUrl: detailMarket.docsUrl,
+                notConnected: detailMarket.notConnected,
                 capabilities: detailMarket.capabilities ?? [],
               }
             : null

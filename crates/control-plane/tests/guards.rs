@@ -6919,6 +6919,46 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     );
     std::env::remove_var("FIGMA_ACCESS_TOKEN");
 
+    // A new workspace has the plugin and not its server: an agent given the plugin gets the server all
+    // the same. One that waits for its key brings nothing, and one switched off stays off.
+    let org: Uuid = sqlx::query_scalar(
+        "SELECT organization_id FROM memberships WHERE user_id = $1",
+    )
+    .bind(owner.user_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("the workspace of the owner");
+    let given = |plugins: &'static [&'static str]| {
+        let plugins: Vec<String> = plugins.iter().map(|id| id.to_string()).collect();
+        let pool = server.state.db.clone();
+        async move {
+            let servers = kepler_control_plane::store_core::for_agents::chosen(&pool, org, &[], &plugins);
+            let servers = servers.await.expect("servers of the plugins");
+            servers.into_iter().map(|server| server.name).collect::<Vec<_>>()
+        }
+    };
+    let both = &["plg-google-developer-knowledge", "plg-figma"];
+    assert_eq!(given(both).await, ["kepler-google-developer-knowledge"]);
+    let install = json!({ "curatedSlug": "google-developer-knowledge" });
+    let (status, made) = server.post("/api/v1/store/mcp", &owner, install).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let path = format!("/api/v1/store/mcp/{}", text(&made["server"]["id"]));
+    let off = json!({ "enabled": false });
+    let (status, off) = server.call(Method::PATCH, &path, Some(&owner.token), off).await;
+    assert_eq!(status, StatusCode::OK, "{off}");
+    assert_eq!(given(both).await, [""; 0]);
+
+    // Nothing is behind these two: the Market shows them, and installing them is refused.
+    let hollow = [
+        json!({ "curatedSlug": "openapi-rest-explorer" }),
+        json!({ "name": "Colours", "slug": "acme-colours", "source": "open_vsx" }),
+    ];
+    for body in hollow {
+        let (status, refused) = server.post("/api/v1/store/plugins", &owner, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert!(text(&refused["error"]).contains("not connected yet"), "{refused}");
+    }
+
     // Companion auto-install: playwright-trace-viewer is not seeded, and its
     // companion playwright-mcp is not installed either.
     let (status, plugin) = server
@@ -9005,7 +9045,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     let owner = server.register().await;
 
     // Offline search: an unknown source coerces to `all`, the curated
-    // catalog (37 plugins + 20 MCP servers + 10 skills) answers, and no
+    // catalog (37 plugins + 21 MCP servers + 10 skills) answers, and no
     // live registry is claimed reachable.
     let (status, body) = server
         .call(
@@ -9019,7 +9059,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&body["source"]), "all");
     assert_eq!(body["liveRegistryReachable"], false);
     let items = body["items"].as_array().expect("items array");
-    assert_eq!(items.len(), 67, "curated catalog size: {body}");
+    assert_eq!(items.len(), 68, "curated catalog size: {body}");
     let skill = items
         .iter()
         .find(|item| item["slug"] == "anthropic-mcp-builder")

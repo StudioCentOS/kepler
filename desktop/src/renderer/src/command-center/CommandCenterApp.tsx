@@ -53,6 +53,7 @@ import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
 import { useThemeRequests } from './appRequests';
 import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
+import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
 import { CloudView } from './views/CloudView';
@@ -167,10 +168,7 @@ export function CommandCenterApp(): ReactElement {
     agentsTab: 'team',
     settingsTab: 'appearance',
   };
-  const [historyState, setHistoryState] = useState<{ stack: NavHistoryEntry[]; index: number }>({
-    stack: [initialEntry],
-    index: 0,
-  });
+  const steps = useSteps<NavHistoryEntry>(initialEntry, (entry) => showEntry(entry));
 
   const navStateRef = useRef<NavHistoryEntry>(initialEntry);
   navStateRef.current = {
@@ -181,7 +179,7 @@ export function CommandCenterApp(): ReactElement {
     settingsTab,
   };
 
-  const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
+  const showEntry = useCallback((entry: NavHistoryEntry) => {
     if (entry.view !== 'workflows' && entry.view !== 'automations') {
       setWorkflowBrief(undefined);
     }
@@ -193,49 +191,14 @@ export function CommandCenterApp(): ReactElement {
     setAgentsTab(entry.agentsTab);
     setSettingsTab(entry.settingsTab);
     setNavigationRevision((revision) => revision + 1);
-
-    if (pushHistory) {
-      setHistoryState((prev) => {
-        const current = prev.stack[prev.index];
-        if (
-          current &&
-          current.view === entry.view &&
-          current.automationsTab === entry.automationsTab &&
-          current.customSubView === entry.customSubView &&
-          current.agentsTab === entry.agentsTab &&
-          current.settingsTab === entry.settingsTab
-        ) {
-          return prev;
-        }
-        const trimmed = prev.stack.slice(0, prev.index + 1);
-        const nextStack = [...trimmed, entry].slice(-40);
-        return { stack: nextStack, index: nextStack.length - 1 };
-      });
-    }
   }, []);
 
-  const canGoBack = historyState.index > 0;
-  const canGoForward = historyState.index < historyState.stack.length - 1;
+  const { step, canGoBack, canGoForward, goBack: handleGoBack, goForward: handleGoForward } = steps;
 
-  const handleGoBack = useCallback(() => {
-    setHistoryState((prev) => {
-      if (prev.index <= 0) return prev;
-      const nextIndex = prev.index - 1;
-      const target = prev.stack[nextIndex];
-      queueMicrotask(() => applyNavEntry(target, false));
-      return { ...prev, index: nextIndex };
-    });
-  }, [applyNavEntry]);
-
-  const handleGoForward = useCallback(() => {
-    setHistoryState((prev) => {
-      if (prev.index >= prev.stack.length - 1) return prev;
-      const nextIndex = prev.index + 1;
-      const target = prev.stack[nextIndex];
-      queueMicrotask(() => applyNavEntry(target, false));
-      return { ...prev, index: nextIndex };
-    });
-  }, [applyNavEntry]);
+  const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
+    if (pushHistory) step(navStateRef.current, entry);
+    showEntry(entry);
+  }, [step, showEntry]);
 
   const setActiveView = useCallback(
     (next: NavView) => {

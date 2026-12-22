@@ -1,9 +1,9 @@
 //! OpenCode CLI as a chat model: the conversation goes to `opencode run` on standard
 //! input, in JSON event mode, archived so the turn never shows in session lists.
 //!
-//! The process runs outside any project with no auto-approval, so it can read and
-//! answer but permission prompts stay closed; text read from a project can reach the
-//! model here, and it must not be able to act.
+//! The process runs outside any project and without a single tool: text read from a project
+//! can reach the model here, and it must not be able to act. Leaving out the auto-approval is
+//! not enough, because OpenCode writes files and runs commands without asking.
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -20,6 +20,13 @@ use crate::processes::ProcessTree;
 use kepler_terminal_engine::unit::in_unit;
 
 const TURN_LIMIT: Duration = Duration::from_secs(600);
+
+/// OpenCode's settings for a model that only answers, over the ones of the user. They reach a server of
+/// its own and not the shared one, which is why `--standalone` goes with them.
+const NO_TOOLS: (&str, &str) = (
+    "OPENCODE_CONFIG_CONTENT",
+    r#"{"permissions":[{"action":"*","resource":"*","effect":"deny"}]}"#,
+);
 
 /// The CLI to run: `KEPLER_OPENCODE_BIN`, else the first `opencode` on the path.
 pub fn binary() -> Option<PathBuf> {
@@ -83,7 +90,7 @@ fn model_spec(model: &str, effort: Option<&str>) -> String {
 }
 
 fn arguments(model: Option<&str>, effort: Option<&str>) -> Vec<String> {
-    let mut arguments: Vec<String> = ["run", "--format", "json", "--archived"]
+    let mut arguments: Vec<String> = ["run", "--standalone", "--format", "json", "--archived"]
         .iter()
         .map(ToString::to_string)
         .collect();
@@ -147,6 +154,7 @@ pub async fn open_stream(
         .args(args)
         // Outside any project, so no repository instruction file is picked up.
         .current_dir(std::env::temp_dir())
+        .env(NO_TOOLS.0, NO_TOOLS.1)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -221,6 +229,11 @@ mod tests {
         assert!(args.contains(&"--format".to_string()));
         assert!(args.contains(&"json".to_string()));
         assert!(args.contains(&"--archived".to_string()));
+        // Without it the turn runs in the shared server, which never sees that tools are off.
+        assert!(args.contains(&"--standalone".to_string()));
+        let rules: Value = serde_json::from_str(NO_TOOLS.1).unwrap();
+        let everything = serde_json::json!([{ "action": "*", "resource": "*", "effect": "deny" }]);
+        assert_eq!(rules["permissions"], everything);
         assert!(args
             .windows(2)
             .any(|w| w == ["-m", "opencode/gpt-5-codex#high"]));

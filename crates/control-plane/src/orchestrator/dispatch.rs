@@ -21,7 +21,9 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::orders::{changes_rust, Order};
-use super::review::{parse_verdict, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict};
+use super::review::{
+    parse_verdict, read_only, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict,
+};
 use crate::agents::AgentRegistration;
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -1507,6 +1509,7 @@ async fn run_review(
         },
     };
     let reviewer_process = other_than_writer(reviewer_process, worker, &result.models);
+    let reviewer_process = read_only(reviewer_process);
     let name = reviewer_name(&reviewer_process);
 
     let Some(branch) = result.branch.as_deref() else {

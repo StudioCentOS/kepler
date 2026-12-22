@@ -13,6 +13,7 @@ interface Card {
   key: string;
   kind: 'integration' | 'installed_plugin' | 'marketplace_item';
   marketplaceItem?: { kind: string };
+  notConnected?: string;
 }
 
 interface Props<C extends Card> {
@@ -80,7 +81,8 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
   // A search looks inside every group.
   const open = (id: string): boolean => Boolean(query) || Boolean(opened[id]);
   const toggle = (id: string) => (): void => setOpened((all) => ({ ...all, [id]: !all[id] }));
-  const matches = (text: string): boolean => !query || text.toLowerCase().includes(query);
+  const words = query.split(/\s+/).filter(Boolean);
+  const matches = (text: string): boolean => words.every((word) => text.toLowerCase().includes(word));
 
   const kindOf = (card: C): string => card.marketplaceItem?.kind ?? 'plugin';
   const ofKind = (kind: string): C[] => cards.filter((card) => kindOf(card) === kind);
@@ -160,7 +162,9 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
     void agents.create(draft.name, draft.instructions).then((ok) => ok && setDraft(null));
   }
 
-  const plugins = installed ? cards : ofKind('plugin');
+  // A card with nothing behind it stays in view, away from the ones that work.
+  const waiting = cards.filter((card) => card.notConnected);
+  const plugins = (installed ? cards : ofKind('plugin')).filter((card) => !card.notConnected);
   const marketSkills = ofKind('skill');
   const marketMcp = ofKind('mcp');
 
@@ -248,6 +252,13 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
           : grid('mcp', 'MCP Servers', marketMcp.map(renderCard))}
         {more('mcp', installed ? mcpRows.length : marketMcp.length)}
       </MarketSection>
+
+      {waiting.length > 0 && (
+        <MarketSection title="Not connected yet" count={waiting.length} open={open('waiting')} onToggle={toggle('waiting')}>
+          {grid('waiting', 'Not connected yet', waiting.map(renderCard))}
+          {more('waiting', waiting.length)}
+        </MarketSection>
+      )}
 
       <SideSheet open={Boolean(detail)} title={detail?.title ?? ''} onClose={() => setDetail(null)}>
         <pre className="kp-market-text">{detail?.text}</pre>

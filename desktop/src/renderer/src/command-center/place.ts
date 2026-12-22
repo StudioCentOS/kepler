@@ -28,7 +28,7 @@ export function hashOf(view: string, inboxOpen: boolean): string {
   return Object.entries(PLACES).find(([, name]) => name === place)?.[0] ?? '';
 }
 
-/** Kepler keeps its own back and forward, so the address follows the page without a step of its own. */
+/** A page makes its own step back (`steps.ts`), so the address follows it without a second one. */
 export function showAddress(hash: string): void {
   const { pathname, search } = window.location;
   if (window.location.hash !== hash) window.history.replaceState(window.history.state, '', pathname + search + hash);

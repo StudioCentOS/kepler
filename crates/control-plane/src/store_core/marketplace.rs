@@ -127,6 +127,9 @@ pub struct LiveMarketplaceItem {
     pub docs_url: Option<String>,
     #[serde(rename = "mcpAppSpec", skip_serializing_if = "Option::is_none")]
     pub mcp_app_spec: Option<String>,
+    /// Present when nothing is behind the card: what is missing. Such an item cannot be installed.
+    #[serde(rename = "notConnected", skip_serializing_if = "Option::is_none")]
+    pub not_connected: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -217,10 +220,11 @@ fn query_str(value: Option<String>, max_chars: usize) -> String {
         .unwrap_or_default()
 }
 
-const TRUSTED_RAW_SKILL_PREFIXES: [&str; 4] = [
+const TRUSTED_RAW_SKILL_PREFIXES: [&str; 5] = [
     "https://raw.githubusercontent.com/anthropics/skills/",
     "https://raw.githubusercontent.com/openai/skills/",
     "https://raw.githubusercontent.com/google-gemini/",
+    "https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/",
     "https://raw.githubusercontent.com/modelcontextprotocol/",
 ];
 
@@ -348,6 +352,7 @@ fn build_curated_marketplace_items() -> Vec<LiveMarketplaceItem> {
             markdown_body: None,
             docs_url: plugin.docs_url.map(str::to_string),
             mcp_app_spec: None,
+            not_connected: super::connected::missing_in(plugin),
         });
     }
     for mcp in CURATED_MCP_CATALOG {
@@ -387,6 +392,7 @@ fn build_curated_marketplace_items() -> Vec<LiveMarketplaceItem> {
             markdown_body: None,
             docs_url: None,
             mcp_app_spec: mcp.mcp_app_spec.map(str::to_string),
+            not_connected: None,
         });
     }
     for skill in CURATED_OFFICIAL_SKILLS_CATALOG {
@@ -421,6 +427,7 @@ fn item_from_curated_skill(skill: &CuratedOfficialSkillItem) -> LiveMarketplaceI
         markdown_body: Some(skill.markdown_body.to_string()),
         docs_url: skill.docs_url.map(str::to_string),
         mcp_app_spec: None,
+        not_connected: None,
     }
 }
 
@@ -540,6 +547,7 @@ fn map_mcp_registry_payload(payload: &Value) -> Vec<LiveMarketplaceItem> {
                 "https://registry.modelcontextprotocol.io",
             )),
             mcp_app_spec: None,
+            not_connected: None,
         });
     }
     items
@@ -597,20 +605,58 @@ fn map_open_vsx_payload(payload: &Value) -> Vec<LiveMarketplaceItem> {
                 ),
             )),
             mcp_app_spec: None,
+            not_connected: Some(super::connected::OPEN_VSX.to_string()),
         });
     }
     items
 }
 
-fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplaceItem> {
+/// A folder of a public repository where every directory is one skill.
+struct SkillShelf {
+    repo: &'static str,
+    folder: &'static str,
+    source: &'static str,
+    maker: &'static str,
+}
+
+const SKILL_SHELVES: &[SkillShelf] = &[
+    SkillShelf {
+        repo: "anthropics/skills",
+        folder: "skills",
+        source: "anthropic",
+        maker: "Anthropic",
+    },
+    // The ones OpenAI offers are one level down; the level above holds no skill at all.
+    SkillShelf {
+        repo: "openai/skills",
+        folder: "skills/.curated",
+        source: "openai",
+        maker: "OpenAI",
+    },
+    SkillShelf {
+        repo: "google-gemini/gemini-skills",
+        folder: "skills",
+        source: "google",
+        maker: "Google",
+    },
+    SkillShelf {
+        repo: "GoogleChrome/modern-web-guidance",
+        folder: "skills",
+        source: "google",
+        maker: "Google",
+    },
+];
+
+fn map_github_skills_payload(payload: &Value, from: &SkillShelf) -> Vec<LiveMarketplaceItem> {
     let Some(entries) = payload.as_array() else {
         return Vec::new();
     };
-    let (source, publisher) = if repo == "anthropics/skills" {
-        ("anthropic", "anthropic")
-    } else {
-        ("openai", "openai")
-    };
+    let SkillShelf {
+        repo,
+        folder,
+        source,
+        maker,
+    } = *from;
     let mut items = Vec::new();
     for entry in entries
         .iter()
@@ -619,7 +665,7 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
                 && payload_str(entry, "name")
                     .is_some_and(|name| !name.is_empty() && !name.starts_with('.'))
         })
-        .take(18)
+        .take(60)
     {
         let dir_name = payload_str(entry, "name").expect("filtered above");
         let slug = sanitize_slug(&format!("{source}-{dir_name}"));
@@ -639,18 +685,11 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
             id: format!("live-skill-{slug}"),
             kind: "skill".to_string(),
             slug,
-            name: format!(
-                "{pretty_name} ({})",
-                if source == "anthropic" {
-                    "Anthropic"
-                } else {
-                    "OpenAI"
-                }
-            ),
-            publisher: publisher.to_string(),
+            name: format!("{pretty_name} ({})", maker),
+            publisher: source.to_string(),
             version: "SKILL.md".to_string(),
             description: format!(
-                "Official SKILL.md module from github.com/{repo}/tree/main/skills/{dir_name}."
+                "Official SKILL.md module from github.com/{repo}/tree/main/{folder}/{dir_name}."
             ),
             source: "skills_market".to_string(),
             category: source.to_string(),
@@ -670,18 +709,19 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
                 dir_name.to_string(),
             ]),
             raw_skill_url: Some(format!(
-                "https://raw.githubusercontent.com/{repo}/main/skills/{}/SKILL.md",
+                "https://raw.githubusercontent.com/{repo}/main/{folder}/{}/SKILL.md",
                 encode_uri_component(dir_name)
             )),
             markdown_body: None,
             docs_url: Some(non_empty(
                 payload_str(entry, "html_url"),
                 &format!(
-                    "https://github.com/{repo}/tree/main/skills/{}",
+                    "https://github.com/{repo}/tree/main/{folder}/{}",
                     encode_uri_component(dir_name)
                 ),
             )),
             mcp_app_spec: None,
+            not_connected: None,
         });
     }
     items
@@ -839,11 +879,12 @@ async fn fetch_open_vsx_registry(
 
 async fn fetch_official_github_skills(
     client: Option<&Client>,
-    repo: &'static str,
+    from: &'static SkillShelf,
 ) -> Vec<LiveMarketplaceItem> {
-    let url = format!("https://api.github.com/repos/{repo}/contents/skills");
+    let SkillShelf { repo, folder, .. } = from;
+    let url = format!("https://api.github.com/repos/{repo}/contents/{folder}");
     match fetch_json(client, &url, GITHUB_TIMEOUT_MS).await {
-        Some(payload) => map_github_skills_payload(&payload, repo),
+        Some(payload) => map_github_skills_payload(&payload, from),
         None => Vec::new(),
     }
 }
@@ -881,17 +922,13 @@ async fn search_unified_official_marketplace(
                 fetch_open_vsx_registry(owned_client.as_ref(), &owned_query, 14).await
             }));
         }
-        if source == "skills_market" || source == "anthropic" {
-            let owned_client = client.cloned();
-            tasks.push(Box::pin(async move {
-                fetch_official_github_skills(owned_client.as_ref(), "anthropics/skills").await
-            }));
-        }
-        if source == "skills_market" || source == "openai" {
-            let owned_client = client.cloned();
-            tasks.push(Box::pin(async move {
-                fetch_official_github_skills(owned_client.as_ref(), "openai/skills").await
-            }));
+        for shelf in SKILL_SHELVES {
+            if source == "skills_market" || source == shelf.source {
+                let owned_client = client.cloned();
+                tasks.push(Box::pin(async move {
+                    fetch_official_github_skills(owned_client.as_ref(), shelf).await
+                }));
+            }
         }
         for bucket in futures::future::join_all(tasks).await {
             if !bucket.is_empty() {
@@ -926,7 +963,12 @@ async fn search_unified_official_marketplace(
                 haystack.push(' ');
                 haystack.push_str(extra);
             }
-            if !haystack.to_lowercase().contains(&q_lower) {
+            // Word by word: "code review" must find `code-review` and "reviews the code".
+            let haystack = haystack.to_lowercase();
+            if !q_lower
+                .split_whitespace()
+                .all(|word| haystack.contains(word))
+            {
                 continue;
             }
         }
@@ -1307,6 +1349,7 @@ pub async fn desktop_open_vsx(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store_core::catalog::WORKSPACE_GATE_PLUGIN_SLUGS;
     use serde_json::json;
 
     fn plain_item(
@@ -1340,7 +1383,33 @@ mod tests {
             markdown_body: None,
             docs_url: None,
             mcp_app_spec: None,
+            not_connected: None,
         }
+    }
+
+    #[test]
+    fn what_can_be_installed_has_something_behind_it() {
+        let mut items = build_curated_marketplace_items();
+        items.extend(map_open_vsx_payload(&json!({
+            "extensions": [{ "namespace": "acme", "name": "colours" }]
+        })));
+        let offered =
+            |item: &&LiveMarketplaceItem| item.kind == "plugin" && item.not_connected.is_none();
+        for item in items.iter().filter(offered) {
+            let server = item.companion_mcp_slug.as_deref().is_some_and(|slug| {
+                items
+                    .iter()
+                    .any(|other| other.kind == "mcp" && other.slug == slug)
+            });
+            let check = WORKSPACE_GATE_PLUGIN_SLUGS.contains(&item.slug.as_str());
+            assert!(server || check, "{} is offered and does nothing", item.slug);
+        }
+        let waiting = items.iter().filter(|item| item.not_connected.is_some());
+        assert_eq!(
+            waiting.count(),
+            18,
+            "seventeen of the catalogue and the extension"
+        );
     }
 
     #[test]
@@ -1573,7 +1642,7 @@ mod tests {
             { "name": "web_app-testing", "type": "dir" },
             { "type": "dir" }
         ]);
-        let items = map_github_skills_payload(&payload, "anthropics/skills");
+        let items = map_github_skills_payload(&payload, &SKILL_SHELVES[0]);
         assert_eq!(items.len(), 2);
         let first = &items[0];
         assert_eq!(first.id, "live-skill-anthropic-mcp-builder");
@@ -1607,20 +1676,20 @@ mod tests {
 
         let openai = map_github_skills_payload(
             &json!([{ "name": "my skill", "type": "dir" }]),
-            "openai/skills",
+            &SKILL_SHELVES[1],
         );
         assert_eq!(openai[0].name, "My skill (OpenAI)");
         assert_eq!(
             openai[0].raw_skill_url.as_deref(),
-            Some("https://raw.githubusercontent.com/openai/skills/main/skills/my%20skill/SKILL.md")
+            Some("https://raw.githubusercontent.com/openai/skills/main/skills/.curated/my%20skill/SKILL.md")
         );
-        assert!(map_github_skills_payload(&json!({}), "openai/skills").is_empty());
+        assert!(map_github_skills_payload(&json!({}), &SKILL_SHELVES[1]).is_empty());
     }
 
     #[test]
     fn curated_items_match_node_shape() {
         let items = build_curated_marketplace_items();
-        assert_eq!(items.len(), 37 + 20 + 10);
+        assert_eq!(items.len(), 37 + 21 + 10);
 
         let firebase_plugin = items
             .iter()
@@ -1679,8 +1748,15 @@ mod tests {
         let result = search_unified_official_marketplace(None, "all", "", false).await;
         assert_eq!(result.source, "all");
         assert!(!result.live_registry_reachable);
-        assert_eq!(result.items.len(), 67);
+        assert_eq!(result.items.len(), 68);
         assert!(result.items.iter().all(|item| !item.live_from_registry));
+
+        // The words count, not the phrase.
+        let words = search_unified_official_marketplace(None, "all", "builder MCP", false).await;
+        assert!(words
+            .items
+            .iter()
+            .any(|item| item.slug == "anthropic-mcp-builder"));
 
         let filtered =
             search_unified_official_marketplace(None, "anthropic", "mcp-builder", false).await;

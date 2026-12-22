@@ -43,7 +43,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       const [governor, store] = await Promise.all([api.getGovernorSummary(), api.getStorePlugins()]);
       if (!current) return;
       setSkills(governor.skills.filter((skill) => skill.trustStatus === 'approved').sort((a, b) => a.name.localeCompare(b.name)));
-      setPlugins(store.plugins.filter((plugin) => plugin.enabled).sort((a, b) => a.name.localeCompare(b.name)));
+      setPlugins(store.plugins.filter((plugin) => plugin.enabled && !plugin.notConnected).sort((a, b) => a.name.localeCompare(b.name)));
       setAgents(all);
       // A member made for this project shows as the agent it was made from, with its ticks.
       const copies = new Map(all.map((agent) => [agent.id, readCopy(agent)]));

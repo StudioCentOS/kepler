@@ -20015,6 +20015,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Nothing is behind the plugin yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -35977,6 +35987,13 @@
           "name": {
             "type": "string"
           },
+          "notConnected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when nothing is behind the card: what is missing. Such an item cannot be installed."
+          },
           "publisher": {
             "type": "string"
           },
@@ -38495,6 +38512,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "notConnected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when the plugin gives nothing to the agents: what is missing."
           },
           "publisher": {
             "type": "string"
