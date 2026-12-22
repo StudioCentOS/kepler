@@ -38970,6 +38970,13 @@
           "updatedAt"
         ],
         "properties": {
+          "buildHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine where checks that compile Rust run, as `ssh` names it. Nothing means this computer."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -43618,6 +43625,13 @@
       "UpdateProjectPayload": {
         "type": "object",
         "properties": {
+          "buildHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where checks that compile Rust run, as `ssh` names it; empty is this computer."
+          },
           "description": {
             "type": [
               "string",

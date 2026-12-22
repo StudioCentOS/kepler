@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use kepler_swarm_engine::{
     routing::{thompson_order, ModelRecord},
-    AgentLaunch, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan,
-    TaskOutcome, TaskReport, WorktreeManager,
+    AgentLaunch, BuildHost, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent,
+    SwarmPlan, TaskOutcome, TaskReport, WorktreeManager,
 };
 use rand::Rng;
 use serde::Serialize;
@@ -534,6 +534,20 @@ pub async fn dispatch_for_lead(
     dispatch(state, run_id, orders, true).await
 }
 
+/// The build machine of the project. A database that does not answer stops the work: it would compile here.
+async fn build_host(state: &AppState, project: Uuid) -> Result<Option<BuildHost>, ApiError> {
+    let destination: Option<Option<String>> =
+        sqlx::query_scalar("SELECT build_host FROM projects WHERE id = $1")
+            .bind(project)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(ApiError::internal)?;
+    Ok(destination.flatten().map(|destination| BuildHost {
+        destination,
+        folder: project.to_string(),
+    }))
+}
+
 async fn dispatch(
     state: &AppState,
     run_id: Uuid,
@@ -548,6 +562,7 @@ async fn dispatch(
         .ok_or_else(|| ApiError::validation("Run not found"))?;
     let organization = organization_id(state, run_id).await?;
     let root = repository_root(state, organization, run.project_id).await?;
+    let build_host = build_host(state, run.project_id).await?;
     // Before any task exists: work on a project with no place to save it does not start.
     let chosen = crate::work_branch::chosen(&state.db, run.project_id)
         .await
@@ -768,6 +783,7 @@ async fn dispatch(
             reviewer,
             review_model,
             save,
+            build_host,
         )
         .await;
     });
@@ -788,6 +804,7 @@ async fn run_workers(
     reviewer: Option<(Uuid, AgentLaunch)>,
     review_model: Option<String>,
     save: bool,
+    build_host: Option<BuildHost>,
 ) {
     let Some(worker) = plan.tasks.first().and_then(|task| task.launch.clone()) else {
         tracing::warn!(%run_id, "dispatch received a plan with no task");
@@ -823,6 +840,7 @@ async fn run_workers(
             worker,
             verify_command: None,
             verify_sandbox: std::env::var("KEPLER_VERIFY_SANDBOX").as_deref() != Ok("off"),
+            build_host,
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -1503,6 +1521,7 @@ async fn ask_reviewer(
             worker: reviewer.clone(),
             verify_command: None,
             verify_sandbox: true,
+            build_host: None,
             max_retries: 0,
             silence_secs: Some(120),
             task_timeout_secs: Some(600),

@@ -119,6 +119,18 @@ export function ProjectsReposView({
     }
   }
 
+  async function handleUpdateBuildHost(e: FormEvent<HTMLFormElement>, projectId: string): Promise<void> {
+    e.preventDefault();
+    const buildHost = String(new FormData(e.currentTarget).get('buildHost') ?? '').trim();
+    try {
+      await api.updateProject(projectId, { buildHost });
+      await onRefresh();
+      onToast(buildHost ? `Rust is compiled on ${buildHost}` : 'Rust is compiled on this computer');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to update project');
+    }
+  }
+
   async function handleUpdateWorkBranch(e: FormEvent<HTMLFormElement>, projectId: string): Promise<void> {
     e.preventDefault();
     const workBranch = String(new FormData(e.currentTarget).get('workBranch') ?? '').trim();
@@ -639,6 +651,33 @@ export function ProjectsReposView({
                   </div>
                   <p id="project-work-branch-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
                     Accepted work is saved and pushed here. It must be on the remote already: if it is not, no work starts.
+                  </p>
+                </form>
+
+                <form
+                  key={`build:${activeProject.id}:${activeProject.buildHost ?? ''}`}
+                  onSubmit={(e) => void handleUpdateBuildHost(e, activeProject.id)}
+                  style={{ margin: '0 0 14px' }}
+                >
+                  <label htmlFor="project-build-host" style={{ display: 'block', fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                    Where Rust is compiled
+                  </label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="project-build-host"
+                      name="buildHost"
+                      className="cc-input cc-mono"
+                      style={{ minWidth: 0 }}
+                      defaultValue={activeProject.buildHost ?? ''}
+                      placeholder="This computer"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-describedby="project-build-host-note"
+                    />
+                    <button type="submit" className="cc-btn cc-btn-sm">Save</button>
+                  </div>
+                  <p id="project-build-host-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
+                    Empty is this computer. For a server, write its ssh name. Kepler sends the files there and runs the check, which a model wrote: use an account made only for builds.
                   </p>
                 </form>
 

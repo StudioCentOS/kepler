@@ -172,6 +172,9 @@ pub struct UpdateProjectPayload {
     /// The branch where accepted work is saved and pushed; empty goes back to `dev`.
     #[serde(default, rename = "workBranch")]
     pub work_branch: Option<String>,
+    /// Where checks that compile Rust run, as `ssh` names it; empty is this computer.
+    #[serde(default, rename = "buildHost")]
+    pub build_host: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -268,6 +271,22 @@ pub async fn update_project(
             return ApiError::validation(reason).into_response();
         }
     }
+    let build_host = payload.build_host.map(|name| name.trim().to_string());
+    if let Some(name) = build_host.as_deref() {
+        // Checks are written by models and run there: a person says which machine that is.
+        if crate::api::auth::is_agent(&headers) {
+            return node_error(
+                StatusCode::FORBIDDEN,
+                "Only a person chooses where a project is compiled.",
+            );
+        }
+        if !name.is_empty() && !kepler_swarm_engine::is_destination(name) {
+            return ApiError::validation(
+                "Write the machine as ssh knows it: a name of its configuration, or user@host.",
+            )
+            .into_response();
+        }
+    }
     match state
         .update_project_record(
             project_id,
@@ -276,6 +295,7 @@ pub async fn update_project(
             status.as_deref(),
             environment.as_deref(),
             work_branch.as_deref(),
+            build_host.as_deref(),
         )
         .await
     {

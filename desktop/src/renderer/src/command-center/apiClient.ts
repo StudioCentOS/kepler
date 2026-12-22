@@ -644,7 +644,7 @@ export const api = {
     }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch'>>) =>
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>>) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addProjectMember: (projectId: string, userId: string) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(projectId)}/members`, {

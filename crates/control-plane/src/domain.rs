@@ -47,6 +47,9 @@ pub struct ProjectRecord {
     /// The branch where accepted work is saved and pushed. Nothing means `dev`, where there is one.
     #[serde(rename = "workBranch")]
     pub work_branch: Option<String>,
+    /// The machine where checks that compile Rust run, as `ssh` names it. Nothing means this computer.
+    #[serde(rename = "buildHost")]
+    pub build_host: Option<String>,
     #[serde(rename = "ownerId")]
     pub owner_id: Option<Uuid>,
     #[serde(rename = "memberIds")]

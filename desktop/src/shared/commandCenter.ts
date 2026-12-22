@@ -144,6 +144,8 @@ export interface Project {
   environment: 'production' | 'staging' | 'development';
   /** Where accepted work is saved and pushed. Nothing means `dev`, where there is one. */
   workBranch?: string | null;
+  /** The machine where checks that compile Rust run, as ssh names it; nothing means this computer. */
+  buildHost?: string | null;
   ownerId: string;
   memberIds: string[];
   repositoryIds?: string[];

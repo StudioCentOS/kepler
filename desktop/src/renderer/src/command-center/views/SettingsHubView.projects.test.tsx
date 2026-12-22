@@ -10,7 +10,7 @@ it('keeps what the page of a project held: its working branch and its repositori
     focusedProjectId: 'p2',
     projects: [
       { id: 'p1', key: 'A', name: 'Alpha', status: 'active', environment: 'development', memberIds: [], updatedAt: '2026-01-01' },
-      { id: 'p2', key: 'B', name: 'Beta', status: 'active', environment: 'development', memberIds: [], updatedAt: '2026-01-01', workBranch: 'harness' },
+      { id: 'p2', key: 'B', name: 'Beta', status: 'active', environment: 'development', memberIds: [], updatedAt: '2026-01-01', workBranch: 'harness', buildHost: 'builder' },
     ],
     repositories: [{ id: 'r', projectId: 'p2', fullName: 'local/beta', defaultBranch: 'main', syncStatus: 'synced', provider: 'local' }],
     tasks: [],
@@ -23,5 +23,6 @@ it('keeps what the page of a project held: its working branch and its repositori
   const page = renderToStaticMarkup(<SettingsHubView {...(props as unknown as Parameters<typeof SettingsHubView>[0])} />);
   expect(page).toContain('Beta');
   expect(page).toContain('value="harness"');
+  expect(page).toContain('value="builder"');
   expect(page).toContain('local/beta');
 });

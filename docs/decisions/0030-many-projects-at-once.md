@@ -68,6 +68,7 @@ it.
 | 14 | A check that does not look at the work refuses it, or marks it as not proven when the work has no test | `a_check_that_stays_green_on_broken_work_refuses_the_task`, `work_that_no_check_looks_at_is_accepted_as_not_proven`, `only_a_failed_test_is_a_proof` |
 | 15 | Work that was not accepted is shown with its folder and is still there | `says in which folder work that was not accepted is kept`, and by hand |
 | 16 | Work starts only if the working branch of the project is on the remote, and is pushed only there | `a_project_starts_only_when_its_branch_is_on_the_remote_and_in_the_folder`, `the_branch_chosen_for_the_project_wins_and_is_never_made`, and by hand |
+| 17 | A check that compiles Rust runs on the build machine of the project, where it has one; a project whose setting cannot be read does not start | `a_check_that_compiles_goes_to_the_build_machine_and_the_others_stay`, `a_check_runs_on_the_build_machine_with_the_files_of_the_task` |
 
 ## Consequences
 

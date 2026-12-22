@@ -281,7 +281,18 @@ async fn a_request_about_two_projects_reaches_both_leads() {
         let answer = call.bearer_auth(token).json(&body).send().await;
         assert_eq!(answer.expect("call").status(), status, "{branch}");
     }
+    // The build machine is a name for ssh, and never one of its options.
+    for (host, status) in [("-oProxyCommand=x", 422), ("builder", 200)] {
+        let call = server
+            .http
+            .patch(format!("{}/api/v1/projects/{alpha}", server.url));
+        let call = call.bearer_auth(token).json(&json!({ "buildHost": host }));
+        assert_eq!(call.send().await.expect("call").status(), status, "{host}");
+    }
     let projects = server.get("/api/v1/projects").await;
+    let hosts = projects["projects"].as_array().expect("projects").iter();
+    let hosts = hosts.filter(|project| project["buildHost"] == "builder");
+    assert_eq!(hosts.count(), 1);
     let of = |id: &str| {
         let mut all = projects["projects"].as_array().expect("projects").iter();
         all.find(|project| project["id"] == id).expect("project")["workBranch"].clone()

@@ -5,6 +5,7 @@
 //! [`validate_order`] refuses an order that leaves a decision to the worker or that breaks the
 //! shape, so a weak worker never receives an ambiguous mandate.
 
+use kepler_swarm_engine::compiles_rust;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -596,26 +597,6 @@ pub fn changes_rust(files: &[String]) -> bool {
     files.iter().any(|file| {
         let name = file.rsplit('/').next().unwrap_or(file);
         name.ends_with(".rs") || name == "Cargo.toml" || name == "Cargo.lock"
-    })
-}
-
-/// Whether `command` runs the Rust compiler. A check that compares or searches text stays green on
-/// code that does not build.
-pub fn compiles_rust(command: &str) -> bool {
-    command.split(['&', '|', ';', '\n', '(', ')']).any(|part| {
-        let mut words = part.split_whitespace().skip_while(|word| {
-            // `RUSTFLAGS=... cargo`, `nice cargo`: the program can come after these.
-            word.rsplit('/').next() != Some("cargo")
-        });
-        words.next().is_some()
-            && words
-                .find(|word| !word.starts_with(['+', '-']))
-                .is_some_and(|word| {
-                    matches!(
-                        word,
-                        "check" | "c" | "build" | "b" | "test" | "t" | "clippy" | "nextest"
-                    )
-                })
     })
 }
 

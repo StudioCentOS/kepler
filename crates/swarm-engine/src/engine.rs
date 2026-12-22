@@ -14,6 +14,7 @@ use tokio::sync::{broadcast, Semaphore};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::build_host::{self, compiles_rust, BuildHost};
 use crate::cost::{parse_usage, PriceTable, Usage};
 use crate::countercheck::{break_work, shows_a_failed_test};
 use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
@@ -52,6 +53,9 @@ pub struct SwarmConfig {
     /// verification fails rather than running unprotected.
     #[serde(default = "sandboxed")]
     pub verify_sandbox: bool,
+    /// Where a check that compiles Rust runs instead. `None` is this computer.
+    #[serde(skip)]
+    pub build_host: Option<BuildHost>,
     /// Extra attempts after a failed worker run or failed verification.
     pub max_retries: u32,
     /// A worker that writes nothing for this many seconds is terminated and the next model in its
@@ -216,6 +220,7 @@ impl SwarmConfig {
             worker,
             verify_command: None,
             verify_sandbox: true,
+            build_host: None,
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -1145,7 +1150,7 @@ impl SwarmEngine {
         if task.read_only || changed.is_empty() || !changed.iter().all(owned) {
             return Ok(false);
         }
-        let launch = self.verify_launch(&worktree.path);
+        let launch = self.verify_launch(&worktree.path, command, None);
         let check = self
             .run_agent(&launch, command, &worktree.path, None)
             .await?;
@@ -1200,7 +1205,7 @@ impl SwarmEngine {
         }
 
         if let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) {
-            let launch = self.verify_launch(&worktree.path);
+            let launch = self.verify_launch(&worktree.path, command, None);
             let started = std::time::Instant::now();
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
@@ -1232,7 +1237,7 @@ impl SwarmEngine {
             if !task.read_only && !self.is_cancelled() {
                 let limit = started.elapsed().as_secs() * 3 + 30;
                 report.unproven = match self
-                    .check_on_broken_work(worktree, before, launch, command, limit)
+                    .check_on_broken_work(worktree, before, command, limit)
                     .await?
                 {
                     CheckProof::Noticed => None,
@@ -1266,7 +1271,6 @@ impl SwarmEngine {
         &self,
         worktree: &Worktree,
         before: &str,
-        mut launch: AgentLaunch,
         command: &str,
         limit: u64,
     ) -> Result<CheckProof, SwarmError> {
@@ -1274,7 +1278,7 @@ impl SwarmEngine {
         let Some(broken) = break_work(&worktree.path, before, &changed).await? else {
             return Ok(CheckProof::NothingToBreak);
         };
-        launch.timeout_secs = Some(launch.timeout_secs.unwrap_or(limit).min(limit));
+        let launch = self.verify_launch(&worktree.path, command, Some(limit));
         let run = self.run_agent(&launch, command, &worktree.path, None).await;
         broken.restore().map_err(WorktreeError::from)?;
         let run = run?;
@@ -1302,6 +1306,15 @@ impl SwarmEngine {
                 task.owned_paths.join(", ")
             ));
         }
+        if task
+            .verify
+            .as_deref()
+            .is_some_and(|check| self.build_host(check).is_some())
+        {
+            prompt.push_str(
+                "\n\nDo not run cargo or rustc: this computer does not compile. Kepler compiles your work on another machine when you finish.",
+            );
+        }
         if let Some(feedback) = feedback {
             prompt.push_str(&format!(
                 "\n\nYour previous attempt was rejected:\n{feedback}\nFix the problem and try again."
@@ -1310,8 +1323,23 @@ impl SwarmEngine {
         prompt
     }
 
-    fn verify_launch(&self, worktree: &Path) -> AgentLaunch {
-        let (command, base_args) = if self.config.verify_sandbox {
+    fn build_host(&self, check: &str) -> Option<&BuildHost> {
+        self.config
+            .build_host
+            .as_ref()
+            .filter(|_| compiles_rust(check))
+    }
+
+    /// How `check` runs. It gets `limit` seconds at most, on top of the limit of the worker.
+    fn verify_launch(&self, worktree: &Path, check: &str, limit: Option<u64>) -> AgentLaunch {
+        let timeout_secs = match (self.config.worker.timeout_secs, limit) {
+            (Some(worker), Some(limit)) => Some(worker.min(limit)),
+            (worker, limit) => limit.or(worker),
+        };
+        let (command, base_args) = if let Some(host) = self.build_host(check) {
+            let args = host.arguments(timeout_secs.unwrap_or(3600));
+            ("sh".to_string(), args)
+        } else if self.config.verify_sandbox {
             let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
             let mut args = sandbox_args(worktree, &home, &host_tool_paths(&home));
             args.extend(["sh".to_string(), "-c".to_string()]);
@@ -1325,7 +1353,7 @@ impl SwarmEngine {
             base_args,
             model: None,
             fallbacks: Vec::new(),
-            timeout_secs: self.config.worker.timeout_secs,
+            timeout_secs,
             env: BTreeMap::new(),
         }
     }
@@ -1351,7 +1379,13 @@ impl SwarmEngine {
             sessions.push(snapshot.id);
         }
         let limit = Duration::from_secs(launch.timeout_secs.unwrap_or(3600) + 30);
-        let silence = self.config.silence_secs.map(Duration::from_secs);
+        // A compiler far away says nothing for long, and it has its own limit there.
+        let far = launch.base_args.iter().any(|arg| arg == build_host::NAME);
+        let silence = self
+            .config
+            .silence_secs
+            .filter(|_| !far)
+            .map(Duration::from_secs);
         Ok(wait_for(&self.manager, snapshot.id, limit, silence).await?)
     }
 
@@ -1999,6 +2033,31 @@ mod tests {
             "the reviewer's write must be discarded"
         );
         teardown(&repo, &root);
+    }
+
+    #[test]
+    fn a_check_that_compiles_goes_to_the_build_machine_and_the_others_stay() {
+        let tmp = std::env::temp_dir();
+        let mut config = config(None, 0);
+        config.verify_sandbox = true;
+        config.worker.timeout_secs = Some(900);
+        config.build_host = Some(BuildHost {
+            destination: "builder".into(),
+            folder: "p".into(),
+        });
+        let engine = SwarmEngine::new(
+            AgentRuntimeManager::new(),
+            WorktreeManager::new(&tmp, &tmp),
+            config,
+        );
+        let far = engine.verify_launch(&tmp, "cargo test --locked", Some(60));
+        assert_eq!(far.command, "sh");
+        assert_eq!(far.base_args[3..], ["builder", "p", "60"]);
+        assert_eq!(far.timeout_secs, Some(60));
+        assert_eq!(
+            engine.verify_launch(&tmp, "grep -q x a", None).command,
+            "bwrap"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
