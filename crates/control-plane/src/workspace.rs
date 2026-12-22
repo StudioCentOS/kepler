@@ -3656,8 +3656,7 @@ async fn merge_isolated_worktree(
 }
 
 /// Saves the accepted work of a run on the working branch of the project, with nobody asked: the one
-/// chosen for it, else `dev`, or the current branch of a project that has no `dev`. A folder on another
-/// branch, or with changes of its own, is left as it is. Returns the branch that has the work.
+/// chosen for it, else `dev`. A folder on another branch, or with changes of its own, is left as it is. Returns the branch that has the work.
 pub(crate) async fn save_on_working_branch(
     root: &Path,
     copy: &Path,
@@ -3668,13 +3667,7 @@ pub(crate) async fn save_on_working_branch(
         .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
     let current = current.trim();
     let working = chosen.unwrap_or(crate::work_branch::DEFAULT);
-    let mut expected = chosen.is_some();
-    for place in ["refs/heads", "refs/remotes/origin"] {
-        let reference = format!("{place}/{working}");
-        let look = ["rev-parse", "--verify", "--quiet", &reference];
-        expected = expected || git_output(root, &look, 3).await.is_ok();
-    }
-    if expected && current != working {
+    if current != working {
         return Err(format!(
             "The project's folder is on {current} and its working branch is {working}. Switch it to {working}, then merge the result."
         ));
@@ -4629,16 +4622,12 @@ mod tests {
             path
         };
 
-        // No `dev`: the branch the project is on is the one it works on.
+        // Nothing is written while the folder is on the release branch, with no `dev` and then with one.
         let first = copy("first");
-        assert_eq!(
-            save_on_working_branch(&repo, &first, None).await.as_deref(),
-            Ok("main")
-        );
-        assert!(repo.join("first").exists());
-
-        // With a `dev`, nothing is written while the folder is on the release branch.
-        git(&repo, &["branch", "dev"]);
+        let refused = save_on_working_branch(&repo, &first, None).await;
+        assert!(refused.unwrap_err().contains("is on main"));
+        assert!(!repo.join("first").exists());
+        git(&repo, &["branch", "dev", "first"]);
         let second = copy("second");
         let refused = save_on_working_branch(&repo, &second, None)
             .await

@@ -16028,7 +16028,7 @@ fn make_temp_git_repo() -> std::path::PathBuf {
         assert!(status.success(), "git {args:?} failed in {root:?}");
     };
     let init = std::process::Command::new("git")
-        .args(["init", "--initial-branch=main"])
+        .args(["init", "--initial-branch=dev"])
         .current_dir(&root)
         .status()
         .expect("git init");
@@ -16075,7 +16075,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     sqlx::query(
         "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
          default_branch, url, local_path, sync_status) \
-         VALUES ($1, $2, 'local', 'local', 'phase9repo', 'local/phase9repo', 'main', $3, $4, 'synced')",
+         VALUES ($1, $2, 'local', 'local', 'phase9repo', 'local/phase9repo', 'dev', $3, $4, 'synced')",
     )
     .bind(org)
     .bind(project_uuid)
@@ -16116,7 +16116,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     for ws in &workspaces {
         assert_eq!(text(&ws["mode"]), "agent_copy", "{value}");
         assert_eq!(text(&ws["status"]), "active", "{value}");
-        assert_eq!(text(&ws["branchName"]), "main", "{value}");
+        assert_eq!(text(&ws["branchName"]), "dev", "{value}");
         assert!(
             Path::new(&text(&ws["worktreePath"])).starts_with(&copies),
             "{value}"
@@ -16134,7 +16134,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
         .current_dir(&repo_root)
         .output()
         .expect("git branch");
-    assert_eq!(String::from_utf8_lossy(&branches.stdout).trim(), "main");
+    assert_eq!(String::from_utf8_lossy(&branches.stdout).trim(), "dev");
 
     // Both worktrees edit the same tracked file: a real multi-agent conflict.
     // (A wholly untracked directory would collapse to `src/` in porcelain

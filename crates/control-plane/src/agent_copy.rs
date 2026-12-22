@@ -162,8 +162,8 @@ async fn git(dir: &Path, args: &[&str], limit: Duration) -> Result<String, Strin
     }
 }
 
-/// The branch chosen for the project, which has to be on the remote. Without a choice, `dev` when the
-/// remote has it, else the remote's default branch.
+/// The branch chosen for the project, else `dev`. It has to be on the remote: the default branch of the
+/// remote is not taken in its place, because it can be the one of the releases.
 async fn working_branch(copy: &Path, chosen: Option<&str>) -> Result<String, String> {
     let heads = git(
         copy,
@@ -176,19 +176,7 @@ async fn working_branch(copy: &Path, chosen: Option<&str>) -> Result<String, Str
     if heads.lines().any(|line| line.trim() == reference) {
         return Ok(wanted.to_string());
     }
-    if chosen.is_some() {
-        return Err(missing(wanted));
-    }
-    let head = git(
-        copy,
-        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-        LOCAL_TIMEOUT,
-    )
-    .await
-    .ok();
-    head.and_then(|head| head.strip_prefix("origin/").map(str::to_string))
-        .filter(|branch| !branch.is_empty())
-        .ok_or_else(|| "The project has no dev branch and no default branch to work on.".into())
+    Err(missing(wanted))
 }
 
 /// Makes or refreshes the copy of `repository` for `agent` and returns it on the working branch.
@@ -424,13 +412,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_project_without_dev_works_on_its_default_branch() {
+    async fn a_project_without_dev_never_works_on_its_default_branch_by_itself() {
         let (base, project, copies) = fixture(false);
-        let copy = agent_copy_in(&copies, &project, "codex", None)
-            .await
-            .unwrap();
-        assert_eq!(copy.branch, "main");
-        assert!(copy.path.join("README.md").exists());
+        let refused = agent_copy_in(&copies, &project, "codex", None).await;
+        assert_eq!(refused.unwrap_err(), missing("dev"));
         let _ = std::fs::remove_dir_all(base);
     }
 

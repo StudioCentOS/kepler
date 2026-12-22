@@ -223,5 +223,21 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     assert!(refused.contains("no build machine"), "{refused}");
     std::env::remove_var("KEPLER_COMPILE_HERE");
 
+    // Only a release branch, and none chosen: Kepler does not work on it by itself.
+    git(&work, &["checkout", "-q", "-b", "main"]);
+    git(&work, &["push", "-q", "origin", "main"]);
+    git(&origin, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(&work, &["push", "-q", "origin", "--delete", "dev"]);
+    git(&work, &["branch", "-q", "-D", "dev"]);
+    let run = kepler.state.swarm.create_run(project, "goal".into(), None);
+    let run = run.await.expect("run");
+    let plain = validate_order(&order("notes.txt")).expect("order");
+    let refused = dispatch_for_lead(&kepler.state, run.id, vec![plain]).await;
+    let refused = format!("{:?}", refused.expect_err("nothing starts"));
+    assert!(
+        refused.contains("is dev, and its repository has no branch with that name"),
+        "{refused}"
+    );
+
     let _ = std::fs::remove_dir_all(&folder);
 }

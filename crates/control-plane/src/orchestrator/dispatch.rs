@@ -581,11 +581,10 @@ async fn dispatch(
     let chosen = crate::work_branch::chosen(&state.db, run.project_id)
         .await
         .map_err(ApiError::validation)?;
-    if let Some(branch) = chosen.as_deref() {
-        crate::work_branch::ready(Path::new(&root), branch)
-            .await
-            .map_err(ApiError::validation)?;
-    }
+    let branch = chosen.as_deref().unwrap_or(crate::work_branch::DEFAULT);
+    crate::work_branch::ready(Path::new(&root), branch)
+        .await
+        .map_err(ApiError::validation)?;
 
     // The roster of the version this run pinned at creation. A later version never reaches it.
     let members = match run.team_version_id {

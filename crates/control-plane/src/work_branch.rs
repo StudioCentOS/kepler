@@ -1,5 +1,6 @@
 //! The working branch of a project: where its agents start, and where accepted work is saved and
-//! pushed. It is a setting of the project. Without one Kepler uses `dev` where the project has it.
+//! pushed. It is a setting of the project. Without one it is `dev`, and never the branch that happens
+//! to be open or the default one of the remote: that can be the branch of the releases.
 //!
 //! Kepler never makes this branch on the remote. A project whose branch is missing does not start,
 //! so nobody finds out in the evening, when the work is already done.
@@ -56,8 +57,7 @@ pub async fn ready(root: &Path, branch: &str) -> Result<(), String> {
         .is_ok()
     {
         // Asked now: what this machine remembers of the remote can be a branch deleted long ago.
-        let reference = format!("refs/heads/{branch}");
-        let heads = git_output(root, &["ls-remote", "origin", &reference], NETWORK)
+        let heads = git_output(root, &["ls-remote", "--heads", "origin"], NETWORK)
             .await
             .map_err(|error| {
                 let clean = sanitize_output(&error);
@@ -70,7 +70,8 @@ pub async fn ready(root: &Path, branch: &str) -> Result<(), String> {
                     .collect();
                 format!("The working branch is {branch}, and the remote did not answer: {line}")
             })?;
-        if !has_branch(&heads, branch) {
+        // The first push of an empty remote makes the branch.
+        if !heads.trim().is_empty() && !has_branch(&heads, branch) {
             return Err(missing(branch));
         }
     }
@@ -99,7 +100,7 @@ pub fn has_branch(heads: &str, branch: &str) -> bool {
 
 pub fn missing(branch: &str) -> String {
     format!(
-        "The working branch of the project is {branch}, and the remote has no branch with that name. Kepler does not create it: choose another in the project's details."
+        "The working branch of the project is {branch}, and its repository has no branch with that name. Kepler does not create it: write the one to use in Settings, Projects."
     )
 }
 
@@ -147,6 +148,8 @@ mod tests {
 
         let url = tmp.join("remote.git").display().to_string();
         git(&repo, &["remote", "add", "origin", &url]);
+        ready(&repo, "harness").await.expect("an empty remote");
+        git(&repo, &["push", "-q", "origin", "harness:main"]);
         let refused = ready(&repo, "harness").await.unwrap_err();
         assert!(refused.contains("no branch with that name"), "{refused}");
         git(&repo, &["push", "-q", "origin", "harness"]);
