@@ -620,7 +620,7 @@ export const api = {
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
   /** What the chat menus may offer: models, agents and subscription use. */
   chatOptions: () => request<ChatOptions>('/orchestrator/options'),
-  boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
+  boardPresence: (projectId: string, peer: BoardPeer) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>

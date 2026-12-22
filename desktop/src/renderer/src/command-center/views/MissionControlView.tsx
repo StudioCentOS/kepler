@@ -48,6 +48,7 @@ import {
   type ArtifactComment,
 } from '../agentManagerHelpers';
 import { composerProjectId } from '../composerProject';
+import { useReopenedConversation, useTabState } from '../tabMemory';
 import { useConversationProject } from '../useConversationProject';
 import { followBottom, isPinned } from '../threadScroll';
 import { INITIAL_REALTIME_STATUS, realtimeDetail, type RealtimeStatus } from '../realtimeStatus';
@@ -465,11 +466,13 @@ export function MissionControlView({
   }, []);
 
   const [traceOpen, setTraceOpen] = useState(true);
-  const [centerMode, setCenterMode] = useState<CenterMode>(requestedView === 'mission_control' ? 'agent_thread' : requestedView);
+  const [onBoard, setOnBoard] = useTabState('board', false, (value): value is boolean => typeof value === 'boolean');
+  const [centerMode, setCenterMode] = useState<CenterMode>(requestedView !== 'mission_control' ? requestedView : onBoard ? 'board' : 'agent_thread');
+  useEffect(() => setOnBoard(centerMode === 'board'), [centerMode, setOnBoard]);
   const [workflowsOpened, setWorkflowsOpened] = useState(
     requestedView === 'workflows' || requestedView === 'automations',
   );
-  const boardRequestedRef = useRef(false);
+  const boardRequestedRef = useRef(centerMode === 'board');
   useEffect(() => {
     const board = boardRequestedRef.current && requestedView === 'mission_control';
     boardRequestedRef.current = false;
@@ -2393,6 +2396,7 @@ export function MissionControlView({
     setLayoutPrefs((prev) => ({ ...prev, focusedProjectId: projectId }));
   };
   useConversationProject(activeStreamSessionId, brainSessions, handleSelectProjectContext);
+  useReopenedConversation(currentUser.id, activeStreamSessionId, (id) => void loadPersistedThreadTurns(id));
 
   // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
   useEffect(() => {

@@ -108,7 +108,7 @@ function Canvas({ projectId, tasks }: { projectId: string; tasks: readonly Task[
   const pages = useMemo(() => pagesOf(elements), [elements]);
   // A page removed in another window sends this one back to the first.
   const page = pages.some((p) => p.id === openPage) ? openPage : FIRST_PAGE;
-  const { peers, pointer } = usePresence(projectId, page, tag, catchUp);
+  const { peers, pointer } = usePresence(projectId, page, me, catchUp);
   const { zoom } = useViewport();
   const here = useMemo(() => onPage(elements, page), [elements, page]);
   const [tool, setTool] = useState<Tool>('select');

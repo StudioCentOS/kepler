@@ -51,6 +51,7 @@ import type { CustomizationsSubView } from './views/CustomizationsView';
 import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
+import { useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
 import { CloudView } from './views/CloudView';
 import {
@@ -95,6 +96,8 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
   { id: 'settings', label: 'Settings', group: 'System', icon: Settings },
 ];
 
+const isNavView = (value: unknown): value is NavView => NAV_ITEMS.some((item) => item.id === value);
+
 function isStudioView(
   view: NavView,
 ): view is
@@ -132,7 +135,7 @@ export function CommandCenterApp(): ReactElement {
   const [user, setUser] = useState<UserPublic | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
 
-  const [activeView, updateActiveView] = useState<NavView>('mission_control');
+  const [activeView, updateActiveView] = useTabState<NavView>('view', 'mission_control', isNavView);
   const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
@@ -146,7 +149,7 @@ export function CommandCenterApp(): ReactElement {
   const [navigationRevision, setNavigationRevision] = useState(0);
 
   const initialEntry: NavHistoryEntry = {
-    view: 'mission_control',
+    view: activeView,
     automationsTab: 'routines',
     customSubView: 'main',
     agentsTab: 'team',

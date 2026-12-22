@@ -2,6 +2,7 @@ import { BorderBeam } from 'border-beam';
 import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
+import { useTabState } from '../tabMemory';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
 import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
@@ -72,6 +73,10 @@ function useNow(running: boolean): number {
   return now;
 }
 
+const BOARD_VIEWS = ['board', 'tree', 'live', 'whiteboard'] as const;
+type BoardView = (typeof BOARD_VIEWS)[number];
+const isBoardView = (value: unknown): value is BoardView => BOARD_VIEWS.some((view) => view === value);
+
 const EXPANDED_KEY = 'kepler.board.expanded';
 function readExpanded(): Set<string> {
   try {
@@ -102,7 +107,7 @@ const FILTERS: ReadonlyArray<{ id: TreeFilter['kind']; label: string }> = [
 ];
 
 export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onMoveTask, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
-  const [view, setView] = useState<'board' | 'tree' | 'live' | 'whiteboard'>('board');
+  const [view, setView] = useTabState<BoardView>('board-view', 'board', isBoardView);
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null);
   const closeFilter = useCallback(() => setFilterAnchor(null), []);
   const [laneBy, setLaneBy] = useState<LaneBy>('none');
@@ -509,8 +514,12 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             </button>
           </form>
           <div className="kp-tn-tools">
-            <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set(descendantsWithKids(forest.roots)))}>Expand all</button>
-            <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set())}>Collapse all</button>
+            {forest.roots.some((node) => node.children.length > 0) && (
+              <>
+                <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set(descendantsWithKids(forest.roots)))}>Expand all</button>
+                <button type="button" className="kp-hb-btn" onClick={() => setExpanded(new Set())}>Collapse all</button>
+              </>
+            )}
             <span>{forest.byId.size} task{forest.byId.size === 1 ? '' : 's'}{onMoveTask ? ' · drag a row onto another to nest it, or between rows to reorder' : ''}</span>
           </div>
           {forest.roots.length === 0 ? (
