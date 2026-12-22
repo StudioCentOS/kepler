@@ -84,7 +84,7 @@ export function ContextBar({ projects, activeProjectId, onSelectProject, onOpenT
         <button
           key={crumb.id}
           type="button"
-          className="kp-context-crumb"
+          className={`kp-context-crumb is-${crumb.id}`}
           aria-haspopup="menu"
           aria-expanded={open?.crumb === crumb.id}
           title={`${crumb.kind}: ${crumb.value}`}

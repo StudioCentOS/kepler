@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-// A `<div role="dialog" aria-modal="true">` only promises to be modal. Opened with a click, the
-// Settings dialog left focus on the button behind it and Tab walked into the page.
+// A `<div role="dialog" aria-modal="true">` only promises to be modal. Opened with a click, a
+// dialog left focus on the button behind it and Tab walked into the page.
 import { act, createElement, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SettingsDialog } from './components/SettingsDialog';
-import { initialFocusTarget, inertOutside } from './modalFocus';
+import { initialFocusTarget, inertOutside, useModalFocus } from './modalFocus';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +22,16 @@ afterEach(() => {
   container.remove();
 });
 
+function Dialog({ open, onClose }: { open: boolean; onClose: () => void }): ReactElement | null {
+  const ref = useModalFocus<HTMLDivElement>(open);
+  if (!open) return null;
+  return createElement(
+    'div',
+    { ref, role: 'dialog', 'aria-modal': true, 'aria-label': 'A dialog' },
+    createElement('button', { id: 'inside', onClick: onClose }, 'Close'),
+  );
+}
+
 function Page(): ReactElement {
   const [open, setOpen] = useState(false);
   return createElement(
@@ -30,17 +39,13 @@ function Page(): ReactElement {
     null,
     createElement('nav', { id: 'rail' }, createElement('button', { id: 'opener', onClick: () => setOpen(true) }, 'Settings')),
     createElement('main', { id: 'page' }, createElement('button', { id: 'behind' }, 'Behind')),
-    createElement(SettingsDialog, {
-      open,
-      onClose: () => setOpen(false),
-      children: createElement('button', { id: 'inside' }, 'Inside'),
-    }),
+    createElement(Dialog, { open, onClose: () => setOpen(false) }),
   );
 }
 
 const dialog = (): HTMLElement | null => document.querySelector('[role="dialog"]');
 
-describe('Settings dialog focus', () => {
+describe('the focus of a dialog', () => {
   it('moves focus into the dialog and makes the page behind inert', () => {
     act(() => root.render(createElement(Page)));
     const opener = document.getElementById('opener') as HTMLButtonElement;
@@ -54,14 +59,12 @@ describe('Settings dialog focus', () => {
     expect(dialog()?.hasAttribute('inert')).toBe(false);
   });
 
-  it('closes on Escape, lifts the inert, and returns focus to the button that opened it', () => {
+  it('lifts the inert when it closes, and returns focus to the button that opened it', () => {
     act(() => root.render(createElement(Page)));
     const opener = document.getElementById('opener') as HTMLButtonElement;
     act(() => opener.focus());
     act(() => opener.click());
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
+    act(() => (document.getElementById('inside') as HTMLButtonElement).click());
 
     expect(dialog()).toBeNull();
     expect(document.getElementById('rail')?.hasAttribute('inert')).toBe(false);

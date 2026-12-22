@@ -14,7 +14,7 @@
 .kp-files-row { display: flex; align-items: center; }
 .kp-files-row > button:first-child, .kp-files-note { display: flex; justify-content: flex-start; flex: 1; align-items: center; gap: 6px; min-width: 0; width: 100%; padding: 4px 6px; text-align: left; }
 .kp-files span, .kp-files strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kp-files small { margin-left: auto; color: var(--cc-text-3); }
+.kp-files small { margin-left: auto; font-size: 11px; color: var(--cc-text-3); }
 .kp-files-row b { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .kp-files li[aria-expanded='true'] > .kp-files-row .kp-files-arrow { transform: rotate(90deg); }
 .kp-files-new { flex: none; padding: 4px; opacity: 0; }
@@ -53,6 +53,10 @@
 .kp-graph { position: relative; flex: 1; min-height: 0; }
 .kp-graph.is-compact { flex: none; height: 200px; border: 1px solid var(--cc-border); border-radius: 10px; }
 .kp-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+@media (max-width: 767px) {
+  .kp-vault-main > header button, .kp-vault .kp-graph-zoom button { min-width: 36px; height: 36px; }
+  .kp-vault-filters button { min-height: 36px; }
+}
 .kp-graph-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--cc-border); border-radius: 10px; background: var(--cc-surface); }
 .kp-vault .kp-graph-zoom button { display: grid; place-items: center; width: 28px; height: 28px; }
 .kp-vault-hint { position: absolute; inset: 28% 0 auto; display: grid; justify-items: center; gap: var(--cc-space-2); padding: 0 var(--cc-space-4); text-align: center; }

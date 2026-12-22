@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { withInlineCode } from '../components/PlanDecisionCard';
 import { AlertTriangle, Bell, Check, CheckSquare, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type {
   Approval,
@@ -174,10 +175,10 @@ export function InboxHubView({
                       <div style={{ minWidth: 0 }}>
                         <div className="cc-row-title kp-needs-you-title">
                           <AttentionBadge state="needs_you" label={status} />
-                          <span>{entry.title}</span>
+                          <span>{withInlineCode(entry.title)}</span>
                         </div>
                         <div className="cc-row-meta">
-                          {entry.detail}
+                          {withInlineCode(entry.detail)}
                           {entry.at ? ` · ${formatRelativeTime(entry.at)}` : ''}
                         </div>
                       </div>

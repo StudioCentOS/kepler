@@ -1973,7 +1973,7 @@
 
 .ag-agent-code {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -1995,7 +1995,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   padding: 2px 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-family: var(--cc-font-mono);
   cursor: pointer;
@@ -2076,7 +2076,7 @@
   background: var(--cc-surface-2);
   border: 1px solid var(--cc-border-strong);
   color: var(--cc-text);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -3062,7 +3062,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 5px 9px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3157,7 +3157,7 @@
 }
 
 .ag-pulse-label {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-weight: 500;
 }
@@ -3242,7 +3242,7 @@
 
 .ag-dag-lane-tag {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--cc-text-3);
   padding: 5px 6px;
@@ -3466,7 +3466,7 @@
   border-radius: 7px;
   padding: 8px 10px;
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
   overflow-x: auto;
   display: flex;
@@ -3968,10 +3968,6 @@
 .ag-mission-evidence pre {
   overflow: auto;
   color: var(--cc-text-2);
-}
-
-.vdo-workspace-tools-view {
-  max-width: 62rem;
 }
 
 .vdo-workspace-tools-view > section:not(.kp-sf) {
@@ -5570,6 +5566,11 @@
   }
 }
 
+/* The rail has its own button: the bar shows one only where there is no rail. */
+@media (min-width: 820px) {
+  .kp-topbar [aria-label='Expand left sidebar'] { display: none; }
+}
+
 /* The left sidebar floats over the work only below 820px; keep in step with LEFT_OVERLAY_MAX. */
 @media (max-width: 819px) {
   .kp-left.is-rail {
@@ -6107,78 +6108,6 @@
 }
 
 /* Centered Antigravity Settings Dialog (886x720 desktop, full-screen mobile) */
-.kp-settings-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 115;
-  background: rgba(0, 0, 0, 0.58);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.kp-settings-dialog {
-  position: relative;
-  width: min(900px, 100%);
-  height: min(720px, calc(100vh - 40px));
-  background: var(--cc-bg);
-  border: 1px solid var(--cc-border-strong);
-  border-radius: 14px;
-  box-shadow: var(--kp-shadow-dialog);
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  overflow: hidden;
-}
-
-.kp-settings-nav {
-  background: var(--cc-surface);
-  border-right: 1px solid var(--cc-border);
-  padding: 16px 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow-y: auto;
-}
-
-.kp-settings-nav-title {
-  padding: 2px 10px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cc-text);
-}
-
-.kp-settings-nav-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.kp-settings-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--cc-bg);
-}
-
-.kp-settings-body-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 24px 12px;
-  background: var(--cc-bg);
-}
-
-.kp-settings-body-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 24px 28px;
-}
 
 /* Responsive tiers.
    The required viewports are 1440x900, 1280x800, 1024x768, 977x1030, 768x1024, 390x844 and
@@ -6214,45 +6143,14 @@
   .kp-ag-cust-header {
     flex-wrap: wrap;
   }
-
-  /* Settings takes the screen: the nav is a strip that scrolls sideways, the body is the only
-     element that scrolls down. */
-  .kp-settings-backdrop {
-    padding: 0;
-  }
-
-  .kp-settings-dialog {
-    width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: none;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .kp-settings-nav {
-    border-right: none;
-    border-bottom: 1px solid var(--cc-border);
-    flex-flow: row wrap;
-    gap: 4px;
-    padding: 8px 12px;
-  }
 }
 
 @media (max-width: 767px) {
-  .kp-ag-cust-page,
-  .kp-settings-shell {
+  .kp-ag-cust-page {
     padding-left: var(--cc-space-3);
     padding-right: var(--cc-space-3);
   }
 
-  /* The dialog already has its margin, and its tabs are a strip under the thumb: no title in front of them. */
-  .kp-settings-body .kp-settings-shell { padding-left: 0; padding-right: 0; }
-  .kp-settings-body-scroll { padding-inline: var(--cc-space-4); }
-  .kp-settings-nav-title { display: none; }
-  .kp-settings-nav-foot { margin: 0; padding-top: 0; }
-  .kp-settings-nav .kp-ag-nav-row { width: auto; flex: 0 1 auto; }
 
   .kp-view-header { flex-wrap: nowrap; }
   .kp-view-header > :first-child { flex: 1; min-width: 0; }
@@ -6319,7 +6217,9 @@
   .kp-topbar .kp-context-crumb { gap: 4px; padding: 0 5px; }
   .kp-topbar .kp-context-crumb > svg { display: none; }
   .kp-topbar .kp-context-crumb > .kp-cascade-dot { display: none; }
-  .kp-topbar .kp-context-value { max-width: 7ch; }
+  .kp-topbar { gap: 8px; }
+  .kp-topbar .kp-context-value { max-width: 11ch; }
+  .kp-topbar .kp-context-crumb.is-team { display: none; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
   .kp-topbar [aria-label='Toggle agent terminal'],
   .kp-topbar [aria-label='Toggle preview browser'] { display: none; }

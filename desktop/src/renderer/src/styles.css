@@ -162,7 +162,7 @@ svg{display:block;flex:none}
 [data-steps]:not([data-step]) .no0,[data-step="0"] .no0,[data-step="1"] .no1,[data-step="2"] .no2{display:none}
 .ni .ni-key{margin-left:auto;font:500 11.5px/1 var(--sans);letter-spacing:.02em;color:var(--text-3);font-variant-numeric:tabular-nums;animation:ni-key-in var(--dur-instant) linear}
 @keyframes ni-key-in{from{opacity:0}}
-.ni .n.unread{min-width:16px;height:16px;padding:0 4px;margin-right:-4px;border-radius:8px;display:grid;place-items:center;background:var(--acc-fill);color:var(--on-acc);font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1}
+.ni .n.unread{min-width:16px;height:16px;padding:0 4px;margin-right:-4px;border-radius:8px;display:grid;place-items:center;background:var(--acc-fill);color:var(--on-acc);font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1}
 .ni .over,.ni-row .over{color:var(--orange)}
 /* The Tasks row (Overdue.tsx): the row's button and its "N overdue" side by side, since "N overdue" is a button of its own; hovered and selected as one row */
 .ni-row{height:30px;display:flex;align-items:center;border-radius:7px;color:var(--text-2);font-size:13px;font-weight:500}
@@ -772,7 +772,7 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
 .ctxm .opt.danger{color:var(--red)}
 .ctxm .opt.danger .ci{color:var(--red)}
 .ctxm .keys{display:flex;gap:3px}
-.ctxm kbd{font-size:10.5px}
+.ctxm kbd{font-size:11px}
 .ctxm .ctx-check{display:grid;place-items:center;color:var(--acc-ink)}
 .ctxm .ctx-check svg{width:13px;height:13px}
 @keyframes ctx-in{from{opacity:0;transform:scale(.97)}}
@@ -812,7 +812,7 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
   .ni{justify-content:center;padding:0}
   .ni .n,.ni-row .n{display:none}
   .ni{position:relative}
-  .ni .n.unread{display:grid;position:absolute;top:1px;right:6px;min-width:16px;height:16px;padding:0 4px;margin:0;font-size:10px;font-weight:650;border-radius:8px}
+  .ni .n.unread{display:grid;position:absolute;top:1px;right:6px;min-width:16px;height:16px;padding:0 4px;margin:0;font-size:11px;font-weight:650;border-radius:8px}
   .side-me{justify-content:center;padding:0}
   .newbtn{font-size:0;gap:0}
   .dh{font-size:11.5px;gap:3px}
@@ -852,7 +852,7 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
 /* hover quick actions on rows */
 
 /* filter button, filter bar */
-.btn .badge{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--acc-fill);color:var(--on-acc);font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;display:grid;place-items:center}
+.btn .badge{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--acc-fill);color:var(--on-acc);font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;display:grid;place-items:center}
 .btn.ghost.on{color:var(--text)}
 .fbar{flex:none;display:flex;align-items:center;gap:6px;padding:8px 14px 8px 24px;border-bottom:1px solid var(--b1);flex-wrap:wrap}
 .fchip{height:26px;display:inline-flex;align-items:stretch;border:1px solid var(--b2);border-radius:7px;overflow:hidden;font-size:12px}
@@ -873,7 +873,7 @@ a.lchip[href]:hover{background:var(--sec-h);color:var(--text)}
 .bulk button:hover{background:var(--sec);color:var(--text)}
 .bulk button.danger:hover{color:var(--red)}
 .bulk button:disabled{opacity:.4;pointer-events:none}
-.bulk kbd{font-size:10.5px}
+.bulk kbd{font-size:11px}
 .bulk .bx{width:28px;padding:0;justify-content:center}
 .bulk .bx svg{width:11px;height:11px}
 .sepv{width:1px;height:18px;background:var(--b2);margin:0 4px}

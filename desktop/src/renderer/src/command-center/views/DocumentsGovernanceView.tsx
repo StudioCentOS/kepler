@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { formatRelativeTime } from '../agentManagerHelpers';
 import {
   CheckCircle2,
   Copy,
@@ -1297,7 +1298,7 @@ export function DocumentsGovernanceView({
           >
             <ul className="kp-sf-rows">
               {members.map((m) => (
-                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'never'}`}>
+                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? formatRelativeTime(m.lastLoginAt) : 'never'}`}>
                   <StatePill state={m.status === 'active' ? 'ok' : 'off'}>{m.status}</StatePill>
                   <select
                     className="cc-select kp-sf-pick"

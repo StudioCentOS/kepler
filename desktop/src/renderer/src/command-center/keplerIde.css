@@ -115,7 +115,7 @@
 }
 
 .kp-brand-sub {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--cc-text-3);
@@ -175,7 +175,7 @@
   align-items: center;
   gap: 4px;
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--kp-blue-bright);
   min-width: 0;
   overflow: hidden;
@@ -209,7 +209,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--cc-text-3);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -355,7 +355,7 @@
 }
 
 .kp-left-metric-label {
-  font-size: 9.5px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--cc-text-3);
@@ -532,7 +532,7 @@
 
 .kp-kbd-hint {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   padding: 1px 5px;
   border-radius: 4px;
@@ -1147,7 +1147,7 @@ button.kp-list-row:hover {
   background: var(--cc-term-bg);
   border: 1px solid var(--cc-term-border);
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
   color: var(--cc-term-fg);
   max-height: 74px;
@@ -1344,7 +1344,7 @@ button.kp-list-row:hover {
   border: 1px solid var(--cc-border);
   background: var(--cc-surface-2);
   color: var(--cc-accent);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1367,7 +1367,7 @@ button.kp-list-row:hover {
 }
 
 .kp-sub-label {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1767,7 +1767,7 @@ button.kp-list-row:hover {
   padding: 0 5px;
   border-radius: 5px;
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -1835,7 +1835,7 @@ button.kp-list-row:hover {
 .kp-ag-dispatch-agent {
   flex-shrink: 0;
   font-family: var(--cc-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -2021,7 +2021,7 @@ button.kp-list-row:hover {
 
 .kp-ag-conv-meta {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
@@ -2107,7 +2107,7 @@ button.kp-list-row:hover {
 
 .kp-ag-sec-pill {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   padding: 1px 6px;
   border-radius: 5px;
@@ -2212,7 +2212,7 @@ button.kp-list-row:hover {
 
 .kp-ag-tile-model {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   flex-shrink: 0;
 }
@@ -2396,7 +2396,7 @@ button.kp-list-row:hover {
   border: 1px solid color-mix(in srgb, var(--cc-accent) 36%, transparent);
   background: var(--cc-accent-subtle);
   color: var(--cc-accent);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -2504,7 +2504,7 @@ button.kp-list-row:hover {
   padding: 0 8px;
   border-radius: 5px;
   font-family: var(--cc-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
@@ -2675,7 +2675,7 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-thought-ms {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
 }
 
@@ -2883,7 +2883,7 @@ button.kp-list-row:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -3733,7 +3733,7 @@ button.kp-list-row:hover {
   text-align: right;
   opacity: 0.7;
   user-select: none;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .kp-ag-diff-comment-box {
@@ -4758,7 +4758,7 @@ button.kp-list-row:hover {
 
 .kp-telemetry-lbl {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--cc-text-3);
   margin-bottom: 1px;
 }
@@ -4781,7 +4781,7 @@ button.kp-list-row:hover {
 
 /* Onboarding CLI Install Hint */
 .kp-onboard-cli-cmd {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   word-break: break-all;
 }
@@ -5415,6 +5415,9 @@ button.kp-list-row:hover {
   padding: var(--cc-space-5) max(var(--cc-space-6), calc((100% - 1160px) / 2 + var(--cc-space-6))) var(--cc-space-4);
 }
 
+/* The notes use the whole width, so their title starts where they start. */
+.kp-brain-shell:has(.kp-vault) > .kp-ag-auto-top { padding-inline: var(--cc-space-5); }
+
 @media (max-width: 767px) {
   .kp-ag-auto-top {
     padding: var(--cc-space-4) var(--cc-space-3) var(--cc-space-3);
@@ -5445,14 +5448,6 @@ button.kp-list-row:hover {
   align-items: center;
   gap: 3px;
   margin-right: 6px;
-  flex-shrink: 0;
-}
-
-.kp-ag-topbar-brand {
-  width: 17px;
-  height: 17px;
-  margin: 0 6px 0 2px;
-  object-fit: contain;
   flex-shrink: 0;
 }
 
@@ -5795,7 +5790,7 @@ button.kp-list-row:hover {
   border-radius: 5px;
   background: color-mix(in srgb, var(--cc-surface-2) 90%, transparent);
   color: var(--cc-text-2);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -6637,7 +6632,7 @@ button.kp-list-row:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   padding: 1px 6px;
   border-radius: 5px;
@@ -6761,7 +6756,7 @@ button.kp-list-row:hover {
 
 .kp-ag-swarm-verdict {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
@@ -6831,7 +6826,7 @@ button.kp-list-row:hover {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   padding: 0 5px;
   border-radius: 4px;
@@ -6849,7 +6844,7 @@ button.kp-list-row:hover {
 
 .kp-ag-swarm-msg-time {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--cc-text-3);
 }
 

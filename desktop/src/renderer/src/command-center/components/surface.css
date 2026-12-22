@@ -1,5 +1,5 @@
 /* The parts every page is made of. One padding, one row height, one pill: a page does not bring its own. */
-.kp-sf { overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+.kp-sf { width: 100%; container-type: inline-size; overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
 .kp-sf-head { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 52px; padding: var(--cc-space-3) var(--cc-space-4); }
 .kp-gov-tabs { margin-bottom: var(--cc-space-4); overflow-x: auto; }
 .kp-sf-head > div:first-child { flex: 1; min-width: 0; }
@@ -20,6 +20,9 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
 .kp-sf-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: var(--cc-space-2) var(--cc-space-5); align-items: center; padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
 .kp-sf-field label { display: block; font-size: var(--cc-fs-sm); font-weight: 500; color: var(--cc-text); }
 .kp-sf-field p { margin: 3px 0 0; font-size: var(--cc-fs-xs); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+@container (max-width: 560px) {
+  .kp-sf-field { grid-template-columns: minmax(0, 1fr); }
+}
 .kp-sf-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-2); }
 .kp-sf-line > .cc-input { flex: 1 1 140px; min-width: 0; }
 .kp-sf-line > .cc-select { flex: 0 1 auto; width: auto; }
@@ -55,6 +58,5 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
   /* What fits stays on the same line; more than one control goes below. */
   .kp-sf-row-main { flex: 1 1 150px; }
   .kp-sf-row-main small { white-space: normal; overflow-wrap: anywhere; }
-  .kp-sf-field { grid-template-columns: minmax(0, 1fr); }
 }
 .kp-sf .kp-sf-pick { flex: none; width: auto; }

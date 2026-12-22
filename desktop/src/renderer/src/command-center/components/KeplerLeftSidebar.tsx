@@ -133,7 +133,6 @@ export interface KeplerLeftSidebarProps {
   onSpawnSquad?: () => void;
   onOpenAgentStudio: (mode: AgentStudioMode) => void;
   onOpenWorkspaceOnboarding?: () => void;
-  onOpenSettingsDialog?: (tab?: SettingsHubTab) => void;
   pinnedSessionIds?: Set<string>;
   onRenameConversation?: (sessionId: string, newTitle: string) => Promise<void>;
   onPinConversation?: (sessionId: string, pinned: boolean) => Promise<void>;
@@ -191,7 +190,6 @@ export function KeplerLeftSidebar({
   onArchiveProject,
   onDeleteProject,
   onOpenWorkspaceOnboarding,
-  onOpenSettingsDialog,
   pinnedSessionIds,
   onRenameConversation,
   onPinConversation,
@@ -292,11 +290,7 @@ export function KeplerLeftSidebar({
   }, [openMenuId]);
 
   function openSettings(tab?: SettingsHubTab): void {
-    if (onOpenSettingsDialog) {
-      onOpenSettingsDialog(tab);
-    } else {
-      onNavigateView('settings', tab);
-    }
+    onNavigateView('settings', tab);
   }
 
   function renderConversationRow(item: WorkspaceMissionItem, prefix = 'conv'): ReactElement {

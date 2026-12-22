@@ -13,7 +13,6 @@ import {
   Search,
   Terminal,
 } from 'lucide-react';
-import { KeplerMarkSmall } from '../KeplerBrand';
 
 export interface KeplerTopBarProps {
   /** Project, team and agent switcher. */
@@ -84,7 +83,6 @@ export function KeplerTopBar({
       <div className="kp-topbar-left">
         {!leftOpen && (
           <div className="kp-ag-topbar-nav">
-            <KeplerMarkSmall size={19} className="kp-ag-topbar-brand" />
             <button
               type="button"
               className="ag-icon-btn kp-topbar-btn"
