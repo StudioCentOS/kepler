@@ -102,6 +102,29 @@ jobs:
             diff -u contracts/openapi.json /tmp/openapi.json
       - cargo_cache_save
 
+  # The sandbox of the build machine needs user namespaces, which a container does not have: there its tests
+  # pass without running. The module uses only the standard library, so it is compiled alone.
+  sandbox:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(crates/swarm-engine/src/build_host\.rs|\.circleci/)'
+      - run:
+          name: Rust and bwrap
+          command: |
+            sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap cargo rustc >/dev/null
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run:
+          name: Code that is compiled reaches nothing of the build machine
+          environment:
+            KEPLER_TEST_BWRAP: '1'
+          command: |
+            /usr/bin/rustc --edition 2021 --test -o /tmp/build_host crates/swarm-engine/src/build_host.rs
+            PATH="/usr/bin:$PATH" /tmp/build_host
+
   web:
     executor: node
     steps:
@@ -311,6 +334,7 @@ workflows:
     jobs:
       - hygiene
       - rust
+      - sandbox
       - web
       - desktop
       - postgres

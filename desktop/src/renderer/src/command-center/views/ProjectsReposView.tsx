@@ -677,7 +677,7 @@ export function ProjectsReposView({
                     <button type="submit" className="cc-btn cc-btn-sm">Save</button>
                   </div>
                   <p id="project-build-host-note" className="cc-row-meta" style={{ margin: '6px 0 0' }}>
-                    Empty is this computer. For a server, write its ssh name. Kepler sends the files there and runs the check, which a model wrote: use an account made only for builds.
+                    Empty is this computer. For a server, write its ssh name. Kepler sends the files there and runs the check in a sandbox without the network. The server needs bwrap and an account made only for builds.
                   </p>
                 </form>
 

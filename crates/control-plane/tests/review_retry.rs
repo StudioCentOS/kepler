@@ -212,5 +212,16 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     assert_eq!(git(&origin, &["rev-parse", "dev"]), pushed);
     assert_eq!(git(&work, &["rev-parse", "dev"]), pushed);
 
+    // A computer that must not compile starts no order that compiles, until the project has a build machine.
+    std::env::set_var("KEPLER_COMPILE_HERE", "off");
+    let run = kepler.state.swarm.create_run(project, "goal".into(), None);
+    let run = run.await.expect("run");
+    let text = order("src/a.rs").replace("grep -rq done src/a.rs", "cargo check");
+    let compiled = validate_order(&text).expect("order");
+    let refused = dispatch_for_lead(&kepler.state, run.id, vec![compiled]).await;
+    let refused = format!("{:?}", refused.err().expect("nothing starts"));
+    assert!(refused.contains("no build machine"), "{refused}");
+    std::env::remove_var("KEPLER_COMPILE_HERE");
+
     let _ = std::fs::remove_dir_all(&folder);
 }

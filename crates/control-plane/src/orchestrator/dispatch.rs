@@ -534,6 +534,15 @@ pub async fn dispatch_for_lead(
     dispatch(state, run_id, orders, true).await
 }
 
+const NOWHERE_TO_COMPILE: &str =
+    "This computer does not compile Rust, and the project has no build machine. \
+    Write one in Settings, Projects, Where Rust is compiled, then start again.";
+
+/// Whether the check of the order runs the compiler.
+fn compiles(order: &Order) -> bool {
+    compiles_rust(order.verify.as_deref().unwrap_or_default())
+}
+
 /// The build machine of the project. A database that does not answer stops the work: it would compile here.
 async fn build_host(state: &AppState, project: Uuid) -> Result<Option<BuildHost>, ApiError> {
     let destination: Option<Option<String>> =
@@ -563,6 +572,10 @@ async fn dispatch(
     let organization = organization_id(state, run_id).await?;
     let root = repository_root(state, organization, run.project_id).await?;
     let build_host = build_host(state, run.project_id).await?;
+    let here = std::env::var("KEPLER_COMPILE_HERE").as_deref() != Ok("off");
+    if !here && build_host.is_none() && orders.iter().any(compiles) {
+        return Err(ApiError::validation(NOWHERE_TO_COMPILE));
+    }
     // Before any task exists: work on a project with no place to save it does not start.
     let chosen = crate::work_branch::chosen(&state.db, run.project_id)
         .await
@@ -913,8 +926,7 @@ async fn run_workers(
                 )
                 .await;
                 spent_usd = add_money(spent_usd, cost);
-                uncompiled |= changes_rust(&result.changed_files)
-                    && !compiles_rust(assignment.order.verify.as_deref().unwrap_or_default());
+                uncompiled |= changes_rust(&result.changed_files) && !compiles(&assignment.order);
                 if done && result.unproven.is_some() {
                     unproven += 1;
                 }

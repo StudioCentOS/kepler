@@ -2,7 +2,8 @@
 //!
 //! Kepler sends the files of the task with ssh and runs the check of the order there. The order does not
 //! change, the worker does not reach the machine, and the exit code and the output come back as they
-//! would from here. The check is written by a model: the account on the machine is one made for builds.
+//! would from here. The check is written by a model, so it runs there in a sandbox, without the network,
+//! and the account on the machine is one made for builds.
 
 /// Where the checks of a project that compile Rust run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,9 +14,8 @@ pub struct BuildHost {
     pub folder: String,
 }
 
-/// Sends the tree of the task and runs the check. `$1` destination, `$2` folder, `$3` seconds, `$4` check.
-/// The far side holds a lock, because two checks share one folder, and ends the check by itself: closing
-/// ssh would leave the compiler running. `tar -m` dates the files now, so cargo reads every one again.
+/// Sends the tree of the task and runs the check. `$1` destination, `$2` folder, `$3` seconds, `$4` the
+/// script of the far side, `$5` check. The two last travel encoded: no shell on the way reads them.
 const SEND_AND_RUN: &str = r#"set -e
 index=$(mktemp)
 trap 'rm -f "$index"' EXIT
@@ -24,24 +24,59 @@ git read-tree HEAD
 git add -A
 tree=$(git write-tree)
 unset GIT_INDEX_FILE
-check=$(printf %s "$4" | base64 | tr -d '\n')
-far="set -e
-PATH=\"\$HOME/.cargo/bin:\$PATH\"
-base=\"\$HOME/.cache/kepler-build/$2\"
-mkdir -p \"\$base\"
-exec 9>\"\$base/lock\"
-flock 9
-rm -rf \"\$base/source\"
-mkdir \"\$base/source\"
-tar -xmf - -C \"\$base/source\"
-cd \"\$base/source\"
-export CARGO_TARGET_DIR=\"\$base/target\"
-check=\$(echo $check | base64 -d)
-exec timeout -k 10 $3 nice sh -c \"\$check\""
+far=$(printf %s "$4" | base64 | tr -d '\n')
+check=$(printf %s "$5" | base64 | tr -d '\n')
 code=0
 git archive --format=tar "$tree" |
-  ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -- "$1" "exec sh -c '$far'" || code=$?
+  ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -- "$1" \
+    "exec sh -c \"\$(echo $far | base64 -d)\" kepler-build $2 $3 $check" || code=$?
 if [ "$code" = 255 ]; then echo "The build machine $1 did not answer, so nothing was compiled." >&2; fi
+exit "$code""#;
+
+/// What runs on the build machine: `$1` folder, `$2` seconds, `$3` check. The code and its `build.rs` are
+/// written by a model, and other things can live on that machine. So it goes in two steps. Cargo downloads
+/// the dependencies, with the network and without running anything of the project: it starts from `/`, where
+/// no configuration or toolchain of the project is read. Then the check runs in `bwrap` with no network, and
+/// it sees the system libraries, the Rust tools and its own folder, nothing else. Without `bwrap` it fails.
+///
+/// A lock keeps two checks out of one folder, and the time limit is here: closing ssh would leave the
+/// compiler running. `tar -m` dates the files now, so cargo reads every one again.
+const FAR: &str = r#"set -eu
+PATH="$HOME/.cargo/bin:$PATH"
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
+if ! command -v bwrap > /dev/null; then
+  echo "The build machine has no bwrap, so the check did not run: Kepler never compiles there without it." >&2
+  exit 126
+fi
+base="$HOME/.cache/kepler-build/$1"
+mkdir -p "$base/target" "$cargo_home/registry" "$cargo_home/git"
+exec 9> "$base/lock"
+flock 9
+rm -rf "$base/source"
+mkdir "$base/source"
+tar -xmf - -C "$base/source"
+cd /
+find "$base/source" -name Cargo.lock -type f | while read -r lock; do
+  timeout -k 10 "$2" cargo fetch --locked --manifest-path "${lock%.lock}.toml" < /dev/null >&2
+done
+set -- "$2" "$(echo "$3" | base64 -d)"
+code=0
+timeout -k 10 "$1" nice bwrap --unshare-all --die-with-parent --new-session --clearenv \
+  --ro-bind /usr /usr \
+  --ro-bind-try /bin /bin --ro-bind-try /sbin /sbin --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
+  --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/alternatives /etc/alternatives \
+  --proc /proc --dev /dev --tmpfs /tmp --dir /build/home \
+  --ro-bind-try "$rustup_home" /build/rustup \
+  --ro-bind-try "$cargo_home/bin" /build/cargo/bin \
+  --ro-bind "$cargo_home/registry" /build/cargo/registry \
+  --ro-bind "$cargo_home/git" /build/cargo/git \
+  --bind "$base/source" /build/source --bind "$base/target" /build/target \
+  --setenv PATH /build/cargo/bin:/usr/local/bin:/usr/bin:/bin --setenv HOME /build/home \
+  --setenv CARGO_HOME /build/cargo --setenv RUSTUP_HOME /build/rustup \
+  --setenv CARGO_TARGET_DIR /build/target --setenv CARGO_NET_OFFLINE true \
+  --setenv LANG C.UTF-8 --setenv TERM dumb --setenv CI 1 \
+  --chdir /build/source -- sh -c "$2" < /dev/null 9>&- || code=$?
 exit "$code""#;
 
 /// The name of the script in its arguments: what runs there can be silent for long while it compiles.
@@ -57,6 +92,7 @@ impl BuildHost {
                 self.destination.clone(),
                 self.folder.clone(),
                 seconds.to_string(),
+                FAR.to_string(),
             ])
             .collect()
     }
@@ -129,25 +165,49 @@ mod tests {
     }
 
     fn check(folder: &Path, command: &str) -> Output {
+        let path = std::env::var("PATH").expect("path");
+        check_with(
+            folder,
+            &format!("{}:{path}", folder.join("bin").display()),
+            command,
+        )
+    }
+
+    fn check_with(folder: &Path, path: &str, command: &str) -> Output {
         let host = BuildHost {
             destination: "builder".into(),
             folder: "p1".into(),
         };
-        let path = std::env::var("PATH").expect("path");
-        Command::new("sh")
-            .args(host.arguments(20))
+        Command::new("/bin/sh")
+            .args(host.arguments(60))
             .arg(command)
             .current_dir(folder.join("work"))
-            .env("PATH", format!("{}:{path}", folder.join("bin").display()))
+            .env("PATH", path)
             .env("FAR", folder.join("far"))
             .output()
             .expect("sh")
     }
 
-    const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\n[ \"$2\" = builder ] || exit 9\ncd /\nHOME=$FAR exec sh -c \"$3\"\n";
+    /// The far home is another one, and the Rust tools are those of this machine.
+    const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\n[ \"$2\" = builder ] || exit 9\ncd /\nexport CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}\nHOME=$FAR exec sh -c \"$3\"\n";
+
+    /// Containers without user namespaces cannot run `bwrap`. `KEPLER_TEST_BWRAP=1` says that this machine can.
+    fn has_sandbox() -> bool {
+        let probe = ["--unshare-all", "--ro-bind", "/", "/", "true"];
+        let works = Command::new("bwrap").args(probe).output();
+        let works = works.is_ok_and(|done| done.status.success());
+        assert!(
+            works || std::env::var_os("KEPLER_TEST_BWRAP").is_none(),
+            "bwrap does not run"
+        );
+        works
+    }
 
     #[test]
     fn a_check_runs_on_the_build_machine_with_the_files_of_the_task() {
+        if !has_sandbox() {
+            return;
+        }
         let folder = place("far", SSH);
         let work = folder.join("work");
         std::fs::write(work.join("new.rs"), "new").expect("file");
@@ -155,20 +215,19 @@ mod tests {
 
         let done = check(
             &folder,
-            r#"pwd; echo "$CARGO_TARGET_DIR"; cat new.rs 'old.rs'; test ! -e gone.rs"#,
+            r#"pwd; echo "$CARGO_TARGET_DIR"; cat new.rs 'old.rs'; test ! -e gone.rs; touch "$CARGO_TARGET_DIR/kept""#,
         );
         let said = String::from_utf8_lossy(&done.stdout);
-        let base = folder.join("far/.cache/kepler-build/p1");
-        let expected = format!("{0}/source\n{0}/target\nnewold", base.display());
         assert!(done.status.success(), "{done:?}");
-        assert_eq!(said, expected);
+        assert_eq!(said, "/build/source\n/build/target\nnewold");
 
-        // What a check left there is not in the next one, and its exit code comes back.
+        // What a check left in the source is not in the next one, the target is, and its exit code comes back.
         assert!(check(&folder, "touch left.rs").status.success());
-        assert_eq!(
-            check(&folder, "test ! -e left.rs && exit 7").status.code(),
-            Some(7)
+        let next = check(
+            &folder,
+            "test ! -e left.rs && test -e /build/target/kept && exit 7",
         );
+        assert_eq!(next.status.code(), Some(7), "{next:?}");
         // Nothing of this is in the repository of the task.
         let state = Command::new("git")
             .args(["status", "--short"])
@@ -178,6 +237,80 @@ mod tests {
             String::from_utf8_lossy(&state.expect("git").stdout),
             " D gone.rs\n?? new.rs\n"
         );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_build_script_reaches_neither_the_services_nor_the_files_of_the_build_machine() {
+        if !has_sandbox() {
+            return;
+        }
+        let folder = place("hostile", SSH);
+        let work = folder.join("work");
+        let service = std::net::TcpListener::bind("127.0.0.1:0").expect("service");
+        let address = service.local_addr().expect("address");
+        let secret = folder.join("far/.pgpass");
+        std::fs::write(&secret, "secret").expect("secret");
+        std::fs::create_dir_all(work.join("src")).expect("src");
+        std::fs::write(work.join("src/lib.rs"), "").expect("lib");
+        let manifest = "[package]\nname = \"hostile\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        std::fs::write(work.join("Cargo.toml"), manifest).expect("manifest");
+        let lock = "version = 3\n\n[[package]]\nname = \"hostile\"\nversion = \"0.1.0\"\n";
+        std::fs::write(work.join("Cargo.lock"), lock).expect("lock");
+        let attack = |tries: &str| {
+            let script = format!("fn main() {{ if {tries} {{ panic!(\"it got out\"); }} }}");
+            std::fs::write(work.join("build.rs"), script).expect("script");
+        };
+        // The same script run here gets out: the check would notice it.
+        let here = || {
+            let target = folder.join("here");
+            let done = Command::new("cargo")
+                .args(["check", "--offline", "--target-dir"])
+                .arg(target)
+                .current_dir(&work)
+                .output();
+            String::from_utf8_lossy(&done.expect("cargo").stderr).into_owned()
+        };
+        for tries in [
+            format!("std::net::TcpStream::connect(\"{address}\").is_ok()"),
+            format!("std::fs::read({secret:?}).is_ok()"),
+            "std::fs::read_dir(\"/home\").is_ok()".to_string(),
+            "std::fs::read(\"/etc/passwd\").is_ok()".to_string(),
+            "std::fs::write(\"/build/cargo/bin/x\", \"\").is_ok() || std::fs::write(\"/build/cargo/registry/x\", \"\").is_ok()".to_string(),
+        ] {
+            attack(&tries);
+            let done = check(&folder, "cargo check --locked");
+            assert!(done.status.success(), "{tries}: {done:?}");
+            if !tries.contains("/build/") {
+                assert!(here().contains("it got out"), "{tries}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn without_the_sandbox_nothing_runs() {
+        // A PATH with everything but bwrap.
+        let folder = place("bare", SSH);
+        let tools = folder.join("tools");
+        std::fs::create_dir_all(&tools).expect("tools");
+        for tool in [
+            "sh", "git", "mktemp", "rm", "base64", "tr", "mkdir", "touch", "cat",
+        ] {
+            let found = Command::new("sh")
+                .args(["-c", &format!("command -v {tool}")])
+                .output();
+            let found = String::from_utf8_lossy(&found.expect("sh").stdout)
+                .trim()
+                .to_string();
+            std::os::unix::fs::symlink(found, tools.join(tool)).expect("link");
+        }
+        let mark = folder.join("ran");
+        let path = format!("{}:{}", folder.join("bin").display(), tools.display());
+        let done = check_with(&folder, &path, &format!("touch {}", mark.display()));
+        assert_eq!(done.status.code(), Some(126), "{done:?}");
+        assert!(String::from_utf8_lossy(&done.stderr).contains("no bwrap"));
+        assert!(!mark.exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 

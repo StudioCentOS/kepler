@@ -69,6 +69,7 @@ it.
 | 15 | Work that was not accepted is shown with its folder and is still there | `says in which folder work that was not accepted is kept`, and by hand |
 | 16 | Work starts only if the working branch of the project is on the remote, and is pushed only there | `a_project_starts_only_when_its_branch_is_on_the_remote_and_in_the_folder`, `the_branch_chosen_for_the_project_wins_and_is_never_made`, and by hand |
 | 17 | A check that compiles Rust runs on the build machine of the project, where it has one; a project whose setting cannot be read does not start | `a_check_that_compiles_goes_to_the_build_machine_and_the_others_stay`, `a_check_runs_on_the_build_machine_with_the_files_of_the_task` |
+| 18 | The build machine is safe from the code it compiles: no network, no files but its own, and no check without the sandbox | `a_build_script_reaches_neither_the_services_nor_the_files_of_the_build_machine`, `without_the_sandbox_nothing_runs` |
 
 ## Consequences
 
