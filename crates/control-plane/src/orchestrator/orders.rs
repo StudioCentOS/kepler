@@ -463,6 +463,17 @@ pub fn refusal_reasons(answer: &str) -> Vec<String> {
     reasons
 }
 
+/// Whether the orders of `second` correct the plan written in `first`: each file they change was named
+/// there. A model asked for a correction can write an older order of the conversation again, and that
+/// work was not asked for.
+pub fn corrects(first: &str, second: &str) -> bool {
+    extract_orders(second)
+        .iter()
+        .filter_map(|text| parse_order(text).ok())
+        .flat_map(|order| order.files)
+        .all(|file| mentions_path(first, &file))
+}
+
 /// The message that sends a refused plan back to the model for one correction.
 pub fn refusal_prompt(reasons: &[String]) -> String {
     let mut text =
@@ -473,7 +484,8 @@ pub fn refusal_prompt(reasons: &[String]) -> String {
         text.push('\n');
     }
     text.push_str(
-        "\nReply with the corrected order blocks only, each in its own fenced block in the shape \
+        "\nCorrect these orders and no other: an earlier order of the conversation is not asked again. \
+         Reply with the corrected order blocks only, each in its own fenced block in the shape \
          you were given, then one short sentence in the owner's language saying what you changed. \
          Do not repeat any action and do not say that something is running.",
     );
@@ -746,6 +758,16 @@ CHECK:
         validate_order(report).expect("a report may name what it reads");
         let file = report.replace("kind: report", "kind: file\nfiles:\n- out.txt");
         assert!(rules(&validate_order(&file).expect_err("undeclared")).contains(&"undeclared_path"));
+    }
+
+    #[test]
+    fn a_correction_is_about_the_files_of_the_refused_plan() {
+        let order = |file: &str| {
+            format!("```\n---\nmodel: auto\nkind: file\nfiles:\n- calc.py\n- {file}\nverify: true\n---\nGOAL: done.\n1. In `{file}`, write it.\nCHECK:\n- `true` passes.\n```")
+        };
+        let refused = "GOAL: NOTES.md says what `calc.py` is for.\n1. Write NOTES.md.";
+        assert!(corrects(refused, &order("NOTES.md")));
+        assert!(!corrects(refused, &order("test_triple.py")));
     }
 
     #[test]

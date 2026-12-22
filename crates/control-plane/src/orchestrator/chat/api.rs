@@ -39,7 +39,7 @@ use super::{
 use crate::api::guards;
 use crate::error::ApiError;
 use crate::orchestrator::orders::{
-    extract_orders, refusal_prompt, refusal_reasons, validate_order, Order,
+    corrects, extract_orders, refusal_prompt, refusal_reasons, validate_order, Order,
 };
 use crate::state::AppState;
 
@@ -788,7 +788,9 @@ impl BackgroundTurn {
         if self.direct.is_none() {
             let reasons = refusal_reasons(&answer);
             if !reasons.is_empty() {
-                if let Some(second) = self.repair(&answer, &reasons, turn_id).await {
+                // A correction about other files is dropped, and the refusal is what the owner sees.
+                let second = self.repair(&answer, &reasons, turn_id).await;
+                if let Some(second) = second.filter(|second| corrects(&answer, second)) {
                     add(DIVIDER);
                     add(&second);
                     answer = second;
