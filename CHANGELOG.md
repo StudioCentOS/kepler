@@ -46,6 +46,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- A long path in a request of the Inbox goes to the next line on a phone. The end of it was cut, in a request to delete a folder.
 - An agent with the memory graph of the Market keeps one memory for each project, in Kepler's own data folder. It was one file for every project, inside the package, gone with its next version. An agent with Chrome DevTools opens no window on your screen and has a profile of its own, unless you gave the command an option.
 - A change to a Google Cloud machine that failed is in the audit log. Only the ones that went well were.
 - The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.

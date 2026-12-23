@@ -867,6 +867,7 @@
 .kp-needs-you-list .kp-needs-you-row { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
 .kp-needs-you-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kp-needs-you-title > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.kp-needs-you-row .cc-row-meta { overflow-wrap: anywhere; }
 .kp-needs-you-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .kp-needs-you-empty { margin: 0; padding: 14px 16px; color: var(--cc-text-2); font-size: 13px; }
 
