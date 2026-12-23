@@ -843,6 +843,25 @@ impl AuthStore {
         }))
     }
 
+    /// Whether the person behind this session signed in within the last `minutes`.
+    pub async fn signed_in_within(
+        &self,
+        headers: &axum::http::HeaderMap,
+        minutes: i32,
+    ) -> anyhow::Result<bool> {
+        let Some(token) = crate::api::auth::bearer_token(headers) else {
+            return Ok(false);
+        };
+        let fresh: Option<bool> = sqlx::query_scalar(
+            "SELECT created_at > now() - make_interval(mins => $2) FROM sessions WHERE token_hash = $1",
+        )
+        .bind(hash_token(&token))
+        .bind(minutes)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(fresh == Some(true))
+    }
+
     pub async fn authenticate(&self, token: &str) -> anyhow::Result<Option<AuthContext>> {
         if let Some((user, organization)) =
             crate::auth_delegated::verify(token, Utc::now().timestamp())

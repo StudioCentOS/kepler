@@ -1,0 +1,19 @@
+.kp-account-end {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.kp-account-end p {
+  margin: 0;
+}
+
+.kp-account-end-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kp-account-end-error {
+  color: var(--cc-danger);
+}

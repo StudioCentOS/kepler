@@ -13,7 +13,7 @@ Inbox holds what waits for a person.
 
 ### Before you update
 
-- Back up the database. Three migrations run when the server starts, 0081 to 0083, and all three only add.
+- Back up the database. Four migrations run when the server starts, 0081 to 0084, and all of them only add.
 - If you used the Cloud page, install the Cloud plugin from the Market: the page is off until then. Keys and history stay.
 - Kepler now starts three agents at a time over all the projects. Another number is `KEPLER_MAX_AGENTS`.
 - Accepted work is saved and pushed on the working branch of its project, `dev` until you write another. A project without that branch on its remote does not start, and says why.
@@ -49,6 +49,7 @@ Inbox holds what waits for a person.
 - "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
 - The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
 - "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.
+- A person can delete their account (`DELETE /api/v1/account`). A workspace nobody else is in goes with it; in the others the shared work stays, and the address, the id and the name leave every row. The only owner of a workspace with other people makes another owner first, and an agent can never ask for it ([decision 0036](docs/decisions/0036-deleting-an-account.md)).
 
 ### Changed
 

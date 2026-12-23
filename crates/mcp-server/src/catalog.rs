@@ -33,6 +33,10 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("delete_machine", COSTS),
     ("speak", "returns sound, which a transcript cannot hold"),
     ("decide_approval", DECIDES),
+    (
+        "delete_account",
+        "ends the account this server works with: a person does it, in Kepler",
+    ),
     ("set_browser", DECIDES),
     ("set_browser_cookies", DECIDES),
     ("forget_browser_cookies", DECIDES),

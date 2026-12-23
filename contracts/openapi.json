@@ -10,6 +10,76 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/account": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "delete_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent asked, or the person signed in too long ago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The only owner of a workspace with other people, or work still running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address is not the one of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "tags": [
@@ -33195,6 +33265,37 @@
           "sources": {},
           "topic": {
             "type": "string"
+          }
+        }
+      },
+      "DeleteAccountPayload": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The address of the account, written by the person."
+          }
+        }
+      },
+      "DeleteAccountResponse": {
+        "type": "object",
+        "required": [
+          "workspacesDeleted",
+          "workspacesKept"
+        ],
+        "properties": {
+          "workspacesDeleted": {
+            "type": "integer",
+            "description": "Workspaces deleted with the account, because nobody else was in them.",
+            "minimum": 0
+          },
+          "workspacesKept": {
+            "type": "integer",
+            "description": "Workspaces that go on, with the shared work and without the name.",
+            "minimum": 0
           }
         }
       },

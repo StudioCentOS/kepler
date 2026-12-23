@@ -602,6 +602,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+  exportAccount: () => request<Record<string, unknown>>('/account/export'),
+  deleteAccount: (email: string) =>
+    request<{ workspacesDeleted: number; workspacesKept: number }>('/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ email }),
+    }),
   /** Asks who the session cookie signs in, so a reloaded page carries on instead of asking for a password. */
   restoreSession: () => request<{ token: string; user: UserPublic }>('/auth/session', { method: 'POST' }),
   getMe: () => request<{ user: UserPublic; organization: Organization; teams: Team[] }>('/auth/me'),

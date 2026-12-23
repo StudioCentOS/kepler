@@ -216,6 +216,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(crate::governance::router())
         .merge(crate::project_cards::router())
         .merge(crate::project_goals::router())
+        .merge(crate::account_erase::router())
         .merge(crate::account_export::router())
         .merge(crate::project_messages::router())
         .merge(crate::production::router())

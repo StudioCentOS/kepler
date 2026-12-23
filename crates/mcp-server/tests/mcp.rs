@@ -193,6 +193,8 @@ fn free_requests_stay_inside_the_api() {
     assert!(request_segments("DELETE", "/api/v1/cloud/gcp/machines/one").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/gcp/price").is_ok());
     assert!(request_segments("POST", "/api/v1/approvals/one/decide").is_err());
+    assert!(request_segments("DELETE", "/api/v1/account").is_err());
+    assert!(request_segments("GET", "/api/v1/account/export").is_ok());
     assert!(request_segments("POST", "/api/v1/approvals").is_ok());
     assert!(request_segments("PUT", "/api/v1/plugins/browser").is_err());
     assert!(request_segments("PUT", "/api/v1/plugins/browser/cookies").is_err());

@@ -14,6 +14,7 @@ import type {
   Task,
   UserPublic,
 } from '../../../../shared/commandCenter';
+import { AccountEnd } from '../components/AccountEnd';
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
@@ -125,6 +126,8 @@ export function SettingsHubView({
           <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
 
           <WorkspaceToolsView desktop={desktop} section="updates" hideHeader />
+
+          {onLogout && <AccountEnd email={currentUser.email} onGone={onLogout} />}
         </div>
       )}
 

@@ -4,6 +4,7 @@
 //! state. Binaries live in `src/bin`: `kepler-api` serves the API and
 //! `export-openapi` writes the contract used by the web client.
 
+pub mod account_erase;
 pub mod account_export;
 pub mod agent_copy;
 pub mod agent_places;

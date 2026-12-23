@@ -163,6 +163,7 @@ use crate::{
         project_cards::create_card,
         project_cards::delete_card,
         project_cards::move_card,
+        crate::account_erase::delete_account,
         crate::account_export::export_account,
         project_goals::list_goals,
         project_goals::create_goal,

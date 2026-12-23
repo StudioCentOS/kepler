@@ -240,6 +240,9 @@ jobs:
       - run:
           name: Leads correct their orders, and a review goes on with another model
           command: cargo test -p kepler-control-plane --no-fail-fast --test chat_leads --test chat_corrections --test review_retry -- --nocapture
+      - run:
+          name: A deleted account leaves nothing behind
+          command: cargo test -p kepler-control-plane --test account_erase --test account_export -- --nocapture
       # A commit that names its test with a Red-first line is also tried with the sources of the commit before.
       - run:
           name: The test of this commit is red without its change
