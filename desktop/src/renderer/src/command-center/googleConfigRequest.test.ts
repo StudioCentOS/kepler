@@ -30,7 +30,7 @@ function mount(status: Partial<AuthStatus>): void {
   act(() => {
     root.render(
       createElement(AuthScreen, {
-        authStatus: { claimed: true, organizationName: 'Acme', erosConfigured: false, ...status },
+        authStatus: { claimed: true, erosConfigured: false, ...status },
         inviteToken: '',
         onAuthenticated: () => undefined,
       }),

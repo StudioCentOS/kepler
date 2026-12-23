@@ -382,7 +382,7 @@ pub struct VerticalResponse {
     post,
     path = "/api/v1/verticals",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `mission`, `code`, `capabilities`, `operationalLimits`, `operatingInstructions`, `status`, `canBlockHighRisk`, `authorizedTools`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`."),
     responses(
         (status = 201, description = "Vertical created", body = VerticalResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -553,7 +553,7 @@ pub async fn create_vertical(
     path = "/api/v1/verticals/{vertical_id}",
     tag = "brain",
     params(("vertical_id" = String, Path, description = "Vertical identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `mission`, `status`, `operatingInstructions`, `authorizedTools`, `assignedSkillSlugs`, `assignedMcpServerIds`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`, `operationalLimits`."),
     responses(
         (status = 200, description = "Vertical updated", body = VerticalResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

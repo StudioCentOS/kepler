@@ -148,7 +148,7 @@ pub fn router() -> Router<AppState> {
     post,
     path = "/api/v1/runs",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `summary`, `agentId`, `projectId`, `repositoryId`, `taskId`."),
     responses(
         (status = 200, description = "Run created (swarm shape: bare Run)", body = Run),
         (status = 201, description = "Run created (Command Center shape: { run })", body = serde_json::Value),
@@ -1256,6 +1256,9 @@ fn event_message(event: &SwarmEvent) -> String {
                 .and_then(Value::as_str)
                 .unwrap_or("finished");
             let mut line = format!("Run finished: {status}");
+            if run_is_unproven(event) {
+                line.push_str(" (not proven)");
+            }
             if let Some(conflicts) = event
                 .payload
                 .get("conflicts")
@@ -1318,7 +1321,10 @@ fn event_message(event: &SwarmEvent) -> String {
                 .get("passed")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            format!("Evidence {}", if passed { "passed" } else { "failed" })
+            match event.payload.get("unproven").and_then(Value::as_str) {
+                Some(reason) if passed => format!("Evidence not proven: {reason}"),
+                _ => format!("Evidence {}", if passed { "passed" } else { "failed" }),
+            }
         }
         "swarm_event" => {
             serde_json::to_string(&event.payload).unwrap_or_else(|_| "Swarm event".to_string())
@@ -1344,6 +1350,16 @@ fn node_run_event(event: &SwarmEvent) -> Value {
         item.insert("step".to_string(), json!(event.kind));
     }
     Value::Object(item)
+}
+
+/// A run that finished with work its checks do not look at.
+fn run_is_unproven(event: &SwarmEvent) -> bool {
+    event.kind == "run_finished"
+        && event
+            .payload
+            .get("unproven")
+            .and_then(Value::as_u64)
+            .is_some_and(|count| count > 0)
 }
 
 fn node_run_cost(events: &[SwarmEvent]) -> f64 {
@@ -1394,6 +1410,9 @@ fn node_run(run: &Run, events: &[SwarmEvent], fallback_agent_id: &str) -> Value 
         .unwrap_or("herdr");
     out.insert("provider".to_string(), json!(provider));
     out.insert("status".to_string(), json!(status));
+    if events.iter().any(run_is_unproven) {
+        out.insert("unproven".to_string(), json!(true));
+    }
     out.insert("summary".to_string(), json!(run.goal));
     out.insert("startedAt".to_string(), json!(run.created_at));
     out.insert("costUsd".to_string(), json!(node_run_cost(events)));

@@ -62,11 +62,12 @@ fn content_type(path: &Path) -> HeaderValue {
 ///
 /// Vite names everything under `/assets/` after a hash of its content, so a new build is a new URL
 /// and the old URL can be kept for a year. The shell (`index.html`, which names those files) must
-/// be asked for again every time. Without this the 3.6 MB of the interface were sent again on every
+/// be asked for again every time, and never kept: a tab that the browser restores is drawn from what it
+/// kept, with the interface of before the update. Without this the 3.6 MB of the interface were sent again on every
 /// visit.
 fn cache_control(url_path: &str, is_shell: bool) -> &'static str {
     if is_shell {
-        "no-cache"
+        "no-store"
     } else if url_path.starts_with("/assets/") {
         "public, max-age=31536000, immutable"
     } else {
@@ -152,9 +153,9 @@ mod tests {
             cache_control("/assets/main-DjmMgGKr.js", false),
             "public, max-age=31536000, immutable"
         );
-        assert_eq!(cache_control("/", true), "no-cache");
-        assert_eq!(cache_control("/projects/abc", true), "no-cache");
-        assert_eq!(cache_control("/index.html", true), "no-cache");
+        assert_eq!(cache_control("/", true), "no-store");
+        assert_eq!(cache_control("/projects/abc", true), "no-store");
+        assert_eq!(cache_control("/index.html", true), "no-store");
         assert_eq!(cache_control("/favicon.ico", false), "public, max-age=3600");
     }
 

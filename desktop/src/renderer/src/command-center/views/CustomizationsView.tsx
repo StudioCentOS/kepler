@@ -1,3 +1,5 @@
+import { installFromMarket } from '../marketInstall';
+import { takeMarketSearch } from '../appRequests';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowLeft,
@@ -45,6 +47,7 @@ import type { AutCirThemeId } from '../themes';
 import { RepoStudyKnowledgeHub } from '../components/RepoStudyKnowledgeHub';
 import { SkillsMarketplaceView } from '../components/SkillsMarketplaceView';
 import { SideSheet } from '../components/UiStates';
+import { searchMarket } from '../marketSearch';
 import { MarketSections } from '../components/MarketSections';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 
@@ -88,6 +91,8 @@ interface UnifiedPluginCard {
   installedPlugin?: InstalledPlugin;
   marketplaceItem?: LiveMarketplaceItem;
   alreadyInstalled?: boolean;
+  /** What is missing: the card says it instead of its promise, and offers no install. */
+  notConnected?: string;
 }
 
 const INTEGRATION_DESCRIPTIONS: Record<string, string> = {
@@ -126,8 +131,8 @@ export function CustomizationsView({
   onRefresh,
   onToast,
 }: CustomizationsViewProps): ReactElement {
-  const [scope, setScope] = useState<MainScope>('installed');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(takeMarketSearch);
+  const [scope, setScope] = useState<MainScope>(search ? 'marketplace' : 'installed');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -196,21 +201,19 @@ export function CustomizationsView({
   useEffect(() => {
     if (subView !== 'main' || scope !== 'marketplace') return;
     let cancelled = false;
+    const q = search.trim();
+    setMarketLoading(true);
     const timer = setTimeout(() => {
-      setMarketLoading(true);
-      void api
-        .searchOfficialMarketplace({ source: 'all', q: search.trim(), live: true })
-        .then((res) => {
+      void searchMarket(
+        (live) => api.searchOfficialMarketplace({ source: 'all', q, live }),
+        (res) => {
           if (cancelled) return;
           setMarketItems(res.items);
           setLiveRegistryReachable(res.liveRegistryReachable);
-        })
-        .catch(() => {
-          if (!cancelled) setMarketItems([]);
-        })
-        .finally(() => {
-          if (!cancelled) setMarketLoading(false);
-        });
+        },
+      ).finally(() => {
+        if (!cancelled) setMarketLoading(false);
+      });
     }, 200);
     return () => {
       cancelled = true;
@@ -277,20 +280,22 @@ export function CustomizationsView({
             secretEnvVar: plugin.secretEnvVar,
             companionMcpSlug: plugin.companionMcpSlug,
             endpointUrl: plugin.endpointUrl,
+            notConnected: plugin.notConnected,
           },
           { installedMcpSlugs },
         );
         const tag: UnifiedPluginCard['tag'] =
           stage === 'needs-setup'
             ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'warn' }
-            : stage === 'disabled' || stage === 'native'
+            : stage === 'disabled' || stage === 'native' || stage === 'not-connected'
               ? { label: PLUGIN_STAGE_LABELS[stage], tone: 'muted' }
               : { label: PLUGIN_STAGE_LABELS[stage], tone: 'ok' };
         list.push({
           key: `plg:${plugin.id}`,
           kind: 'installed_plugin',
           name: plugin.name,
-          description: plugin.description,
+          description: plugin.notConnected ?? plugin.description,
+          notConnected: plugin.notConnected,
           tag,
           iconKey: `${plugin.slug} ${plugin.category} ${plugin.ecosystem ?? ''}`,
           installedPlugin: plugin,
@@ -340,7 +345,8 @@ export function CustomizationsView({
         key: item.id,
         kind: 'marketplace_item',
         name: item.name,
-        description: item.description,
+        description: item.notConnected ?? item.description,
+        notConnected: item.notConnected,
         meta: sourceLabel,
         tag: isInstalled
           ? undefined
@@ -351,6 +357,8 @@ export function CustomizationsView({
               : undefined,
         iconKey: `${item.slug} ${item.source} ${item.category} ${item.kind}`,
         marketplaceItem: item,
+        // An installed one opens on what it can do, from this tab as from the other.
+        installedPlugin: item.kind === 'plugin' ? runtime.storePlugins.find((p) => p.slug.toLowerCase() === slugLower) : undefined,
         alreadyInstalled: isInstalled,
       });
     }
@@ -504,49 +512,14 @@ export function CustomizationsView({
     setBusyKey(item.id);
     setPluginError(null);
     try {
-      if (item.kind === 'mcp') {
-        await api.installStoreMcpServer({
-          curatedSlug: item.liveFromRegistry ? undefined : item.slug,
-          name: item.name,
-          slug: item.slug,
-          description: item.description,
-          transport: item.transport || (item.endpointUrl ? 'http' : 'stdio'),
-          endpointUrl: item.endpointUrl,
-          command: item.command,
-          tools: item.tools,
-          source: item.liveFromRegistry ? 'registry' : 'curated',
-        });
-        await runtime.onRefreshStore();
-        onToast(`Installed MCP Server "${item.name}"`);
-      } else if (item.kind === 'skill') {
-        const res = await api.installMarketplaceSkill({
-          slug: item.slug,
-          name: item.name,
-          publisher: item.publisher,
-          description: item.description,
-          tags: item.tags,
-          rawSkillUrl: item.rawSkillUrl,
-          markdownBody: item.markdownBody,
-        });
+      const said = await installFromMarket(item);
+      if (item.kind === 'skill') {
         await runtime.onRefreshMission();
         loadRegistrySkills();
-        onToast(`Installed SKILL.md "${res.skill.name}"${res.fetchedLive ? ' (live from GitHub)' : ''}`);
       } else {
-        await api.installStorePlugin({
-          curatedSlug: item.liveFromRegistry ? undefined : item.slug,
-          name: item.name,
-          slug: item.slug,
-          publisher: item.publisher,
-          version: item.version,
-          description: item.description,
-          category: (item.category as InstalledPlugin['category']) || 'language',
-          capabilities: item.capabilities,
-          source: item.source === 'open_vsx' ? 'open_vsx' : item.source === 'anthropic' ? 'anthropic' : item.source === 'openai' ? 'openai' : item.source === 'google' ? 'google' : item.source === 'mcp_market' ? 'mcp_market' : 'antigravity',
-          docsUrl: item.docsUrl,
-        });
         await runtime.onRefreshStore();
-        onToast(`Installed "${item.name}"`);
       }
+      onToast(said);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : `Failed to install ${item.name}`;
@@ -1001,7 +974,7 @@ export function CustomizationsView({
               setConfigIntegration(card.integration);
               setEndpointDraft(card.integration.endpointUrl || '');
               setSecretDraft('');
-            } else if (card.kind === 'installed_plugin' && card.installedPlugin) {
+            } else if (card.installedPlugin) {
               setPluginError(null);
               setDetailPlugin(card.installedPlugin);
             } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
@@ -1016,7 +989,7 @@ export function CustomizationsView({
           style={{
             cursor:
               card.kind === 'integration' ||
-              card.kind === 'installed_plugin' ||
+              Boolean(card.installedPlugin) ||
               (card.kind === 'marketplace_item' && !card.alreadyInstalled)
                 ? 'pointer'
                 : 'default',
@@ -1034,7 +1007,20 @@ export function CustomizationsView({
         </div>
 
         <div className="kp-ag-cust-menu-wrap">
-          {card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
+          {card.notConnected && card.marketplaceItem && !card.alreadyInstalled ? (
+            <button
+              type="button"
+              className="kp-ag-cust-more"
+              aria-label={`Details for ${card.name}`}
+              title="What it is and what is missing"
+              onClick={() => {
+                setPluginError(null);
+                setDetailMarket(card.marketplaceItem!);
+              }}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          ) : card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1045,7 +1031,7 @@ export function CustomizationsView({
             >
               {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
             </button>
-          ) : card.kind === 'installed_plugin' && card.installedPlugin ? (
+          ) : card.installedPlugin ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1195,7 +1181,7 @@ export function CustomizationsView({
       </header>
 
       {/* Full-Width Rounded Search Bar */}
-      <div className="kp-ag-cust-search">
+      <div className="kp-ag-cust-search cc-ring-host">
         <Search size={15} aria-hidden="true" />
         <input
           type="search"
@@ -1205,6 +1191,11 @@ export function CustomizationsView({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
+      {scope === 'installed' && search.trim() && (
+        <button type="button" className="kp-market-create-btn kp-market-elsewhere" onClick={() => setScope('marketplace')}>
+          Look for “{search.trim()}” in the Marketplace
+        </button>
+      )}
 
       <MarketSections
         scope={scope}
@@ -1247,10 +1238,12 @@ export function CustomizationsView({
                 companionMcpSlug: detailMarket.companionMcpSlug,
                 secretEnvVar: detailMarket.secretEnvVar,
                 docsUrl: detailMarket.docsUrl,
+                notConnected: detailMarket.notConnected,
                 capabilities: detailMarket.capabilities ?? [],
               }
             : null
         }
+        projects={projects}
         installedMcpSlugs={installedMcpSlugs}
         canGovern={runtime.canGovern}
         busy={pluginBusy || Boolean(busyKey)}

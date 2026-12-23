@@ -2,7 +2,6 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   buildPlanArtifactSections,
-  computeInboxSummary,
   detectComposerTrigger,
   filterMentions,
   filterSlashWorkflows,
@@ -99,21 +98,6 @@ test('starterPromptsForVertical returns security-specific prompts for V04 Securi
   assert.match(prompts[0].label, /Security/i);
 });
 
-test('computeInboxSummary aggregates awaiting workflows and pending approvals', () => {
-  const workflows = [
-    { id: 'wf-1', currentStage: 'awaiting_authorization' },
-    { id: 'wf-2', currentStage: 'completed' },
-  ] as ClosedLoopWorkflow[];
-  const approvals = [
-    { id: 'apr-1', status: 'pending' },
-    { id: 'apr-2', status: 'approved' },
-  ] as Approval[];
-  const signals = [{ id: 'sig-1' }] as PortfolioSignal[];
-
-  const summary = computeInboxSummary(workflows, approvals, signals);
-  assert.equal(summary.attentionCount, 2);
-});
-
 test('groupMissionsByWorkspace assigns workflows and plans into matching repositories and fallback workspace', () => {
   const repos = [
     { id: 'repo-1', projectId: 'prj-1', fullName: 'autcir/platform', provider: 'github' },
@@ -192,4 +176,28 @@ test('pressing a project opens its latest chat, never a plan, and nothing when i
   assert.equal(projectChatTarget(group([mission('plan', 'plan', '2026-12-21T10:00:00Z')])), null);
   assert.equal(projectChatTarget(group([])), null);
   assert.deepEqual(projectChatTarget(group([mission('only', 'chat', 'not a date')])), { kind: 'chat', id: 'only' });
+});
+
+test('workflow subtitle says "1 step" for one entry and "2 steps" for two', () => {
+  const repos = [] as Repository[];
+  const plans = [] as OrchestrationPlan[];
+  const wfOne = {
+    id: 'wf-1',
+    title: 'Single step',
+    repositoryFullName: 'a/b',
+    currentStage: 'done',
+    stageHistory: [{}],
+    createdAt: '2026-12-02T10:00:00.000Z',
+  } as unknown as ClosedLoopWorkflow;
+  const wfTwo = {
+    id: 'wf-2',
+    title: 'Two steps',
+    repositoryFullName: 'a/b',
+    currentStage: 'done',
+    stageHistory: [{}, {}],
+    createdAt: '2026-12-02T10:00:00.000Z',
+  } as unknown as ClosedLoopWorkflow;
+
+  assert.equal(groupMissionsByWorkspace(repos, [wfOne], plans)[0].missions[0].subtitle, '1 step');
+  assert.equal(groupMissionsByWorkspace(repos, [wfTwo], plans)[0].missions[0].subtitle, '2 steps');
 });

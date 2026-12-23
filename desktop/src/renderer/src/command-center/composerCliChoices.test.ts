@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HerdrCliProfile } from '../../../shared/commandCenter';
 import {
+  answeringModelId,
   chatCliForModel,
   chatModelLabel,
   cliStateLabel,
@@ -24,6 +25,19 @@ function cli(overrides: Partial<HerdrCliProfile> & Pick<HerdrCliProfile, 'id' | 
     ...overrides,
   };
 }
+
+describe('the model that answers', () => {
+  it('is Sonnet when Claude Code answers in a project and nothing else was picked', () => {
+    expect(answeringModelId('auto', 'claude-code', 'p1')).toBe('claude:sonnet');
+    expect(answeringModelId('', 'claude-code', 'p1')).toBe('claude:sonnet');
+  });
+
+  it('stays what was picked, and the configured one outside a project or without Claude Code', () => {
+    expect(answeringModelId('claude:opus', 'claude-code', 'p1')).toBe('claude:opus');
+    expect(answeringModelId('auto', 'claude-code', '')).toBe('auto');
+    expect(answeringModelId('auto', '', 'p1')).toBe('auto');
+  });
+});
 
 describe('composer CLI choices', () => {
   it('keeps installed CLIs selectable and puts the rest in their own group', () => {
@@ -58,6 +72,24 @@ describe('composer CLI choices', () => {
     expect(cliUnavailableReason(missing)).toBe(
       'Gemini CLI is not installed on this machine. Install the gemini binary to use it.',
     );
+  });
+
+  it('says "1 model" for one model and keeps two models plural', () => {
+    const one = cli({
+      id: 'claude-code',
+      name: 'Claude Code',
+      binaryInstalledLocally: true,
+      models: ['sonnet'],
+    });
+    const two = cli({
+      id: 'claude-code',
+      name: 'Claude Code',
+      binaryInstalledLocally: true,
+      models: ['sonnet', 'opus'],
+    });
+
+    expect(cliStateLabel(one)).toMatch(/ 1 model$/);
+    expect(cliStateLabel(two)).toMatch(/ 2 models$/);
   });
 });
 

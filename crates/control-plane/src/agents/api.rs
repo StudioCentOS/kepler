@@ -18,6 +18,7 @@ use kepler_agent_adapters::{InvocationRequest, GENERIC_CLI_RUNTIME};
 use kepler_agent_discovery::{
     discover_agents as run_discovery, AdapterTier, CapabilitySupport, DiscoveryStatus,
 };
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind};
 use kepler_agent_runtime::{AgentSessionStatus, ExecutionPolicy, SpawnAgentRequest};
 use kepler_terminal_engine::{OutputStream, TerminalMode};
 use serde::Deserialize;
@@ -511,6 +512,42 @@ pub async fn update_agent(
     }
 }
 
+/// A server or plugin added to an agent has to be in the workspace. The ones already on the profile
+/// pass: an agent whose server was removed later can still be saved.
+async fn ensure_tools_installed(
+    state: &AppState,
+    context: &crate::auth::AuthContext,
+    current: &AgentRegistration,
+    payload: &UpdateAgentPayload,
+) -> Result<(), ApiError> {
+    let added = |asked: &Option<Vec<String>>, had: &[String]| -> Vec<String> {
+        let asked = asked.iter().flatten();
+        asked.filter(|id| !had.contains(id)).cloned().collect()
+    };
+    let servers = added(
+        &payload.assigned_mcp_server_ids,
+        &current.assigned_mcp_server_ids,
+    );
+    let plugins = added(&payload.assigned_plugin_ids, &current.assigned_plugin_ids);
+    if servers.is_empty() && plugins.is_empty() {
+        return Ok(());
+    }
+    let organization = context.organization.id;
+    crate::store_core::ensure_store_seeded(state, organization)
+        .await
+        .map_err(ApiError::internal)?;
+    let missing =
+        crate::store_core::for_agents::missing(&state.db, organization, &servers, &plugins)
+            .await
+            .map_err(ApiError::internal)?;
+    match missing {
+        Some(id) => Err(ApiError::validation(format!(
+            "`{id}` is not installed in this workspace: install it from the Market first"
+        ))),
+        None => Ok(()),
+    }
+}
+
 async fn update_agent_rust(
     state: &AppState,
     headers: &HeaderMap,
@@ -540,6 +577,8 @@ async fn update_agent_rust(
     if let Some(permissions) = payload.project_permissions.as_deref() {
         validate_project_permissions(state, &context, permissions).await?;
     }
+
+    ensure_tools_installed(state, &context, &current, &payload).await?;
 
     let project_patch = match payload.project_id {
         Some(value) => {
@@ -937,7 +976,30 @@ pub async fn spawn_agent_session(
             )
         };
 
-    let working_directory = payload.working_directory.clone().map(PathBuf::from);
+    // The caller gets the session at once, so it cannot wait in the line: it is refused instead.
+    let places = state.runtime.places();
+    let agent = AgentAtWork::new(
+        AgentKind::Session,
+        payload.prompt.chars().take(100).collect::<String>(),
+    )
+    .of(context.organization.id, payload.project_id);
+    let Some(place) = places.try_take(agent) else {
+        return Err(ApiError::conflict(crate::agent_places::full(
+            places.view().limit,
+        )));
+    };
+    // Without a folder in the request it works in the one of its project, when the project has one.
+    let working_directory = match (payload.working_directory, payload.project_id) {
+        (Some(folder), _) => Some(PathBuf::from(folder)),
+        (None, Some(project)) => {
+            crate::orchestrator::chat::attached_folder(&state.db, context.organization.id, project)
+                .await
+        }
+        (None, None) => None,
+    };
+    // A known agent CLI has its prompt in the arguments and answers once. With the pipe left open it
+    // waits there for more and never starts.
+    let close_stdin = !payload.use_pty && runtime_id != GENERIC_CLI_RUNTIME;
     let snap = state
         .runtime
         .spawn(SpawnAgentRequest {
@@ -950,7 +1012,9 @@ pub async fn spawn_agent_session(
                 disallowed_tools,
                 model,
                 prompt: payload.prompt,
-                working_directory: payload.working_directory.clone(),
+                working_directory: working_directory
+                    .as_ref()
+                    .map(|folder| folder.display().to_string()),
             },
             policy: ExecutionPolicy {
                 working_directory,
@@ -962,7 +1026,7 @@ pub async fn spawn_agent_session(
                 } else {
                     TerminalMode::Pipe
                 },
-                close_stdin: false,
+                close_stdin,
             },
         })
         .await
@@ -1029,6 +1093,7 @@ pub async fn spawn_agent_session(
     let sync_state = state.clone();
     let session_id = snap.id;
     tokio::spawn(async move {
+        let _place = place;
         loop {
             tokio::time::sleep(Duration::from_millis(150)).await;
             let Ok(observed) = sync_state.runtime.observe(session_id).await else {

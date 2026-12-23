@@ -1,3 +1,4 @@
+import { DeleteItem } from './ConversationMenu';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { isLeftNavActive } from '../leftNavActive';
 import { splitProjectGroups } from '../projectGroupSplit';
@@ -31,7 +32,7 @@ import {
   Trash2,
   X,
   Columns3,
-  Cloud,
+  Users,
 } from 'lucide-react';
 import type {
   Agent,
@@ -56,9 +57,13 @@ import type { LeftNavGroupKey } from '../workspaceLayout';
 import type { AgentStudioMode } from './AgentVerticalizerModal';
 import type { SettingsHubTab } from '../views/SettingsHubView';
 import { conversationMenuAnchor, fixedMenuStyle, type MenuAnchor } from '../menuAnchor';
+import type { AgentPlacesView } from '../apiClient';
+import { AgentPlaces, placesLabel } from './AgentPlaces';
 import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
+import { isLead } from '../liveTurns';
+import type { PluginPage } from '../ownPlugins';
 
 export interface KeplerLeftSidebarProps {
   open: boolean;
@@ -68,6 +73,7 @@ export interface KeplerLeftSidebarProps {
   settingsTab?: string;
   /** True while the Agents hub (studio, roster, runs, CLIs) is open inside Plugins. */
   orchestratorOpen?: boolean;
+  inboxOpen?: boolean;
   organizationName: string;
   currentUser: UserPublic;
   userInitials: string;
@@ -89,7 +95,10 @@ export interface KeplerLeftSidebarProps {
   runs: AgentRun[];
   skillsCount: number;
   agentRows: AgentRow[];
+  agentPlaces: AgentPlacesView | null;
   attentionCount: number;
+  /** The pages of Kepler's own plugins that are on. */
+  pages: readonly PluginPage[];
   selectedVerticalId: string;
   activeWorkflowId?: string | null;
   activePlanId?: string | null;
@@ -98,12 +107,10 @@ export interface KeplerLeftSidebarProps {
   busy: boolean;
   canGovern: boolean;
   canManage: boolean;
-  workflowsOpened: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
   onGoBack?: () => void;
   onGoForward?: () => void;
-  setWorkflowLibraryHost: (el: HTMLDivElement | null) => void;
   onCollapse: () => void;
   onExpand?: () => void;
   onSelectProject: (projectId: string | null) => void;
@@ -116,6 +123,8 @@ export interface KeplerLeftSidebarProps {
   onFocusSession: (session: HerdrSession) => void;
   onOpenProjectSpace: (projectId: string) => void;
   onOpenProjectTasks?: (projectId: string) => void;
+  onOpenLead?: (projectId: string) => void;
+  onEditTeam?: (projectId: string) => void;
   onRenameProject?: (projectId: string, name: string) => Promise<void>;
   onArchiveProject?: (projectId: string, archived: boolean) => Promise<void>;
   onDeleteProject?: (projectId: string) => Promise<void>;
@@ -126,7 +135,6 @@ export interface KeplerLeftSidebarProps {
   onSpawnSquad?: () => void;
   onOpenAgentStudio: (mode: AgentStudioMode) => void;
   onOpenWorkspaceOnboarding?: () => void;
-  onOpenSettingsDialog?: (tab?: SettingsHubTab) => void;
   pinnedSessionIds?: Set<string>;
   onRenameConversation?: (sessionId: string, newTitle: string) => Promise<void>;
   onPinConversation?: (sessionId: string, pinned: boolean) => Promise<void>;
@@ -135,12 +143,21 @@ export interface KeplerLeftSidebarProps {
   onLogout?: () => void;
 }
 
+/** Chats a project shows before "Show all". */
+const CHATS_SHOWN = 3;
+
+/** The goal of a worker without the marks of code. */
+function plainWork(label: string): string {
+  return label.replaceAll('`', '');
+}
+
 export function KeplerLeftSidebar({
   open,
   width,
   activeView,
   centerMode,
   orchestratorOpen = false,
+  inboxOpen = false,
   organizationName,
   focusedProjectId,
   collapsedGroups,
@@ -148,16 +165,15 @@ export function KeplerLeftSidebar({
   workspaceGroups,
   herdrSessions,
   attentionCount,
+  pages,
   activeWorkflowId,
   activePlanId,
   activeStreamSessionId,
   selectedSessionId,
-  workflowsOpened,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
   onGoForward,
-  setWorkflowLibraryHost,
   onCollapse,
   onExpand,
   onSelectProject,
@@ -170,11 +186,12 @@ export function KeplerLeftSidebar({
   onFocusSession,
   onOpenProjectSpace,
   onOpenProjectTasks,
+  onOpenLead,
+  onEditTeam,
   onRenameProject,
   onArchiveProject,
   onDeleteProject,
   onOpenWorkspaceOnboarding,
-  onOpenSettingsDialog,
   pinnedSessionIds,
   onRenameConversation,
   onPinConversation,
@@ -185,6 +202,7 @@ export function KeplerLeftSidebar({
   tasks,
   filteredVerticals,
   agentRows,
+  agentPlaces,
 }: KeplerLeftSidebarProps): ReactElement {
   const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({});
   const [showSearch, setShowSearch] = useState(false);
@@ -193,6 +211,7 @@ export function KeplerLeftSidebar({
   const [renamingProjectId, setRenamingProjectId] = useState<string | null>(null);
   const [projectRenameDraft, setProjectRenameDraft] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [allChats, setAllChats] = useState<Record<string, boolean>>({});
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
 
@@ -217,6 +236,8 @@ export function KeplerLeftSidebar({
     const seen = new Set<string>();
     const list: WorkspaceMissionItem[] = [];
     for (const g of workspaceGroups) {
+      // The chats of a project are under it.
+      if (g.projectId) continue;
       for (const m of g.missions) {
         if (m.kind === 'chat' && pinnedSessionIds?.has(m.id)) continue;
         const key = `${m.kind}:${m.id}`;
@@ -246,7 +267,7 @@ export function KeplerLeftSidebar({
     focusedProjectId,
   );
 
-  const isNavActive = (id: string): boolean => isLeftNavActive(id, { activeView, centerMode, orchestratorOpen });
+  const isNavActive = (id: string): boolean => isLeftNavActive(id, { activeView, centerMode, orchestratorOpen, inboxOpen });
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -271,11 +292,7 @@ export function KeplerLeftSidebar({
   }, [openMenuId]);
 
   function openSettings(tab?: SettingsHubTab): void {
-    if (onOpenSettingsDialog) {
-      onOpenSettingsDialog(tab);
-    } else {
-      onNavigateView('settings', tab);
-    }
+    onNavigateView('settings', tab);
   }
 
   function renderConversationRow(item: WorkspaceMissionItem, prefix = 'conv'): ReactElement {
@@ -347,7 +364,8 @@ export function KeplerLeftSidebar({
             <ListChecks size={12} aria-hidden="true" style={{ flexShrink: 0, opacity: isCurrent ? 1 : 0.6 }} />
           )}
           <span className="kp-ag-truncate">{item.title}</span>
-          <span className="kp-ag-conv-meta cc-num">{formatRelativeTime(item.timestamp)}</span>
+          {item.title !== 'Lead' && projects.some((project) => isLead(item.id, project.id)) && <span className="kp-ag-lead">Lead</span>}
+          <span className="kp-ag-conv-meta cc-num">{formatRelativeTime(item.timestamp).replace(' ago', '')}</span>
         </button>
 
         {item.kind === 'chat' && (
@@ -413,18 +431,12 @@ export function KeplerLeftSidebar({
                   </button>
                 )}
                 {onDeleteConversation && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="danger"
-                    onClick={() => {
+                  <DeleteItem
+                    onDelete={() => {
                       setOpenMenuId(null);
                       void onDeleteConversation(item.id);
                     }}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete</span>
-                  </button>
+                  />
                 )}
               </div>
             )}
@@ -481,15 +493,6 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('cloud') ? 'active' : ''}`}
-            onClick={() => onNavigateView('cloud', 'overview')}
-            aria-label="Cloud"
-            title="Cloud"
-          >
-            <Cloud size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
             className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
             onClick={() => onSetCenterMode('automations')}
             aria-label="Automations"
@@ -515,9 +518,33 @@ export function KeplerLeftSidebar({
           >
             <LayoutGrid size={16} aria-hidden="true" />
           </button>
+          {pages.map(({ view, label, icon: Icon }) => (
+            <button
+              key={view}
+              type="button"
+              className={`kp-nav-item ${isNavActive(view) ? 'active' : ''}`}
+              onClick={() => onNavigateView(view)}
+              aria-label={label}
+              title={label}
+            >
+              <Icon size={16} aria-hidden="true" />
+            </button>
+          ))}
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
+          {agentPlaces && agentPlaces.busy + agentPlaces.waiting.length > 0 && (
+            <button
+              type="button"
+              className="kp-nav-item"
+              onClick={() => (onExpand ? onExpand() : onCollapse())}
+              aria-label={`Agents: ${placesLabel(agentPlaces)}`}
+              title={`Agents: ${placesLabel(agentPlaces)}`}
+            >
+              <Users size={16} aria-hidden="true" />
+              <span className="kp-nav-dot" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             className={`kp-nav-item ${isNavActive('settings') ? 'active' : ''}`}
@@ -532,6 +559,41 @@ export function KeplerLeftSidebar({
     );
   }
 
+  /** Who works in the project now, then its latest chats. */
+  const renderProjectWork = (group: WorkspaceGroup): ReactElement | null => {
+    const working = (agentPlaces?.working ?? []).filter((item) => item.kind !== 'chat' && group.projectId && item.projectId === group.projectId);
+    const chats = group.missions.filter((item) => item.kind === 'chat');
+    const all = Boolean(allChats[group.id]);
+    const shown = all ? chats : chats.slice(0, CHATS_SHOWN);
+    if (working.length === 0 && chats.length === 0) return null;
+    return (
+      <div className="kp-ag-ws-work">
+        {working.map((item) => (
+          <button
+            key={`${item.kind}-${item.reference ?? item.label}-${item.since}`}
+            type="button"
+            className="kp-ag-conv-row kp-ag-at-work"
+            title={item.label}
+            onClick={() => {
+              const chat = projectChatTarget(group);
+              if (chat) onOpenMission(chat.kind, chat.id);
+            }}
+          >
+            <AttentionGlyph state="working" label="Working" />
+            <span className="kp-ag-truncate">{plainWork(item.label)}</span>
+            <span className="kp-ag-conv-meta">{item.kind === 'review' ? 'Review' : item.kind === 'worker' ? 'Worker' : 'Agent'}</span>
+          </button>
+        ))}
+        {shown.map((item) => renderConversationRow(item, 'project'))}
+        {chats.length > CHATS_SHOWN && (
+          <button type="button" className="kp-ag-conv-row kp-ag-all-chats" onClick={() => setAllChats((prev) => ({ ...prev, [group.id]: !all }))}>
+            {all ? 'Show less' : `Show all ${chats.length}`}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const renderProjectGroup = (group: WorkspaceGroup) => {
     const groupKey = group.projectId || group.id;
     const menuKey = `project-${groupKey}`;
@@ -541,6 +603,8 @@ export function KeplerLeftSidebar({
     const project = group.projectId ? projects.find((item) => item.id === group.projectId) : undefined;
     const isRenaming = Boolean(group.projectId && renamingProjectId === group.projectId);
     const isArchived = project?.status === 'archived';
+    // Every open project says where it stands, looked at or not.
+    const state = projectState(agentRows, group.projectId ?? '') ?? 'idle';
     const toggleWs = () => setCollapsedWorkspaces((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
     const commitRename = () => {
       const next = projectRenameDraft.trim();
@@ -583,10 +647,7 @@ export function KeplerLeftSidebar({
                 if (chat) onOpenMission(chat.kind, chat.id);
                 else onStartNewMission(group.projectId, group.repositoryId);
               }}
-              onDoubleClick={() => {
-                if (group.projectId) onOpenProjectSpace(group.projectId);
-              }}
-              title={`Open the chat of ${group.name} (double-click to open settings)`}
+              title={`Open the chat of ${group.name}`}
             >
               {isCollapsed ? (
                 <Folder size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
@@ -594,12 +655,7 @@ export function KeplerLeftSidebar({
                 <FolderOpen size={13} aria-hidden="true" style={{ color: projectColor(projects, group.projectId) }} />
               )}
               <span className="kp-ag-truncate">{group.name}</span>
-              {projectState(agentRows, group.projectId ?? '') && (
-                <AttentionGlyph
-                  state={projectState(agentRows, group.projectId ?? '')!}
-                  label={attentionLabel(projectState(agentRows, group.projectId ?? '')!)}
-                />
-              )}
+              {group.projectId && !isArchived && <AttentionGlyph state={state} label={attentionLabel(state)} />}
             </button>
           )}
           <div className="kp-ag-ws-actions">
@@ -622,14 +678,12 @@ export function KeplerLeftSidebar({
             <button
               type="button"
               className="kp-ag-ws-plus"
-              title={`Open ${group.name} workspace details`}
-              aria-label={`Open ${group.name} workspace details`}
-              onClick={() => {
-                if (group.projectId) onOpenProjectSpace(group.projectId);
-                else toggleWs();
-              }}
+              title={isCollapsed ? `Show the chats of ${group.name}` : `Hide the chats of ${group.name}`}
+              aria-label={isCollapsed ? `Show the chats of ${group.name}` : `Hide the chats of ${group.name}`}
+              aria-expanded={!isCollapsed}
+              onClick={toggleWs}
             >
-              <ChevronRight size={12} aria-hidden="true" />
+              {isCollapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
             </button>
             <button
               type="button"
@@ -642,6 +696,7 @@ export function KeplerLeftSidebar({
             </button>
           </div>
         </div>
+        {!isCollapsed && !isArchived && renderProjectWork(group)}
         {menuOpen && group.projectId && (
           <div
             className="kp-conv-popover kp-project-popover"
@@ -658,8 +713,34 @@ export function KeplerLeftSidebar({
               }}
             >
               <FolderOpen size={13} aria-hidden="true" />
-              <span>Open project</span>
+              <span>Project settings</span>
             </button>
+            {onEditTeam && !isArchived && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  onEditTeam(group.projectId!);
+                }}
+              >
+                <Users size={13} aria-hidden="true" />
+                <span>Edit team</span>
+              </button>
+            )}
+            {onOpenLead && !isArchived && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  onOpenLead(group.projectId!);
+                }}
+              >
+                <Bot size={13} aria-hidden="true" />
+                <span>Talk to the lead</span>
+              </button>
+            )}
             {onOpenProjectTasks && (
               <button
                 type="button"
@@ -795,17 +876,8 @@ export function KeplerLeftSidebar({
         </div>
       </div>
 
-      {/* Workflow node library portal */}
-      {workflowsOpened && (
-        <div
-          className="ag-sidebar-scroll kepler-node-dock"
-          hidden={centerMode !== 'workflows' && centerMode !== 'automations'}
-          ref={setWorkflowLibraryHost}
-        />
-      )}
-
       {/* 2. Calm Antigravity Navigation */}
-      <div className="kp-ag-left-scroll" hidden={centerMode === 'workflows'}>
+      <div className="kp-ag-left-scroll">
         {showSearch && (
           <div className="kp-ag-filter-wrap">
             <input
@@ -834,7 +906,7 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-ag-nav-row ${isNavActive('automations') ? 'active' : ''}`}
+            className={`kp-ag-nav-row ${isNavActive('inbox') ? 'active' : ''}`}
             onClick={() => onNavigateView('inbox', 'queue')}
             title="Inbox: what is waiting for you"
           >
@@ -933,7 +1005,7 @@ export function KeplerLeftSidebar({
 
         {flatConversations.length > 0 && (
           <details className="kp-past-chats">
-            <summary>Past chats ({flatConversations.length})</summary>
+            <summary>Chats without a project ({flatConversations.length})</summary>
             <div className="kp-ag-tree">{flatConversations.slice(0, 30).map((item) => renderConversationRow(item, 'list'))}</div>
           </details>
         )}
@@ -941,7 +1013,9 @@ export function KeplerLeftSidebar({
       </div>
 
       {/* Bottom: the places you go now and then, then Settings. */}
-      <div className="kp-ag-bottom-stack kp-ag-single-footer" hidden={centerMode === 'workflows'}>
+      <div className="kp-ag-bottom-stack kp-ag-single-footer">
+        {/* Nobody at work and nobody in line: the row would say nothing. */}
+        {agentPlaces && agentPlaces.busy + agentPlaces.waiting.length > 0 && <AgentPlaces places={agentPlaces} projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))} />}
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('brain') ? 'active' : ''}`}
@@ -951,17 +1025,6 @@ export function KeplerLeftSidebar({
           <span className="kp-ag-nav-row-left">
             <Brain size={15} aria-hidden="true" />
             <span className="kp-ag-nav-row-label">Brain</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
-          onClick={() => onNavigateView('cloud', 'overview')}
-          title="Cloud: servers and deploys in one place"
-        >
-          <span className="kp-ag-nav-row-left">
-            <Cloud size={15} aria-hidden="true" />
-            <span className="kp-ag-nav-row-label">Cloud</span>
           </span>
         </button>
         <button
@@ -997,6 +1060,20 @@ export function KeplerLeftSidebar({
             <span className="kp-ag-nav-row-label">Market</span>
           </span>
         </button>
+        {pages.map(({ view, label, title, icon: Icon }) => (
+          <button
+            key={view}
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive(view) ? 'active' : ''}`}
+            onClick={() => onNavigateView(view)}
+            title={title}
+          >
+            <span className="kp-ag-nav-row-left">
+              <Icon size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">{label}</span>
+            </span>
+          </button>
+        ))}
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('settings') ? 'active' : ''}`}

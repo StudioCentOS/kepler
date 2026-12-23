@@ -63,6 +63,9 @@ export interface TeamAssignableAgent {
   slug?: string | null;
   /** The instructions the agent receives with every order. */
   system_prompt?: string;
+  assigned_skill_slugs?: string[];
+  assigned_plugin_ids?: string[];
+  assigned_mcp_server_ids?: string[];
 }
 
 export interface ProjectTeam {
@@ -114,7 +117,6 @@ export interface OidcProviderPublic {
 
 export interface AuthStatus {
   claimed: boolean;
-  organizationName: string;
   authenticated?: boolean;
   user?: UserPublic;
   oidcProviders?: OidcProviderPublic[];
@@ -142,6 +144,10 @@ export interface Project {
   description: string;
   status: 'active' | 'paused' | 'archived';
   environment: 'production' | 'staging' | 'development';
+  /** Where accepted work is saved and pushed. Nothing means `dev`, where there is one. */
+  workBranch?: string | null;
+  /** The machine where checks that compile Rust run, as ssh names it; nothing means this computer. */
+  buildHost?: string | null;
   ownerId: string;
   memberIds: string[];
   repositoryIds?: string[];
@@ -441,6 +447,8 @@ export interface AgentRun {
   taskId?: string;
   provider: AgentProvider;
   status: RunStatus;
+  /** Succeeded, with work that no check looks at. */
+  unproven?: boolean;
   summary: string;
   prompt?: string;
   startedAt: string;
@@ -1169,153 +1177,39 @@ export interface ProjectContextBundle {
 
 export type IndexStatus = 'idle' | 'not_indexed' | 'queued' | 'indexing' | 'indexed' | 'partial' | 'stale' | 'ready' | 'failed' | 'error';
 
-export interface DetectedTechnology {
-  name: string;
-  category: 'language' | 'framework' | 'database' | 'runtime' | 'tooling' | 'infra' | 'build' | 'testing' | 'protocol' | 'ci';
-  confidence: number;
-  evidenceFile?: string;
-  evidenceDetail?: string;
-}
-
-export interface IndexedSymbol {
-  name: string;
-  kind: 'function' | 'class' | 'interface' | 'type' | 'const' | 'route' | 'table' | 'component' | 'struct' | 'trait';
-  filePath?: string;
-  line: number;
-  exported: boolean;
-  signature?: string;
-}
-
-export interface IndexedFileEntry {
+/** A folder with what is under it, less the folders that are parts of their own. */
+export interface CodePart {
   path: string;
-  kind?: 'source' | 'test' | 'config' | 'infra' | 'doc' | 'schema';
-  language: string;
-  sizeBytes: number;
-  lineCount?: number;
-  sha256: string;
-  lastModifiedAt?: string;
-  imports: string[];
-  exports?: string[];
-  symbols: IndexedSymbol[];
-  isTest?: boolean;
+  files: number;
+  lines: number;
+  tests: number;
+  /** It holds folders, so it has a map of its own. */
+  opens: boolean;
 }
 
-export interface ArchitectureNode {
-  id: string;
-  name: string;
-  label?: string;
-  kind: 'application' | 'service' | 'module' | 'library' | 'database' | 'external_integration' | 'package' | 'api';
-  description?: string;
-  mainFiles: string[];
-  apis: string[];
-  tests: string[];
-  competentVerticalIds: string[];
-  lastModifiedAt?: string;
-  filePath?: string;
+/** `files` of `from` import something of `to`. */
+export interface CodeLink {
+  from: string;
+  to: string;
+  files: number;
 }
 
-export interface ArchitectureEdge {
-  id: string;
-  fromNodeId: string;
-  toNodeId: string;
-  relation: 'imports' | 'calls' | 'reads' | 'writes' | 'renders' | 'persists_to' | 'integrates_with';
-  evidenceFile?: string;
-  evidenceDetail?: string;
-  from?: string;
-  to?: string;
+export interface CodeMap {
+  read_at?: string | null;
+  commit?: string | null;
+  files: number;
+  lines: number;
+  languages: Array<{ name: string; files: number }>;
+  parts: CodePart[];
+  links: CodeLink[];
 }
 
-export interface ApiEndpointEntry {
-  method: string;
+export interface CodeFile {
   path: string;
-  framework?: string;
-  filePath: string;
-  line: number;
-  authRequired?: boolean;
-  authProtected?: boolean;
-}
-
-export interface DatabaseSchemaEntry {
-  name: string;
-  engine: string;
-  kind?: 'table' | 'collection' | 'model' | 'store_entity';
-  filePath: string;
-  fields: string[];
-  columns?: string[];
-}
-
-export interface TestMappingEntry {
-  testFile: string;
-  framework?: string;
-  targetFiles?: string[];
-  coveredFiles: string[];
-  testCount?: number;
-}
-
-export interface TechnicalDebtFinding {
-  id: string;
-  severity: 'low' | 'medium' | 'high';
-  category?: string;
-  filePath: string;
-  line?: number;
-  summary: string;
-  message?: string;
-}
-
-export interface ProjectIntelligenceIndex {
-  id: string;
-  projectId: string;
-  repositoryId: string;
-  repositoryFullName: string;
-  sourceType: 'local_git' | 'github_api';
-  version: number;
-  branch: string;
-  commitSha: string;
-  workingTreeDirty?: boolean;
-  status: IndexStatus;
-  indexedAt: string;
-  durationMs?: number;
-  filesIndexed: number;
-  filesSkippedIncremental?: number;
-  totalLines?: number;
-  excludePatterns: string[];
-  partialErrors: string[];
-  directories: Array<{
-    path: string;
-    kind: string;
-    fileCount: number;
-    languages?: string[];
-  }>;
-  languages?: Record<string, number>;
-  technologies: DetectedTechnology[];
-  files: IndexedFileEntry[];
-  architecture: {
-    nodes: ArchitectureNode[];
-    edges: ArchitectureEdge[];
-  };
-  apiCatalog: ApiEndpointEntry[];
-  databaseCatalog: DatabaseSchemaEntry[];
-  testCatalog: TestMappingEntry[];
-  configFiles: string[];
-  technicalDebtFindings: TechnicalDebtFinding[];
-  securityFindings: TechnicalDebtFinding[];
-  summary?: string;
-  error?: string;
-}
-
-export interface IntelligenceQueryResult {
-  answer: string;
-  matchedFiles: string[];
-  matchedApis: ApiEndpointEntry[];
-  matchedNodes: ArchitectureNode[];
-  provenance: Array<{
-    repositoryId?: string;
-    repositoryFullName: string;
-    branch?: string;
-    commitSha: string;
-    indexedAt: string;
-    status?: IndexStatus;
-  }>;
+  lines: number;
+  names: string[];
+  uses: string[];
+  used_by: string[];
 }
 
 // ============================================================================
@@ -2146,17 +2040,20 @@ export interface ChatOptions {
 }
 
 /** Read-only view of cloud infrastructure (GET /api/v1/cloud/ovh/*). */
-export type CloudTab = 'overview' | 'ovh' | 'gcp' | 'deploys' | 'billing';
 
+/** Null when the machine would not say. */
 export interface CloudOvhServices {
-  docker: boolean;
-  ssh: boolean;
-  ufw: boolean;
-  fail2ban: boolean;
+  docker: boolean | null;
+  ssh: boolean | null;
+  ufw: boolean | null;
+  fail2ban: boolean | null;
 }
 
 export interface CloudOvhStatus {
+  /** `ok`, `attention`, `unwell` or `unknown`. */
   status: string;
+  reasons: string[];
+  read_at: string;
   os: string;
   hostname: string;
   kernel: string;
@@ -2170,17 +2067,40 @@ export interface CloudOvhStatus {
   username: string;
 }
 
+export interface CloudServerReading {
+  read_at: string;
+  /** `ok`, `attention`, `unwell` or `unknown`. */
+  state: string;
+  reasons: string[];
+  disk_percent: number | null;
+  memory_percent: number | null;
+  firewall: boolean | null;
+  services: Array<{ name: string; running: boolean | null }>;
+}
+
+export interface CloudServer {
+  name: string;
+  reading: CloudServerReading | null;
+  problem: string | null;
+}
+
+export interface CloudServersResponse {
+  installed: boolean;
+  problem: string | null;
+  servers: CloudServer[];
+}
+
 export interface CloudOvhConfig {
-  hostname: string;
-  timezone: string;
-  locale: string;
-  username: string;
-  ssh_key_path: string;
-  git_username: string;
-  git_email: string;
-  default_branch: string;
-  git_editor: string;
-  mirror_country: string;
+  hostname: string | null;
+  timezone: string | null;
+  locale: string | null;
+  username: string | null;
+  ssh_key_path: string | null;
+  git_username: string | null;
+  git_email: string | null;
+  default_branch: string | null;
+  git_editor: string | null;
+  mirror_country: string | null;
 }
 
 export interface CloudResource {
@@ -2218,6 +2138,7 @@ export interface GcpProjectsResponse {
 }
 
 export interface CloudGcpInstance {
+  project: string;
   name: string;
   zone: string;
   status: string;
@@ -2225,10 +2146,72 @@ export interface CloudGcpInstance {
   internal_ip: string | null;
   external_ip: string | null;
   creation_timestamp: string | null;
+  gpu: string | null;
+  /** When Google stops it by itself. */
+  stops_at: string | null;
+}
+
+/** A Google Cloud machine as a person asks for it. */
+export interface CloudMachineSpec {
+  project: string;
+  name: string;
+  zone: string;
+  machine_type: string;
+  image: string;
+  disk_gb: number;
+  disk_type: string;
+  gpu?: string;
+  gpu_count?: number;
+  spot: boolean;
+  stop_after_hours?: number;
+  public_address: boolean;
+  ssh_key?: string;
+  profile?: string;
+}
+
+export interface CloudMachinePrice {
+  currency: string;
+  hourly: number;
+  monthly: number;
+  until_stop: number | null;
+  lines: Array<{ label: string; hourly: number }>;
+  not_counted: string[];
+}
+
+export interface CloudMachineProfile {
+  id: string;
+  name: string;
+  description: string;
+  machine_type: string;
+  gpu: string;
+  disk_gb: number;
+  disk_type: string;
+  image: string;
+  port: number;
+}
+
+export interface CloudMachineOptions {
+  project: string;
+  zones: string[];
+  images: Array<{ id: string; name: string }>;
+  profiles: CloudMachineProfile[];
+  machine_types: Array<{ name: string; cpus: number; memory_gb: number; gpu: string | null }>;
+  gpus: Array<{ name: string; label: string; most: number }>;
+  quotas: Array<{ metric: string; used: number; limit: number }>;
+}
+
+export interface CloudMachineChange {
+  name: string;
+  project: string;
+  zone: string;
+  status: 'succeeded' | 'running';
+  open_with: string | null;
 }
 
 export interface CloudGcpInstancesResponse {
   configured: boolean;
+  /** Why the list is not whole. */
+  problem: string | null;
   instances: CloudGcpInstance[];
 }
 
@@ -2242,4 +2225,25 @@ export interface CloudDeployJob {
   status: string;
   created_at: string;
   updated_at: string;
+}
+
+/** How far agents go in the browser Kepler opens for them. */
+export type BrowserLevel = 'look' | 'ask' | 'act';
+
+export interface BrowserPluginState {
+  level: BrowserLevel;
+  sites: string[];
+  cookies: Array<{ site: string; count: number }>;
+  open: boolean;
+  url: string;
+  title: string;
+  steps: Array<{ at: string; what: string; done: boolean }>;
+}
+
+/** What the check of an installed plugin says of the files of a project: what is wrong first. */
+export interface ProjectCheck {
+  plugin: string;
+  files: string[];
+  findings: Array<{ file: string; line: number; level: 'wrong' | 'careful'; message: string }>;
+  total: number;
 }

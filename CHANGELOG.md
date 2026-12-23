@@ -6,6 +6,123 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-23
+
+Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one
+Inbox holds what waits for a person.
+
+### Before you update
+
+- Back up the database. Four migrations run when the server starts, 0081 to 0084, and all of them only add.
+- If you used the Cloud page, install the Cloud plugin from the Market: the page is off until then. Keys and history stay.
+- Kepler now starts three agents at a time over all the projects. Another number is `KEPLER_MAX_AGENTS`.
+- Accepted work is saved and pushed on the working branch of its project, `dev` until you write another. A project without that branch on its remote does not start, and says why.
+
+### Known limits
+
+- Restarting a service on another server was proven with a real SSH server in the tests and with the password window's rules on a clean Arch system, not yet on a server in use. Begin with a service you can afford to stop.
+- There is no backup, no release and no cost of your own servers on the Cloud page yet ([the plan](https://github.com/autcir/kepler/issues/390)).
+
+### Added
+
+- A lead for each project: one conversation that plans, starts and checks the work there. The Orchestrator sees where every project stands, splits a request among the projects and writes to their leads. "Talk to the lead" is in the menu of a project.
+- The working branch is a setting of each project, `dev` until another is written. Agents start there, and accepted work is saved and pushed there and nowhere else. A project whose branch is not on the remote, or whose folder is on another one, does not start and says why. `main` and `master` cannot be chosen, and Kepler never makes a branch on a remote that has others.
+- Where Rust is compiled is a setting of each project: this computer, or a server written as `user@host`. Kepler stops if the server lets it in as anybody else. A check that runs cargo is then sent there with the files of the task, and its output and exit code come back. The dependencies are downloaded first, without running anything of the project; then the check runs in `bwrap`, with no network and nothing in sight but the Rust tools, the system libraries, the public certificates and its own folder. Without `bwrap` it fails. The worker does not reach the server and is told not to compile here. Only a person can set it. `KEPLER_COMPILE_HERE=off` is for a computer that must not compile: an order that runs cargo does not start there until the project has a server.
+- One list of what needs a person, over all the projects: the Inbox. A lead asks there for a release, money, something for a customer or a deletion, and the answer goes back to it. A merge or a discard that waits for a yes in chat is there too. Each row names its project, and the number beside Inbox is the length of the list.
+- The work of a lead's team that passes its check and its review is saved on the working branch by itself: the one chosen for the project, else `dev`. A project without either does not start and says so. A folder on another branch or with changes of its own is not touched, and the run says why. The working branch is then scanned with gitleaks and pushed, never another branch and never by force. Work that could not leave the machine, for want of a remote, of the scan or of the push, is shown as not safe in the run and in the alerts.
+- A check that cannot fail is refused: when a worker adds or changes a test, Kepler breaks the changed code on purpose and runs the check again. If it is still green, the worker has to try again. The reviewer is also told which check ran.
+- Work that no check looks at is marked as not proven and never shown as passed: a change without a test that stays green when it is broken, one with nothing to break, or one whose check fails on broken work without a failed test, as a compiler does. A request for a release always says how many there are. It is still reviewed and saved.
+- Work that was not accepted is shown as present only on this machine, with its folder, in the run and in the alerts. Kepler never deletes it by itself.
+- More than one terminal in a project, each named after the program in it; each project keeps its terminal panel open or closed.
+- One limit of agents for the machine, over all the projects: `KEPLER_MAX_AGENTS`, three by default. Answers in chat, workers, reviews and agents opened in a terminal count; the others wait in a line shown in the sidebar and in the chat.
+- Each agent and each terminal runs in a systemd unit of its own with a memory limit (`KEPLER_AGENT_MEMORY_MAX`, 4 GiB), where a user's systemd is there.
+- "Why" on an answer of the Orchestrator: the Brain notes and lessons it read, the blocks of its instructions with their size, and how many earlier messages it saw. Titles of the owner's private notes are counted, never shown.
+- A package for Arch Linux and Omarchy among the files of a release, from the same AppImage (`scripts/arch-package.sh`).
+- `kepler-mcp --http 127.0.0.1:PORT`: one process answers every agent of the machine, behind a token, instead of one process per open folder.
+- `KEPLER_TEAMSWARM_CHOOSES=1`: an order with `model: auto` asks TeamSwarm which free model answers now and starts with it. The models of `KEPLER_WORKER_MODEL` stay behind it as fallbacks, and answer alone when TeamSwarm names none.
+- `kepler-host`, a small program for your other servers: an SSH key that starts it can read the state of the server and restart the services you listed, and nothing else ([decision 0034](docs/decisions/0034-kepler-host.md)).
+- Your other servers on the Cloud page: what each one says, its services, and Restart. Their keys belong to another account of the computer, which `scripts/install-keys.sh` sets up once, and a restart asks for your password ([decision 0035](docs/decisions/0035-kepler-keys.md)). An agent can read a state and cannot restart anything.
+- Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
+- Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules. What an agent asks to do there is first in the Inbox, and leaves when nobody waits for the answer.
+- Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
+- "Write the documentation" is in the + of the chat, and as `/docs`: one page for who arrives and one drawing of the parts, with a check that every path they name exists.
+- Six plugins of the Market that were a promise now work. Two bring skills by Anthropic and by OpenAI, from a fixed commit. Four read the OpenAPI documents, the SQL migrations, the Dockerfiles and compose files or the style sheets of a project and say what is wrong, with the file and the line. "Check" is in the sheet of the plugin.
+- The code map of a project: its folders and an arrow from the one that uses to the one that is used, read from the imports of Rust, TypeScript, JavaScript, Python and SQL. A folder opens on its files, a file on what it uses and who uses it, and a search finds a file, a function or a table. A folder on it opens a map of its own.
+- Spending limits work: the money the orders cost this month counts against the limit of everything or of a project, and once it is reached no other order starts. Before, a limit was saved and never read. The most an agent may cost per order reaches Claude Code.
+- "Bring in a list" on the Task board: the boxes of a Markdown roadmap become cards under their heading, with their state. Doing it again adds only what is new and leaves the cards on the board as they are.
+- "Edit team" saves the team as one file and brings one in: roles, instructions and skills, never commands or keys. The instructions of new agents are shown before they are added.
+- "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
+- The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
+- "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.
+- A person can delete their account (`DELETE /api/v1/account`). A workspace nobody else is in goes with it; in the others the shared work stays, and the address, the id and the name leave every row. The only owner of a workspace with other people makes another owner first, and an agent can never ask for it ([decision 0036](docs/decisions/0036-deleting-an-account.md)).
+
+### Changed
+
+- A reviewer that says no without a reason has given no verdict: the next model is asked. It used to refuse the work, and nobody could tell why.
+- An order that changes code does not start when its check only reads the code, as `py_compile` and `node --check` do.
+- A reviewer that stands behind the first is tried on two works whose verdict is known, one right and one wrong, before its first vote. One that gets either wrong does not vote.
+- The Orchestrator and the leads are told how to divide work: one order unless a part stands alone, by piece of the product, one owner for each file ([decision 0032](docs/decisions/0032-ten-rules-for-several-agents.md)).
+- Cloud is a plugin. Its line is in the sidebar only while the plugin is installed and on; before that its routes answer that it is off. Keys and history stay. If you used the Cloud page, install Cloud from the Market.
+- An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
+- A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
+  skills: only the `AGENTS.md` of the project and what the order gives them (#400).
+
+### Fixed
+
+- The sign-in page and `GET /api/v1/auth/status`, which anyone can read, no longer name a workspace.
+- A program that ignores the end of its terminal is ended after three seconds. It kept running, unseen, and the server could wait for it for ever when it stopped.
+- Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
+- In a project with no folder on this machine the Orchestrator answers, without tools, instead of refusing the message.
+- A plan starts in a project whose folder was attached and not indexed yet.
+- An order whose second `---` is missing or at the end is read as it was meant, and a plan of a lead that was refused is shown as failed.
+- An order that cannot be read is sent back to the model once, then the answer is shown as failed with the reason. It passed for done and nothing started.
+- A model endpoint with no free place is asked again for up to half a minute. The answer was lost at the first refusal.
+- An action that a model writes inside a code block is shown as not done. It was ignored in silence, while the answer said it was done.
+- A correction asked to the model starts only work on the files of the refused plan. An older order of the conversation could start again in its place.
+- State labels have their colour again, and a run at work no longer says that it waits for the machine.
+- The Orchestrator counts the requests of the leads among those that wait for the owner. It said zero.
+- A list and its details are one above the other when an open side panel leaves them little space. The words of the list broke letter by letter.
+- An answer whose program fails or is ended after the first words is shown as failed, with the reason, and no longer as complete.
+- After a restart of the server a project opens a new terminal, instead of stopping on the error of the one that is gone, and no longer asks for that one.
+- A terminal with a program in it is never ended by Kepler, neither to make room for a new one nor after a silence. At the limit (12 per person, or less than 1 GiB of free memory) the new terminal is refused and the open ones are listed with their project and a button to end each.
+- Stop ends the answer on the server too: the model, its CLI and the commands it runs. What was written stays in the chat.
+- A failed answer says why at once, also after a reload, instead of looking at work for eleven minutes. An answer cut by a restart says so.
+- After a reload the sidebar still knows which projects are answering. A new, changed or deleted card and the start and end of an answer reach every open page.
+- A page reloaded while an answer is being written shows it at work, then its text, instead of an empty answer.
+- While one conversation answers, the other projects keep updating and accept messages. The sidebar shows a state for every open project.
+- Keys typed quickly in the web terminal no longer change order.
+- The spoken-command program is `kepler-desktop-control`. As `kepler-desktop` it replaced the launcher of the app, and the menu icon opened nothing. `install.sh` keeps the launcher it finds, the Arch package no longer installs a `kepler` that hides the command-line client, and CI refuses two programs with one name.
+- A launch from the menu that cannot start says why in a notification.
+- The `.deb` asks for the ALSA and GBM libraries. On a minimal system 0.6.0 installed and did not start.
+- The model button names the model that answers. In a project with no model picked it showed the configured one while Claude Sonnet was answering.
+- A folder with the name of another folder of the workspace is refused with those words, and goes in under
+  another name. It answered "Internal server error".
+- A worker or a reviewer on OpenCode is no longer stopped as silent after two minutes while its model is
+  writing a long answer or a long file: OpenCode prints them only when they are complete. While a request to
+  the model is open it has ten minutes.
+- A long path in a request of the Inbox goes to the next line on a phone. The end of it was cut, in a request to delete a folder.
+- An agent with the memory graph of the Market keeps one memory for each project, in Kepler's own data folder. It was one file for every project, inside the package, gone with its next version. An agent with Chrome DevTools opens no window on your screen and has a profile of its own, unless you gave the command an option.
+- The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.
+- "Architecture and files" of a project showed the same drawing for every repository, with no links, no routes and no tables, whatever the code said. The code map takes its place, and `/projects/{id}/intelligence` is gone.
+- A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
+- A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
+- The Cloud page said that the firewall was on wherever it was installed. It says on or off only when the firewall says so, and "not known" otherwise; the same holds for the other services.
+- The machine Kepler runs on needs a look when its disk is 85% full, and is unwell at 95% or when its firewall is off, with the reason. It was always "Running".
+- Searching the MCP registry and Open VSX works in the browser: the words typed were ignored and the list was always empty. When the registry does not answer, the page says so.
+- The form of a new mandate names each of its fields, and the fields of every form have space between them.
+- Saving a team keeps its monitor and the budget of each agent. The monitor left the team and the budgets were cleared, without a word.
+- A card blocked by the reviewer says what the reviewer wrote. It said "succeeded", in red.
+- A session started from an agent, through the API or the MCP server, answers: it waited forever for input that never came.
+  It works in the folder of its project, no longer in the one the server was started from.
+- Every tool of the MCP server says which fields it takes. Eighty of them asked for a body and said nothing about it.
+- "Open task board" in the menu of a project opens the Task board, no longer an older page.
+- "Edit team" opens the simple window from the top bar and from the menu of a project, no longer the old table. With a large team the window scrolls and "Save team" stays in sight. The reviewer of a saved team is shown, no longer "None".
+
+### Removed
+
+- The small web server inside the desktop app, and `express` with it. The calls it answered (updates, GitHub, Docker of this computer) work as before.
+- `GET /api/v1/chats`, `/api/v1/sessions`, `/api/v1/workspace/chats` and `/api/v1/workspace/sessions`: doubles that no client called. Use `/api/v1/brain/stream/sessions`, `/api/v1/brain/sessions` and `/api/v1/herdr/sessions`.
+
 ## 0.6.0 - 2026-12-21
 
 ### Added

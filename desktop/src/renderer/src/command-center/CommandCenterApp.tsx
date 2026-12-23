@@ -4,6 +4,7 @@ import {
   Bot,
   Brain,
   Cloud,
+  Globe,
   FolderKanban,
   MessageSquare,
   Network,
@@ -19,7 +20,6 @@ import type {
   AuthStatus,
   BrainSession,
   BudgetLimit,
-  CloudTab,
   EngineeringVertical,
   GovernancePolicy,
   Incident,
@@ -41,6 +41,7 @@ import './calm.css';
 import { ApiError, api, loadInitialWorkspaceSession, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
+import { TeamDialog } from './components/TeamDialog';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
 import { BrainView } from './views/BrainView';
@@ -51,8 +52,13 @@ import type { AutomationsTab } from './views/AutomationsView';
 import type { CustomizationsSubView } from './views/CustomizationsView';
 import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
-import { ProjectsHubView, type ProjectsHubTab } from './views/ProjectsHubView';
+import { TasksView } from './views/TasksView';
+import { useThemeRequests } from './appRequests';
+import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
+import { useSteps } from './steps';
+import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
+import { BrowserView } from './views/BrowserView';
 import { CloudView } from './views/CloudView';
 import {
   THEME_STORAGE_KEY,
@@ -71,19 +77,18 @@ export type NavView =
   | 'automations'
   | 'swarm'
   | 'plugins'
-  | 'projects'
+  | 'tasks'
   | 'workflows'
   | 'settings'
-  | 'cloud';
+  | 'cloud'
+  | 'browser';
 
 interface NavHistoryEntry {
   view: NavView;
   automationsTab: AutomationsTab;
   customSubView: CustomizationsSubView;
   agentsTab: AgentsHubTab;
-  projectsTab: ProjectsHubTab;
   settingsTab: SettingsHubTab;
-  cloudTab: CloudTab;
 }
 
 const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof Workflow }> = [
@@ -91,12 +96,15 @@ const NAV_ITEMS: Array<{ id: NavView; label: string; group: string; icon: typeof
   { id: 'orchestrator', label: 'Orchestrator', group: 'Workspace', icon: Network },
   { id: 'agents', label: 'Agents', group: 'Workspace', icon: Bot },
   { id: 'mission_control', label: 'Conversations', group: 'Threads', icon: MessageSquare },
-  { id: 'projects', label: 'Projects', group: 'Engineering', icon: FolderKanban },
+  { id: 'tasks', label: 'Tasks', group: 'Engineering', icon: FolderKanban },
   { id: 'cloud', label: 'Cloud', group: 'System', icon: Cloud },
+  { id: 'browser', label: 'Browser', group: 'System', icon: Globe },
   { id: 'automations', label: 'Automations', group: 'System', icon: Workflow },
   { id: 'plugins', label: 'Plugins', group: 'System', icon: Puzzle },
   { id: 'settings', label: 'Settings', group: 'System', icon: Settings },
 ];
+
+const isNavView = (value: unknown): value is NavView => NAV_ITEMS.some((item) => item.id === value);
 
 function isStudioView(
   view: NavView,
@@ -119,7 +127,17 @@ function isStudioView(
   );
 }
 
+/** Before the first render: a page named in the address wins over the one this tab remembers. */
+function openedPlace(): Place | null {
+  const place = placeOf(window.location.hash);
+  if (!place) return null;
+  remember('board', place === 'board');
+  remember('view', place === 'board' ? 'mission_control' : place === 'inbox' ? 'automations' : place);
+  return place;
+}
+
 export function CommandCenterApp(): ReactElement {
+  const [firstPlace] = useState(openedPlace);
   const [themeId, setThemeId] = useState<AutCirThemeId>(() => {
     try {
       const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -135,15 +153,14 @@ export function CommandCenterApp(): ReactElement {
   const [user, setUser] = useState<UserPublic | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
 
-  const [activeView, updateActiveView] = useState<NavView>('mission_control');
-  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>('routines');
+  const [activeView, updateActiveView] = useTabState<NavView>('view', 'mission_control', isNavView);
+  const [automationsTab, setAutomationsTab] = useState<AutomationsTab>(firstPlace === 'inbox' ? 'approvals' : 'routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
-  const [projectsTab, setProjectsTab] = useState<ProjectsHubTab>('projects');
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
-  const [cloudTab, setCloudTab] = useState<CloudTab>('overview');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
+  const [teamOf, setTeamOf] = useState<Project | null>(null);
   const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
   const [taskFilter, setTaskFilter] = useState<TaskFilter>();
@@ -151,18 +168,13 @@ export function CommandCenterApp(): ReactElement {
   const [navigationRevision, setNavigationRevision] = useState(0);
 
   const initialEntry: NavHistoryEntry = {
-    view: 'mission_control',
-    automationsTab: 'routines',
+    view: activeView,
+    automationsTab,
     customSubView: 'main',
     agentsTab: 'team',
-    projectsTab: 'projects',
     settingsTab: 'appearance',
-    cloudTab: 'overview',
   };
-  const [historyState, setHistoryState] = useState<{ stack: NavHistoryEntry[]; index: number }>({
-    stack: [initialEntry],
-    index: 0,
-  });
+  const steps = useSteps<NavHistoryEntry>(initialEntry, (entry) => showEntry(entry));
 
   const navStateRef = useRef<NavHistoryEntry>(initialEntry);
   navStateRef.current = {
@@ -170,12 +182,10 @@ export function CommandCenterApp(): ReactElement {
     automationsTab,
     customSubView,
     agentsTab,
-    projectsTab,
     settingsTab,
-    cloudTab,
   };
 
-  const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
+  const showEntry = useCallback((entry: NavHistoryEntry) => {
     if (entry.view !== 'workflows' && entry.view !== 'automations') {
       setWorkflowBrief(undefined);
     }
@@ -185,55 +195,16 @@ export function CommandCenterApp(): ReactElement {
     setAutomationsTab(entry.automationsTab);
     setCustomSubView(entry.customSubView);
     setAgentsTab(entry.agentsTab);
-    setProjectsTab(entry.projectsTab);
     setSettingsTab(entry.settingsTab);
-    setCloudTab(entry.cloudTab);
     setNavigationRevision((revision) => revision + 1);
-
-    if (pushHistory) {
-      setHistoryState((prev) => {
-        const current = prev.stack[prev.index];
-        if (
-          current &&
-          current.view === entry.view &&
-          current.automationsTab === entry.automationsTab &&
-          current.customSubView === entry.customSubView &&
-          current.agentsTab === entry.agentsTab &&
-          current.projectsTab === entry.projectsTab &&
-          current.settingsTab === entry.settingsTab &&
-          current.cloudTab === entry.cloudTab
-        ) {
-          return prev;
-        }
-        const trimmed = prev.stack.slice(0, prev.index + 1);
-        const nextStack = [...trimmed, entry].slice(-40);
-        return { stack: nextStack, index: nextStack.length - 1 };
-      });
-    }
   }, []);
 
-  const canGoBack = historyState.index > 0;
-  const canGoForward = historyState.index < historyState.stack.length - 1;
+  const { step, canGoBack, canGoForward, goBack: handleGoBack, goForward: handleGoForward } = steps;
 
-  const handleGoBack = useCallback(() => {
-    setHistoryState((prev) => {
-      if (prev.index <= 0) return prev;
-      const nextIndex = prev.index - 1;
-      const target = prev.stack[nextIndex];
-      queueMicrotask(() => applyNavEntry(target, false));
-      return { ...prev, index: nextIndex };
-    });
-  }, [applyNavEntry]);
-
-  const handleGoForward = useCallback(() => {
-    setHistoryState((prev) => {
-      if (prev.index >= prev.stack.length - 1) return prev;
-      const nextIndex = prev.index + 1;
-      const target = prev.stack[nextIndex];
-      queueMicrotask(() => applyNavEntry(target, false));
-      return { ...prev, index: nextIndex };
-    });
-  }, [applyNavEntry]);
+  const applyNavEntry = useCallback((entry: NavHistoryEntry, pushHistory = true) => {
+    if (pushHistory) step(navStateRef.current, entry);
+    showEntry(entry);
+  }, [step, showEntry]);
 
   const setActiveView = useCallback(
     (next: NavView) => {
@@ -336,18 +307,12 @@ export function CommandCenterApp(): ReactElement {
           );
           return;
         }
-        case 'projects':
-        case 'repositories':
         case 'tasks': {
-          const nextProjTab: ProjectsHubTab =
-            explicitTab === 'projects' || explicitTab === 'repositories' || explicitTab === 'tasks'
-              ? explicitTab
-              : target === 'repositories' || target === 'tasks'
-                ? target
-                : cur.projectsTab;
-          applyNavEntry({ ...cur, view: 'projects', projectsTab: nextProjTab }, true);
+          applyNavEntry({ ...cur, view: 'tasks' }, true);
           return;
         }
+        case 'projects':
+        case 'repositories':
         case 'settings':
         case 'themes':
         case 'bench':
@@ -361,8 +326,11 @@ export function CommandCenterApp(): ReactElement {
             explicitTab === 'appearance' ||
             explicitTab === 'models' ||
             explicitTab === 'governance' ||
-            explicitTab === 'runtime'
+            explicitTab === 'runtime' ||
+            explicitTab === 'projects'
               ? explicitTab
+              : target === 'projects' || target === 'repositories'
+                ? 'projects'
               : explicitTab === 'team' || target === 'governance' || target === 'governor'
                 ? 'governance'
                 : target === 'themes'
@@ -374,33 +342,17 @@ export function CommandCenterApp(): ReactElement {
           return;
         }
         case 'swarm':
-          applyNavEntry({ ...cur, view: 'swarm' }, true);
+        case 'browser':
+          applyNavEntry({ ...cur, view: target }, true);
           return;
         case 'cloud':
         case 'cloud_overview':
         case 'cloud_ovh':
         case 'cloud_gcp':
         case 'cloud_deploys':
-        case 'cloud_billing': {
-          const nextCloudTab: CloudTab =
-            explicitTab === 'overview' ||
-            explicitTab === 'ovh' ||
-            explicitTab === 'gcp' ||
-            explicitTab === 'deploys' ||
-            explicitTab === 'billing'
-              ? explicitTab
-              : target === 'cloud_ovh'
-                ? 'ovh'
-                : target === 'cloud_gcp'
-                  ? 'gcp'
-                  : target === 'cloud_deploys'
-                    ? 'deploys'
-                    : target === 'cloud_billing'
-                      ? 'billing'
-                      : cur.cloudTab;
-          applyNavEntry({ ...cur, view: 'cloud', cloudTab: nextCloudTab }, true);
+        case 'cloud_billing':
+          applyNavEntry({ ...cur, view: 'cloud' }, true);
           return;
-        }
         default:
           applyNavEntry({ ...cur, view: 'mission_control' }, true);
       }
@@ -416,6 +368,19 @@ export function CommandCenterApp(): ReactElement {
     projectId?: string;
     repositoryId?: string;
   } | null>(null);
+  const openPlace = useCallback(
+    (place: Place) => {
+      if (place !== 'board') navigateTo(place);
+      else setPaletteCommand((last) => ({ seq: (last?.seq ?? 0) + 1, action: 'open_task_board' }));
+    },
+    [navigateTo],
+  );
+  useAddress(openPlace);
+  const inboxOpen = automationsTab === 'approvals';
+  useEffect(() => {
+    // The chat and the board share a view: the view itself says which of the two is open.
+    if (activeView !== 'mission_control') showAddress(hashOf(activeView, inboxOpen));
+  }, [activeView, inboxOpen]);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Domain state fetched strictly from /api/v1/*
@@ -433,6 +398,7 @@ export function CommandCenterApp(): ReactElement {
   const [policies, setPolicies] = useState<GovernancePolicy[]>([]);
   const [budgets, setBudgets] = useState<BudgetLimit[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEvent[]>([]);
+  const [governanceOpen, setGovernanceOpen] = useState(false);
   const [verticals, setVerticals] = useState<EngineeringVertical[]>([]);
   const [brainSessions, setBrainSessions] = useState<BrainSession[]>([]);
   const [orchestrationPlans, setOrchestrationPlans] = useState<OrchestrationPlan[]>([]);
@@ -455,6 +421,8 @@ export function CommandCenterApp(): ReactElement {
     },
     [showToast],
   );
+
+  useThemeRequests(handleSelectTheme);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -531,6 +499,8 @@ export function CommandCenterApp(): ReactElement {
       api.getBudgets().then((result) => setBudgets(result.budgets)),
       api.getIntegrations().then((result) => setIntegrations(result.integrations)),
       api.getModelRoutes().then((result) => setModelRoutes(result.routes)),
+      // Every view can open the settings over itself, and a project there names its people.
+      api.getTeam().then((result) => setMembers(result.members)),
     ];
     if (activeView === 'automations' || activeView === 'workflows') {
       requests.push(
@@ -538,10 +508,8 @@ export function CommandCenterApp(): ReactElement {
         api.getNotifications().then((result) => setNotifications(result.notifications)),
       );
     }
-    if (activeView === 'projects' || activeView === 'settings') {
-      requests.push(api.getTeam().then((result) => setMembers(result.members)));
-    }
-    if (activeView === 'settings') {
+    // The settings open over any view, so what counts is that the page is on screen.
+    if (activeView === 'settings' || governanceOpen) {
       requests.push(
         api.getPolicies().then((result) => setPolicies(result.policies)),
         api.getAuditLogs().then((result) => setAuditLogs(result.auditLogs)),
@@ -557,7 +525,7 @@ export function CommandCenterApp(): ReactElement {
     } else if (error) {
       showToast(error instanceof Error ? error.message : 'Failed to load workspace data');
     }
-  }, [activeView, user, loadAuthStatus, showToast]);
+  }, [activeView, governanceOpen, user, loadAuthStatus, showToast]);
 
   useEffect(() => {
     if (user) void refreshAll();
@@ -641,11 +609,16 @@ export function CommandCenterApp(): ReactElement {
     switch (target.kind) {
       case 'project':
       case 'new-project':
-        navigateTo('projects', 'projects');
+        navigateTo('settings', 'projects');
         return;
       case 'tasks':
+        // A project's board is the Task board; the list is for one agent's tasks or one card.
+        if (!target.agentId && !target.taskId) {
+          openPlace('board');
+          return;
+        }
         setTaskFilter({ projectId: target.projectId, agentId: target.agentId, taskId: target.taskId });
-        navigateTo('projects', 'tasks');
+        navigateTo('tasks');
         return;
       case 'brain':
         setBrainFocus({ scope: target.scope, agentId: target.agentId });
@@ -653,7 +626,7 @@ export function CommandCenterApp(): ReactElement {
         navigateTo('brain');
         return;
       case 'team':
-        navigateTo('agents', 'teams');
+        setTeamOf(projects.find((project) => project.id === target.projectId) ?? null);
         return;
       case 'agent':
         navigateTo('agents', 'agents');
@@ -674,6 +647,8 @@ export function CommandCenterApp(): ReactElement {
     <>
       {activeView === 'brain' && (
         <div className="kp-brain-shell">
+          <header className="kp-ag-auto-top">
+          <h1 className="kp-view-title">Brain</h1>
           <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
             {(['notes', 'plans'] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
@@ -681,6 +656,7 @@ export function CommandCenterApp(): ReactElement {
               </button>
             ))}
           </div>
+          </header>
           {brainTab === 'notes' ? (
             <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
@@ -709,30 +685,21 @@ export function CommandCenterApp(): ReactElement {
       )}
       {activeView === 'cloud' && (
         <CloudView
-          activeTab={cloudTab}
-          onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, cloudTab: tab }, true)}
+          projects={projects}
+          canSpend={user.role === 'owner' || user.role === 'admin'}
           onRefresh={refreshAll}
         />
       )}
-      {activeView === 'projects' && (
-        <ProjectsHubView
-          activeTab={projectsTab}
-          onTabChange={(tab) => applyNavEntry({ ...navStateRef.current, projectsTab: tab }, true)}
-          projects={projects}
-          runs={runs}
-          repositories={repositories}
+      {activeView === 'browser' && <BrowserView canChoose={user.role === 'owner' || user.role === 'admin'} />}
+      {activeView === 'tasks' && (
+        <TasksView
+          treeFilter={taskFilter}
           tasks={tasks}
-          documents={documents}
+          projects={projects}
+          repositories={repositories}
           members={members}
           agents={agents}
-          verticals={verticals}
           currentUser={user}
-          focusedProjectId={focusedProjectId}
-          taskFilter={taskFilter}
-          onProjectAction={(projectId, action) => {
-            setFocusedProjectId(projectId);
-            navigateTo(action);
-          }}
           onRefresh={refreshAll}
           onToast={showToast}
         />
@@ -746,9 +713,9 @@ export function CommandCenterApp(): ReactElement {
         activeView={activeView}
         focusedProjectId={focusedProjectId}
         onSelectProject={(projectId) => setFocusedProjectId(projectId ?? undefined)}
-        onOpenProjectSpace={(projectId) => {
+        onProjectAction={(projectId, action) => {
           setFocusedProjectId(projectId);
-          navigateTo('projects', 'projects');
+          navigateTo(action);
         }}
         projects={projects}
         repositories={repositories}
@@ -768,12 +735,12 @@ export function CommandCenterApp(): ReactElement {
         members={members}
         policies={policies}
         auditLogs={auditLogs}
+        onGovernanceOpen={setGovernanceOpen}
         appModelRoutes={modelRoutes}
         hubTabs={{
           automations: automationsTab,
           inbox: inboxTab,
           customSub: customSubView,
-          projects: projectsTab,
           agents: agentsTab,
           settings: settingsTab,
         }}
@@ -785,8 +752,6 @@ export function CommandCenterApp(): ReactElement {
             setInboxTab(tab as InboxHubTab);
           } else if (hub === 'customSub') {
             applyNavEntry({ ...cur, view: 'plugins', customSubView: tab as CustomizationsSubView }, true);
-          } else if (hub === 'projects') {
-            applyNavEntry({ ...cur, projectsTab: tab as ProjectsHubTab }, true);
           } else if (hub === 'agents') {
             applyNavEntry({ ...cur, agentsTab: tab as AgentsHubTab }, true);
           } else if (hub === 'settings') {
@@ -794,7 +759,7 @@ export function CommandCenterApp(): ReactElement {
           }
         }}
         currentUser={user}
-        organizationName={org?.name ?? authStatus.organizationName}
+        organizationName={org?.name ?? 'Kepler'}
         erosConfigured={authStatus.erosConfigured}
         themeId={themeId}
         onSelectTheme={handleSelectTheme}
@@ -824,6 +789,18 @@ export function CommandCenterApp(): ReactElement {
         onRefresh={refreshAll}
         onToast={showToast}
       />
+      {teamOf && (
+        <TeamDialog
+          project={teamOf}
+          verticals={verticals}
+          onClose={() => setTeamOf(null)}
+          onSaved={() => {
+            setTeamOf(null);
+            showToast(`The team of ${teamOf.name} is saved.`);
+            void refreshAll();
+          }}
+        />
+      )}
       <CommandPalette
         open={paletteOpen}
         navItems={NAV_ITEMS}
@@ -835,7 +812,7 @@ export function CommandCenterApp(): ReactElement {
         onSelectView={(viewId) => navigateTo(viewId)}
         onSelectProject={(projectId) => {
           setFocusedProjectId(projectId);
-          navigateTo('projects', 'projects');
+          navigateTo('settings', 'projects');
         }}
         onSelectRepository={(repo) => {
           setFocusedProjectId(repo.projectId);

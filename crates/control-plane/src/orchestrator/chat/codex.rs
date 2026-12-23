@@ -11,11 +11,13 @@ use std::time::Duration;
 
 use futures::stream::Stream;
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::time::Instant;
 
 use super::{claude, ChatMessage};
+use crate::processes::ProcessTree;
+use kepler_terminal_engine::unit::in_unit;
 
 /// The reasoning efforts `model_reasoning_effort` accepts.
 pub const EFFORTS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
@@ -85,6 +87,8 @@ fn read_line(line: &str) -> Line {
 }
 
 struct Turn {
+    /// Before `child`: its programs are looked up while the CLI is still there.
+    tree: ProcessTree,
     child: Child,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
     deadline: Instant,
@@ -101,9 +105,13 @@ pub async fn open_stream(
     history: &[ChatMessage],
 ) -> Result<impl Stream<Item = Result<String, String>>, String> {
     let binary = binary().ok_or("Codex is not installed on this machine.")?;
-    let mut command = Command::new(binary);
+    let (program, args) = in_unit(
+        binary.to_string_lossy().into_owned(),
+        arguments(model, effort),
+    );
+    let mut command = Command::new(program);
     command
-        .args(arguments(model, effort))
+        .args(args)
         // Outside any project, so no repository instruction file is picked up.
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
@@ -122,6 +130,7 @@ pub async fn open_stream(
     let stdout = child.stdout.take().ok_or("Codex has no output")?;
 
     let turn = Turn {
+        tree: ProcessTree::new(child.id()),
         child,
         lines: BufReader::new(stdout).lines(),
         deadline: Instant::now() + TURN_LIMIT,
@@ -143,19 +152,10 @@ pub async fn open_stream(
                 }
                 Ok(Ok(None)) => {
                     turn.done = true;
-                    if turn.wrote_text {
-                        break;
+                    match claude::cut_short(&mut turn.child, "Codex", turn.wrote_text).await {
+                        Some(reason) => return Some((Err(reason), turn)),
+                        None => break,
                     }
-                    let mut stderr = String::new();
-                    if let Some(mut pipe) = turn.child.stderr.take() {
-                        let _ = pipe.read_to_string(&mut stderr).await;
-                    }
-                    let reason = stderr
-                        .lines()
-                        .map(str::trim)
-                        .find(|line| !line.is_empty())
-                        .unwrap_or("Codex ended without an answer.");
-                    return Some((Err(reason.to_string()), turn));
                 }
                 Ok(Ok(Some(line))) => line,
             };
@@ -166,6 +166,7 @@ pub async fn open_stream(
                 }
                 Line::Finished(result) => {
                     turn.done = true;
+                    turn.tree.release();
                     if let Err(error) = result {
                         return Some((Err(error), turn));
                     }

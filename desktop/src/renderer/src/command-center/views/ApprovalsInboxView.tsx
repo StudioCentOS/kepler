@@ -11,9 +11,12 @@ import type {
   TeamNotification,
   UserPublic,
 } from '../../../../shared/commandCenter';
+import { formatRelativeTime } from '../agentManagerHelpers';
 import { api } from '../apiClient';
 import { sliceWithShowMore } from '../uiPrimitives';
-import { AttentionBadge, AttentionGlyph } from '../components/AttentionBadge';
+import { AttentionBadge } from '../components/AttentionBadge';
+import { withInlineCode } from '../components/PlanDecisionCard';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
 
 interface ApprovalsInboxViewProps {
@@ -31,6 +34,11 @@ interface ApprovalsInboxViewProps {
 
 const CAN_DECIDE_ROLES = new Set(['owner', 'admin', 'tech_lead', 'devops', 'reviewer']);
 const DEFAULT_PAGE_SIZE = 15;
+
+/** A path in the home folder is read as `~/…`, set as code. */
+export function shortPaths(text: string): string {
+  return text.replace(/(?<![\w`])\/home\/[^/\s]+\/(\S*?)(?=[.,;:]?(?:\s|$))/g, '`~/$1`');
+}
 
 export function canDecideApprovals(user: UserPublic): boolean {
   return CAN_DECIDE_ROLES.has(user.role);
@@ -225,23 +233,16 @@ export function ApprovalsInboxView({
             </div>
           </header>
         ) : (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span className="cc-row-meta">
-              Role: <span className="cc-mono">{currentUser.role}</span> · {canDecide ? 'authorized to decide' : 'request-only'}
-            </span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {showIncidents && (
-                <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowIncForm(true)}>
-                  <AlertTriangle size={13} aria-hidden="true" /> Declare Incident
-                </button>
-              )}
-              {showApprovals && (
-                <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowReqForm(true)}>
-                  <Plus size={14} aria-hidden="true" /> Request Approval
-                </button>
-              )}
+          showApprovals && (
+            <div className="kp-sf-line kp-inbox-tools">
+              <span className="cc-row-meta">
+                {canDecide ? 'You can decide.' : 'You can ask. Someone else decides.'}
+              </span>
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowReqForm(true)}>
+                <Plus size={14} aria-hidden="true" /> Request an approval
+              </button>
             </div>
-          </div>
+          )
         )}
 
         {showApprovals && (
@@ -283,17 +284,17 @@ export function ApprovalsInboxView({
           onClose={() => setShowReqForm(false)}
         >
           <form onSubmit={handleCreateApproval} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Approval Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Approval Title</span>
               <input className="cc-input" placeholder="Promote API release to production" value={aprTitle} onChange={(e) => setAprTitle(e.target.value)} required />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Target Resource / Scope</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Target Resource / Scope</span>
               <input className="cc-input cc-mono" placeholder="org/service-repo@main" value={aprResource} onChange={(e) => setAprResource(e.target.value)} required />
-            </div>
+            </label>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Decision Type</label>
+              <label className="cc-field">
+                <span className="cc-label">Decision Type</span>
                 <select className="cc-select" value={aprType} onChange={(e) => setAprType(e.target.value as ApprovalType)}>
                   <option value="plan">Execution Plan</option>
                   <option value="pull_request">Pull Request Merge</option>
@@ -302,25 +303,25 @@ export function ApprovalsInboxView({
                   <option value="access_change">Access / RBAC Change</option>
                   <option value="policy_change">Policy Change</option>
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Risk Level</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Risk Level</span>
                 <select className="cc-select" value={aprRisk} onChange={(e) => setAprRisk(e.target.value as RiskLevel)}>
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
                   <option value="critical">Critical</option>
                 </select>
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Technical Context</label>
+            <label className="cc-field">
+              <span className="cc-label">Technical Context</span>
               <textarea className="cc-textarea" value={aprContext} onChange={(e) => setAprContext(e.target.value)} placeholder="Diff summary, affected services, and verification runs" />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Rationale &amp; Rollback Plan</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Rationale &amp; Rollback Plan</span>
               <textarea className="cc-textarea" value={aprRationale} onChange={(e) => setAprRationale(e.target.value)} placeholder="Why this change is safe and how to roll back" />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Submit Request</button>
               <button type="button" className="cc-btn" onClick={() => setShowReqForm(false)}>Cancel</button>
@@ -335,27 +336,27 @@ export function ApprovalsInboxView({
           onClose={() => setShowIncForm(false)}
         >
           <form onSubmit={handleDeclareIncident} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Incident Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Incident Title</span>
               <input className="cc-input" placeholder="Elevated 5xx error rate on gateway" value={incTitle} onChange={(e) => setIncTitle(e.target.value)} required />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Severity</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Severity</span>
               <select className="cc-select" value={incSeverity} onChange={(e) => setIncSeverity(e.target.value as IncidentSeverity)}>
                 <option value="sev1">SEV-1 (Critical Outage)</option>
                 <option value="sev2">SEV-2 (Major Degradation)</option>
                 <option value="sev3">SEV-3 (Minor Impact)</option>
                 <option value="sev4">SEV-4 (Low / Tracking)</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Customer / Service Impact</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Customer / Service Impact</span>
               <input className="cc-input" value={incImpact} onChange={(e) => setIncImpact(e.target.value)} placeholder="Deployment webhooks delayed" />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Initial Summary</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Initial Summary</span>
               <input className="cc-input" value={incSummary} onChange={(e) => setIncSummary(e.target.value)} placeholder="Observed during rollout" />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-danger" disabled={busy}>Declare Incident</button>
               <button type="button" className="cc-btn" onClick={() => setShowIncForm(false)}>Cancel</button>
@@ -448,48 +449,44 @@ export function ApprovalsInboxView({
         )}
 
         {showIncidents && (
-        <div className="cc-panel">
-          <div className="cc-panel-head">
-            <h2 className="cc-panel-title">Incidents (<span className="cc-num">{incidents.length}</span>)</h2>
-          </div>
-          {incidents.length === 0 ? (
-            <EmptyStateCard
-              title="No active incidents"
-              description="All monitored services are clear. Declare an incident if a rollout degrades production."
-              actionLabel="Declare Incident"
-              onAction={() => setShowIncForm(true)}
-            />
-          ) : (
-            <div className="cc-row-list">
-              {incidents.map((inc) => (
-                <div className="cc-row-item" key={inc.id}>
-                  <div>
-                    <div className="cc-row-title">
-                      <AttentionGlyph state={inc.status === 'resolved' ? 'done' : inc.status === 'mitigated' ? 'waiting' : 'needs_you'} />
-                      <span className="cc-mono" style={{ color: 'var(--cc-danger)', marginLeft: 6, marginRight: 8 }}>{inc.severity.toUpperCase()}</span>
-                      {inc.title}
-                    </div>
-                    <div className="cc-row-meta">
-                      {inc.impact || inc.summary || 'No impact details'} · Opened {new Date(inc.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                  <select
-                    className="cc-select"
-                    style={{ width: 155 }}
-                    value={inc.status}
-                    onChange={(e) => void handleIncidentStatus(inc.id, e.target.value as IncidentStatus)}
-                    aria-label={`Status for incident ${inc.title}`}
+          <Surface
+            title={`Incidents (${incidents.length})`}
+            note="Something broken in a service you run. Agents and reviewers hold risky changes while one is open."
+            side={(
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowIncForm(true)}>
+                <AlertTriangle size={13} aria-hidden="true" /> Declare an incident
+              </button>
+            )}
+          >
+            {incidents.length === 0 ? (
+              <p className="kp-sf-none">None open.</p>
+            ) : (
+              <ul className="kp-sf-rows">
+                {incidents.map((inc) => (
+                  <SurfaceRow
+                    key={inc.id}
+                    wrap
+                    title={inc.title}
+                    note={`${inc.impact || inc.summary || 'No impact written'} · opened ${formatRelativeTime(inc.createdAt)}`}
                   >
-                    <option value="open">Open</option>
-                    <option value="investigating">Investigating</option>
-                    <option value="mitigated">Mitigated</option>
-                    <option value="resolved">Resolved</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                    <StatePill state={inc.status === 'resolved' ? 'ok' : inc.status === 'mitigated' ? 'warn' : 'bad'}>{inc.severity.toUpperCase()}</StatePill>
+                    <select
+                      className="cc-select"
+                      style={{ width: 155 }}
+                      value={inc.status}
+                      onChange={(e) => void handleIncidentStatus(inc.id, e.target.value as IncidentStatus)}
+                      aria-label={`Status for incident ${inc.title}`}
+                    >
+                      <option value="open">Open</option>
+                      <option value="investigating">Investigating</option>
+                      <option value="mitigated">Mitigated</option>
+                      <option value="resolved">Resolved</option>
+                    </select>
+                  </SurfaceRow>
+                ))}
+              </ul>
+            )}
+          </Surface>
         )}
       </div>
     );
@@ -544,35 +541,14 @@ export function ApprovalsInboxView({
             </button>
           </div>
         </header>
-      ) : (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-          <select
-            className="cc-select"
-            style={{ width: 175 }}
-            value={inboxProject}
-            onChange={(e) => {
-              setInboxProject(e.target.value);
-              setInboxLimit(DEFAULT_PAGE_SIZE);
-            }}
-            aria-label="Filter inbox by project"
-          >
-            <option value="all">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.key}: {p.name}</option>
-            ))}
-          </select>
-          <button type="button" className="cc-btn cc-btn-sm" onClick={() => void markAllRead()}>
-            <CheckCheck size={13} aria-hidden="true" /> Mark All Read
-          </button>
-        </div>
-      )}
+      ) : null}
 
-      <div className="kp-view-toolbar">
+      <div className="kp-view-toolbar kp-inbox-toolbar">
         <label className="kp-search-field">
           <Search size={14} aria-hidden="true" />
           <input
             type="search"
-            placeholder="Search alerts by title, source, or details..."
+            placeholder="Search alerts"
             value={inboxQuery}
             onChange={(e) => {
               setInboxQuery(e.target.value);
@@ -590,57 +566,84 @@ export function ApprovalsInboxView({
           }}
           chips={[
             { id: 'unread', label: 'Unread', count: unreadCount },
-            { id: 'assigned', label: 'Assigned to Me', count: assignedCount },
+            { id: 'assigned', label: 'Assigned to me', count: assignedCount },
             { id: 'critical', label: 'Critical', count: criticalCount },
-            { id: 'all', label: 'All Active', count: activeCount },
+            { id: 'all', label: 'All', count: activeCount },
             { id: 'archived', label: 'Archived', count: archivedCount },
           ]}
         />
+        {hideHeader && (
+          <select
+            className="cc-select"
+            value={inboxProject}
+            onChange={(e) => {
+              setInboxProject(e.target.value);
+              setInboxLimit(DEFAULT_PAGE_SIZE);
+            }}
+            aria-label="Filter inbox by project"
+          >
+            <option value="all">Every project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        )}
       </div>
 
-      <div className="cc-panel">
+      <Surface
+        title={`${{ unread: 'Unread', assigned: 'Assigned to you', critical: 'Critical', all: 'All alerts', archived: 'Archived' }[inboxFilter]} (${filteredNotifs.length})`}
+        side={hideHeader && unreadCount > 0 && (
+          <button type="button" className="cc-btn cc-btn-sm" onClick={() => void markAllRead()}>
+            <CheckCheck size={13} aria-hidden="true" /> Mark all as read
+          </button>
+        )}
+      >
         {filteredNotifs.length === 0 ? (
-          <EmptyStateCard
-            title="Inbox is clear"
-            description="No notifications match the active filter and project scope."
-            actionLabel={inboxFilter !== 'all' || inboxQuery ? 'Show all active' : undefined}
-            onAction={() => {
-              setInboxFilter('all');
-              setInboxQuery('');
-            }}
-          />
+          <>
+            <p className="kp-sf-none">{inboxQuery ? 'No alert has these words.' : 'Nothing here.'}</p>
+            {(inboxFilter !== 'all' || inboxQuery) && (
+              <div className="kp-sf-line">
+                <button
+                  type="button"
+                  className="cc-btn cc-btn-sm"
+                  onClick={() => {
+                    setInboxFilter('all');
+                    setInboxQuery('');
+                  }}
+                >
+                  Show all
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <>
-            <div className="cc-row-list">
+            <ul className="kp-sf-rows">
               {notifSlice.visible.map((n) => (
-                <div className="cc-row-item" key={n.id}>
-                  <div>
-                    <div className="cc-row-title" style={{ fontWeight: n.read ? 400 : 600 }}>
-                      {n.title}
-                    </div>
-                    <div className="cc-row-meta">
-                      <span className="cc-mono">{n.source}</span> · {n.severity} · {n.body} · {new Date(n.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    {!n.read && (
-                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => void markNotif(n.id, { read: true })}>
-                        Read
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm cc-btn-ghost"
-                      onClick={() => void markNotif(n.id, { archived: !n.archived })}
-                      title={n.archived ? 'Unarchive' : 'Archive'}
-                      aria-label={n.archived ? `Unarchive ${n.title}` : `Archive ${n.title}`}
-                    >
-                      <Archive size={13} aria-hidden="true" />
+                <SurfaceRow
+                  key={n.id}
+                  wrap
+                  title={n.title}
+                  note={<>{withInlineCode(shortPaths(n.body))} · {formatRelativeTime(n.createdAt)}</>}
+                >
+                  <StatePill state={n.severity === 'critical' ? 'bad' : n.severity === 'warning' ? 'warn' : 'off'}>{n.severity}</StatePill>
+                  {!n.read && (
+                    <button type="button" className="cc-btn cc-btn-sm" onClick={() => void markNotif(n.id, { read: true })}>
+                      Read
                     </button>
-                  </div>
-                </div>
+                  )}
+                  <button
+                    type="button"
+                    className="ag-icon-btn"
+                    onClick={() => void markNotif(n.id, { archived: !n.archived })}
+                    title={n.archived ? 'Take out of the archive' : 'Archive'}
+                    aria-label={n.archived ? `Unarchive ${n.title}` : `Archive ${n.title}`}
+                  >
+                    <Archive size={14} aria-hidden="true" />
+                  </button>
+                </SurfaceRow>
               ))}
-            </div>
+            </ul>
             {notifSlice.hasMore && (
               <ListShowMore
                 remaining={notifSlice.remaining}
@@ -650,7 +653,7 @@ export function ApprovalsInboxView({
             )}
           </>
         )}
-      </div>
+      </Surface>
     </div>
   );
 }

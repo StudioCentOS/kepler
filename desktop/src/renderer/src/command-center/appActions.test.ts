@@ -104,7 +104,29 @@ test('moving, deleting and stopping are read, and a delete waits for the owner',
   expect(describeAction(remove!)).toBe('Delete the card “Fix login” from the Task board of shop');
   // The server runs these for every client: the window neither reads nor shows them as plain JSON.
   expect(readAction('{"do":"stop_workers","project":"shop"}')).toBeNull();
-  const split = splitActions('Stopping.\nACTION: {"do":"stop_workers","project":"shop"}\nACTION: {"do":"merge_branch","project":"shop","branch":"work/a/b"}\nDone.');
+  const split = splitActions('Stopping.\nACTION: {"do":"stop_workers","project":"shop"}\nACTION: {"do":"merge_branch","project":"shop","branch":"work/a/b"}\nACTION: {"do":"tell_lead","project":"shop","text":"Fix it"}\nACTION: {"do":"ask_owner","about":"release","title":"Ship"}\nDone.');
   expect(split.actions).toEqual([]);
   expect(split.body).toBe('Stopping.\nDone.');
+});
+
+test('hides a launch written without its JSON', () => {
+  expect(splitActions('I start it.\nACTION: launch').body).toBe('I start it.');
+});
+
+test('a project, a note and an automation are changed by name, and only what was asked', () => {
+  expect(readAction('{"do":"edit_project","project":"shop","name":"Shop two"}')).toEqual({ do: 'edit_project', project: 'shop', name: 'Shop two', branch: undefined, archived: undefined });
+  expect(readAction('{"do":"edit_project","project":"shop"}')).toBeNull();
+  expect(readAction('{"do":"edit_note","project":"shop","title":"Tone"}')).toBeNull();
+  expect(readAction('{"do":"set_automation","project":"shop","name":"Sweep","paused":"yes"}')).toBeNull();
+  const archive = readAction('{"do":"edit_project","project":"shop","archived":true}')!;
+  expect(describeAction(archive)).toBe('Project shop: move it to the archive');
+  expect(needsConfirmation(archive)).toBe(false);
+  expect(needsConfirmation(readAction('{"do":"delete_automation","project":"shop","name":"Sweep"}')!)).toBe(true);
+});
+
+test('only a page and a theme that exist are opened', () => {
+  expect(readAction('{"do":"open_page","page":"Cloud"}')).toMatchObject({ do: 'open_page', page: 'cloud' });
+  expect(readAction('{"do":"open_page","page":"https://example.test"}')).toBeNull();
+  expect(readAction('{"do":"set_theme","theme":"blue"}')).toBeNull();
+  expect(describeAction(readAction('{"do":"open_page","page":"market","search":"review"}')!)).toBe('Open Market, searching “review”');
 });

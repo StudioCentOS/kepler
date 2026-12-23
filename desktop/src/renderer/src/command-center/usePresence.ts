@@ -1,11 +1,15 @@
 // Who else is on a whiteboard and where they point. One short call says both, so there is no socket.
 import { useEffect, useRef, useState } from 'react';
 import { api, type BoardPeer } from './apiClient';
+import { useTabState } from './tabMemory';
 
 const TOGETHER_MS = 900;
 const ALONE_MS = 3000;
+const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
-export function usePresence(projectId: string, page: string, tag: string, onVersion: (version: number) => void) {
+export function usePresence(projectId: string, page: string, name: string, onVersion: (version: number) => void) {
+  // The same id after a reload: a new one would show you to yourself until the old one falls silent.
+  const [id] = useTabState('presence', Math.random().toString(36).slice(2, 10), isId);
   const [peers, setPeers] = useState<BoardPeer[]>([]);
   /** The pointer in drawing coordinates, null outside it. */
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -21,7 +25,7 @@ export function usePresence(projectId: string, page: string, tag: string, onVers
       let others = 0;
       if (!document.hidden) {
         try {
-          const seen = await api.boardPresence(projectId, { id: tag, page: shown.current, x: pointer.current?.x ?? null, y: pointer.current?.y ?? null });
+          const seen = await api.boardPresence(projectId, { id, name, page: shown.current, x: pointer.current?.x ?? null, y: pointer.current?.y ?? null });
           if (!alive) return;
           others = seen.peers.length;
           setPeers(seen.peers);
@@ -37,7 +41,7 @@ export function usePresence(projectId: string, page: string, tag: string, onVers
       alive = false;
       clearTimeout(timer);
     };
-  }, [projectId, tag]);
+  }, [projectId, id, name]);
 
   return { peers, pointer };
 }

@@ -70,11 +70,13 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
       exitCodes.length > 0 ? `exit ${exitCodes.map((code) => String(code)).join(', ')}` : '',
       commit ? `commit ${commit.slice(0, 8)}` : '',
     ].filter(Boolean);
+    // Green, and nothing says that the check looks at the work: never shown as a pass.
+    const unproven = passed ? text(payload.unproven) : '';
     return {
       key,
-      tone: passed ? 'ok' : 'fail',
-      title: passed ? 'Evidence passed' : 'Evidence failed',
-      detail: facts.join(' · ') || undefined,
+      tone: unproven ? 'info' : passed ? 'ok' : 'fail',
+      title: unproven ? 'Not proven' : passed ? 'Evidence passed' : 'Evidence failed',
+      detail: [unproven, ...facts].filter(Boolean).join(' · ') || undefined,
     };
   }
 
@@ -82,11 +84,12 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     const passed = payload.passed === true;
     const reviewer = text(payload.reviewer);
     const notes = list(payload.notes);
-    const who = reviewer ? ` by ${reviewer}` : '';
+    const who = reviewer ? ` by ${reviewer.split('/').pop()}` : '';
+    const silent = payload.answered === false;
     return {
       key,
       tone: passed ? 'ok' : 'fail',
-      title: passed ? `Review approved${who}` : `Review rejected${who}`,
+      title: passed ? `Review approved${who}` : silent ? `No verdict${who}` : `Review rejected${who}`,
       detail: notes.length > 0 ? notes.join(' · ') : undefined,
     };
   }
@@ -105,19 +108,49 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
       .join(' · ');
     return {
       key,
-      tone: status === 'done' ? 'ok' : 'fail',
-      title: `Worker ${status === 'done' ? 'finished' : 'failed'}`,
+      tone: status !== 'done' ? 'fail' : payload.unproven === true ? 'info' : 'ok',
+      title: status !== 'done' ? 'Worker failed' : payload.unproven === true ? 'Worker finished, not proven' : 'Worker finished',
       detail: detail || undefined,
+    };
+  }
+
+  if (kind === 'work_saved') {
+    const branch = text(payload.branch) || 'the working branch';
+    const place = payload.saved === true ? `saved on ${branch}, not pushed` : 'still in its own copy';
+    const safe = payload.safe === true;
+    return {
+      key,
+      tone: safe ? 'ok' : 'fail',
+      title: safe ? `${payload.partial === true ? 'The orders that passed are saved' : 'Saved'} on ${branch} and pushed` : `Not safe, only on this machine: ${place}`,
+      detail: text(payload.reason) || undefined,
+    };
+  }
+
+  if (kind === 'work_taken_back') {
+    const branch = text(payload.branch) || 'the working branch';
+    const safe = payload.safe === true;
+    return { key, tone: safe ? 'info' : 'fail', title: safe ? `Taken back from ${branch} and pushed` : `Taken back from ${branch}, only on this machine`, detail: text(payload.reason) || undefined };
+  }
+
+  if (kind === 'work_kept') {
+    const accepted = payload.accepted === true;
+    return {
+      key,
+      tone: accepted ? 'info' : 'fail',
+      title: payload.cut_off === true ? 'Cut off by a restart, only on this machine'
+        : accepted ? 'Not merged yet, only on this machine' : 'Work not accepted, only on this machine',
+      detail: list(payload.folders).join(' · ') || undefined,
     };
   }
 
   if (kind === 'run_finished') {
     const status = text(payload.status) || 'done';
     const cost = typeof payload.cost_usd === 'number' ? payload.cost_usd : null;
+    const unproven = typeof payload.unproven === 'number' && payload.unproven > 0;
     return {
       key,
-      tone: status === 'done' ? 'ok' : 'fail',
-      title: status === 'done' ? 'Run finished' : 'Run failed',
+      tone: status !== 'done' ? 'fail' : unproven ? 'info' : 'ok',
+      title: status !== 'done' ? 'Run failed' : unproven ? 'Run finished, not proven' : 'Run finished',
       detail: cost !== null ? `$${cost.toFixed(4)}` : undefined,
     };
   }

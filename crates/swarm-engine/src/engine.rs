@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kepler_agent_adapters::GENERIC_CLI_RUNTIME;
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind, Place};
 use kepler_agent_runtime::{AgentRuntimeManager, RuntimeError};
 use kepler_swarm_board::{BoardError, Hub, Role};
 use serde::{Deserialize, Serialize};
@@ -13,7 +14,9 @@ use tokio::sync::{broadcast, Semaphore};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::build_host::{self, compiles_rust, BuildHost};
 use crate::cost::{parse_usage, PriceTable, Usage};
+use crate::countercheck::{break_work, shows_a_failed_test};
 use crate::output::{output_preview, OutputKind, OutputRecord, OutputSink, StoredOutput};
 use crate::plan::{
     critical_path_heights, critical_path_order, path_is_owned, paths_overlap, PlanError,
@@ -50,6 +53,9 @@ pub struct SwarmConfig {
     /// verification fails rather than running unprotected.
     #[serde(default = "sandboxed")]
     pub verify_sandbox: bool,
+    /// Where a check that compiles Rust runs instead. `None` is this computer.
+    #[serde(skip)]
+    pub build_host: Option<BuildHost>,
     /// Extra attempts after a failed worker run or failed verification.
     pub max_retries: u32,
     /// A worker that writes nothing for this many seconds is terminated and the next model in its
@@ -77,6 +83,10 @@ pub struct SwarmConfig {
     /// Refuse to start a worker with a known price once the run has spent this much.
     #[serde(default)]
     pub cost_floor_usd: Option<f64>,
+    /// A limit somebody set, by name, and the dollars left under it. Once the run has spent them no
+    /// other worker starts, whatever its model costs.
+    #[serde(default)]
+    pub spend_limit: Option<(String, f64)>,
 }
 
 fn sandboxed() -> bool {
@@ -135,6 +145,10 @@ fn global_npm_configs(home: &str) -> Vec<String> {
         .map(|config| config.to_string_lossy().into_owned())
         .collect()
 }
+
+/// The packages of a copy are a link to those of the project. pnpm sees another folder and installs them
+/// again before any command: without a network that never ends, and with one it writes in the shared folder.
+const PNPM_NO_INSTALL: &str = "pnpm_config_verify_deps_before_run";
 
 /// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
 fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
@@ -199,6 +213,7 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
         ("TERM", "dumb"),
         ("CI", "1"),
         ("CARGO_NET_OFFLINE", "true"),
+        (PNPM_NO_INSTALL, "false"),
     ] {
         push(&["--setenv", name, value]);
     }
@@ -214,6 +229,7 @@ impl SwarmConfig {
             worker,
             verify_command: None,
             verify_sandbox: true,
+            build_host: None,
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -224,6 +240,7 @@ impl SwarmConfig {
             prices_path: None,
             cost_warn_usd: None,
             cost_floor_usd: None,
+            spend_limit: None,
         }
     }
 }
@@ -279,8 +296,22 @@ pub enum TaskOutcome {
 /// Why one attempt did not succeed: a rejected try, a silent worker, or a worker past its cap.
 enum AttemptFailure {
     Rejected(String),
+    /// The check never ran, because of the build machine. Another try of the worker would not help.
+    Machine(String),
     Silenced,
     OverDeadline,
+}
+
+/// What the build machine said when it refused or did not answer. A check that ran never ends like this.
+fn machine_fault(exit_code: Option<i32>, output: &str) -> Option<&str> {
+    if !matches!(exit_code, Some(126 | 255)) {
+        return None;
+    }
+    output
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with("The build machine "))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -299,6 +330,8 @@ pub struct TaskReport {
     pub commit_sha: Option<String>,
     /// The exit code of the verification command, when one was configured.
     pub verify_exit_code: Option<i32>,
+    /// Why a green check says nothing about this work. `None` when breaking the work turned it red.
+    pub unproven: Option<String>,
     /// Input tokens the runtime reported, summed across attempts.
     pub input_tokens: Option<u64>,
     /// Output tokens the runtime reported, summed across attempts.
@@ -333,6 +366,7 @@ impl TaskReport {
             models: Vec::new(),
             commit_sha: None,
             verify_exit_code: None,
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
@@ -412,6 +446,18 @@ pub struct SwarmEngine {
     board: Arc<Mutex<Option<BoardState>>>,
     output_sink: Option<Arc<dyn OutputSink>>,
     output_kind: OutputKind,
+    /// The organization and the project its agents work for, shown with them.
+    owner: Option<(Uuid, Uuid)>,
+}
+
+/// What a worker does, in one line: the goal of its order, or its id.
+fn task_label(task: &PlannedTask) -> String {
+    let goal = task
+        .prompt
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("GOAL:"));
+    let goal = goal.map(str::trim).filter(|goal| !goal.is_empty());
+    goal.unwrap_or(&task.id).chars().take(100).collect()
 }
 
 fn tasks_overlap(left: &PlannedTask, right: &PlannedTask) -> bool {
@@ -450,6 +496,36 @@ impl SwarmEngine {
             board: Arc::new(Mutex::new(None)),
             output_sink: None,
             output_kind: OutputKind::Worker,
+            owner: None,
+        }
+    }
+
+    pub fn with_owner(mut self, organization_id: Uuid, project_id: Uuid) -> Self {
+        self.owner = Some((organization_id, project_id));
+        self
+    }
+
+    /// Waits until this machine has a place for one more agent. `None` when the run was stopped.
+    async fn place(&self, task: &PlannedTask) -> Option<Place> {
+        let kind = match self.output_kind {
+            OutputKind::Review => AgentKind::Review,
+            _ => AgentKind::Worker,
+        };
+        let mut agent = AgentAtWork::new(kind, task_label(task));
+        if let Some((organization_id, project_id)) = self.owner {
+            agent = agent.of(organization_id, Some(project_id));
+        }
+        let take = self.manager.places().take(agent);
+        tokio::pin!(take);
+        loop {
+            tokio::select! {
+                place = &mut take => return Some(place),
+                () = tokio::time::sleep(Duration::from_millis(500)) => {
+                    if self.is_cancelled() {
+                        return None;
+                    }
+                }
+            }
         }
     }
 
@@ -516,6 +592,18 @@ impl SwarmEngine {
                     }
                     if !task.depends_on.iter().all(|dep| done.contains_key(dep)) {
                         continue;
+                    }
+                    if let Some((name, left)) = &self.config.spend_limit {
+                        let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
+                        if spent >= *left {
+                            let mut report = TaskReport::new(&task.id);
+                            report.outcome = TaskOutcome::Skipped(format!(
+                                "the monthly spending limit \"{name}\" is reached: raise it in Settings, or wait for the next month"
+                            ));
+                            done.insert(task.id.clone(), report);
+                            changed = true;
+                            continue;
+                        }
                     }
                     if let Some(floor) = self.config.cost_floor_usd {
                         let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
@@ -810,14 +898,19 @@ impl SwarmEngine {
             }
         };
 
+        // The time in line is not time of the task.
+        let place = self.place(&task).await;
         let started = std::time::Instant::now();
-        if let Err(error) = self
+        if place.is_none() {
+            report.outcome = TaskOutcome::Cancelled;
+        } else if let Err(error) = self
             .run_task_inner(swarm_id, &task, &dependency_branches, &mut report)
             .await
         {
             report.outcome = TaskOutcome::Failed(error.to_string());
         }
         report.duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        drop(place);
         drop(permit);
 
         let detail = match &report.outcome {
@@ -913,13 +1006,23 @@ impl SwarmEngine {
                     rejection = Some(reason.clone());
                     feedback = Some(reason);
                 }
+                Err(AttemptFailure::Machine(reason)) => {
+                    report.outcome = TaskOutcome::Failed(reason);
+                    return Ok(());
+                }
                 Err(AttemptFailure::Silenced) => {
-                    // Fencing: the silent worker may have written a partial file before dying.
-                    // Throw its work away before another worker touches the same worktree.
-                    self.worktrees
-                        .reset_clean(&worktree, &attempt_start)
-                        .await?;
-                    report.changed_files.clear();
+                    // A silent worker may have ended its work, or left a file half written. The check of
+                    // the order says which: work that passes stays, the rest is copied to a patch and
+                    // taken away before another worker touches the same worktree.
+                    let label = format!("attempt-{attempt}");
+                    self.worktrees.keep_copy(&worktree, &label).await?;
+                    let kept = self.silent_work_passes(task, &worktree).await?;
+                    if !kept {
+                        self.worktrees
+                            .reset_clean(&worktree, &attempt_start)
+                            .await?;
+                        report.changed_files.clear();
+                    }
                     if chain_index + 1 < chain.len() {
                         let from = chain[chain_index].clone();
                         chain_index += 1;
@@ -931,9 +1034,14 @@ impl SwarmEngine {
                             to,
                             reason: "silence".to_string(),
                         });
-                        let mut next =
+                        let mut next = if kept {
+                            "The previous worker stopped before it said it had ended. Its work is in the \
+                             files and passes the check. Read it against the task, finish what is missing \
+                             and do not start again."
+                        } else {
                             "The previous worker wrote nothing and was terminated. Do the same task."
-                                .to_string();
+                        }
+                        .to_string();
                         if let Some(rejection) = &rejection {
                             next.push_str(
                                 " The attempt before it was rejected and its work is still here: ",
@@ -942,6 +1050,17 @@ impl SwarmEngine {
                         }
                         feedback = Some(next);
                         report.outcome = TaskOutcome::Failed("silent worker".to_string());
+                    } else if kept {
+                        // Nobody is left to look at it here: the review reads it against the order.
+                        report.outcome = match self.settle(task, &worktree, &before, report).await?
+                        {
+                            Ok(()) => TaskOutcome::Succeeded,
+                            Err(
+                                AttemptFailure::Rejected(reason) | AttemptFailure::Machine(reason),
+                            ) => TaskOutcome::Failed(reason),
+                            Err(_) => TaskOutcome::Failed("silent worker".to_string()),
+                        };
+                        return Ok(());
                     } else {
                         let mut reason =
                             "the worker was silent and the model chain is exhausted".to_string();
@@ -1054,6 +1173,41 @@ impl SwarmEngine {
             ))));
         }
 
+        self.settle(task, worktree, before, report).await
+    }
+
+    /// Whether what a silent worker left is inside the perimeter and passes the check of its order.
+    async fn silent_work_passes(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+    ) -> Result<bool, SwarmError> {
+        let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) else {
+            return Ok(false);
+        };
+        let changed = self.worktrees.worktree_changes(worktree).await?;
+        let owned = |file: &String| {
+            task.owned_paths.is_empty() || task.owned_paths.iter().any(|o| path_is_owned(file, o))
+        };
+        if task.read_only || changed.is_empty() || !changed.iter().all(owned) {
+            return Ok(false);
+        }
+        let launch = self.verify_launch(&worktree.path, command, None);
+        let check = self
+            .run_agent(&launch, command, &worktree.path, None)
+            .await?;
+        self.worktrees.sweep_after_check(worktree, &changed).await?;
+        Ok(check.succeeded())
+    }
+
+    /// What Kepler does with the files of a worker that ended: the perimeter, the commit, the check.
+    async fn settle(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+        before: &str,
+        report: &mut TaskReport,
+    ) -> Result<Result<(), AttemptFailure>, SwarmError> {
         let changed = self.worktrees.worktree_changes(worktree).await?;
         report.changed_files = changed.clone();
 
@@ -1083,21 +1237,30 @@ impl SwarmEngine {
                 return Ok(Err(AttemptFailure::Rejected(message)));
             }
             if changed.is_empty() {
-                return Ok(Err(AttemptFailure::Rejected(
-                    "worker produced no changes".to_string(),
-                )));
+                // The attempt before left its work in a commit, and this one found nothing to add. The
+                // check decides: it may have failed for a reason that is not in the code.
+                report.changed_files = self.worktrees.changed_since(worktree, before).await?;
+                if report.changed_files.is_empty() {
+                    return Ok(Err(AttemptFailure::Rejected(
+                        "worker produced no changes".to_string(),
+                    )));
+                }
+            } else {
+                self.worktrees
+                    .commit_files(worktree, &changed, &format!("swarm: {}", task.id))
+                    .await?;
             }
-            self.worktrees
-                .commit_files(worktree, &changed, &format!("swarm: {}", task.id))
-                .await?;
             report.commit_sha = Some(self.worktrees.head(worktree).await?);
         }
 
         if let Some(command) = task.verify.as_ref().or(self.config.verify_command.as_ref()) {
-            let launch = self.verify_launch(&worktree.path);
+            let launch = self.verify_launch(&worktree.path, command, None);
+            let started = std::time::Instant::now();
             let verification = self
                 .run_agent(&launch, command, &worktree.path, None)
                 .await?;
+            // The work is in a commit by now.
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
             let verify_stored = self
                 .persist_output(
                     OutputKind::Verify,
@@ -1116,15 +1279,138 @@ impl SwarmEngine {
             report.verify_output_truncated = verify_stored.truncated;
             report.verify_exit_code = verification.exit_code;
             if !verification.succeeded() {
+                if let Some(reason) = machine_fault(verification.exit_code, &verification.output) {
+                    return Ok(Err(AttemptFailure::Machine(format!(
+                        "the check did not run, the work is kept: {reason}"
+                    ))));
+                }
                 return Ok(Err(AttemptFailure::Rejected(format!(
                     "verification failed ({:?}):\n{}",
                     verification.status,
                     output_preview(&verification.output, 2000, &verify_stored)
                 ))));
             }
+            let types = match self.check_types(task, worktree, before, report).await? {
+                Ok(note) => note,
+                Err(refused) => return Ok(Err(refused)),
+            };
+            if !task.read_only && !self.is_cancelled() {
+                let limit = started.elapsed().as_secs() * 3 + 30;
+                report.unproven = match self
+                    .check_on_broken_work(worktree, before, command, limit)
+                    .await?
+                {
+                    CheckProof::Noticed => None,
+                    CheckProof::NothingToBreak => {
+                        Some("the change has no line that Kepler can break to try the check".into())
+                    }
+                    CheckProof::NoTestFailed => Some(format!(
+                        "with the change broken `{command}` fails, and its output shows no failed test: it can be the compiler or the machine"
+                    )),
+                    CheckProof::Blind { has_test: false } => Some(format!(
+                        "`{command}` stays green with the change broken, and the change has no test"
+                    )),
+                    CheckProof::Blind { has_test: true } => {
+                        report.verify_exit_code = None;
+                        return Ok(Err(AttemptFailure::Rejected(format!(
+                            "the check does not check the work: Kepler broke the changed code on purpose and `{command}` still passed. Make that command run the test, and the test look at the result: a test function that is only defined never runs."
+                        ))));
+                    }
+                };
+                report.unproven = types.or(report.unproven.take());
+            }
+        } else if !task.read_only {
+            if let Err(refused) = self.check_types(task, worktree, before, report).await? {
+                return Ok(Err(refused));
+            }
+            report.unproven = Some("the order names no check".to_string());
         }
 
         Ok(Ok(()))
+    }
+
+    /// Runs the type check of the project on work that changed TypeScript. The inner `Ok` holds why the work
+    /// is not proven, when the check could not tell.
+    async fn check_types(
+        &self,
+        task: &PlannedTask,
+        worktree: &Worktree,
+        before: &str,
+        report: &TaskReport,
+    ) -> Result<Result<Option<String>, AttemptFailure>, SwarmError> {
+        if task.read_only {
+            return Ok(Ok(None));
+        }
+        let changed = self.worktrees.changed_since(worktree, before).await?;
+        let mut note = None;
+        for command in crate::types::checks(&worktree.path, &changed) {
+            let launch = self.verify_launch(&worktree.path, &command, Some(300));
+            let run = self
+                .run_agent(&launch, &command, &worktree.path, None)
+                .await?;
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
+            if run.succeeded() {
+                continue;
+            }
+            let label = format!("types: attempt {}", report.attempts);
+            let stored = self
+                .persist_output(OutputKind::Verify, &task.id, label, &run)
+                .await?;
+            if !crate::types::shows_a_type_error(&run.output) {
+                note = Some(format!("the type check `{command}` did not run"));
+                continue;
+            }
+            // Errors that were there before are not of this work, and hide the ones that are.
+            self.worktrees.show_before(worktree, before).await?;
+            let old = self
+                .run_agent(&launch, &command, &worktree.path, None)
+                .await;
+            self.worktrees.show_work(worktree).await?;
+            self.worktrees.sweep_after_check(worktree, &[]).await?;
+            let old = old?;
+            if !old.succeeded() && crate::types::shows_a_type_error(&old.output) {
+                note = Some(format!(
+                    "the type check `{command}` failed before this work too"
+                ));
+                continue;
+            }
+            return Ok(Err(AttemptFailure::Rejected(format!(
+                "the work does not pass the type check of the project, `{command}`:\n{}",
+                output_preview(&run.output, 2000, &stored)
+            ))));
+        }
+        Ok(Ok(note))
+    }
+
+    /// Breaks the work, runs its check again and puts the work back. The check was green before. It gets
+    /// `limit` seconds at most, because broken work can hang.
+    async fn check_on_broken_work(
+        &self,
+        worktree: &Worktree,
+        before: &str,
+        command: &str,
+        limit: u64,
+    ) -> Result<CheckProof, SwarmError> {
+        let changed = self.worktrees.changed_since(worktree, before).await?;
+        let Some(broken) = break_work(&worktree.path, before, &changed).await? else {
+            return Ok(CheckProof::NothingToBreak);
+        };
+        let launch = self.verify_launch(&worktree.path, command, Some(limit));
+        let run = self.run_agent(&launch, command, &worktree.path, None).await;
+        broken.restore().map_err(WorktreeError::from)?;
+        self.worktrees.sweep_after_check(worktree, &[]).await?;
+        let run = run?;
+        let proof = if run.succeeded() {
+            CheckProof::Blind {
+                has_test: broken.has_test,
+            }
+        } else if shows_a_failed_test(&run.output) {
+            CheckProof::Noticed
+        } else {
+            CheckProof::NoTestFailed
+        };
+        tracing::info!(?proof, command, "ran the check on work broken on purpose");
+        Ok(proof)
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
@@ -1138,6 +1424,15 @@ impl SwarmEngine {
                 task.owned_paths.join(", ")
             ));
         }
+        if task
+            .verify
+            .as_deref()
+            .is_some_and(|check| self.build_host(check).is_some())
+        {
+            prompt.push_str(
+                "\n\nDo not run cargo or rustc: this computer does not compile. Kepler compiles your work on another machine when you finish.",
+            );
+        }
         if let Some(feedback) = feedback {
             prompt.push_str(&format!(
                 "\n\nYour previous attempt was rejected:\n{feedback}\nFix the problem and try again."
@@ -1146,8 +1441,23 @@ impl SwarmEngine {
         prompt
     }
 
-    fn verify_launch(&self, worktree: &Path) -> AgentLaunch {
-        let (command, base_args) = if self.config.verify_sandbox {
+    fn build_host(&self, check: &str) -> Option<&BuildHost> {
+        self.config
+            .build_host
+            .as_ref()
+            .filter(|_| compiles_rust(check))
+    }
+
+    /// How `check` runs. It gets `limit` seconds at most, on top of the limit of the worker.
+    fn verify_launch(&self, worktree: &Path, check: &str, limit: Option<u64>) -> AgentLaunch {
+        let timeout_secs = match (self.config.worker.timeout_secs, limit) {
+            (Some(worker), Some(limit)) => Some(worker.min(limit)),
+            (worker, limit) => limit.or(worker),
+        };
+        let (command, base_args) = if let Some(host) = self.build_host(check) {
+            let args = host.arguments(timeout_secs.unwrap_or(3600));
+            ("sh".to_string(), args)
+        } else if self.config.verify_sandbox {
             let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
             let mut args = sandbox_args(worktree, &home, &host_tool_paths(&home));
             args.extend(["sh".to_string(), "-c".to_string()]);
@@ -1161,7 +1471,7 @@ impl SwarmEngine {
             base_args,
             model: None,
             fallbacks: Vec::new(),
-            timeout_secs: self.config.worker.timeout_secs,
+            timeout_secs,
             env: BTreeMap::new(),
         }
     }
@@ -1174,6 +1484,10 @@ impl SwarmEngine {
         agent: Option<&str>,
     ) -> Result<Execution, SwarmError> {
         let mut launch = launch.clone();
+        launch
+            .env
+            .entry(PNPM_NO_INSTALL.to_string())
+            .or_insert_with(|| "false".to_string());
         if let (Some(dir), Some(agent)) = (&self.config.board_dir, agent) {
             launch
                 .env
@@ -1182,13 +1496,28 @@ impl SwarmEngine {
                 .env
                 .insert("KEPLER_SWARM_AGENT".to_string(), agent.to_string());
         }
-        let snapshot = spawn_agent(&self.manager, &launch, prompt, directory).await?;
+        // An agent asked not to compile did it all the same, and the compiler took its memory.
+        if let (Some(_), Some(_), Some(folder)) =
+            (&self.config.build_host, agent, directory.parent())
+        {
+            let stand_in = build_host::no_compiler(folder).map_err(WorktreeError::from)?;
+            launch
+                .env
+                .insert("RUSTC".to_string(), stand_in.display().to_string());
+        }
+        let (snapshot, signs) = spawn_agent(&self.manager, &launch, prompt, directory).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
         }
         let limit = Duration::from_secs(launch.timeout_secs.unwrap_or(3600) + 30);
-        let silence = self.config.silence_secs.map(Duration::from_secs);
-        Ok(wait_for(&self.manager, snapshot.id, limit, silence).await?)
+        // A compiler far away says nothing for long, and it has its own limit there.
+        let far = launch.base_args.iter().any(|arg| arg == build_host::NAME);
+        let silence = self
+            .config
+            .silence_secs
+            .filter(|_| !far)
+            .map(Duration::from_secs);
+        Ok(wait_for(&self.manager, snapshot.id, limit, silence, signs.as_ref()).await?)
     }
 
     fn is_cancelled(&self) -> bool {
@@ -1201,6 +1530,19 @@ impl SwarmEngine {
         }
         let _ = self.events.send(event);
     }
+}
+
+/// What a check did when the work was broken on purpose.
+#[derive(Debug)]
+enum CheckProof {
+    /// A test failed.
+    Noticed,
+    /// The command failed and no test did.
+    NoTestFailed,
+    Blind {
+        has_test: bool,
+    },
+    NothingToBreak,
 }
 
 /// The member name a task id gets on the board: lowercase, name characters only, never the two
@@ -1401,7 +1743,15 @@ mod tests {
     #[test]
     fn the_sandbox_hides_the_host_and_keeps_the_worktree_writable() {
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {
@@ -1442,7 +1792,15 @@ mod tests {
         );
 
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {
@@ -1477,7 +1835,15 @@ mod tests {
     #[test]
     fn a_check_cannot_redirect_git_or_read_a_registry_token() {
         if std::process::Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args([
+                "--unshare-all",
+                "--ro-bind",
+                "/",
+                "/",
+                "--tmpfs",
+                "/home",
+                "true",
+            ])
             .status()
             .map_or(true, |status| !status.success())
         {
@@ -1734,6 +2100,36 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_spending_limit_stops_the_next_worker_and_a_used_up_one_stops_them_all() {
+        for (left, starts) in [(0.5, true), (0.0, false)] {
+            let mut config = config(None, 0);
+            config.spend_limit = Some(("Everything".to_string(), left));
+            let (engine, repo, root) = setup(config);
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "limit".to_string(),
+                    tasks: vec![
+                        task(
+                            "a",
+                            "echo alpha > a.txt; echo 'KEPLER_USAGE {\"cost_usd\":0.6}'",
+                            &[],
+                            &["a.txt"],
+                        ),
+                        task("b", "echo beta > b.txt", &["a"], &["b.txt"]),
+                    ],
+                })
+                .await
+                .expect("swarm runs");
+            assert_eq!(report.tasks[0].succeeded(), starts, "with {left} left");
+            match &report.tasks[1].outcome {
+                TaskOutcome::Skipped(reason) => assert!(reason.contains("\"Everything\"")),
+                other => panic!("the second worker must not start, got {other:?}"),
+            }
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_cost_floor_cannot_stop_a_model_with_no_price() {
         let prices = unique_dir("prices").join("prices.yaml");
         std::fs::write(
@@ -1824,6 +2220,158 @@ mod tests {
         teardown(&repo, &root);
     }
 
+    #[test]
+    fn a_check_that_compiles_goes_to_the_build_machine_and_the_others_stay() {
+        let tmp = std::env::temp_dir();
+        let mut config = config(None, 0);
+        config.verify_sandbox = true;
+        config.worker.timeout_secs = Some(900);
+        config.build_host = Some(BuildHost {
+            destination: "ci@builder".into(),
+            folder: "p".into(),
+        });
+        let engine = SwarmEngine::new(
+            AgentRuntimeManager::new(),
+            WorktreeManager::new(&tmp, &tmp),
+            config,
+        );
+        let far = engine.verify_launch(&tmp, "cargo test --locked", Some(60));
+        assert_eq!(far.command, "sh");
+        assert_eq!(far.base_args[3..6], ["ci@builder", "p", "60"]);
+        assert_eq!(far.timeout_secs, Some(60));
+        assert_eq!(
+            engine.verify_launch(&tmp, "grep -q x a", None).command,
+            "bwrap"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_agent_cannot_compile_here_when_the_project_compiles_elsewhere() {
+        // What cargo does first: it asks the compiler named in the environment for its version.
+        let compile = "echo x > a.txt; ${RUSTC:-true} -vV && echo compiled-here";
+        for (elsewhere, refused) in [(true, true), (false, false)] {
+            let mut config = config(None, 0);
+            config.build_host = elsewhere.then(|| BuildHost {
+                destination: "ci@builder".into(),
+                folder: "p".into(),
+            });
+            let (engine, repo, root) = setup(config);
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "compile".to_string(),
+                    tasks: vec![task("a", compile, &[], &["a.txt"])],
+                })
+                .await
+                .expect("swarm runs");
+            assert_eq!(!report.tasks[0].succeeded(), refused, "{report:?}");
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn work_that_the_type_check_refuses_is_refused_whatever_check_the_order_names() {
+        // Stands in for the compiler: a line with NULL is a type error.
+        let tsc = "#!/bin/sh\n[ ! -e broken ] || { echo cannot start; exit 1; }\n! grep -n NULL *.ts || { echo 'a.ts(1,1): error TS18047: possibly null'; exit 2; }\n";
+        for (old, new, broken, passes, unproven) in [
+            ("", "one === NULL", false, false, None),
+            ("", "one === two", false, true, None),
+            (
+                "NULL\n",
+                "one === two",
+                false,
+                true,
+                Some("failed before this work too"),
+            ),
+            ("", "one === two", true, true, Some("did not run")),
+        ] {
+            let mut config = config(None, 0);
+            config.cleanup_worktrees = false;
+            let (engine, repo, root) = setup(config);
+            std::fs::create_dir_all(repo.join("node_modules/.bin")).expect("bin");
+            let at = repo.join("node_modules/.bin/tsc");
+            std::fs::write(&at, tsc).expect("tsc");
+            std::fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("mode");
+            std::fs::write(repo.join("tsconfig.json"), "{}").expect("config");
+            std::fs::write(repo.join("old.ts"), old).expect("old");
+            if broken {
+                std::fs::write(repo.join("broken"), "").expect("broken");
+            }
+            for args in [
+                &["add", "-f", "."][..],
+                &[
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "commit",
+                    "-q",
+                    "-m",
+                    "types",
+                ],
+            ] {
+                let git = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&repo)
+                    .args(args)
+                    .status();
+                assert!(git.expect("git").success());
+            }
+            let mut worker = task("a", &format!("echo '{new}' > a.ts"), &[], &["a.ts"]);
+            // The test of the order does not see the types, and it notices broken work.
+            worker.verify = Some("grep -q ' === ' a.ts || { echo '1 failed'; exit 1; }".into());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "types".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let done = &report.tasks[0];
+            assert_eq!(done.succeeded(), passes, "{old:?} {new:?}: {done:?}");
+            if !passes {
+                assert!(
+                    format!("{:?}", done.outcome).contains("TS18047"),
+                    "{done:?}"
+                );
+            }
+            match unproven {
+                None => assert_eq!(done.unproven, None),
+                Some(why) => {
+                    let said = done.unproven.as_deref().unwrap_or_default();
+                    assert!(said.contains(why), "{said}");
+                }
+            }
+            // The copy shows the work, not what was there before.
+            let copy = done.worktree_path.as_ref().expect("copy");
+            let text = std::fs::read_to_string(copy.join("a.ts")).expect("work");
+            assert_eq!(text.trim(), new);
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn pnpm_never_installs_again_in_a_copy() {
+        let off = "test \"$pnpm_config_verify_deps_before_run\" = false";
+        let (engine, repo, root) = setup(config(None, 0));
+        let mut worker = task("a", &format!("{off} && echo x > a.txt"), &[], &["a.txt"]);
+        worker.verify = Some(off.to_string());
+        let report = engine
+            .run(SwarmPlan {
+                goal: "packages".to_string(),
+                tasks: vec![worker],
+            })
+            .await
+            .expect("swarm runs");
+        assert!(report.tasks[0].succeeded(), "{report:?}");
+        teardown(&repo, &root);
+        // The sandbox starts from an empty environment, so it says it again.
+        let inside = sandbox_args(Path::new("/copy"), "/home/x", &[]);
+        assert!(inside
+            .windows(2)
+            .any(|pair| pair == [PNPM_NO_INSTALL, "false"]));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_task_runs_the_verify_command_its_order_names() {
         let (engine, repo, root) = setup(config(None, 0));
@@ -1858,6 +2406,89 @@ mod tests {
         );
         assert_ne!(worker.verify_exit_code, Some(0));
         teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_check_that_stays_green_on_broken_work_refuses_the_task() {
+        let write = "printf 'x = 2 * 3\\n' > calc.py; printf 'def test_x():\\n    assert x == 6\\n' > test_calc.py";
+        for (check, accepted) in [
+            // It looks at the work, so breaking the work turns it red.
+            (
+                "grep -q '2 [*] 3' calc.py || { echo AssertionError; exit 1; }",
+                true,
+            ),
+            // It is green whatever the work does, like a test that nobody calls.
+            ("test -f test_calc.py", false),
+        ] {
+            let (engine, repo, root) = setup(config(None, 0));
+            let mut worker = task("a", write, &[], &["calc.py", "test_calc.py"]);
+            worker.verify = Some(check.to_string());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "verify".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let worker = &report.tasks[0];
+            assert_eq!(worker.succeeded(), accepted, "{check}: {worker:?}");
+            assert_eq!(worker.unproven, None, "{check}");
+            // The copy of an accepted task is gone by now, the one of a refused task stays.
+            if let TaskOutcome::Failed(reason) = &worker.outcome {
+                assert!(reason.contains("does not check the work"), "{reason}");
+                let path = worker.worktree_path.as_ref().expect("worktree");
+                assert_eq!(
+                    std::fs::read_to_string(path.join("calc.py")).expect("read"),
+                    "x = 2 * 3\n",
+                    "the work is put back"
+                );
+            }
+            teardown(&repo, &root);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn work_that_no_check_looks_at_is_accepted_as_not_proven() {
+        for (write, file, check, proven) in [
+            // No test in the change, and the check is green whatever the code does.
+            ("printf 'x = 2 * 3\\n' > calc.py", "calc.py", "true", false),
+            // Nothing there that Kepler can break.
+            (
+                "echo words > notes.md",
+                "notes.md",
+                "test -f notes.md",
+                false,
+            ),
+            // No test in the change, and one that was already there covers it.
+            (
+                "printf 'x = 2 * 3\\n' > calc.py",
+                "calc.py",
+                "grep -q '2 [*] 3' calc.py || { echo AssertionError; exit 1; }",
+                true,
+            ),
+            // It fails on broken work, and what fails is not a test.
+            (
+                "printf 'x = 2 * 3\\n' > calc.py",
+                "calc.py",
+                "grep -q '2 [*] 3' calc.py || { echo 'SyntaxError: x'; exit 1; }",
+                false,
+            ),
+        ] {
+            let (engine, repo, root) = setup(config(None, 0));
+            let mut worker = task("a", write, &[], &[file]);
+            worker.verify = Some(check.to_string());
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "verify".to_string(),
+                    tasks: vec![worker],
+                })
+                .await
+                .expect("swarm runs");
+            let worker = &report.tasks[0];
+            assert!(worker.succeeded(), "{check}: {worker:?}");
+            assert_eq!(worker.unproven.is_none(), proven, "{check}: {worker:?}");
+            teardown(&repo, &root);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1938,6 +2569,91 @@ mod tests {
 
         teardown(&repo, &root);
         let _ = std::fs::remove_dir_all(&marker);
+    }
+
+    /// Runs `script` once as the only model of a chain that gives up after a second of silence.
+    async fn silent_run(script: &str) -> (TaskReport, PathBuf, PathBuf) {
+        let mut config = config(None, 0);
+        config.silence_secs = Some(1);
+        config.task_timeout_secs = Some(30);
+        let (engine, repo, root) = setup(config);
+        let mut task = task("a", script, &[], &["a.txt"]);
+        task.verify = Some("grep -q done a.txt".to_string());
+        let plan = SwarmPlan {
+            goal: "silence".to_string(),
+            tasks: vec![task],
+        };
+        let mut report = engine.run(plan).await.expect("swarm runs");
+        (report.tasks.remove(0), repo, root)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_worker_that_waits_for_its_command_is_not_silent() {
+        // The shell under the worker is the open command: quiet for longer than the limit.
+        let (report, repo, root) = silent_run("sh -c 'sleep 3; true'; echo done > a.txt").await;
+        assert!(report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+    }
+
+    /// Runs `script` as the OpenCode of a worker that is given up after a second of silence.
+    async fn opencode_run(script: &str) -> (TaskReport, PathBuf, PathBuf) {
+        let mut config = config(None, 0);
+        config.silence_secs = Some(1);
+        config.task_timeout_secs = Some(30);
+        let (engine, repo, root) = setup(config);
+        let mut task = task("a", "true", &[], &["a.txt"]);
+        task.launch = Some(AgentLaunch {
+            runtime: kepler_agent_adapters::OPENCODE_RUNTIME.to_string(),
+            command: "sh".to_string(),
+            base_args: vec!["-c".to_string(), script.to_string()],
+            model: None,
+            fallbacks: Vec::new(),
+            timeout_secs: Some(30),
+            // A folder chosen by hand: the test does not read the settings of who runs it.
+            env: BTreeMap::from([(
+                "OPENCODE_CONFIG_DIR".to_string(),
+                "/nonexistent".to_string(),
+            )]),
+        });
+        let plan = SwarmPlan {
+            goal: "writing".to_string(),
+            tasks: vec![task],
+        };
+        let mut report = engine.run(plan).await.expect("swarm runs");
+        (report.tasks.remove(0), repo, root)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_worker_that_waits_for_its_model_is_not_silent_and_one_that_waits_for_nothing_is() {
+        // OpenCode prints nothing until the answer is complete: here it takes three times the limit.
+        let writes = "echo open > \"$KEPLER_SIGNS_FILE\"; sleep 3; echo closed > \"$KEPLER_SIGNS_FILE\"; sleep 0.3; echo done > a.txt";
+        let (report, repo, root) = opencode_run(writes).await;
+        assert!(report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+
+        let stopped = "echo closed > \"$KEPLER_SIGNS_FILE\"; sleep 5; echo done > a.txt";
+        let (report, repo, root) = opencode_run(stopped).await;
+        assert!(!report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn finished_work_of_a_silent_worker_goes_to_the_review_and_half_work_is_copied() {
+        let (report, repo, root) = silent_run("echo done > a.txt; sleep 20").await;
+        assert!(report.succeeded(), "{report:?}");
+        assert!(report.commit_sha.is_some(), "{report:?}");
+        assert_eq!(report.changed_files, vec!["a.txt".to_string()]);
+        teardown(&repo, &root);
+
+        let (report, repo, root) = silent_run("echo half > a.txt; sleep 20").await;
+        assert!(!report.succeeded(), "{report:?}");
+        let worktree = report.worktree_path.as_ref().expect("worktree");
+        assert!(!worktree.join("a.txt").exists());
+        let mut copy = worktree.file_name().expect("name").to_os_string();
+        copy.push(".attempt-1.patch");
+        let copy = std::fs::read_to_string(worktree.with_file_name(copy)).expect("a copy");
+        assert!(copy.contains("+half"), "{copy}");
+        teardown(&repo, &root);
     }
 
     #[test]
@@ -2035,6 +2751,48 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_retry_that_adds_nothing_is_judged_by_the_check() {
+        // The check fails once for a reason outside the code. The second worker finds the work done.
+        let flaky = "test -f ../ready || { touch ../ready; exit 1; }";
+        let (engine, repo, root) = setup(config(Some(flaky), 1));
+        let report = engine
+            .run(SwarmPlan {
+                goal: "retry".to_string(),
+                tasks: vec![task("a", "test -f a.txt || echo x > a.txt", &[], &[])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert!(done.succeeded(), "{:?}", done.outcome);
+        assert_eq!(done.attempts, 2);
+        assert_eq!(done.changed_files, ["a.txt"]);
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_fault_of_the_build_machine_does_not_send_the_worker_back() {
+        let fault =
+            "echo 'The build machine b did not answer, so nothing was compiled.' >&2; exit 255";
+        let (engine, repo, root) = setup(config(Some(fault), 1));
+        let report = engine
+            .run(SwarmPlan {
+                goal: "machine".to_string(),
+                tasks: vec![task("a", "echo x >> a.txt", &[], &[])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert_eq!(done.attempts, 1);
+        assert!(
+            matches!(&done.outcome, TaskOutcome::Failed(r) if r.contains("did not run") && r.contains("did not answer")),
+            "{:?}",
+            done.outcome
+        );
+        assert!(done.commit_sha.is_some());
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn retries_after_a_rejected_attempt() {
         let (engine, repo, root) = setup(config(Some("test -f a.txt"), 1));
         let script = "if [ -f .attempt ]; then echo ok > a.txt; else touch .attempt; fi";
@@ -2049,6 +2807,26 @@ mod tests {
 
         assert!(report.success, "report: {report:?}");
         assert_eq!(report.tasks[0].attempts, 2);
+        teardown(&repo, &root);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn files_left_by_the_check_are_not_the_work_of_the_agent() {
+        // The first check fails and leaves a store behind, as pnpm does in the sandbox.
+        let check = "mkdir -p store/v1; echo x > store/v1/index; grep -q two a.txt";
+        let (engine, repo, root) = setup(config(Some(check), 1));
+        let script = "if [ -f a.txt ]; then echo two > a.txt; else echo one > a.txt; fi";
+        let report = engine
+            .run(SwarmPlan {
+                goal: "store".to_string(),
+                tasks: vec![task("a", script, &[], &["a.txt"])],
+            })
+            .await
+            .expect("swarm runs");
+        let done = &report.tasks[0];
+        assert!(done.succeeded(), "{done:?}");
+        assert_eq!(done.attempts, 2);
+        assert_eq!(done.changed_files, ["a.txt"]);
         teardown(&repo, &root);
     }
 

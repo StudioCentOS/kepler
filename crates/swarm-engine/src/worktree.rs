@@ -59,8 +59,9 @@ const MAX_SHARED_CONFIG_BYTES: u64 = 64 * 1024;
 /// `target` defaults to `source`. Sources must be real directories inside the repository; missing
 /// sources are skipped so a committed config works before a directory exists. Targets must be
 /// safe repo-relative paths inside the new worktree and absent (or already linked to the source).
-/// The worktree gets an absolute symlink to the main checkout's directory; nothing outside the
-/// repository can be linked.
+/// The worktree gets a copy that shares the blocks of the disk, where the disk can do that, so what an
+/// agent installs stays in its own worktree. Elsewhere it gets an absolute symlink to the main checkout's
+/// directory. Nothing outside the repository can be linked.
 const WORKTREE_SHARED_FILE: &str = ".kepler-worktree-shared";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -318,6 +319,66 @@ impl WorktreeManager {
         Ok(())
     }
 
+    /// Deletes the files a check left behind: a store, a report, a database. `known` is what the worktree had
+    /// on top of `HEAD` before the check. What stays would read as written by the worker at its next try.
+    pub async fn sweep_after_check(
+        &self,
+        worktree: &Worktree,
+        known: &[String],
+    ) -> Result<(), WorktreeError> {
+        if known.is_empty() {
+            git(&worktree.path, &["clean", "-q", "-f", "-d"]).await?;
+            return Ok(());
+        }
+        let now = self.worktree_changes(worktree).await?;
+        let left: Vec<&str> = now
+            .iter()
+            .filter(|file| !known.contains(file))
+            .map(String::as_str)
+            .collect();
+        for some in left.chunks(200) {
+            let mut args = vec!["clean", "-q", "-f", "--"];
+            args.extend(some);
+            git(&worktree.path, &args).await?;
+        }
+        Ok(())
+    }
+
+    /// Shows the files as they were at `before`. The branch keeps the work: [`Self::show_work`] brings it back.
+    pub async fn show_before(
+        &self,
+        worktree: &Worktree,
+        before: &str,
+    ) -> Result<(), WorktreeError> {
+        git(&worktree.path, &["checkout", "-q", "--detach", before]).await?;
+        Ok(())
+    }
+
+    pub async fn show_work(&self, worktree: &Worktree) -> Result<(), WorktreeError> {
+        git(&worktree.path, &["checkout", "-q", "-f", &worktree.branch]).await?;
+        Ok(())
+    }
+
+    /// Writes what the worktree has on top of `HEAD` to a patch beside it, so work that is about to be
+    /// thrown away can still be read. `None` when there is nothing.
+    pub async fn keep_copy(
+        &self,
+        worktree: &Worktree,
+        label: &str,
+    ) -> Result<Option<PathBuf>, WorktreeError> {
+        git(&worktree.path, &["add", "-A"]).await?;
+        let patch = git(&worktree.path, &["diff", "--cached", "--binary", "HEAD"]).await?;
+        git(&worktree.path, &["reset", "-q"]).await?;
+        if patch.is_empty() {
+            return Ok(None);
+        }
+        let mut name = worktree.path.file_name().unwrap_or_default().to_os_string();
+        name.push(format!(".{label}.patch"));
+        let file = worktree.path.with_file_name(name);
+        tokio::fs::write(&file, patch).await?;
+        Ok(Some(file))
+    }
+
     /// Merges `branch` into the worktree. A conflict is aborted and reported as `MergeConflict`.
     pub async fn merge(&self, worktree: &Worktree, branch: &str) -> Result<(), WorktreeError> {
         let source = self
@@ -437,7 +498,43 @@ pub async fn prepare_worktree(
     let mut setup = WorktreeSetup::default();
     copy_included_files(&repo_canon, &worktree_canon, &mut setup).await?;
     link_shared_directories(&repo_canon, &worktree_canon, &mut setup)?;
+    exclude_links(&worktree_canon, &setup.linked_dirs).await?;
     Ok(setup)
+}
+
+/// Keeps the links Kepler puts in a worktree out of what git sees. `node_modules/` in a `.gitignore`
+/// matches a directory and not a link to one, so the link would count as work of the agent.
+async fn exclude_links(worktree: &Path, links: &[String]) -> Result<(), WorktreeError> {
+    if links.is_empty() {
+        return Ok(());
+    }
+    let path = git(worktree, &["rev-parse", "--git-path", "info/exclude"]).await?;
+    let path = worktree.join(path.trim());
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    let before = text.len();
+    for link in links {
+        let mut rule = String::from("/");
+        for ch in link.trim_start_matches("./").trim_end_matches('/').chars() {
+            if matches!(ch, '*' | '?' | '[' | '\\') {
+                rule.push('\\');
+            }
+            rule.push(ch);
+        }
+        if !text.lines().any(|line| line == rule) {
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push_str(&rule);
+            text.push('\n');
+        }
+    }
+    if text.len() > before {
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(&path, text)?;
+    }
+    Ok(())
 }
 
 fn validate_branch_ref(branch: &str) -> Result<(), WorktreeError> {
@@ -776,6 +873,21 @@ async fn copy_included_files(
     Ok(())
 }
 
+/// Copies a directory without taking room on the disk. False when the disk or the system cannot.
+fn clone_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let cloned = std::process::Command::new("cp")
+        .args(["-a", "--reflink=always", "--"])
+        .args([source, destination])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !cloned && destination.is_dir() {
+        // It can stop half way.
+        std::fs::remove_dir_all(destination)?;
+    }
+    Ok(cloned)
+}
+
 fn link_shared_directories(
     repo_canon: &Path,
     worktree_canon: &Path,
@@ -888,14 +1000,16 @@ fn link_shared_directories(
                 "shared directory target already exists: {target_raw}"
             )));
         }
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&source_canon, &destination)?;
-        #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(&source_canon, &destination)?;
-        #[cfg(not(any(unix, windows)))]
-        return Err(WorktreeError::Setup(
-            "shared directory symlinks are not supported on this platform".to_string(),
-        ));
+        if !clone_directory(&source_canon, &destination)? {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&source_canon, &destination)?;
+            #[cfg(windows)]
+            std::os::windows::fs::symlink_dir(&source_canon, &destination)?;
+            #[cfg(not(any(unix, windows)))]
+            return Err(WorktreeError::Setup(
+                "shared directory symlinks are not supported on this platform".to_string(),
+            ));
+        }
         setup.linked_dirs.push(target_raw.to_string());
     }
     Ok(())
@@ -918,6 +1032,30 @@ async fn git_raw(dir: &Path, args: &[&str]) -> Result<Vec<u8>, WorktreeError> {
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
         })
     }
+}
+
+/// The numbers of the lines of `file` that are new or different since `before`.
+pub(crate) async fn changed_lines(
+    dir: &Path,
+    before: &str,
+    file: &str,
+) -> Result<Vec<usize>, WorktreeError> {
+    let diff = git(
+        dir,
+        &["diff", "--no-ext-diff", "-U0", before, "HEAD", "--", file],
+    )
+    .await?;
+    let mut lines = Vec::new();
+    for hunk in diff.lines().filter(|line| line.starts_with("@@ ")) {
+        let Some(added) = hunk.split(' ').find_map(|part| part.strip_prefix('+')) else {
+            continue;
+        };
+        let (start, count) = added.split_once(',').unwrap_or((added, "1"));
+        if let (Ok(start), Ok(count)) = (start.parse::<usize>(), count.parse::<usize>()) {
+            lines.extend(start..start + count);
+        }
+    }
+    Ok(lines)
 }
 
 fn short_id(id: Uuid) -> String {
@@ -1131,11 +1269,22 @@ mod tests {
             "unlisted ignored file must not be copied"
         );
         let link = tree.path.join("cache-link");
-        let link_meta = std::fs::symlink_metadata(&link).expect("link metadata");
-        assert!(link_meta.file_type().is_symlink());
+        let linked = std::fs::symlink_metadata(&link).expect("metadata");
         assert_eq!(
             std::fs::read_to_string(link.join("nested/data.txt")).expect("shared content"),
             "shared\n"
+        );
+        // What an agent writes there reaches the project only where the disk cannot make a copy.
+        let probe = root.join("probe");
+        let can_copy = clone_directory(&repo.join("shared-cache"), &probe).expect("probe");
+        assert_eq!(linked.file_type().is_symlink(), !can_copy);
+        std::fs::write(link.join("nested/data.txt"), "installed\n").expect("install");
+        let project = std::fs::read_to_string(repo.join("shared-cache/nested/data.txt"));
+        assert_eq!(project.expect("project") == "shared\n", can_copy);
+        // The link is not work of the agent, also when `.gitignore` only names the directory.
+        assert_eq!(
+            manager.worktree_changes(&tree).await.expect("changes"),
+            Vec::<String>::new()
         );
 
         manager.remove(&tree, true).await.expect("remove");

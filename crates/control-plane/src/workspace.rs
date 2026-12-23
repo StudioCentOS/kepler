@@ -26,7 +26,10 @@ use axum::{
     Json, Router,
 };
 use chrono::{DateTime, Utc};
-use kepler_terminal_engine::{TerminalManager, TerminalMode, TerminalSession, TerminalSpawnConfig};
+use kepler_agent_runtime::places::{AgentAtWork, AgentKind, AgentPlaces};
+use kepler_terminal_engine::{
+    unit, TerminalManager, TerminalMode, TerminalSession, TerminalSpawnConfig,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use utoipa::ToSchema;
@@ -36,6 +39,7 @@ use crate::{
     api::{auth::node_error, guards},
     auth::AuthContext,
     error::ApiError,
+    processes::Processes,
     repositories::{github_token, host_workspace_allowed, redact_token},
     state::AppState,
 };
@@ -75,7 +79,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/workspace/worktrees/diff", get(worktree_diff))
         .route("/api/v1/workspace/worktrees/merge", post(merge_worktree))
-        .route("/api/v1/workspace/pty/sessions", post(create_pty_session))
+        .route(
+            "/api/v1/workspace/pty/sessions",
+            get(list_pty_sessions).post(create_pty_session),
+        )
         .route(
             "/api/v1/workspace/pty/sessions/{session_id}/stream",
             get(stream_pty_session),
@@ -784,6 +791,20 @@ pub async fn git_merge_no_ff(
     message: &str,
     timeout_secs: u64,
 ) -> Result<String, String> {
+    git_as_someone(
+        root,
+        &["merge", "--no-ff", branch, "-m", message],
+        timeout_secs,
+    )
+    .await
+}
+
+/// A git command that writes a commit: as the person of the folder, else as Kepler.
+pub async fn git_as_someone(
+    root: &Path,
+    command: &[&str],
+    timeout_secs: u64,
+) -> Result<String, String> {
     let mut args: Vec<String> = Vec::new();
     for (key, fallback) in [("user.name", "Kepler"), ("user.email", "kepler@localhost")] {
         let configured = git_output(root, &["config", "--get", key], 3)
@@ -795,7 +816,7 @@ pub async fn git_merge_no_ff(
             args.push(format!("{key}={fallback}"));
         }
     }
-    args.extend(["merge", "--no-ff", branch, "-m", message].map(String::from));
+    args.extend(command.iter().map(|part| part.to_string()));
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     git_output(root, &refs, timeout_secs).await
 }
@@ -2063,9 +2084,14 @@ fn shell_true_present(line: &str) -> bool {
 // R3c-2: PTY sessions, isolated worktrees, attach-current and clone-github.
 // ---------------------------------------------------------------------------
 
-const PTY_MAX_PER_USER: usize = 4;
-const PTY_MAX_TOTAL: usize = 16;
+const PTY_MAX_PER_USER: usize = 12;
+const PTY_MAX_TOTAL: usize = 32;
+/// Below this much free memory no new terminal opens: the ones at work need it.
+const PTY_MIN_FREE_MIB: u64 = 1024;
 const PTY_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
+/// An agent that prints nothing for this long waits for its owner: it is not at work.
+const AGENT_QUIET: Duration = Duration::from_secs(20);
+const AGENT_WATCH_INTERVAL: Duration = Duration::from_secs(2);
 const PTY_REAP_INTERVAL: Duration = Duration::from_secs(60);
 const PTY_BUFFER_CHUNKS: usize = 300;
 const PTY_SUB_LIMIT: usize = 64;
@@ -2080,6 +2106,13 @@ pub struct PtyInfo {
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
     pub closed: bool,
+    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<Uuid>,
+    /// Whether a program runs in it now. Such a terminal ends only when its owner asks.
+    pub running: bool,
+    /// The name of that program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -2114,29 +2147,87 @@ impl Drop for PtySubGuard {
     }
 }
 
+/// What a terminal printed, the window it printed in and how long it has been still.
+pub struct PtyScreen {
+    pub info: PtyInfo,
+    pub output: String,
+    pub cols: u16,
+    pub rows: u16,
+    pub quiet: Duration,
+}
+
 struct ManagedPty {
     id: Uuid,
     owner_user_id: Uuid,
     organization_id: Uuid,
+    project_id: Option<Uuid>,
     cwd_label: String,
     created_at: DateTime<Utc>,
     terminal: TerminalSession,
+    size: Mutex<(u16, u16)>,
     last_activity: Mutex<Instant>,
     buffer: Mutex<VecDeque<String>>,
     subscribers: Mutex<HashMap<u64, tokio::sync::mpsc::Sender<PtyEvent>>>,
     next_sub: Mutex<u64>,
     closed: Mutex<bool>,
     exit_code: Mutex<Option<i32>>,
+    opened: Instant,
+    /// Held by whoever is typing; true once the shell has been seen waiting for a line.
+    typing: tokio::sync::Mutex<bool>,
 }
 
+/// How long a new shell has to print its prompt, and how long it is quiet after it.
+const SHELL_STARTS: Duration = Duration::from_secs(2);
+const PROMPT_IS_OUT: Duration = Duration::from_millis(80);
+
 impl ManagedPty {
-    fn info(&self) -> PtyInfo {
+    /// A shell that is starting throws away what was typed before its prompt: a command sent as soon as
+    /// the terminal opened was lost now and then. A program that prints nothing waits the whole time once.
+    async fn shell_is_listening(&self) {
+        while self.opened.elapsed() < SHELL_STARTS && !self.is_closed() {
+            let printed = !self
+                .buffer
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty();
+            let quiet = self
+                .last_activity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .elapsed();
+            if printed && quiet >= PROMPT_IS_OUT {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    fn is_closed(&self) -> bool {
+        *self.closed.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is_running(&self, processes: &Processes) -> bool {
+        !self.is_closed()
+            && self
+                .terminal
+                .pid()
+                .is_none_or(|pid| processes.shell_is_busy(pid))
+    }
+
+    fn info(&self, processes: &Processes) -> PtyInfo {
         PtyInfo {
             id: self.id,
             cwd_label: self.cwd_label.clone(),
             mode: "pty".to_string(),
             created_at: self.created_at,
-            closed: *self.closed.lock().unwrap_or_else(|e| e.into_inner()),
+            closed: self.is_closed(),
+            project_id: self.project_id,
+            running: self.is_running(processes),
+            program: self
+                .terminal
+                .pid()
+                .filter(|_| !self.is_closed())
+                .and_then(|pid| processes.program_in(pid)),
         }
     }
 }
@@ -2148,6 +2239,7 @@ fn broadcast_pty(rec: &ManagedPty, event: &PtyEvent) {
 
 pub enum PtyCreateError {
     Capacity,
+    Memory,
     Spawn(String),
 }
 
@@ -2155,6 +2247,8 @@ pub enum PtyCreateError {
 pub struct WebPtyRegistry {
     terminals: TerminalManager,
     sessions: Arc<tokio::sync::RwLock<HashMap<Uuid, Arc<ManagedPty>>>>,
+    /// One terminal opens at a time, so two requests never pass the limit together.
+    opening: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl WebPtyRegistry {
@@ -2162,13 +2256,14 @@ impl WebPtyRegistry {
         let registry = Self {
             terminals,
             sessions: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+            opening: Arc::default(),
         };
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let reaper = registry.clone();
             handle.spawn(async move {
                 loop {
                     tokio::time::sleep(PTY_REAP_INTERVAL).await;
-                    reaper.reap_idle().await;
+                    reaper.reap_idle(PTY_IDLE_TTL).await;
                 }
             });
         }
@@ -2179,38 +2274,32 @@ impl WebPtyRegistry {
         &self,
         user_id: Uuid,
         organization_id: Uuid,
+        project_id: Option<Uuid>,
         cwd: &Path,
         cols: f64,
         rows: f64,
     ) -> Result<PtyInfo, PtyCreateError> {
-        self.reap_idle().await;
+        let _opening = self.opening.lock().await;
+        self.reap_idle(PTY_IDLE_TTL).await;
+        // At the limit the new terminal is refused. An open one is never ended to make room.
         {
             let sessions = self.sessions.read().await;
-            let mut mine: Vec<(Instant, Arc<ManagedPty>)> = sessions
-                .values()
+            let open = sessions.values().filter(|rec| !rec.is_closed());
+            let mine = open
+                .clone()
                 .filter(|rec| {
-                    rec.owner_user_id == user_id
-                        && !*rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                    rec.owner_user_id == user_id && rec.organization_id == organization_id
                 })
-                .map(|rec| {
-                    (
-                        *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
-                        rec.clone(),
-                    )
-                })
-                .collect();
-            drop(sessions);
-            mine.sort_by_key(|(at, _)| *at);
-            if mine.len() >= PTY_MAX_PER_USER {
-                if let Some((_, victim)) = mine.first() {
-                    self.terminate_record(victim).await;
-                }
+                .count();
+            if mine >= PTY_MAX_PER_USER || open.count() >= PTY_MAX_TOTAL {
+                return Err(PtyCreateError::Capacity);
             }
         }
-        if self.sessions.read().await.len() >= PTY_MAX_TOTAL {
-            return Err(PtyCreateError::Capacity);
+        if crate::processes::available_memory_mib().is_some_and(|free| free < PTY_MIN_FREE_MIB) {
+            return Err(PtyCreateError::Memory);
         }
         let (program, args) = shell_program();
+        let (program, args) = unit::in_unit(program, args);
         let config = TerminalSpawnConfig {
             program,
             args,
@@ -2233,6 +2322,7 @@ impl WebPtyRegistry {
             id,
             owner_user_id: user_id,
             organization_id,
+            project_id,
             cwd_label: cwd
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -2240,13 +2330,18 @@ impl WebPtyRegistry {
                 .unwrap_or_else(|| cwd.display().to_string()),
             created_at: Utc::now(),
             terminal: terminal.clone(),
+            size: Mutex::new((safe_cols(cols), safe_rows(rows))),
             last_activity: Mutex::new(Instant::now()),
             buffer: Mutex::new(VecDeque::new()),
             subscribers: Mutex::new(HashMap::new()),
             next_sub: Mutex::new(1),
             closed: Mutex::new(false),
             exit_code: Mutex::new(None),
+            opened: Instant::now(),
+            typing: tokio::sync::Mutex::new(false),
         });
+        // Before the history is read: a line printed between the two would be on nobody's screen.
+        let mut rx = terminal.subscribe();
         {
             let history = redact_secrets(&terminal.read_history());
             if !history.is_empty() {
@@ -2260,7 +2355,6 @@ impl WebPtyRegistry {
 
         let monitor_rec = rec.clone();
         tokio::spawn(async move {
-            let mut rx = monitor_rec.terminal.subscribe();
             loop {
                 match rx.recv().await {
                     Ok(chunk) => {
@@ -2307,7 +2401,7 @@ impl WebPtyRegistry {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         });
-        Ok(rec.info())
+        Ok(rec.info(&Processes::read()))
     }
 
     async fn owned(
@@ -2339,6 +2433,12 @@ impl WebPtyRegistry {
         while truncated.len() > PTY_INPUT_MAX {
             truncated.pop();
         }
+        // One write at a time, so what is typed keeps its order also while the shell starts.
+        let mut listening = rec.typing.lock().await;
+        if !*listening {
+            rec.shell_is_listening().await;
+            *listening = true;
+        }
         let ok = rec.terminal.write_input(truncated.as_bytes()).await.is_ok();
         if ok {
             *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
@@ -2360,10 +2460,45 @@ impl WebPtyRegistry {
         if *rec.closed.lock().unwrap_or_else(|e| e.into_inner()) {
             return false;
         }
-        rec.terminal
+        let resized = rec
+            .terminal
             .resize(safe_rows(rows), safe_cols(cols))
             .await
-            .is_ok()
+            .is_ok();
+        if resized {
+            *rec.size.lock().unwrap_or_else(|e| e.into_inner()) =
+                (safe_cols(cols), safe_rows(rows));
+        }
+        resized
+    }
+
+    pub async fn screen(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        organization_id: Uuid,
+    ) -> Option<PtyScreen> {
+        let rec = self.owned(id, user_id, organization_id).await?;
+        let (cols, rows) = *rec.size.lock().unwrap_or_else(|e| e.into_inner());
+        let output = rec
+            .buffer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let quiet = rec
+            .last_activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .elapsed();
+        Some(PtyScreen {
+            info: rec.info(&Processes::read()),
+            output,
+            cols,
+            rows,
+            quiet,
+        })
     }
 
     pub async fn subscribe(
@@ -2399,7 +2534,7 @@ impl WebPtyRegistry {
             .unwrap_or_else(|e| e.into_inner())
             .unwrap_or(0);
         Some(PtySubscribe {
-            info: rec.info(),
+            info: rec.info(&Processes::read()),
             replay,
             closed: closed_now,
             exit_code: exit_code_now,
@@ -2432,32 +2567,83 @@ impl WebPtyRegistry {
         true
     }
 
-    pub async fn list(&self, user_id: Uuid) -> Vec<PtyInfo> {
-        let sessions = self.sessions.read().await;
-        sessions
-            .values()
-            .filter(|rec| rec.owner_user_id == user_id)
-            .map(|rec| rec.info())
-            .collect()
+    /// Keeps the places of the machine told of the agents people run in the terminals.
+    pub fn watch_agents(&self, places: AgentPlaces) {
+        let registry = self.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(AGENT_WATCH_INTERVAL).await;
+                places.set_terminals(registry.agents(AGENT_QUIET).await);
+            }
+        });
     }
 
-    async fn reap_idle(&self) {
+    async fn agents(&self, quiet: Duration) -> Vec<AgentAtWork> {
+        let sessions = self.sessions.read().await;
+        let active: Vec<&Arc<ManagedPty>> = sessions
+            .values()
+            .filter(|rec| !rec.is_closed())
+            .filter(|rec| {
+                let last = *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner());
+                last.elapsed() < quiet
+            })
+            .collect();
+        if active.is_empty() {
+            return Vec::new();
+        }
+        let processes = Processes::read();
+        let mut agents: Vec<AgentAtWork> = active
+            .into_iter()
+            .filter_map(|rec| {
+                let name = processes.agent_in(rec.terminal.pid()?)?;
+                let mut agent = AgentAtWork::new(AgentKind::Terminal, name)
+                    .of(rec.organization_id, rec.project_id)
+                    .reference(Some(rec.id.to_string()));
+                agent.since = rec.created_at;
+                Some(agent)
+            })
+            .collect();
+        agents.sort_by_key(|agent| agent.since);
+        agents
+    }
+
+    /// The open terminals of a person in an organization, oldest first.
+    pub async fn list(&self, user_id: Uuid, organization_id: Uuid) -> Vec<PtyInfo> {
+        let processes = Processes::read();
+        let sessions = self.sessions.read().await;
+        let mut open: Vec<PtyInfo> = sessions
+            .values()
+            .filter(|rec| rec.owner_user_id == user_id && rec.organization_id == organization_id)
+            .filter(|rec| !rec.is_closed())
+            .map(|rec| rec.info(&processes))
+            .collect();
+        open.sort_by_key(|info| info.created_at);
+        open
+    }
+
+    /// Forgets the terminals that ended, and ends the silent ones with nothing running in them. A
+    /// program that prints nothing for hours is still a program at work.
+    async fn reap_idle(&self, silent_for: Duration) {
         let stale: Vec<Arc<ManagedPty>> = {
             let sessions = self.sessions.read().await;
             let now = Instant::now();
             sessions
                 .values()
                 .filter(|rec| {
-                    *rec.closed.lock().unwrap_or_else(|e| e.into_inner())
+                    rec.is_closed()
                         || now.duration_since(
                             *rec.last_activity.lock().unwrap_or_else(|e| e.into_inner()),
-                        ) > PTY_IDLE_TTL
+                        ) > silent_for
                 })
                 .cloned()
                 .collect()
         };
-        for rec in stale {
-            self.terminate_record(&rec).await;
+        if stale.is_empty() {
+            return;
+        }
+        let processes = Processes::read();
+        for rec in stale.iter().filter(|rec| !rec.is_running(&processes)) {
+            self.terminate_record(rec).await;
             self.sessions.write().await.remove(&rec.id);
             let _ = self.terminals.remove(rec.id).await;
         }
@@ -2502,6 +2688,7 @@ fn shell_program() -> (String, Vec<String>) {
 
 fn pty_child_env() -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
+    env.extend(unit::runtime_dir());
     match std::env::var("PATH") {
         Ok(path) if !path.is_empty() => {
             env.insert("PATH".to_string(), path);
@@ -2606,6 +2793,34 @@ fn pty_host_gate() -> Result<(), Response> {
     }
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PtySessionListResponse {
+    pub sessions: Vec<PtyInfo>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/workspace/pty/sessions",
+    tag = "workspace-pty",
+    responses(
+        (status = 200, description = "The caller's open terminals, of every project", body = PtySessionListResponse),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn list_pty_sessions(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    Json(PtySessionListResponse {
+        sessions: state
+            .pty
+            .list(context.user.id, context.organization.id)
+            .await,
+    })
+    .into_response()
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/workspace/pty/sessions",
@@ -2655,6 +2870,7 @@ pub async fn create_pty_session(
         .create(
             context.user.id,
             context.organization.id,
+            project_id,
             &root.path,
             payload.cols.unwrap_or(100.0),
             payload.rows.unwrap_or(24.0),
@@ -2671,7 +2887,11 @@ pub async fn create_pty_session(
             .into_response(),
         Err(PtyCreateError::Capacity) => node_error(
             StatusCode::TOO_MANY_REQUESTS,
-            "Terminal capacity reached. Close a session and retry.",
+            "Every terminal place is taken. End one to open another.",
+        ),
+        Err(PtyCreateError::Memory) => node_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "This machine is short of memory. End a terminal to open another.",
         ),
         Err(PtyCreateError::Spawn(error)) => {
             tracing::error!(%error, "pty spawn failed");
@@ -2862,7 +3082,8 @@ pub struct ResizePtyPayload {
     responses(
         (status = 200, description = "Resize acknowledged", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
-        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Terminal session is closed or not found", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn pty_resize(
@@ -2881,7 +3102,7 @@ pub async fn pty_resize(
     if let Err(response) = pty_host_gate() {
         return response;
     }
-    let _ = state
+    let resized = state
         .pty
         .resize(
             session_id,
@@ -2891,6 +3112,13 @@ pub async fn pty_resize(
             payload.rows.unwrap_or(24.0),
         )
         .await;
+    // The page asks this to know whether the terminal it remembers is still there.
+    if !resized {
+        return node_error(
+            StatusCode::NOT_FOUND,
+            "Terminal session is closed or not found.",
+        );
+    }
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -3522,6 +3750,28 @@ async fn merge_isolated_worktree(
             Err(fail(error))
         }
     }
+}
+
+/// Saves the accepted work of a run on the working branch of the project, with nobody asked: the one
+/// chosen for it, else `dev`. A folder on another branch, or with changes of its own, is left as it is. Returns the branch that has the work.
+pub(crate) async fn save_on_working_branch(
+    root: &Path,
+    copy: &Path,
+    chosen: Option<&str>,
+) -> Result<String, String> {
+    let current = git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"], 3)
+        .await
+        .map_err(|error| truncate_chars(&sanitize_output(&error), 240))?;
+    let current = current.trim();
+    let working = chosen.unwrap_or(crate::work_branch::DEFAULT);
+    if current != working {
+        return Err(format!(
+            "The project's folder is on {current} and its working branch is {working}. Switch it to {working}, then merge the result."
+        ));
+    }
+    merge_isolated_worktree(root, &copy.to_string_lossy(), None)
+        .await
+        .map(|outcome| outcome.main_branch)
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -4440,6 +4690,87 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn accepted_work_is_saved_on_the_working_branch_and_never_beside_it() {
+        let git = |dir: &Path, args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        let repo = std::env::temp_dir().join(format!("kepler-save-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).expect("dir");
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let copy = |name: &str| {
+            let path = repo.join(".kepler-worktrees").join(name);
+            let text = path.display().to_string();
+            git(&repo, &["worktree", "add", "-q", "-b", name, &text]);
+            std::fs::write(path.join(name), "work").expect("write");
+            git(&path, &["add", name]);
+            git(&path, &["commit", "-q", "-m", name]);
+            path
+        };
+
+        // Nothing is written while the folder is on the release branch, with no `dev` and then with one.
+        let first = copy("first");
+        let refused = save_on_working_branch(&repo, &first, None).await;
+        assert!(refused.unwrap_err().contains("is on main"));
+        assert!(!repo.join("first").exists());
+        git(&repo, &["branch", "dev", "first"]);
+        let second = copy("second");
+        let refused = save_on_working_branch(&repo, &second, None)
+            .await
+            .unwrap_err();
+        assert!(refused.contains("is on main"), "{refused}");
+        assert!(!repo.join("second").exists());
+
+        // Changes of the owner stop it too, and stay as they were.
+        git(&repo, &["checkout", "-q", "dev"]);
+        std::fs::write(repo.join("first"), "the owner's").expect("write");
+        assert!(save_on_working_branch(&repo, &second, None).await.is_err());
+        assert_eq!(
+            std::fs::read_to_string(repo.join("first")).expect("read"),
+            "the owner's"
+        );
+        git(&repo, &["checkout", "-q", "--", "first"]);
+        assert_eq!(
+            save_on_working_branch(&repo, &second, None)
+                .await
+                .as_deref(),
+            Ok("dev")
+        );
+        assert!(repo.join("second").exists());
+
+        // A branch chosen for the project wins over `dev`, on which the folder is.
+        let third = copy("third");
+        let refused = save_on_working_branch(&repo, &third, Some("harness"))
+            .await
+            .unwrap_err();
+        assert!(
+            refused.contains("is on dev and its working branch is harness"),
+            "{refused}"
+        );
+        assert!(!repo.join("third").exists());
+        git(&repo, &["checkout", "-q", "-b", "harness"]);
+        assert_eq!(
+            save_on_working_branch(&repo, &third, Some("harness"))
+                .await
+                .as_deref(),
+            Ok("harness")
+        );
+        assert!(repo.join("third").exists());
+        std::fs::remove_dir_all(&repo).expect("clean up");
+    }
+
+    #[tokio::test]
     async fn a_swarm_worktree_of_this_repository_is_accepted_and_nothing_else() {
         let git = |dir: &Path, args: &[&str]| {
             let out = std::process::Command::new("git")
@@ -4596,5 +4927,129 @@ mod tests {
         assert_eq!(extract_symbol_at(content, 0, 14), "beta");
         assert_eq!(extract_symbol_at(content, 1, 8), "line");
         assert_eq!(extract_symbol_at(content, 9, 0), "");
+    }
+
+    async fn open(registry: &WebPtyRegistry, user: Uuid, script: &str) -> Uuid {
+        let info = registry
+            .create(user, Uuid::nil(), None, &std::env::temp_dir(), 80.0, 24.0)
+            .await
+            .unwrap_or_else(|_| panic!("the terminal opens"));
+        assert!(
+            registry
+                .write_input(info.id, user, Uuid::nil(), &format!("{script}\n"))
+                .await
+        );
+        info.id
+    }
+
+    /// Waits until `count` terminals have a program in them.
+    async fn wait_running(registry: &WebPtyRegistry, user: Uuid, count: usize) {
+        for _ in 0..100 {
+            let list = registry.list(user, Uuid::nil()).await;
+            if list.iter().filter(|info| info.running).count() == count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the programs did not start");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_full_set_of_terminals_refuses_a_new_one_and_ends_none() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let mut ids = Vec::new();
+        for _ in 0..PTY_MAX_PER_USER {
+            ids.push(open(&registry, user, "sleep 60").await);
+        }
+        wait_running(&registry, user, PTY_MAX_PER_USER).await;
+
+        let refused = registry
+            .create(user, Uuid::nil(), None, &std::env::temp_dir(), 80.0, 24.0)
+            .await;
+        assert!(matches!(refused, Err(PtyCreateError::Capacity)));
+        wait_running(&registry, user, PTY_MAX_PER_USER).await;
+
+        // Ending one, by hand, makes room.
+        assert!(registry.close(ids[0], user, Uuid::nil()).await);
+        ids[0] = open(&registry, user, "true").await;
+        for id in ids {
+            registry.close(id, user, Uuid::nil()).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_screen_of_a_terminal_is_read_by_its_owner_only() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let (user, organization) = (Uuid::new_v4(), Uuid::nil());
+        let id = open(&registry, user, "echo $((40+2)); sleep 30").await;
+        let resized = registry.resize(id, user, organization, 90.0, 30.0).await;
+        let mut seen = None;
+        for _ in 0..100 {
+            seen = registry.screen(id, user, organization).await;
+            if seen.as_ref().is_some_and(|seen| seen.output.contains("42")) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let other = registry.screen(id, Uuid::new_v4(), organization).await;
+        // It is closed before anything is checked: the test would wait for ever for an open terminal.
+        assert!(registry.close(id, user, organization).await);
+        let seen = seen.expect("screen");
+        assert!(resized);
+        assert!(seen.output.contains("42"), "{:?}", seen.output);
+        assert_eq!((seen.cols, seen.rows), (90, 30));
+        assert!(other.is_none());
+        assert!(registry.screen(id, user, organization).await.is_none());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn silence_ends_an_empty_shell_and_never_a_program() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let working = open(&registry, user, "sleep 60").await;
+        let empty = open(&registry, user, "true").await;
+        wait_running(&registry, user, 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        registry.reap_idle(Duration::ZERO).await;
+        let left: Vec<Uuid> = registry
+            .list(user, Uuid::nil())
+            .await
+            .iter()
+            .map(|info| info.id)
+            .collect();
+        assert_eq!(left, vec![working]);
+        assert!(!left.contains(&empty));
+        registry.close(working, user, Uuid::nil()).await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_agent_in_a_terminal_counts_and_a_command_does_not() {
+        let registry = WebPtyRegistry::new(TerminalManager::new());
+        let user = Uuid::new_v4();
+        let script = std::env::temp_dir().join(format!("kepler-pty-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&script).expect("folder");
+        let script = script.join("claude");
+        std::fs::write(&script, "while :; do echo .; sleep 0.2; done").expect("script");
+        let agent = open(&registry, user, &format!("sh {}", script.display())).await;
+        let command = open(&registry, user, "while :; do echo .; sleep 0.2; done").await;
+        wait_running(&registry, user, 2).await;
+
+        let seen = registry.agents(Duration::from_secs(5)).await;
+        let seen: Vec<_> = seen
+            .iter()
+            .map(|agent| (agent.label.as_str(), agent.reference.clone()))
+            .collect();
+        assert_eq!(seen, [("claude", Some(agent.to_string()))]);
+        // One that says nothing waits for its owner.
+        assert!(registry.agents(Duration::ZERO).await.is_empty());
+        for id in [agent, command] {
+            registry.close(id, user, Uuid::nil()).await;
+        }
     }
 }

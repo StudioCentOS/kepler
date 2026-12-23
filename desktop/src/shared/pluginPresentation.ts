@@ -1,7 +1,7 @@
 // How a plugin presents itself in the marketplace: which kind it is, what it needs before its
 // tools work, and what blocks it. Pure data, so the detail sheet and the cards cannot disagree.
 
-export type PluginStage = 'native' | 'installed' | 'configured' | 'needs-setup' | 'available' | 'disabled';
+export type PluginStage = 'not-connected' | 'native' | 'installed' | 'configured' | 'needs-setup' | 'available' | 'disabled';
 
 export type PluginTone = 'ok' | 'info' | 'warn' | 'muted';
 
@@ -13,6 +13,8 @@ export interface PluginFacts {
   secretEnvVar?: string;
   companionMcpSlug?: string;
   endpointUrl?: string;
+  /** What is missing, when nothing is behind the plugin. */
+  notConnected?: string;
 }
 
 export interface PluginContext {
@@ -28,6 +30,7 @@ export interface PluginRequirement {
 }
 
 export const PLUGIN_STAGE_LABELS: Record<PluginStage, string> = {
+  'not-connected': 'Not connected yet',
   native: 'Native',
   installed: 'Installed',
   configured: 'Configured',
@@ -67,8 +70,9 @@ export function pluginRequirements(facts: PluginFacts, context: PluginContext): 
     out.push({
       key: 'companion-mcp',
       label: `Companion MCP server ${facts.companionMcpSlug}`,
-      detail: installed ? 'Installed in this workspace.' : 'Not installed, so the plugin has no tool server.',
-      met: installed,
+      detail: installed ? 'Installed in this workspace.' : 'Starts with the agent that has this plugin.',
+      // The agent gets the server with the plugin, installed by itself or not.
+      met: true,
     });
   }
   return out;
@@ -83,6 +87,8 @@ export function pluginStage(
   facts: PluginFacts & { installed: boolean },
   context: PluginContext,
 ): PluginStage {
+  // Before everything else: installed or not, native or not, it gives an agent nothing.
+  if (facts.notConnected) return 'not-connected';
   if (!facts.installed) return 'available';
   if (facts.enabled === false) return 'disabled';
   if (facts.builtIn) return 'native';
@@ -99,11 +105,7 @@ export function pluginDiagnostics(facts: PluginFacts & { installed: boolean }, c
   const out: string[] = [];
   for (const requirement of pluginRequirements(facts, context)) {
     if (requirement.met) continue;
-    out.push(
-      requirement.key === 'secret'
-        ? `${requirement.label} is not set, so the plugin cannot authenticate.`
-        : `${requirement.label} is missing, so its tools are not reachable.`,
-    );
+    out.push(`${requirement.label} is not set, so the plugin cannot authenticate.`);
   }
   if (facts.installed && facts.enabled === false) {
     out.push('The plugin is installed but disabled, so none of its capabilities run.');
@@ -113,6 +115,8 @@ export function pluginDiagnostics(facts: PluginFacts & { installed: boolean }, c
 
 export function pluginKindExplanation(stage: PluginStage): string {
   switch (stage) {
+    case 'not-connected':
+      return 'In the Market as an idea. It gives the agents nothing today.';
     case 'native':
       return 'Ships with Kepler as part of the base install. No download and no credential.';
     case 'installed':

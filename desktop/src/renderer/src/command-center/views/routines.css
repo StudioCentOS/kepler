@@ -1,6 +1,7 @@
-.kp-rt { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 40px; font-size: 13px; color: var(--cc-text); }
-.kp-rt > * { max-width: 920px; margin-inline: auto; }
+.kp-rt { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--cc-space-6) var(--cc-space-10); font-size: 13px; color: var(--cc-text); }
+.kp-rt > * { max-width: 1112px; margin-inline: auto; }
 .kp-rt h2 { margin: 18px 0 8px; font-size: 13px; }
+@media (max-width: 767px) { .kp-rt { padding-inline: var(--cc-space-3); } }
 .kp-rt-muted,
 .kp-rt small { opacity: 0.65; }
 .kp-rt-error { color: var(--cc-danger); }
@@ -10,15 +11,15 @@
 .kp-rt-away ul { margin: 0; padding: 0; list-style: none; }
 .kp-rt-away li { padding: 3px 0; overflow-wrap: anywhere; }
 
-.kp-rt-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+.kp-rt-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--cc-space-3); }
 .kp-rt-recipes button {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px;
+  gap: 6px;
+  padding: 14px var(--cc-space-4);
   border: 1px solid var(--cc-border);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: var(--cc-radius-md);
+  background: var(--cc-surface);
   color: inherit;
   font: inherit;
   text-align: left;

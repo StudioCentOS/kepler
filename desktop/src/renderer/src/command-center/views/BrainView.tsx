@@ -565,10 +565,7 @@ export function BrainView({
     <div className="kp-view-page">
       <header className="kp-view-header">
         <div>
-          <h1 className="kp-view-title">Central Brain</h1>
-          <p className="kp-view-subtitle">
-            Orchestrate parallel multi-vertical plans, isolated worktrees, automated review gates, and project intelligence.
-          </p>
+          <p className="kp-view-subtitle">Plans of the project, step by step, with their reviews.</p>
         </div>
         <div className="kp-view-actions">
           <div className="cc-brain-selector-group">
@@ -629,8 +626,8 @@ export function BrainView({
         {activePlan && (
           <form onSubmit={handleAttachEvidence} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Evidence Kind</label>
+              <label className="cc-field">
+                <span className="cc-label">Evidence Kind</span>
                 <select className="cc-select" value={evKind} onChange={(e) => setEvKind(e.target.value as EvidenceKind)}>
                   <option value="test_run">Automated Test Run</option>
                   <option value="pr">Pull Request</option>
@@ -640,19 +637,19 @@ export function BrainView({
                   <option value="audit_log">Audit Log Proof</option>
                   <option value="manual_verification">Manual Verification</option>
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Target Step (optional)</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Target Step (optional)</span>
                 <select className="cc-select" value={evStepId} onChange={(e) => setEvStepId(e.target.value)}>
                   <option value="">Plan-level evidence</option>
                   {activePlan.steps.map((st) => (
                     <option key={st.id} value={st.id}>L{st.lane ?? 0} #{st.order} {verticalLabel(st.verticalId)}</option>
                   ))}
                 </select>
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Title</span>
               <input
                 className="cc-input"
                 placeholder="Vitest suite passed"
@@ -660,9 +657,9 @@ export function BrainView({
                 onChange={(e) => setEvTitle(e.target.value)}
                 required
               />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Verifiable Summary / Output</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Verifiable Summary / Output</span>
               <textarea
                 className="cc-textarea"
                 style={{ minHeight: 72 }}
@@ -671,11 +668,11 @@ export function BrainView({
                 onChange={(e) => setEvSummary(e.target.value)}
                 required
               />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Reference URL (optional)</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Reference URL (optional)</span>
               <input className="cc-input" placeholder="https://github.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={actionBusy}>Save Evidence</button>
               <button type="button" className="cc-btn" onClick={() => setShowEvidenceForm(false)}>Cancel</button>
@@ -692,8 +689,8 @@ export function BrainView({
       >
         {activePlan && (
           <form onSubmit={handleCreateArtifact} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Kind</label>
+            <label className="cc-field">
+              <span className="cc-label">Kind</span>
               <select className="cc-select" value={artKind} onChange={(e) => setArtKind(e.target.value as CollaborationArtifactKind)}>
                 <option value="handoff">Handoff</option>
                 <option value="finding">Finding</option>
@@ -702,15 +699,15 @@ export function BrainView({
                 <option value="review_comment">Review Comment</option>
                 <option value="completion_report">Completion Report</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Title</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Title</span>
               <input className="cc-input" value={artTitle} onChange={(e) => setArtTitle(e.target.value)} required placeholder="Backend API contract ready for Frontend" />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Summary</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Summary</span>
               <textarea className="cc-textarea" style={{ minHeight: 80 }} value={artSummary} onChange={(e) => setArtSummary(e.target.value)} required />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={actionBusy}>Save Artifact</button>
               <button type="button" className="cc-btn" onClick={() => setShowArtifactForm(false)}>Cancel</button>
@@ -767,7 +764,7 @@ export function BrainView({
               <span className="cc-panel-sub">
                 {activePlan
                   ? `${modeLabel(activePlan.mode)} · Risk: ${activePlan.riskLevel.toUpperCase()} · Plan ${activePlan.id}${activePlan.paused ? ' · PAUSED' : ''}`
-                  : 'Single engineering entry point that queries Project Intelligence, decomposes parallel DAGs, isolates workspaces, and enforces verification'}
+                  : 'Single engineering entry point that reads the code map, decomposes parallel DAGs, isolates workspaces, and enforces verification'}
               </span>
             </div>
             {activePlan && <StepStateBadge status={activePlan.stage} />}
@@ -1285,10 +1282,10 @@ export function BrainView({
                     )}
                   </div>
 
-                  {/* Phase 9 Project Intelligence Provenance Card */}
+                  {/* Code map provenance Card */}
                   <div className="cc-brain-step-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, fontSize: 12 }}>Project Intelligence Provenance</span>
+                      <span style={{ fontWeight: 600, fontSize: 12 }}>From the code map</span>
                       <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => onNavigate('projects')}>
                         Open Intelligence
                       </button>

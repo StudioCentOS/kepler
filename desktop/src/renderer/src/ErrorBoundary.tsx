@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactElement, type ReactNode } from 'react';
+import { forgetTab } from './command-center/tabMemory';
 import './errorBoundary.css';
 
 /** One line a person can read and paste into a report: the message, never the stack or a path. */
@@ -49,7 +50,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <CrashScreen
         error={this.state.error}
         onRetry={() => this.setState({ error: null, failed: false })}
-        onReload={() => window.location.reload()}
+        onReload={() => {
+          forgetTab(); // The view that failed must not be the first one drawn again.
+          window.location.reload();
+        }}
       />
     );
   }

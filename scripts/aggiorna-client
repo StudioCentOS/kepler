@@ -84,7 +84,7 @@ if ! health "$url"; then
   echo "Control plane is not healthy at $url/api/v1/health" >&2
   exit 1
 fi
-if [[ ! -x "$HOME/.local/bin/kepler-desktop" || ! -x "${KEPLER_HOME:-$HOME/.local/opt/kepler}/kepler" ]]; then
+if [[ ! -x "$HOME/.local/bin/kepler-desktop" || ( ! -x "${KEPLER_HOME:-$HOME/.local/opt/kepler}/current" && ! -x "${KEPLER_HOME:-$HOME/.local/opt/kepler}/kepler" ) ]]; then
   echo "Kepler desktop is not installed in ${KEPLER_HOME:-$HOME/.local/opt/kepler}" >&2
   exit 1
 fi

@@ -40,9 +40,12 @@ database held at that time; delete old dumps on your own schedule.
 A signed-in person can download their own data as one JSON document: `GET /api/v1/account/export`. It
 leaves out password and token hashes and push keys.
 
-There is no account-deletion endpoint yet. Several records point at the account without a delete rule, so
-deleting a person needs a decision on what happens to shared project content. Until then an operator removes
-a person's rows directly in the database. This is a known release gap.
+A signed-in person can delete their account in Settings, under their name (`DELETE /api/v1/account`). A
+workspace nobody else is in is deleted with it. In one that other people use, the shared work stays, and the
+address, the id and the name of the person are taken out of its rows and of the audit log. A name inside a
+sentence somebody wrote stays. The only owner of a workspace with other people makes another owner first.
+Old backups and the files and Git history on the disk are not touched
+([decision 0036](docs/decisions/0036-deleting-an-account.md)).
 
 ## Reporting
 

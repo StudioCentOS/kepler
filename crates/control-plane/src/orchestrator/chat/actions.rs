@@ -30,8 +30,38 @@ use crate::state::AppState;
 
 /// One answer may carry this many actions; the rest are not run.
 const MAX_ACTIONS: usize = 40;
-/// How long a pending action can still be confirmed.
+/// How long a pending action can still be confirmed: the owner is there and has just asked.
 const CONFIRM_WINDOW_SECONDS: i64 = 600;
+/// A lead works while nobody looks, so what it asks waits in the Inbox.
+pub(super) const LEAD_WINDOW_SECONDS: i64 = 14 * 24 * 3600;
+
+/// How long this pending action can be confirmed, from the event that recorded it.
+pub fn confirm_window(pending: &Value) -> i64 {
+    if pending["lead"] == json!(true) {
+        LEAD_WINDOW_SECONDS
+    } else {
+        CONFIRM_WINDOW_SECONDS
+    }
+}
+
+/// What a lead may ask its owner for. The rest it does by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnerMatter {
+    Release,
+    Money,
+    Customer,
+    Deletion,
+}
+
+/// The answer an action comes from, and the model that wrote it.
+#[derive(Debug, Clone, Default)]
+pub struct Asker {
+    /// The lead of a project wrote it, not the Orchestrator.
+    pub lead: bool,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
 
 /// An action the server runs. Any other `ACTION:` line is left for the window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +69,18 @@ const CONFIRM_WINDOW_SECONDS: i64 = 600;
 pub enum ServerAction {
     StopWorkers {
         project: String,
+    },
+    /// Gives the lead of a project its part of a request.
+    TellLead {
+        project: String,
+        text: String,
+    },
+    /// A lead asks for a yes to something only a person decides. The answer goes back to the lead.
+    AskOwner {
+        about: OwnerMatter,
+        title: String,
+        #[serde(default)]
+        text: String,
     },
     MergeBranch {
         project: String,
@@ -86,6 +128,7 @@ impl ServerAction {
         !matches!(
             self,
             Self::StopWorkers { .. }
+                | Self::TellLead { .. }
                 | Self::SessionStart { .. }
                 | Self::SessionSend { .. }
                 | Self::SessionRead { .. }
@@ -98,6 +141,16 @@ impl ServerAction {
     pub fn describe(&self) -> String {
         match self {
             Self::StopWorkers { project } => format!("Stop every worker running in {project}"),
+            Self::TellLead { project, .. } => format!("Write to the lead of {project}"),
+            Self::AskOwner { about, title, .. } => {
+                let matter = match about {
+                    OwnerMatter::Release => "Release",
+                    OwnerMatter::Money => "Money",
+                    OwnerMatter::Customer => "Customer",
+                    OwnerMatter::Deletion => "Deletion",
+                };
+                format!("{matter}: {title}")
+            }
             Self::MergeBranch { project, branch } => {
                 format!("Merge the branch {branch} of {project} into the main branch")
             }
@@ -107,16 +160,26 @@ impl ServerAction {
             Self::Approve { title } => format!("Approve the request “{title}”"),
             Self::Reject { title } => format!("Reject the request “{title}”"),
             Self::SessionStart { cli, project, .. } => format!("Open {cli} in {project}"),
-            Self::SessionSend { session, .. } => format!("Write to the session {session}"),
-            Self::SessionRead { session } => format!("Read the session {session}"),
-            Self::SessionKey { session, key } => format!("Press {key} in the session {session}"),
-            Self::SessionStop { session } => format!("Close the session {session}"),
+            Self::SessionSend { session, .. } => format!("Write to the terminal {session}"),
+            Self::SessionRead { session } => format!("Read the terminal {session}"),
+            Self::SessionKey { session, key } => format!("Press {key} in the terminal {session}"),
+            Self::SessionStop { session } => format!("Close the terminal {session}"),
         }
     }
 }
 
 /// The server actions in an answer, in order. Lines inside a code fence are only text.
 pub fn read_actions(answer: &str) -> Vec<ServerAction> {
+    actions_in(answer, false)
+}
+
+/// The actions that stand in a code fence. They are not run, and the owner is told: a model can put
+/// one there by mistake and then say that it did it.
+pub fn fenced_actions(answer: &str) -> Vec<ServerAction> {
+    actions_in(answer, true)
+}
+
+fn actions_in(answer: &str, in_fence: bool) -> Vec<ServerAction> {
     let mut actions = Vec::new();
     let mut fenced = false;
     for line in answer.lines() {
@@ -125,7 +188,7 @@ pub fn read_actions(answer: &str) -> Vec<ServerAction> {
             fenced = !fenced;
             continue;
         }
-        if fenced {
+        if fenced != in_fence {
             continue;
         }
         let line = line
@@ -150,9 +213,23 @@ pub async fn run_action(
     state: &AppState,
     headers: &HeaderMap,
     organization_id: Uuid,
+    asker: Option<&Asker>,
     action: &ServerAction,
 ) -> Result<String, String> {
     match action {
+        ServerAction::TellLead { project, text } => {
+            let project_id = project_by_name(state, organization_id, project).await?;
+            super::lead::tell(
+                state,
+                headers,
+                organization_id,
+                asker,
+                project_id,
+                project,
+                &format!("From the Orchestrator: {}", text.trim()),
+            )
+            .await
+        }
         ServerAction::StopWorkers { project } => {
             let project_id = project_by_name(state, organization_id, project).await?;
             let runs = state
@@ -184,6 +261,8 @@ pub async fn run_action(
             }
             Ok(format!("Stopped {} run(s) in {project}.", live.len()))
         }
+        // Answered in `confirm`, which knows the project and gives the lead the answer.
+        ServerAction::AskOwner { .. } => Err("Only the owner answers this.".into()),
         ServerAction::MergeBranch { project, branch } => {
             let project_id = project_by_name(state, organization_id, project).await?;
             let path = worktree_of(state, headers, project_id, branch).await?;
@@ -231,124 +310,21 @@ pub async fn run_action(
             project,
             prompt,
         } => {
-            let project_id = project_by_name(state, organization_id, project).await?;
-            let mut body = json!({"cliId": cli.trim(), "projectId": project_id.to_string()});
-            if let Some(prompt) = prompt.as_deref().filter(|p| !p.trim().is_empty()) {
-                body["initialPrompt"] = json!(prompt);
-            }
-            let response = crate::herdr::sessions::spawn_session(
-                State(state.clone()),
-                headers.clone(),
-                Some(Json(body)),
-            )
-            .await;
-            let value = check(response).await?;
-            let session = &value["session"];
-            Ok(format!(
-                "Opened {} in {project}. Session {} ({}).",
-                session["cliName"].as_str().unwrap_or(cli),
-                session["id"].as_str().unwrap_or("?"),
-                session["state"].as_str().unwrap_or("starting"),
-            ))
+            let prompt = prompt.as_deref();
+            super::terminal::start(state, headers, organization_id, cli, project, prompt).await
         }
         ServerAction::SessionSend { session, text } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::send_session_prompt(
-                State(state.clone()),
-                headers.clone(),
-                Path(id.clone()),
-                Some(Json(json!({"prompt": text}))),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Sent to {session}."))
+            super::terminal::send(state, headers, organization_id, session, text).await
         }
         ServerAction::SessionRead { session } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::capture_session(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-            )
-            .await;
-            let value = check(response).await?;
-            let record = &value["session"];
-            let lines: Vec<&str> = record["terminalBuffer"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|line| line["text"].as_str().or_else(|| line.as_str()))
-                .collect();
-            let tail = lines[lines.len().saturating_sub(12)..].join("\n");
-            Ok(format!(
-                "{session} is {}.\n{tail}",
-                record["state"].as_str().unwrap_or("unknown")
-            ))
+            super::terminal::read(state, headers, organization_id, session).await
         }
         ServerAction::SessionKey { session, key } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::send_session_keys(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-                Some(Json(json!({"key": key.trim().to_lowercase()}))),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Pressed {key} in {session}."))
+            super::terminal::press(state, headers, organization_id, session, key).await
         }
         ServerAction::SessionStop { session } => {
-            let id = session_by_name(state, organization_id, session).await?;
-            let response = crate::herdr::sessions::stop_session(
-                State(state.clone()),
-                headers.clone(),
-                Path(id),
-            )
-            .await;
-            check(response).await?;
-            Ok(format!("Closed {session}."))
+            super::terminal::stop(state, headers, organization_id, session).await
         }
-    }
-}
-
-/// A live session named by its id, the start of its id, or its title.
-async fn session_by_name(
-    state: &AppState,
-    organization_id: Uuid,
-    name: &str,
-) -> Result<String, String> {
-    let needle = name.trim();
-    let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM herdr_sessions WHERE organization_id = $1 AND stopped_at IS NULL \
-         AND (id = $2 OR id LIKE $3 OR lower(title) = lower($2)) ORDER BY created_at DESC LIMIT 5",
-    )
-    .bind(organization_id)
-    .bind(needle)
-    .bind(format!("{}%", needle.replace('%', "")))
-    .fetch_all(&state.db)
-    .await
-    .map_err(|error| error.to_string())?;
-    if ids.is_empty() {
-        // The owner often says "the session in Calc" or "the last one": the newest open session of
-        // that project, or of the organization, is what they mean.
-        let newest: Option<String> = sqlx::query_scalar(
-            "SELECT s.id FROM herdr_sessions s LEFT JOIN projects p ON p.id = s.project_id \
-             WHERE s.organization_id = $1 AND s.stopped_at IS NULL \
-             AND (lower($2) IN ('latest', 'last', 'current') OR lower(p.name) = lower($2)) \
-             ORDER BY s.created_at DESC LIMIT 1",
-        )
-        .bind(organization_id)
-        .bind(needle)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|error| error.to_string())?;
-        return newest.ok_or_else(|| format!("No open session is called {name}."));
-    }
-    match ids.as_slice() {
-        [id] => Ok(id.clone()),
-        [] => Err(format!("No open session is called {name}.")),
-        [first, ..] if ids.iter().all(|id| id == first) => Ok(first.clone()),
-        _ => Err(format!("Several open sessions match {name}. Use its id.")),
     }
 }
 
@@ -399,7 +375,7 @@ async fn decide(
     ))
 }
 
-async fn project_by_name(
+pub(super) async fn project_by_name(
     state: &AppState,
     organization_id: Uuid,
     name: &str,
@@ -451,7 +427,7 @@ async fn worktree_of(
 }
 
 /// The JSON of a successful response, or the error text of a failed one.
-async fn check(response: Response) -> Result<Value, String> {
+pub(super) async fn check(response: Response) -> Result<Value, String> {
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 4 * 1024 * 1024)
         .await
@@ -465,6 +441,159 @@ async fn check(response: Response) -> Result<Value, String> {
         .or_else(|| value["message"].as_str())
         .unwrap_or("The server refused the change.");
     Err(message.to_string())
+}
+
+/// What a window did with the changes to the app that an answer asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AppChanges {
+    /// A window makes them now.
+    Taken,
+    Done,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AppChangesReport {
+    pub state: AppChanges,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AppChangesAnswer {
+    /// Whether the caller is the first to report this state.
+    pub first: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/orchestrator/turns/{turn_id}/app-changes",
+    tag = "orchestrator",
+    params(("turn_id" = Uuid, Path, description = "The answer that asked for the changes")),
+    request_body = AppChangesReport,
+    responses(
+        (status = 200, description = "Recorded. Only the first window that takes them makes the changes", body = AppChangesAnswer),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 404, description = "No such answer", body = ApiError)
+    )
+)]
+pub async fn report_app_changes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(turn_id): Path<Uuid>,
+    Json(report): Json<AppChangesReport>,
+) -> Result<Json<AppChangesAnswer>, ApiError> {
+    let context = require_auth(&state, &headers).await?;
+    let not_found = || ApiError::not_found("There is no such answer.");
+    let turn = store::get_turn(&state.db, turn_id)
+        .await
+        .map_err(ApiError::internal)?
+        .filter(|turn| turn.organization_id == context.organization.id && turn.role != "user")
+        .ok_or_else(not_found)?;
+    if !crate::governance::can_access_project_id(&state, &context, turn.project_id).await {
+        return Err(not_found());
+    }
+    // Two windows that show the same answer ask together: the second waits here and is not the first.
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("app_changes:{turn_id}"))
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    // No index: it is about the changes the window makes, not about one the server ran.
+    let payload = json!({ "window": report.state });
+    let added = sqlx::query(
+        "INSERT INTO orchestrator_events (turn_id, kind, payload) \
+         SELECT $1, 'action_done', $2 WHERE NOT EXISTS (SELECT 1 FROM orchestrator_events \
+         WHERE turn_id = $1 AND kind = 'action_done' AND payload = $2)",
+    )
+    .bind(turn_id)
+    .bind(&payload)
+    .execute(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(AppChangesAnswer {
+        first: added.rows_affected() == 1,
+    }))
+}
+
+/// Something an answer proposed and that waits for a person.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingAction {
+    pub turn_id: Uuid,
+    /// The position of the action in the answer, for the confirm call.
+    pub index: i64,
+    pub title: String,
+    /// Why it is asked, when the lead said it.
+    pub detail: String,
+    pub project_id: Option<Uuid>,
+    pub conversation_id: Option<String>,
+    pub created_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingActionsResponse {
+    pub actions: Vec<PendingAction>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/orchestrator/pending-actions",
+    tag = "orchestrator",
+    responses(
+        (status = 200, description = "What waits for a person, from every project the caller can open", body = PendingActionsResponse),
+        (status = 401, description = "Unauthorized", body = ApiError)
+    )
+)]
+pub async fn list_pending_actions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<PendingActionsResponse>, ApiError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        turn_id: Uuid,
+        payload: Value,
+        project_id: Option<Uuid>,
+        conversation_id: Option<String>,
+        created_at: chrono::DateTime<Utc>,
+    }
+    let context = require_auth(&state, &headers).await?;
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT e.turn_id, e.payload, t.project_id, t.conversation_id, e.created_at \
+         FROM orchestrator_events e JOIN orchestrator_turns t ON t.id = e.turn_id \
+         WHERE t.organization_id = $1 AND e.kind = 'action_pending' \
+           AND COALESCE(e.payload->'action'->>'do', '') NOT IN ('approve', 'reject') \
+           AND e.created_at > now() - make_interval(secs => $2) \
+           AND NOT EXISTS (SELECT 1 FROM orchestrator_events d WHERE d.turn_id = e.turn_id \
+             AND d.kind = 'action_done' AND d.payload->'index' = e.payload->'index') \
+         ORDER BY e.created_at DESC LIMIT 200",
+    )
+    .bind(context.organization.id)
+    .bind(LEAD_WINDOW_SECONDS as f64)
+    .fetch_all(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+    let mut actions = Vec::new();
+    for row in rows {
+        let age = (Utc::now() - row.created_at).num_seconds();
+        if age > confirm_window(&row.payload)
+            || !crate::governance::can_access_project_id(&state, &context, row.project_id).await
+        {
+            continue;
+        }
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+        actions.push(PendingAction {
+            turn_id: row.turn_id,
+            index: row.payload["index"].as_i64().unwrap_or_default(),
+            title: text(&row.payload["description"]),
+            detail: text(&row.payload["action"]["text"]),
+            project_id: row.project_id,
+            conversation_id: row.conversation_id,
+            created_at: row.created_at,
+        });
+    }
+    Ok(Json(PendingActionsResponse { actions }))
 }
 
 /// What the owner's client sends to answer a pending action.
@@ -493,6 +622,7 @@ pub struct ActionOutcome {
     responses(
         (status = 200, description = "The action ran, or was dropped", body = ActionOutcome),
         (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "An agent asked, or the caller may not decide this", body = ApiError),
         (status = 404, description = "No such pending action", body = ApiError),
         (status = 409, description = "Already answered, or too old to confirm", body = ApiError),
         (status = 422, description = "The decision is neither confirm nor cancel", body = ApiError)
@@ -529,6 +659,12 @@ async fn confirm(
             "Authentication required".to_string(),
         )
     })?;
+    if crate::api::auth::is_agent(headers) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "An agent cannot answer for the owner.".into(),
+        ));
+    }
     let internal =
         |error: &dyn std::fmt::Display| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     let not_found = || (StatusCode::NOT_FOUND, "No such pending action.".to_string());
@@ -565,7 +701,7 @@ async fn confirm(
             "This action was already answered.".into(),
         ));
     }
-    if (Utc::now() - pending.created_at).num_seconds() > CONFIRM_WINDOW_SECONDS {
+    if (Utc::now() - pending.created_at).num_seconds() > confirm_window(&pending.payload) {
         return Err((
             StatusCode::CONFLICT,
             "This action is too old to confirm. Ask again.".into(),
@@ -574,10 +710,41 @@ async fn confirm(
     let action: ServerAction = serde_json::from_value(pending.payload["action"].clone())
         .map_err(|error| internal(&error))?;
 
-    let (ok, message) = if decision == "cancel" {
+    let (ok, message) = if let ServerAction::AskOwner { title, .. } = &action {
+        let project_id = turn.project_id.ok_or_else(not_found)?;
+        if !context.role.can_manage_members()
+            || !crate::governance::can_access_project_id(state, &context, Some(project_id)).await
+        {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Only an owner or an admin of this project answers this.".into(),
+            ));
+        }
+        let yes = decision == "confirm";
+        let asker = Asker {
+            lead: false,
+            model: pending.payload["model"].as_str().map(str::to_string),
+            effort: pending.payload["effort"].as_str().map(str::to_string),
+        };
+        let answer = if yes { "yes" } else { "no" };
+        super::lead::tell(
+            state,
+            headers,
+            context.organization.id,
+            Some(&asker),
+            project_id,
+            "this project",
+            &format!("From the owner: {answer} to \"{title}\"."),
+        )
+        .await
+        // Nothing is recorded: the request stays in the list and can be answered again.
+        .map_err(|message| (StatusCode::CONFLICT, message))?;
+        let said = if yes { "Yes" } else { "No" };
+        (true, format!("{said}. The lead knows and goes on."))
+    } else if decision == "cancel" {
         (true, format!("Dropped: {}.", action.describe()))
     } else {
-        match run_action(state, headers, context.organization.id, &action).await {
+        match run_action(state, headers, context.organization.id, None, &action).await {
             Ok(message) => (true, message),
             Err(message) => (false, message),
         }
@@ -624,7 +791,7 @@ mod tests {
                 prompt: None
             }
         );
-        assert_eq!(actions[2].describe(), "Read the session fix-1");
+        assert_eq!(actions[2].describe(), "Read the terminal fix-1");
     }
 
     #[test]
@@ -655,6 +822,7 @@ mod tests {
     fn a_line_inside_a_code_fence_is_only_text() {
         let answer = "Example:\n```\nACTION: {\"do\":\"stop_workers\",\"project\":\"Alpha\"}\n```";
         assert!(read_actions(answer).is_empty());
+        assert_eq!(fenced_actions(answer).len(), 1);
     }
 
     #[test]

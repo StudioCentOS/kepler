@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -34,8 +34,6 @@ pub fn router() -> Router<AppState> {
             post(stream_turn).layer(axum::extract::DefaultBodyLimit::max(STREAM_BODY_LIMIT)),
         )
         .route("/api/v1/brain/stream/sessions", get(list_stream_sessions))
-        .route("/api/v1/workspace/chats", get(list_workspace_chats))
-        .route("/api/v1/chats", get(list_legacy_chats))
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/turns",
             get(list_stream_turns),
@@ -51,6 +49,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/fork",
             post(fork_stream_session),
+        )
+        .route(
+            "/api/v1/brain/stream/sessions/{session_id}/stop",
+            post(stop_stream_session),
         )
         .route(
             "/api/v1/brain/stream/sessions/{session_id}/checkpoints",
@@ -109,6 +111,8 @@ pub struct SessionSummaryRecord {
     pub pinned: bool,
     #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
     pub project_id: Option<Uuid>,
+    /// Whether an answer is being written in it now.
+    pub running: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -165,9 +169,11 @@ async fn load_stream_sessions(
     .bind(organization_id)
     .fetch_all(&state.db)
     .await?;
+    let live = state.live_answers.conversations(organization_id);
     Ok(rows
         .into_iter()
         .map(|row| SessionSummaryRecord {
+            running: live.contains(&row.session_id),
             session_id: row.session_id,
             last_turn_at: row.last_at,
             turn_count: row.cnt,
@@ -208,177 +214,6 @@ pub async fn list_stream_sessions(State(state): State<AppState>, headers: Header
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CompatChatRecord {
-    pub id: String,
-    #[serde(rename = "sessionId")]
-    pub session_id: String,
-    pub title: String,
-    pub preview: String,
-    #[serde(rename = "turnCount")]
-    pub turn_count: i64,
-    #[serde(rename = "projectId", skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
-    #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<DateTime<Utc>>,
-    #[serde(rename = "updatedAt", skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<DateTime<Utc>>,
-    #[serde(rename = "lastTurnAt", skip_serializing_if = "Option::is_none")]
-    pub last_turn_at: Option<DateTime<Utc>>,
-    pub pinned: bool,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct CompatChatListResponse {
-    pub chats: Vec<CompatChatRecord>,
-    pub sessions: Vec<CompatChatRecord>,
-}
-
-async fn load_compat_chats(
-    state: &AppState,
-    organization_id: Uuid,
-    project_filter: Option<Uuid>,
-) -> anyhow::Result<Vec<CompatChatRecord>> {
-    #[derive(sqlx::FromRow)]
-    struct BrainRow {
-        id: Uuid,
-        project_id: Option<Uuid>,
-        title: String,
-        status: String,
-        messages: Value,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
-    }
-    let rows = sqlx::query_as::<_, BrainRow>(
-        "SELECT id, project_id, title, status, messages, created_at, updated_at          FROM brain_sessions WHERE organization_id = $1 ORDER BY updated_at DESC, id DESC LIMIT 100",
-    )
-    .bind(organization_id)
-    .fetch_all(&state.db)
-    .await?;
-    let mut chats: Vec<CompatChatRecord> = rows
-        .into_iter()
-        .map(|row| {
-            let messages = row.messages.as_array().cloned().unwrap_or_default();
-            let preview = messages
-                .iter()
-                .rev()
-                .find_map(|msg| msg.get("content").and_then(Value::as_str))
-                .unwrap_or(&row.title)
-                .chars()
-                .take(120)
-                .collect::<String>();
-            CompatChatRecord {
-                id: row.id.to_string(),
-                session_id: row.id.to_string(),
-                title: row.title,
-                preview,
-                turn_count: messages.len() as i64,
-                project_id: row.project_id,
-                status: Some(row.status),
-                created_at: Some(row.created_at),
-                updated_at: Some(row.updated_at),
-                last_turn_at: None,
-                pinned: false,
-            }
-        })
-        .filter(|chat| project_filter.is_none_or(|pid| chat.project_id == Some(pid)))
-        .collect();
-    for stream in load_stream_sessions(state, organization_id).await? {
-        if project_filter.is_some_and(|pid| stream.project_id != Some(pid)) {
-            continue;
-        }
-        if chats
-            .iter()
-            .any(|chat| chat.session_id == stream.session_id)
-        {
-            continue;
-        }
-        chats.push(CompatChatRecord {
-            id: stream.session_id.clone(),
-            session_id: stream.session_id,
-            title: stream.title.unwrap_or_else(|| "Saved chat".to_string()),
-            preview: stream.preview,
-            turn_count: stream.turn_count,
-            project_id: stream.project_id,
-            status: None,
-            created_at: None,
-            updated_at: Some(stream.last_turn_at),
-            last_turn_at: Some(stream.last_turn_at),
-            pinned: stream.pinned,
-        });
-    }
-    Ok(chats)
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct ChatProjectQuery {
-    #[serde(rename = "projectId", alias = "project_id")]
-    pub project_id: Option<String>,
-}
-
-async fn compat_chats(state: AppState, headers: HeaderMap, query: ChatProjectQuery) -> Response {
-    let context = match auth_or_node_error(&state, &headers).await {
-        Ok(context) => context,
-        Err(response) => return response,
-    };
-    let project_filter = match query
-        .project_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        Some(raw) => match raw.parse::<Uuid>() {
-            Ok(pid) => Some(pid),
-            Err(_) => return node_error(StatusCode::BAD_REQUEST, "projectId must be a UUID"),
-        },
-        None => None,
-    };
-    match load_compat_chats(&state, context.organization.id, project_filter).await {
-        Ok(chats) => Json(CompatChatListResponse {
-            sessions: chats.clone(),
-            chats,
-        })
-        .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
-    }
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/workspace/chats",
-    tag = "brain",
-    responses(
-        (status = 200, description = "Workspace chat sessions", body = CompatChatListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_workspace_chats(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<ChatProjectQuery>,
-) -> Response {
-    compat_chats(state, headers, query).await
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/chats",
-    tag = "brain",
-    responses(
-        (status = 200, description = "Chat sessions", body = CompatChatListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_legacy_chats(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<ChatProjectQuery>,
-) -> Response {
-    compat_chats(state, headers, query).await
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RichBrainTurnRecord {
     pub id: String,
     #[serde(rename = "sessionId")]
@@ -394,9 +229,21 @@ pub struct RichBrainTurnRecord {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Value>,
+    /// What the model was given for this answer. Absent on answers written before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<crate::orchestrator::chat::why::TurnContext>,
     /// The pictures the owner attached, each with the address that serves its bytes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Value>,
+    /// Where an answer stands: `running`, `done`, `stopped` or `failed`. Absent on a message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Why it failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Whether a window took the changes to the app this answer asked for, or already made them.
+    #[serde(rename = "appChanges", skip_serializing_if = "Option::is_none")]
+    pub app_changes: Option<String>,
     #[serde(rename = "createdAt")]
     pub created_at: DateTime<Utc>,
 }
@@ -433,9 +280,48 @@ struct StoredEvent {
     created_at: DateTime<Utc>,
 }
 
-/// One plan artifact from a `plan` event payload, with the turn's `dispatch`
-/// event folded in when present. The id is deterministic per turn so re-reads
-/// of the thread do not churn artifact identities.
+/// Where an answer stands, and why it failed. `live` says the conversation has one at work. An empty
+/// answer that nobody is writing was cut by a restart of the server: it is said at once.
+fn answer_state(
+    events: &[StoredEvent],
+    content: &str,
+    live: bool,
+) -> (&'static str, Option<String>) {
+    let last = |kind: &str| events.iter().rev().find(|event| event.kind == kind);
+    if let Some(error) = last("error") {
+        let message = error.payload.get("message").and_then(Value::as_str);
+        return (
+            "failed",
+            Some(message.unwrap_or("The turn failed").to_string()),
+        );
+    }
+    match last("done") {
+        Some(done) if done.payload.get("stopped") == Some(&json!(true)) => ("stopped", None),
+        Some(_) => ("done", None),
+        None if live => ("running", None),
+        None if content.trim().is_empty() => (
+            "failed",
+            Some("The answer was interrupted: Kepler restarted while it was being written.".into()),
+        ),
+        None => ("done", None),
+    }
+}
+
+/// `done` once a window made the changes this answer asked for, `taken` while one is at it.
+fn app_changes_state(events: &[StoredEvent]) -> Option<String> {
+    let said: Vec<&str> = events
+        .iter()
+        .filter(|event| event.kind == "action_done")
+        .filter_map(|event| event.payload.get("window")?.as_str())
+        .collect();
+    let state = if said.contains(&"done") {
+        "done"
+    } else {
+        *said.first()?
+    };
+    Some(state.to_string())
+}
+
 /// The changes the Orchestrator made on the server, or proposed and is waiting on, one card each.
 /// A pending one the owner can still confirm shows its buttons; one that ran, failed, was dropped or
 /// is too old to confirm only reports.
@@ -474,7 +360,8 @@ fn action_artifacts(turn_id: Uuid, events: &[StoredEvent]) -> Vec<Value> {
                 }
                 (_, Some(done)) => ("failed", text(Some(done), "message")),
                 (Some(pending), None)
-                    if (chrono::Utc::now() - pending.created_at).num_seconds() > 600 =>
+                    if (chrono::Utc::now() - pending.created_at).num_seconds()
+                        > crate::orchestrator::chat::actions::confirm_window(&pending.payload) =>
                 {
                     ("expired", String::new())
                 }
@@ -496,6 +383,9 @@ fn action_artifacts(turn_id: Uuid, events: &[StoredEvent]) -> Vec<Value> {
         .collect()
 }
 
+/// One plan artifact from a `plan` event payload, with the turn's `dispatch`
+/// event folded in when present. The id is deterministic per turn so re-reads
+/// of the thread do not churn artifact identities.
 fn plan_artifact(turn_id: Uuid, plan_payload: &Value, dispatch_payload: Option<&Value>) -> Value {
     let orders = plan_payload
         .get("orders")
@@ -724,6 +614,12 @@ pub async fn list_stream_turns(
         payload: Value,
         created_at: DateTime<Utc>,
     }
+    // Read before the rows: an answer that ends in between shows as at work for one more reading, and
+    // never as interrupted.
+    let live = state
+        .live_answers
+        .conversations(context.organization.id)
+        .contains(&session_id);
     let turn_rows = match sqlx::query_as::<_, TurnRow>(
         "SELECT id, project_id, role, content, created_at FROM orchestrator_turns \
          WHERE organization_id = $1 AND conversation_id = $2 \
@@ -796,11 +692,24 @@ pub async fn list_stream_turns(
     }
 
     let mut turns: Vec<RichBrainTurnRecord> = Vec::with_capacity(turn_rows.len());
+    let last_id = turn_rows.last().map(|row| row.id);
     for row in &turn_rows {
         let events = events_by_turn.get(&row.id);
+        let (standing, error) = if row.role == "assistant" {
+            let (standing, error) = answer_state(
+                events.map(Vec::as_slice).unwrap_or_default(),
+                &row.content,
+                live && last_id == Some(row.id),
+            );
+            (Some(standing.to_string()), error)
+        } else {
+            (None, None)
+        };
         let mut model: Option<String> = None;
         let mut metrics: Option<Value> = None;
+        let mut context = None;
         let mut artifacts: Vec<Value> = Vec::new();
+        let mut app_changes = None;
         if let Some(events) = events {
             let dispatch = events.iter().find(|e| e.kind == "dispatch");
             for event in events {
@@ -816,21 +725,22 @@ pub async fn list_stream_turns(
                             .get("model")
                             .and_then(Value::as_str)
                             .map(str::to_string);
+                        context = event
+                            .payload
+                            .get("context")
+                            .and_then(|kept| serde_json::from_value(kept.clone()).ok());
                     }
                     _ => {}
                 }
             }
             artifacts.extend(action_artifacts(row.id, events));
+            app_changes = app_changes_state(events);
             if row.role == "assistant" {
-                let last_at = events.iter().map(|e| e.created_at).max();
-                let duration_ms = last_at
-                    .map(|at| (at - row.created_at).num_milliseconds().max(0))
-                    .unwrap_or(0);
-                metrics = if events.iter().any(|e| e.kind == "done") {
-                    Some(json!({ "provider": "control-plane", "durationMs": duration_ms }))
-                } else {
-                    None
-                };
+                // What the owner did with the answer later is not time the answer took.
+                metrics = events.iter().find(|e| e.kind == "done").map(|done| {
+                    let took = (done.created_at - row.created_at).num_milliseconds();
+                    json!({ "provider": "control-plane", "durationMs": took.max(0) })
+                });
             }
         }
         turns.push(RichBrainTurnRecord {
@@ -843,7 +753,11 @@ pub async fn list_stream_turns(
             artifacts,
             model,
             metrics,
+            context,
             attachments: attachments_by_turn.remove(&row.id).unwrap_or_default(),
+            state: standing,
+            error,
+            app_changes,
             created_at: row.created_at,
         });
     }
@@ -863,6 +777,49 @@ pub async fn list_stream_turns(
         turns,
         checkpoints: checkpoint_list,
         telemetry,
+    })
+    .into_response()
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct StopStreamSessionResponse {
+    /// How many answers were at work and were asked to stop.
+    pub stopped: usize,
+}
+
+/// Stops the answer being written in a conversation: the model, its CLI and the commands it runs end
+/// on the server, and what was written so far stays in the thread.
+#[utoipa::path(
+    post,
+    path = "/api/v1/brain/stream/sessions/{session_id}/stop",
+    tag = "brain",
+    params(("session_id" = String, Path, description = "Stream session identifier")),
+    responses(
+        (status = 200, description = "Answers asked to stop", body = StopStreamSessionResponse),
+        (status = 400, description = "Invalid sessionId", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn stop_stream_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(session_id): Path<String>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "docs:write") {
+        return response;
+    }
+    let Some(session_id) = session_id_of(&session_id) else {
+        return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
+    };
+    Json(StopStreamSessionResponse {
+        stopped: state
+            .live_answers
+            .stop(context.organization.id, &session_id),
     })
     .into_response()
 }
@@ -1594,7 +1551,7 @@ fn stream_sse_event(kind: &str, payload: &Value) -> axum::response::sse::Event {
     post,
     path = "/api/v1/brain/stream",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `prompt`, `sessionId`, `projectId`, `mode`, `attachments`, `agentId`, `effort`, `direct`, `modelId`, `cliId`."),
     responses(
         (status = 200, description = "Streamed orchestrator turn (SSE)"),
         (status = 400, description = "Prompt required", body = crate::api::auth::NodeErrorBody),
@@ -1896,9 +1853,11 @@ pub async fn stream_turn(
         let mut assistant_id: Option<String> = None;
         let mut answer = String::new();
         let mut model: Option<String> = None;
+        let mut turn_context = Value::Null;
         let mut artifacts: Vec<Value> = Vec::new();
         let mut started = false;
         let mut failed = false;
+        let mut stopped = false;
         // Tool steps arrive in pieces (started, filled in, finished); the client takes whole traces.
         let mut steps: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
         let mut step_started: std::collections::HashMap<String, std::time::Instant> =
@@ -2034,8 +1993,12 @@ pub async fn stream_turn(
                     .await;
                 }
                 "done" => {
+                    stopped = payload.get("stopped") == Some(&json!(true));
                     if let Some(text) = payload.get("model").and_then(Value::as_str) {
                         model = Some(text.to_string());
+                    }
+                    if let Some(kept) = payload.get("context") {
+                        turn_context = kept.clone();
                     }
                 }
                 "error" => {
@@ -2065,7 +2028,7 @@ pub async fn stream_turn(
         }
         if !failed {
             let content = answer.trim().to_string();
-            if content.is_empty() {
+            if content.is_empty() && !stopped {
                 send(
                     "error",
                     &json!({ "error": "The Orchestrator ended the turn without any text." }),
@@ -2082,6 +2045,7 @@ pub async fn stream_turn(
                     "toolCalls": [],
                     "artifacts": artifacts,
                     "metrics": metrics,
+                    "state": if stopped { "stopped" } else { "done" },
                     "createdAt": Utc::now(),
                 });
                 if let Some(project_raw) = &project_raw_for_turn {
@@ -2089,6 +2053,9 @@ pub async fn stream_turn(
                 }
                 if let Some(model_name) = &model {
                     turn["model"] = json!(model_name);
+                }
+                if !turn_context.is_null() {
+                    turn["context"] = turn_context;
                 }
                 send(
                     "done",
@@ -2113,6 +2080,24 @@ mod tests {
             payload,
             created_at: chrono::Utc::now() - chrono::Duration::seconds(age_seconds),
         }
+    }
+
+    #[test]
+    fn an_answer_says_at_once_whether_it_works_ended_or_failed() {
+        let error = event("error", json!({"message": "No model"}), 1);
+        let done = event("done", json!({}), 1);
+        let stopped = event("done", json!({"stopped": true}), 1);
+        assert_eq!(answer_state(&[], "", true), ("running", None));
+        assert_eq!(
+            answer_state(&[error], "", true),
+            ("failed", Some("No model".to_string()))
+        );
+        assert_eq!(answer_state(&[done], "Hi", false), ("done", None));
+        assert_eq!(answer_state(&[stopped], "Hal", false), ("stopped", None));
+        // Nobody is writing it any more: no waiting for a limit to pass.
+        assert_eq!(answer_state(&[], "", false).0, "failed");
+        // Answers written before the closing event was kept.
+        assert_eq!(answer_state(&[], "Old", false), ("done", None));
     }
 
     #[test]
@@ -2155,6 +2140,13 @@ mod tests {
                 3600,
             ),
         ];
+        assert_eq!(app_changes_state(&events), None);
+        let window = |state: &str| event("action_done", json!({ "window": state }), 0);
+        let taken = [window("taken")];
+        assert_eq!(app_changes_state(&taken).as_deref(), Some("taken"));
+        let made = [window("taken"), window("done")];
+        assert_eq!(app_changes_state(&made).as_deref(), Some("done"));
+        assert!(action_artifacts(turn, &made).is_empty());
         let cards = action_artifacts(turn, &events);
         let states: Vec<&str> = cards
             .iter()

@@ -121,6 +121,8 @@
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.42);
 }
 
+/* In a low window the panel scrolls: its rows keep their height. */
+.kp-cm-panel > :not(.kp-cm-scroll, .kp-cm-folders) { flex-shrink: 0; }
 .kp-cm-flyout { max-width: 320px; }
 .kp-cm-panel hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--cc-border); }
 .kp-cm-head { padding: 4px 8px 6px; color: var(--cc-text-3); font-size: 12px; }
@@ -230,7 +232,9 @@
   .kp-chat-empty { padding: 12px 8px 8px; justify-content: space-between; gap: 12px; }
   .kp-chat-dock { margin-top: auto; }
   .ag-composer-card.kp-composer { border-radius: 20px; }
-  .kp-pill > span { max-width: 112px; }
+  /* The words stay whole: the arrow of the menu gives way first. */
+  .kp-pill > span { max-width: 150px; }
+  .kp-composer-bar .kp-pill > svg:last-child:not(:first-child) { display: none; }
   .kp-pill.is-model > em { display: none; }
 }
 

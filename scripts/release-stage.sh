@@ -13,6 +13,7 @@ tag="${1:-}"
 job="${2:-}"
 repo="${KEPLER_RELEASE_REPO:-autcir/kepler}"
 circleci="${CIRCLECI_BIN:-circleci}"
+arch_package="${KEPLER_ARCH_PACKAGE_BIN:-$(dirname "$0")/arch-package.sh}"
 
 die() {
   echo "release-stage: $*" >&2
@@ -50,7 +51,13 @@ for file in "$appimage" "$deb"; do
   grep -q " $file\$" "$dir/SHA256SUMS" || die "SHA256SUMS does not list $file"
 done
 
-files="$dir/$appimage $dir/$deb $dir/SHA256SUMS $dir/kepler-sbom.spdx.json"
+# The Arch package wraps the AppImage just checked. The CI image has no makepkg, so it is made here.
+arch="kepler-$version-1-x86_64.pkg.tar.zst"
+"$arch_package" "$dir/$appimage" "$dir" || die "could not build the Arch package"
+[ -s "$dir/$arch" ] || die "makepkg did not write $arch"
+(cd "$dir" && sha256sum "$arch" >> SHA256SUMS)
+
+files="$dir/$appimage $dir/$deb $dir/$arch $dir/SHA256SUMS $dir/kepler-sbom.spdx.json"
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   # shellcheck disable=SC2086
   gh release upload "$tag" $files --repo "$repo" --clobber
@@ -59,4 +66,4 @@ else
   # shellcheck disable=SC2086
   gh release create "$tag" $files --repo "$repo" --draft --verify-tag --title "Kepler $version" --notes "$notes"
 fi
-echo "release-stage: draft $tag staged with $appimage, $deb, SHA256SUMS and the SBOM"
+echo "release-stage: draft $tag staged with $appimage, $deb, $arch, SHA256SUMS and the SBOM"

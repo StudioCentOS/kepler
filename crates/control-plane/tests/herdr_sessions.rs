@@ -429,6 +429,7 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         .await;
     let project_id: Uuid = text(&project["id"]).parse().expect("project id");
     let repo_dir = make_repo();
+    run_git(&repo_dir, &["branch", "-m", "dev"]);
     let head_sha = run_git(&repo_dir, &["rev-parse", "HEAD"]);
     attach_repo(&server, org, project_id, &repo_dir).await;
     let copy_root = repo_dir.with_extension("copies");
@@ -466,7 +467,7 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
         "{spawned}"
     );
     assert_eq!(text(&session["baseCommitSha"]), head_sha, "{spawned}");
-    assert_eq!(session["baseBranch"], "main", "{spawned}");
+    assert_eq!(session["baseBranch"], "dev", "{spawned}");
     // The agent works in its own copy on the working branch: no branch and no worktree in the project.
     assert!(session.get("branchName").is_none(), "{spawned}");
     let workdir = PathBuf::from(text(&session["workingDirectory"]));
@@ -481,7 +482,7 @@ async fn spawn_send_keys_split_mcp_capture_and_cleanup_with_fake_socket() {
     );
     assert_eq!(
         run_git(&repo_dir, &["branch", "--format=%(refname:short)"]),
-        "main"
+        "dev"
     );
     assert_eq!(
         run_git(&repo_dir, &["worktree", "list", "--porcelain"])
@@ -1176,6 +1177,7 @@ async fn validation_roles_cross_org_and_unreachable_spawn() {
         .await;
     let project_id: Uuid = text(&project["id"]).parse().expect("project id");
     let repo_dir = make_repo();
+    run_git(&repo_dir, &["branch", "-m", "dev"]);
     attach_repo(&server, org, project_id, &repo_dir).await;
     let (status, value) = server
         .post(

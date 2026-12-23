@@ -45,23 +45,38 @@ EOF
 cat >"$bin/gh" <<EOF
 #!/bin/sh
 echo "\$*" >>"$work/gh.log"
+for f in "\$@"; do case "\$f" in */SHA256SUMS) cp "\$f" "$work/sums-staged" ;; esac; done
 [ "\$2" = view ] && exit 1
 exit 0
 EOF
-chmod +x "$bin/circleci" "$bin/gh"
+# Stands in for scripts/arch-package.sh, which needs makepkg.
+cat >"$bin/arch-package" <<EOF
+#!/bin/sh
+[ ! -e "$work/no-arch" ] || exit 1
+cp "\$1" "\$2/kepler-9.9.9-1-x86_64.pkg.tar.zst"
+EOF
+chmod +x "$bin/circleci" "$bin/gh" "$bin/arch-package"
 
 fails() {
   if "$@"; then return 1; fi
 }
 
 stage() {
-  (cd "$repo" && PATH="$bin:$PATH" XDG_CACHE_HOME="$work/cache" sh "$here/release-stage.sh" "$@") >"$work/out" 2>&1
+  (cd "$repo" && PATH="$bin:$PATH" XDG_CACHE_HOME="$work/cache" KEPLER_ARCH_PACKAGE_BIN="$bin/arch-package" sh "$here/release-stage.sh" "$@") >"$work/out" 2>&1
 }
 mkdir -p "$work/cache"
 
 check "stages a matching build as a draft" stage v9.9.9 job-1
-check "the draft is created on the tag, verified, with all four files" \
-  grep -q "release create v9.9.9 .*Kepler-9.9.9-linux-x86_64.AppImage .*kepler_9.9.9_amd64.deb .*SHA256SUMS .*kepler-sbom.spdx.json .*--draft --verify-tag" "$work/gh.log"
+check "the draft is created on the tag, verified, with all five files" \
+  grep -q "release create v9.9.9 .*Kepler-9.9.9-linux-x86_64.AppImage .*kepler_9.9.9_amd64.deb .*kepler-9.9.9-1-x86_64.pkg.tar.zst .*SHA256SUMS .*kepler-sbom.spdx.json .*--draft --verify-tag" "$work/gh.log"
+
+check "the sums list the Arch package too" grep -q " kepler-9.9.9-1-x86_64.pkg.tar.zst\$" "$work/sums-staged"
+
+: >"$work/gh.log"
+touch "$work/no-arch"
+check "refuses to stage without the Arch package" fails stage v9.9.9 job-1
+check "and stages nothing then" test ! -s "$work/gh.log"
+rm "$work/no-arch"
 
 : >"$work/gh.log"
 echo tampered >"$artifacts/kepler_9.9.9_amd64.deb"

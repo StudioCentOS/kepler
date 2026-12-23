@@ -3,10 +3,10 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, ClosedLoopWorkflow, HerdrSession, Project, Task, TeamNotification, UserPublic } from '../../../../shared/commandCenter';
-import { needsYouEntries } from './InboxHubView';
+import { needsYouEntries } from '../needsYou';
 
-const decideApproval = vi.hoisted(() => vi.fn());
-vi.mock('../apiClient', () => ({ api: { decideApproval } }));
+const { decideApproval, confirmChatAction } = vi.hoisted(() => ({ decideApproval: vi.fn(), confirmChatAction: vi.fn() }));
+vi.mock('../apiClient', () => ({ api: { decideApproval, confirmChatAction } }));
 
 const { InboxHubView } = await import('./InboxHubView');
 
@@ -44,6 +44,7 @@ const runtime = {
   busy: false,
   canApprove: true,
   workflows: [workflow],
+  pendingActions: [{ turnId: 'turn', index: 1, title: 'Release: Ship 2.0', detail: 'All is green', projectId: 'p1', conversationId: 'p1', createdAt: '2026-12-14T04:00:00Z' }],
   signals: [],
   herdrSessions: [session('s1', 'awaiting_input'), session('s2', 'disconnected'), session('s3', 'running')],
   onRefreshMission,
@@ -103,21 +104,20 @@ afterEach(() => {
 });
 
 describe('Needs you queue', () => {
-  it('orders pending decisions before tasks and waiting sessions', () => {
-    const entries = needsYouEntries(
-      [approval],
-      [workflow],
-      [task('t1', 'KEP-1', 'blocked'), task('t2', 'KEP-2', 'in_review'), task('t3', 'KEP-3', 'done')],
-      [session('s1', 'awaiting_input'), session('s2', 'running')],
-      projects,
-    );
-    expect(entries.map((entry) => `${entry.kind}:${entry.id}`)).toEqual([
-      'decision:a1',
-      'decision:w1',
-      'task:t1',
-      'task:t2',
-      'session:s1',
-    ]);
+  it('holds what only a person decides, and nothing else', () => {
+    const other = { ...approval, id: 'a2', type: 'plan' } as Approval;
+    const done = { ...approval, id: 'a3', status: 'approved' } as Approval;
+    const asked = { turnId: 'turn', index: 0, title: 'Money: Renew', detail: '', projectId: 'p1', createdAt: '2026-12-14T04:00:00Z' };
+    const entries = needsYouEntries([approval, other, done], projects, [asked]);
+    expect(entries.map((entry) => entry.id)).toEqual(['turn:0', 'a1']);
+  });
+
+  it('holds what an agent asks to do in the browser, and says how long it waits', () => {
+    const click = { ...approval, id: 'b1', type: 'access_change', title: 'Browser: click "Order"', requesterType: 'agent', requesterName: 'Browser', resource: 'https://shop.example/' } as Approval;
+    const person = { ...click, id: 'b2', requesterType: 'user' } as Approval;
+    const entries = needsYouEntries([approval, click, person], projects);
+    expect(entries.map(({ id }) => id)).toEqual(['b1', 'a1']);
+    expect(entries[0].detail).toBe('https://shop.example/ · it waits five minutes for you');
   });
 
   it('renders one Needs you tab, shows context and approves a pending approval', async () => {
@@ -128,9 +128,7 @@ describe('Needs you queue', () => {
     expect(tabs.textContent).toContain('Incidents');
     const queue = host.querySelector('[aria-label="Needs you"]')!;
     expect(queue.textContent).toContain('Deploy API');
-    expect(queue.textContent).toContain('KEP-1');
-    expect(queue.textContent).toContain('Session s1');
-    expect(queue.textContent).not.toContain('Task KEP-3');
+    for (const work of ['KEP-1', 'Session s1', 'Fix CI']) expect(queue.textContent).not.toContain(work);
 
     const approve = [...queue.querySelectorAll('button')].find((button) => button.textContent?.includes('Approve'))!;
     act(() => approve.click());
@@ -141,12 +139,14 @@ describe('Needs you queue', () => {
     expect(onToast).toHaveBeenCalledWith('Approval approved');
   });
 
-  it('deep-links a blocked task to its inspector', async () => {
+  it('lists what a lead asks with its project, and sends the answer', async () => {
+    confirmChatAction.mockResolvedValue({ ok: true, message: 'No. The lead knows and goes on.' });
     await render();
-    const queue = host.querySelector('[aria-label="Needs you"]')!;
-    const row = [...queue.querySelectorAll('.kp-needs-you-row')].find((item) => item.textContent?.includes('KEP-1'))!;
-    const open = [...row.querySelectorAll('button')].find((button) => button.textContent?.includes('Open task'))!;
-    act(() => open.click());
-    expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
+    const row = [...host.querySelectorAll('.kp-needs-you-row')].find((item) => item.textContent?.includes('Ship 2.0'))!;
+    expect(row.textContent).toContain('Kepler · All is green');
+    act(() => [...row.querySelectorAll('button')].find((button) => button.textContent?.includes('No'))!.click());
+    await settle();
+    expect(confirmChatAction).toHaveBeenCalledWith('turn', 1, 'cancel');
+    expect(onToast).toHaveBeenCalledWith('No. The lead knows and goes on.');
   });
 });

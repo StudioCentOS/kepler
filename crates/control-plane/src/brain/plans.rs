@@ -1,7 +1,6 @@
-//! Legacy brain sessions and orchestration plans (R5.5 core): the deterministic
-//! plan engine over PostgreSQL. Sessions own messages (JSONB), messages create
-//! plans, plans own steps/evidence/review comments. Node handlers stay untouched
-//! until R8, per the R5.2/R5.3 precedent; Postgres answers first where registered.
+//! Brain sessions and orchestration plans: the deterministic plan engine over PostgreSQL.
+//! Sessions own messages (JSONB), messages create plans, plans own steps, evidence and review
+//! comments.
 
 use std::collections::{HashMap, HashSet};
 
@@ -926,14 +925,43 @@ pub async fn list_sessions(State(state): State<AppState>, headers: HeaderMap) ->
     .await;
     match rows {
         Ok(rows) => {
-            let sessions: Vec<SessionRecord> = rows
+            let mut sessions: Vec<SessionRecord> = rows
                 .into_iter()
                 .map(SessionRecord::from)
                 .filter(|session| can_see(privileged, &accessible, session.project_id))
                 .collect();
+            name_leads(&state, context.organization.id, &mut sessions).await;
             Json(SessionListResponse { sessions }).into_response()
         }
         Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
+/// Every project has a conversation called "Lead": in a list they are told apart by what was asked.
+async fn name_leads(state: &AppState, organization: Uuid, sessions: &mut [SessionRecord]) {
+    use crate::orchestrator::chat::lead;
+    let unnamed = |session: &SessionRecord| {
+        session.title == lead::UNTITLED && session.project_id == Some(session.id)
+    };
+    let ids: Vec<String> = sessions
+        .iter()
+        .filter(|session| unnamed(session))
+        .map(|session| session.id.to_string())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    match lead::titles(&state.db, organization, &ids).await {
+        Ok(titles) => {
+            for session in sessions.iter_mut().filter(|session| unnamed(session)) {
+                if let Some(title) = titles.get(&session.id.to_string()) {
+                    session.title.clone_from(title);
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the conversations of the leads keep their plain title")
+        }
     }
 }
 
@@ -1668,7 +1696,7 @@ pub async fn send_message(
             .collect();
         if !matched.is_empty() {
             summary_lines.push(format!(
-                "Project Intelligence: Relevant files -> {}",
+                "Code map: relevant files -> {}",
                 matched
                     .iter()
                     .map(|path| path.as_str())
@@ -1677,14 +1705,12 @@ pub async fn send_message(
             ));
         } else {
             summary_lines.push(format!(
-                "Project Intelligence: {indexed_files} indexed files, 0 APIs"
+                "Code map: {indexed_files} files read, none named in the request"
             ));
         }
     } else {
-        summary_lines.push(
-            "Project Intelligence: Not indexed yet (index repository in Projects -> Project Intelligence for live code awareness)"
-                .to_string(),
-        );
+        summary_lines
+            .push("Code map: the code was not read yet (Settings, Projects, Code map)".to_string());
     }
     for (index, step) in steps.iter().enumerate() {
         let code = crate::brain::plan_engine::core_vertical(&step.vertical_id)
@@ -2031,10 +2057,11 @@ pub async fn launch_plan_handler(
         return node_error(StatusCode::FORBIDDEN, ACCESS_DENIED);
     }
     let budgets: Vec<crate::brain::plan_engine::BudgetRow> =
-        sqlx::query_as::<_, (String, Option<String>, String, String, i64, i64)>(
+        sqlx::query_as::<_, (String, Option<String>, String, String, i64, i64)>(&format!(
             "SELECT scope, scope_id, scope_name, status, spent_cents, monthly_limit_cents \
-         FROM budget_limits WHERE organization_id = $1",
-        )
+         FROM {} WHERE organization_id = $1",
+            crate::spending::BUDGETS
+        ))
         .bind(org)
         .fetch_all(&state.db)
         .await

@@ -37,22 +37,31 @@ import type {
   AutonomousMandate,
   BrainResponsibility,
   BrainSession,
+  BrowserLevel,
+  BrowserPluginState,
   BudgetLimit,
   CapabilityActivationSnapshot,
   CapabilityRegistryEntry,
   ClosedLoopWorkflow,
+  CodeFile,
+  CodeMap,
   CloudCredentialSummary,
   CloudDeployJob,
+  CloudGcpInstance,
   CloudGcpInstancesResponse,
+  CloudMachineChange,
+  CloudMachineOptions,
+  CloudMachinePrice,
+  CloudMachineSpec,
   CloudOvhConfig,
   CloudOvhStatus,
+  CloudServersResponse,
   CloudResource,
   CollaborationArtifact,
   CollaborationArtifactKind,
   ContinuousEngineeringReport,
   DaemonRuntimeState,
   DecisionChallenge,
-  DetectedTechnology,
   EngineeringVertical,
   EvidenceKind,
   EvidenceReference,
@@ -71,10 +80,8 @@ import type {
   HerdrSession,
   HerdrStructuredEvidence,
   Incident,
-  IndexStatus,
   IntegrationId,
   IntegrationPublic,
-  IntelligenceQueryResult,
   KnowledgeDocument,
   MandateAutonomyMode,
   MandateCheckScope,
@@ -90,8 +97,8 @@ import type {
   PortfolioReadinessReport,
   PortfolioSignal,
   Project,
+  ProjectCheck,
   ProjectContextBundle,
-  ProjectIntelligenceIndex,
   Repository,
   ReviewReport,
   RiskLevel,
@@ -143,6 +150,30 @@ export function getSessionToken(): string | null {
 /** The one place the page fetches bytes with the session (see `keptPicture.ts`). */
 export const fetchWithSession = (path: string): Promise<Response | null> =>
   fetch(path, { headers: memoryToken ? { 'X-Kepler-Client': '1', Authorization: `Bearer ${memoryToken}` } : { 'X-Kepler-Client': '1' }, credentials: 'same-origin' }).catch(() => null);
+
+/** An agent at work, or in line for one of the places of this machine. */
+export interface AgentPlace {
+  kind: 'chat' | 'worker' | 'review' | 'session' | 'terminal';
+  label: string;
+  projectId?: string;
+  /** The conversation or the terminal it belongs to. */
+  reference?: string;
+  since: string;
+}
+/** Something an answer in chat proposed, or a lead asked, that waits for a person. */
+export interface PendingAction {
+  turnId: string;
+  index: number;
+  title: string;
+  detail: string;
+  projectId?: string | null;
+  conversationId?: string | null;
+  createdAt: string;
+}
+
+export interface AgentPlacesView { limit: number; busy: number; working: AgentPlace[]; waiting: AgentPlace[] }
+
+export interface WebPtySession { id: string; cwdLabel: string; projectId?: string; running: boolean; program?: string; createdAt: string }
 
 export class ApiError extends Error {
   readonly status: number;
@@ -522,11 +553,26 @@ export const api = {
   getAuthStatus: () => request<AuthStatus>('/auth/status'),
   getCloudOvhStatus: () => request<CloudOvhStatus>('/cloud/ovh/status'),
   getCloudOvhConfig: () => request<CloudOvhConfig>('/cloud/ovh/config'),
+  getCloudServers: () => request<CloudServersResponse>('/cloud/servers'),
+  restartServerService: (server: string, service: string) =>
+    request<{ running: boolean | null; accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/restart`, { method: 'POST', body: JSON.stringify({ service }) }),
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),
   getCloudGcpInstances: () => request<CloudGcpInstancesResponse>('/cloud/gcp/instances'),
   getCloudDeployJobs: () => request<{ jobs: CloudDeployJob[] }>('/cloud/deploys/jobs'),
+  addCloudCredential: (body: { provider: 'gcp'; name: string; secret: string }) =>
+    request<CloudCredentialSummary>('/cloud/credentials', { method: 'POST', body: JSON.stringify(body) }),
+  removeCloudCredential: (id: string) => request<unknown>(`/cloud/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getMachineOptions: (place: { project?: string; zone?: string }) =>
+    request<CloudMachineOptions>(`/cloud/gcp/options?${new URLSearchParams(Object.entries(place).filter(([, value]) => value))}`),
+  priceMachine: (spec: CloudMachineSpec) => request<CloudMachinePrice>('/cloud/gcp/price', { method: 'POST', body: JSON.stringify(spec) }),
+  createMachine: (spec: CloudMachineSpec, acceptedHourly: number) =>
+    request<CloudMachineChange>('/cloud/gcp/machines', { method: 'POST', body: JSON.stringify({ ...spec, accepted_hourly: acceptedHourly }) }),
+  changeMachine: ({ name, project, zone }: CloudGcpInstance, action: 'start' | 'stop') =>
+    request<CloudMachineChange>(`/cloud/gcp/machines/${encodeURIComponent(name)}/${action}?${new URLSearchParams({ project, zone })}`, { method: 'POST' }),
+  deleteMachine: ({ name, project, zone }: CloudGcpInstance, confirm: string) =>
+    request<CloudMachineChange>(`/cloud/gcp/machines/${encodeURIComponent(name)}?${new URLSearchParams({ project, zone, confirm })}`, { method: 'DELETE' }),
   getGoogleConfig: () => request<GoogleSignInConfig>('/auth/google/config'),
   googleSignIn: (idToken: string) =>
     request<{ token: string; user: UserPublic }>('/auth/google', {
@@ -556,6 +602,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+  exportAccount: () => request<Record<string, unknown>>('/account/export'),
+  deleteAccount: (email: string) =>
+    request<{ workspacesDeleted: number; workspacesKept: number }>('/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ email }),
+    }),
   /** Asks who the session cookie signs in, so a reloaded page carries on instead of asking for a password. */
   restoreSession: () => request<{ token: string; user: UserPublic }>('/auth/session', { method: 'POST' }),
   getMe: () => request<{ user: UserPublic; organization: Organization; teams: Team[] }>('/auth/me'),
@@ -596,7 +648,7 @@ export const api = {
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
   /** What the chat menus may offer: models, agents and subscription use. */
   chatOptions: () => request<ChatOptions>('/orchestrator/options'),
-  boardPresence: (projectId: string, peer: { id: string; page: string; x: number | null; y: number | null }) =>
+  boardPresence: (projectId: string, peer: BoardPeer) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/agents'),
   installAgent: (body: { name: string; slug: string; instructions: string }) =>
@@ -620,7 +672,7 @@ export const api = {
     }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment'>>) =>
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>>) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addProjectMember: (projectId: string, userId: string) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(projectId)}/members`, {
@@ -703,12 +755,17 @@ export const api = {
   getRuns: () => request<{ runs: AgentRun[] }>('/runs'),
   dispatchRun: (body: Record<string, unknown>) =>
     request<{ run: AgentRun }>('/runs', { method: 'POST', body: JSON.stringify(body) }),
+  /** What answers in chat proposed and wait for a person, from every project. */
+  listPendingActions: () => request<{ actions: PendingAction[] }>('/orchestrator/pending-actions'),
   /** The owner's own answer to a change the Orchestrator proposed: run it (`confirm`) or drop it (`cancel`). */
   confirmChatAction: (turnId: string, index: number, decision: 'confirm' | 'cancel') =>
     request<{ ok: boolean; message: string }>(
       `/orchestrator/turns/${encodeURIComponent(turnId)}/actions/${index}/confirm`,
       { method: 'POST', body: JSON.stringify({ decision }) },
     ),
+  /** Says that this window makes the changes an answer asked for, or made them. `first`: no other did before. */
+  reportAppChanges: (turnId: string, state: 'taken' | 'done') =>
+    request<{ first: boolean }>(`/orchestrator/turns/${encodeURIComponent(turnId)}/app-changes`, { method: 'POST', body: JSON.stringify({ state }) }),
   stopRun: (id: string) =>
     request<{ run: AgentRun }>(`/runs/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
 
@@ -779,6 +836,15 @@ export const api = {
     request<{ budget: BudgetLimit }>('/budgets', { method: 'POST', body: JSON.stringify(body) }),
   deleteBudget: (id: string) =>
     request<{ ok: boolean }>(`/budgets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getBrowser: () => request<BrowserPluginState>('/plugins/browser'),
+  getBrowserPicture: () => request<{ jpeg?: string | null }>('/plugins/browser/picture'),
+  setBrowser: (level: BrowserLevel, sites: string[]) =>
+    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites }) }),
+  setBrowserCookies: (file: unknown) =>
+    request<{ kept: number; left_out: number }>('/plugins/browser/cookies', { method: 'PUT', body: JSON.stringify({ file }) }),
+  forgetBrowserCookies: (site: string) =>
+    request<{ ok: boolean }>(`/plugins/browser/cookies/${encodeURIComponent(site)}`, { method: 'DELETE' }),
 
   getAuditLogs: () => request<{ auditLogs: AuditEvent[] }>('/audit-logs'),
   verifyAuditChain: () => request<AuditVerifyResult>('/audit-logs/verify'),
@@ -884,58 +950,36 @@ export const api = {
   resolveModelRoute: (body: { verticalIds?: string[]; taskTypes?: string[]; complexity?: string; requireTools?: boolean }) =>
     request<ModelRouteResolution>('/model-routes/resolve', { method: 'POST', body: JSON.stringify(body) }),
 
-  // Phase 9 — Project Intelligence & Incremental Indexing
-  getProjectIntelligence: (projectId: string) =>
-    request<{
-      project: { id: string; key: string; name: string };
-      repositories: Array<{
-        id: string;
-        fullName: string;
-        provider: 'github' | 'local';
-        localPath?: string;
-        defaultBranch: string;
-        indexStatus: IndexStatus;
-        lastIndexedAt?: string;
-        indexedCommitSha?: string;
-      }>;
-      indexes: ProjectIntelligenceIndex[];
-      summary: {
-        indexedRepositoryCount: number;
-        totalFilesIndexed: number;
-        totalSymbols: number;
-        totalApiEndpoints: number;
-        totalDatabaseSchemas: number;
-        totalTestSuites: number;
-        totalDebtFindings: number;
-        totalSecurityFindings: number;
-        technologies: DetectedTechnology[];
-      };
-    }>(`/projects/${encodeURIComponent(projectId)}/intelligence`),
   listFolders: (path = '') =>
     request<{ path: string; parent: string | null; folders: Array<{ name: string; path: string; git: boolean }> }>(
       `/repositories/attach-local/folders?path=${encodeURIComponent(path)}`,
     ),
-  attachLocalRepository: (body: { projectId: string; localPath?: string; useWorkspaceRoot?: boolean; name?: string }) =>
+  attachLocalRepository: (body: { projectId: string; localPath: string; name?: string }) =>
     request<{ repository: Repository; alreadyAttached?: boolean }>('/repositories/attach-local', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  async chooseAndAttachLocalRepository(projectId: string) {
+  /** The folder is always chosen by a person: in the desktop app by its own dialog, in a browser by `pick`. */
+  async chooseAndAttachLocalRepository(projectId: string, pick: () => Promise<string | null>) {
     const editor = window.kepler?.workspaceEditor;
-    const localPath = editor ? await editor.chooseRepository() : undefined;
-    if (localPath === null) return null;
-    return api.attachLocalRepository({ projectId, ...(localPath ? { localPath } : { useWorkspaceRoot: true }) });
+    const localPath = editor ? await editor.chooseRepository() : await pick();
+    if (!localPath) return null;
+    return api.attachLocalRepository({ projectId, localPath });
   },
-  indexRepository: (repositoryId: string, excludePatterns?: string[]) =>
-    request<{ repository: Repository; index: ProjectIntelligenceIndex; memoryEntry: MemoryEntry }>(
-      `/repositories/${encodeURIComponent(repositoryId)}/index`,
-      { method: 'POST', body: JSON.stringify({ excludePatterns }) },
-    ),
-  queryProjectIntelligence: (projectId: string, question: string) =>
-    request<IntelligenceQueryResult>(`/projects/${encodeURIComponent(projectId)}/intelligence/query`, {
+  indexRepository: (repositoryId: string, again = false) =>
+    request<{ repository: Repository; files: number; unchanged: boolean }>(`/repositories/${encodeURIComponent(repositoryId)}/index`, {
       method: 'POST',
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ again }),
     }),
+  checkProject: (projectId: string, plugin: string) =>
+    request<ProjectCheck>(`/projects/${encodeURIComponent(projectId)}/checks/${encodeURIComponent(plugin)}`, { method: 'POST' }),
+  getSpeech: () => request<{ available: boolean }>('/speech'),
+  speak: (text: string) => request<{ wav: string }>('/speech', { method: 'POST', body: JSON.stringify({ text }) }),
+  getCodeMap: (repositoryId: string, inside: string) => request<CodeMap>(`/repositories/${encodeURIComponent(repositoryId)}/map?${new URLSearchParams({ inside })}`),
+  getCodeMapFiles: (repositoryId: string, inside: string, part: string | null, search: string) =>
+    request<{ total: number; files: CodeFile[] }>(
+      `/repositories/${encodeURIComponent(repositoryId)}/map/files?${new URLSearchParams({ inside, ...(part === null ? {} : { part }), search })}`,
+    ),
 
   // Phase 9 — Multi-Agent Parallel Execution, Workspaces, Collaboration, Review & Delivery
   getSchedulerStatus: () =>
@@ -1328,7 +1372,7 @@ export const api = {
   // Phase 12 — SQLite Stats, Streaming LLM Brain, Web-Electron Parity, & Full Agent/Vertical CRUD
   getStorageStats: () =>
     request<{
-      storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+      storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
       realtime: { connectedClients: number };
       llm: { geminiConfigured: boolean; configuredModelRoutes: number };
       vaultKeyMode?: 'persistent' | 'ephemeral';
@@ -1471,8 +1515,14 @@ export const api = {
       body: JSON.stringify({ path, projectId }),
     }),
 
+  getAgentPlaces: () => request<AgentPlacesView>('/agent-places'),
+
   listStreamSessions: () =>
     request<{ sessions: ClientBrainSessionSummary[] }>('/brain/stream/sessions'),
+
+  /** Ends the answer on the server: the model and the commands it runs. */
+  stopStreamSession: (sessionId: string) =>
+    request<{ stopped: number }>(`/brain/stream/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' }),
 
   updateStreamSessionMeta: (sessionId: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
     request<{ ok: boolean; sessionId: string }>(`/brain/stream/sessions/${encodeURIComponent(sessionId)}`, {
@@ -1499,6 +1549,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ yaml }),
     }).then((agent) => ({ agent: registrationToAgent(agent) })),
+
+  /** The open terminals of every project. `running` says a program is at work in it. */
+  listWebPtySessions: () => request<{ sessions: WebPtySession[] }>('/workspace/pty/sessions'),
 
   createWebPtySession: (body?: { projectId?: string; cols?: number; rows?: number }) =>
     request<{ ok: boolean; session: { id: string; cwdLabel: string; mode: string; createdAt: string } }>(
@@ -1647,6 +1700,12 @@ export const api = {
     }),
   deleteStorePlugin: (id: string) =>
     request<{ ok: boolean }>(`/store/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** Asks a reviewer about delivered work once more; the work itself is not done again. */
+  takeBack: (runId: string) =>
+    request<{ safe: boolean; reason: string | null; branch: string }>(`/runs/${encodeURIComponent(runId)}/take-back`, { method: 'POST' }),
+  reviewAgain: (taskId: string) =>
+    request<{ ok: boolean }>(`/tasks/${encodeURIComponent(taskId)}/review-again`, { method: 'POST' }),
 
   searchOfficialMarketplace: (params: { source?: OfficialMarketSource; q?: string; live?: boolean }) => {
     const qs = new URLSearchParams();
@@ -1816,6 +1875,8 @@ export interface ClientBrainSessionSummary {
   title?: string;
   pinned: boolean;
   projectId?: string;
+  /** An answer is being written in it now. */
+  running?: boolean;
 }
 
 export interface ClientGitWorktree {
@@ -1824,6 +1885,14 @@ export interface ClientGitWorktree {
   branch: string;
   isMain: boolean;
   isKeplerManaged: boolean;
+}
+
+/** What the model was given for one answer: names and sizes, never the text. */
+export interface ClientTurnContext {
+  parts: Array<{ name: string; chars: number }>;
+  /** `title` is absent for a note of the owner's private Brain. */
+  notes: Array<{ scope: string; kind: string; title?: string }>;
+  historyTurns: number;
 }
 
 export interface ClientRichBrainTurn {
@@ -1839,6 +1908,12 @@ export interface ClientRichBrainTurn {
   verticalId?: string;
   attachments?: Array<{ name: string; mimeType: string; sizeBytes: number; url?: string }>;
   metrics?: ClientBrainTurnMetrics;
+  context?: ClientTurnContext;
+  /** Where an answer stands on the server; `error` says why it failed. */
+  state?: 'running' | 'done' | 'stopped' | 'failed';
+  error?: string;
+  /** Whether a window, here or on another device, took or made the changes to the app of this answer. */
+  appChanges?: 'taken' | 'done';
   createdAt: string;
 }
 
@@ -2147,7 +2222,7 @@ export async function streamRunEvents(
 }
 
 export function connectRealtimeStream(
-  onEvent: (event: { id: string; type: string; timestamp: string; scope?: string }) => void,
+  onEvent: (event: { id: string; type: string; timestamp: string; scope?: string; detail?: { action?: string } }) => void,
   onStatus?: (status: RealtimeStatus) => void,
 ): () => void {
   let disposed = false;
@@ -2297,117 +2372,34 @@ export function connectWebPtyStream(
   };
 }
 
-export function connectWebPtySocket(
-  sessionId: string,
-  handlers: {
-    onReady?: (info: { id: string; cwdLabel: string; mode: string; transport: 'ws' | 'sse' }) => void;
-    onData?: (chunk: string) => void;
-    onExit?: (exitCode: number) => void;
-    onError?: (err: string) => void;
-  },
-): { sendInput: (data: string) => void; resize: (cols: number, rows: number) => void; close: () => void } {
+/** Looks at a terminal: what it printed so far, then what it prints. Closing the view leaves it running. */
+export function connectWebPty(sessionId: string, handlers: Parameters<typeof connectWebPtyStream>[1]): { sendInput: (data: string) => void; resize: (cols: number, rows: number) => void; close: () => void } {
   let closed = false;
-  let readyReceived = false;
-  let ws: WebSocket | null = null;
-  let sseCleanup: (() => void) | null = null;
-
-  const fallbackToSse = () => {
-    if (closed || sseCleanup) return;
-    sseCleanup = connectWebPtyStream(sessionId, {
-      onReady: (info) => handlers.onReady?.({ ...info, transport: 'sse' }),
-      onData: handlers.onData,
-      onExit: handlers.onExit,
-      onError: handlers.onError,
-    });
+  let pendingInput = '';
+  let writing: Promise<void> | null = null;
+  const flushInput = async (): Promise<void> => {
+    while (pendingInput) {
+      const chunk = pendingInput.slice(0, 4096);
+      pendingInput = pendingInput.slice(chunk.length);
+      await api.writeWebPtyInput(sessionId, chunk).catch(() => undefined);
+    }
+    writing = null;
   };
-
-  try {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/api/v1/workspace/pty/ws?sessionId=${encodeURIComponent(sessionId)}`;
-    ws = new WebSocket(url);
-
-    ws.addEventListener('open', () => {
-      if (closed || !ws) return;
-      if (memoryToken) {
-        ws.send(JSON.stringify({ type: 'auth', token: memoryToken }));
-      }
-    });
-
-    ws.addEventListener('message', (evt) => {
-      if (closed) return;
-      try {
-        const msg = JSON.parse(String(evt.data ?? '{}')) as Record<string, unknown>;
-        if (msg.type === 'ready') {
-          readyReceived = true;
-          handlers.onReady?.({
-            id: String(msg.id ?? sessionId),
-            cwdLabel: String(msg.cwdLabel ?? ''),
-            mode: String(msg.mode ?? 'node-pty'),
-            transport: 'ws',
-          });
-        } else if (msg.type === 'data' && typeof msg.chunk === 'string') {
-          handlers.onData?.(msg.chunk);
-        } else if (msg.type === 'exit') {
-          handlers.onExit?.(Number(msg.exitCode ?? 0));
-        } else if (msg.type === 'error' && typeof msg.error === 'string') {
-          handlers.onError?.(msg.error);
-        }
-      } catch {
-        // Ignore malformed frame
-      }
-    });
-
-    ws.addEventListener('error', () => {
-      if (!readyReceived && !closed) {
-        try {
-          ws?.close();
-        } catch {
-          // Ignore
-        }
-        ws = null;
-        fallbackToSse();
-      }
-    });
-
-    ws.addEventListener('close', () => {
-      if (!readyReceived && !closed) {
-        ws = null;
-        fallbackToSse();
-      }
-    });
-  } catch {
-    fallbackToSse();
-  }
+  const stopReading = connectWebPtyStream(sessionId, handlers);
 
   return {
-    sendInput: (data: string) => {
+    sendInput: (data) => {
       if (closed) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'input', data }));
-      } else {
-        void api.writeWebPtyInput(sessionId, data).catch(() => undefined);
-      }
+      // One request at a time: keys sent in parallel arrive in another order. What is typed meanwhile goes together.
+      pendingInput += data;
+      writing ??= flushInput();
     },
-    resize: (cols: number, rows: number) => {
-      if (closed) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'resize', cols, rows }));
-      } else {
-        void api.resizeWebPtySession(sessionId, cols, rows).catch(() => undefined);
-      }
+    resize: (cols, rows) => {
+      if (!closed) void api.resizeWebPtySession(sessionId, cols, rows).catch(() => undefined);
     },
     close: () => {
       closed = true;
-      sseCleanup?.();
-      sseCleanup = null;
-      if (ws) {
-        try {
-          ws.close();
-        } catch {
-          // Ignore
-        }
-        ws = null;
-      }
+      stopReading();
     },
   };
 }

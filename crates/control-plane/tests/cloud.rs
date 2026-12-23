@@ -88,7 +88,16 @@ impl Server {
         let status = response.status();
         let value: Value = response.json().await.expect("json");
         assert_eq!(status, StatusCode::CREATED, "{value}");
-        (value["token"].as_str().expect("token").to_string(), email)
+        let token = value["token"].as_str().expect("token").to_string();
+        let (status, value) = self
+            .post(
+                "/api/v1/store/plugins",
+                Some(&token),
+                json!({ "curatedSlug": "kepler-cloud" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{value}");
+        (token, email)
     }
 }
 
@@ -140,7 +149,9 @@ async fn cloud_ovh_status_and_config_are_read_only_and_authenticated() {
     // Any authenticated organization member can read OVH state (viewers too).
     let (status, value) = server.get("/api/v1/cloud/ovh/status", Some(&token)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(value["status"], "ok");
+    let state = value["status"].as_str().expect("status");
+    assert!(["ok", "attention", "unwell", "unknown"].contains(&state));
+    assert!(value["reasons"].is_array() && value["read_at"].is_string(), "{value}");
     for field in [
         "os", "hostname", "kernel", "uptime", "ip", "ram", "disk", "cpu",
         "services", "username",
@@ -152,8 +163,8 @@ async fn cloud_ovh_status_and_config_are_read_only_and_authenticated() {
     }
     for service in ["docker", "ssh", "ufw", "fail2ban"] {
         assert!(
-            value["services"][service].is_boolean(),
-            "services.{service} must be boolean"
+            value["services"].get(service).is_some_and(|on| on.is_boolean() || on.is_null()),
+            "services.{service} is on, off or not known: {value}"
         );
     }
 
@@ -164,9 +175,10 @@ async fn cloud_ovh_status_and_config_are_read_only_and_authenticated() {
         "git_email", "default_branch", "git_editor", "mirror_country",
     ] {
         assert!(
-            value[field].is_string(),
+            value[field].is_string() || value[field].is_null(),
             "missing config field {field}: {value}"
         );
+        assert!(value.get(field).is_some(), "{field} is said even when nobody set it: {value}");
     }
 }
 }

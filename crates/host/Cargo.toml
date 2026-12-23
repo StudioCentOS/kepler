@@ -1,0 +1,25 @@
+[package]
+name = "kepler-host"
+description = "What a server says about itself, and the few actions Kepler may ask of it over SSH."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "kepler_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kepler-host"
+path = "src/main.rs"
+
+[[bin]]
+name = "kepler-keys"
+path = "src/bin/kepler-keys.rs"
+
+[dependencies]
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

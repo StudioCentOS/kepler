@@ -1,5 +1,4 @@
 export const COMMAND_CENTER_API_PREFIX = '/api/v1';
-export const COMMAND_CENTER_DESKTOP_HEADER = 'x-vdo-desktop';
 
 /**
  * The one endpoint that answers as a stream. A plain `requestCommandCenter` call would buffer the whole

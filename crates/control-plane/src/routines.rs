@@ -548,7 +548,7 @@ pub async fn away_report(
     post,
     path = "/api/v1/routines",
     tag = "routines",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `name`, `prompt`, `trigger`, `maxLaunchesPerDay`, `autoLaunch`."),
     responses(
         (status = 201, description = "Routine created", body = RoutineResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -643,7 +643,7 @@ pub async fn create_routine(
     path = "/api/v1/routines/{routine_id}",
     tag = "routines",
     params(("routine_id" = Uuid, Path, description = "Routine identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `paused`, `autoLaunch`."),
     responses(
         (status = 200, description = "Routine updated", body = RoutineResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

@@ -23,9 +23,12 @@
 //! and audit actions mirror Node route by route.
 
 pub mod catalog;
+pub mod connected;
+pub mod for_agents;
 pub mod marketplace;
 pub mod probes;
 pub mod secrets;
+pub mod skill_packs;
 pub mod urls;
 
 use axum::{
@@ -499,7 +502,7 @@ pub struct McpServerResponse {
     post,
     path = "/api/v1/store/mcp",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `curatedSlug`, `name`, `slug`, `description`, `endpointUrl`, `transport`, `command`, `category`, `tools`, `source`."),
     responses(
         (status = 201, description = "MCP server installed", body = McpInstallResponse),
         (status = 200, description = "MCP server already installed", body = McpInstallResponse),
@@ -724,7 +727,7 @@ pub async fn create_mcp_server(
     path = "/api/v1/store/mcp/{id}",
     tag = "store",
     params(("id" = String, Path, description = "MCP server identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `command`, `enabled`, `endpointUrl`, `tools`."),
     responses(
         (status = 200, description = "MCP server updated", body = McpServerResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -838,7 +841,7 @@ pub struct McpSecretResponse {
     path = "/api/v1/store/mcp/{id}/secret",
     tag = "store",
     params(("id" = String, Path, description = "MCP server identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `secretEnvVar`, `secret`."),
     responses(
         (status = 200, description = "Secret stored", body = McpSecretResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1089,7 +1092,7 @@ pub async fn probe_mcp(
         } else if existing.transport == "stdio" && existing.command.is_some() {
             let command = existing.command.clone().expect("checked");
             let probe = tokio::time::timeout(
-                std::time::Duration::from_secs(30),
+                probes::STDIO_PROBE_LIMIT,
                 probe_mcp_stdio_server(
                     &command,
                     secret.as_deref(),
@@ -1102,9 +1105,9 @@ pub async fn probe_mcp(
                 Ok(outcome) => (outcome.ok, outcome.latency_ms, outcome.tools, outcome.error),
                 Err(_) => (
                     false,
-                    30_000,
+                    probes::STDIO_PROBE_LIMIT.as_millis() as i64,
                     Vec::new(),
-                    Some("MCP probe timed out after 30s".to_string()),
+                    Some("The server did not start in 100 seconds".to_string()),
                 ),
             };
             if probe_ok {
@@ -1256,6 +1259,9 @@ pub struct PluginRecord {
     #[serde(rename = "hasSecret")]
     pub has_secret: bool,
     pub capabilities: Vec<String>,
+    /// Present when the plugin gives nothing to the agents: what is missing.
+    #[serde(rename = "notConnected", skip_serializing_if = "Option::is_none")]
+    pub not_connected: Option<String>,
     pub enabled: bool,
     pub source: String,
     #[serde(rename = "installedAt")]
@@ -1328,7 +1334,11 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
     } else {
         true
     };
+    let companion = connected::companion(&row.slug, row.companion_mcp_slug.as_deref());
+    let companion = companion.map(str::to_string);
+    let missing = connected::what_is_missing(&row.slug, companion.as_deref(), &row.source);
     PluginRecord {
+        not_connected: missing,
         configured,
         has_secret,
         id: row.id,
@@ -1341,7 +1351,7 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
         ecosystem: row.ecosystem,
         built_in: row.built_in,
         setup_required: row.setup_required,
-        companion_mcp_slug: row.companion_mcp_slug,
+        companion_mcp_slug: companion,
         secret_env_var: row.secret_env_var,
         setup_hint: row.setup_hint,
         docs_url: row.docs_url,
@@ -1466,13 +1476,14 @@ pub struct PluginResponse {
     post,
     path = "/api/v1/store/plugins",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `curatedSlug`, `name`, `slug`, `publisher`, `version`, `description`, `category`, `capabilities`, `source`, `docsUrl`."),
     responses(
         (status = 201, description = "Plugin installed", body = PluginInstallResponse),
         (status = 200, description = "Plugin already installed", body = PluginInstallResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
-        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "Nothing is behind the plugin yet", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn create_plugin(
@@ -1591,7 +1602,23 @@ pub async fn create_plugin(
     }
 
     let raw_source = str_port(body.get("source"), 32);
+    // A card without anything behind it is not a feature. One that the owner writes by hand is theirs.
+    let missing = match (raw_source.as_str(), curated) {
+        ("open_vsx", _) => Some(connected::OPEN_VSX.to_string()),
+        (_, Some(item)) => connected::missing_in(item),
+        _ => None,
+    };
+    if let Some(reason) = missing {
+        let refusal = format!("{name} is not connected yet. {reason}");
+        return node_error(StatusCode::CONFLICT, &refusal);
+    }
+    if let Some(pack) = skill_packs::pack_of(&slug) {
+        if let Err(error) = skill_packs::install(&state, org, pack).await {
+            return error.into_response();
+        }
+    }
     let source: &str = match raw_source.as_str() {
+        _ if crate::plugins::is_own(&slug) => "curated",
         "open_vsx" | "antigravity" | "anthropic" | "openai" | "google" | "mcp_market" => {
             match raw_source.as_str() {
                 "open_vsx" => "open_vsx",
@@ -1728,7 +1755,7 @@ pub async fn create_plugin(
     path = "/api/v1/store/plugins/{id}",
     tag = "store",
     params(("id" = String, Path, description = "Plugin identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `enabled`, `endpointUrl`."),
     responses(
         (status = 200, description = "Plugin updated", body = PluginResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1871,7 +1898,7 @@ async fn mirror_plugin_secret_to_companion(
     path = "/api/v1/store/plugins/{id}/secret",
     tag = "store",
     params(("id" = String, Path, description = "Plugin identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `secretEnvVar`, `secret`."),
     responses(
         (status = 200, description = "Secret stored", body = PluginSecretResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2245,7 +2272,7 @@ pub async fn list_hooks(State(state): State<AppState>, headers: HeaderMap) -> Re
     post,
     path = "/api/v1/store/hooks",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `description`, `event`, `matcher`, `actionType`, `targetUrl`, `note`, `enabled`."),
     responses(
         (status = 201, description = "Hook created", body = HookResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2352,7 +2379,7 @@ pub async fn create_hook(
     path = "/api/v1/store/hooks/{id}",
     tag = "store",
     params(("id" = String, Path, description = "Hook identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `enabled`, `matcher`, `note`, `targetUrl`."),
     responses(
         (status = 200, description = "Hook updated", body = HookResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2577,7 +2604,7 @@ fn mcp_seeds() -> Vec<McpSeed> {
             endpoint_url: Some("https://mcp.context7.com/mcp"),
             command: None,
             category: "docs",
-            tools: &["resolve_library_id", "get_library_docs"],
+            tools: &["resolve-library-id", "query-docs"],
             status: "installed",
             mcp_app_spec: None,
         },
@@ -2844,7 +2871,7 @@ mod tests {
     #[test]
     fn catalog_integrity_counts_and_companions() {
         assert_eq!(CURATED_MCP_CATALOG.len(), 21);
-        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 37);
+        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 39);
         let mut mcp_slugs: Vec<&str> = CURATED_MCP_CATALOG.iter().map(|item| item.slug).collect();
         let total = mcp_slugs.len();
         mcp_slugs.sort_unstable();

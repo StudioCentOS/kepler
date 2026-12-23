@@ -44,10 +44,17 @@ describe('describeRealtime', () => {
 });
 
 describe('describeRoutes', () => {
-  it('sends the user to Models & Keys when no route exists', () => {
+  it('sends the user to Models when no route exists', () => {
     const none = describeRoutes(0);
     expect(none.opensModels).toBe(true);
-    expect(none.reason).toContain('Models & Keys');
+    expect(none.reason).toContain('Settings, Models');
+  });
+
+  it('says what Models says when the chat has a model that answers', () => {
+    const now = describeRoutes(0, { name: 'Claude Sonnet', available: true });
+    expect(now).toMatchObject({ label: 'Answers', tone: 'ok' });
+    expect(now.reason).toBe('The chat uses Claude Sonnet. No model of your own is connected.');
+    expect(describeRoutes(0, { name: 'Free 1', available: false }).tone).toBe('warn');
   });
 
   it('does not send the user anywhere when routes exist', () => {

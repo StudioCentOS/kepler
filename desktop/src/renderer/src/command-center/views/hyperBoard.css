@@ -2,11 +2,11 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--cc-space-4);
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 12px 16px;
+  padding: var(--cc-space-5) var(--cc-space-6);
   color: var(--cc-text);
   font-size: 13px;
 }
@@ -24,7 +24,8 @@
 .kp-hb-bar .kp-goals { display: contents; }
 .kp-hb-bar .kp-goals h3, .kp-hb-bar .kp-goals ul { display: none; }
 
-.kp-hb-seg { display: inline-flex; padding: 2px; border: 1px solid var(--cc-border); border-radius: 8px; }
+.kp-hb-scope { max-width: 150px; margin-right: var(--cc-space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-hb-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--cc-border); border-radius: 9px; background: color-mix(in srgb, var(--cc-text) 6%, transparent); }
 .kp-hb-seg button,
 .kp-hb-btn {
   display: inline-flex;
@@ -39,7 +40,9 @@
   cursor: pointer;
   transition: background var(--cc-dur-fast) var(--cc-ease-standard);
 }
-.kp-hb-seg button[aria-pressed='true'] { background: var(--cc-accent-subtle); }
+.kp-hb-seg button { height: 26px; padding: 0 13px; font-size: 12.5px; font-weight: 500; color: var(--cc-text-2); }
+.kp-hb-seg button[aria-pressed='true'] { background: var(--cc-surface-2); color: var(--cc-text); }
+[data-cc-theme='catppuccin-latte'] .kp-hb-seg button[aria-pressed='true'] { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 .kp-hb-btn { border: 1px solid var(--cc-border-strong); }
 .kp-hb-btn.is-primary:not(:disabled) { border-color: var(--cc-accent); background: var(--cc-accent-subtle); }
 .kp-hb-btn:disabled { opacity: 0.45; cursor: default; }
@@ -53,10 +56,10 @@
    when it is too narrow for them they keep a readable width and the board scrolls sideways. */
 .kp-hb-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; container-type: inline-size; }
 .kp-hb-head,
-.kp-hb-cells { display: grid; grid-template-columns: var(--cols, repeat(6, minmax(0, 1fr))); gap: 8px; }
+.kp-hb-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 @container (max-width: 940px) {
   .kp-hb-head,
-  .kp-hb-cells { grid-template-columns: var(--cols-narrow, repeat(6, 190px)); }
+  .kp-hb-cells { grid-template-columns: repeat(6, 260px); }
 }
 .kp-hb-head {
   position: sticky;
@@ -89,9 +92,9 @@
 }
 .kp-hb-colplus:hover,
 .kp-hb-colplus[aria-expanded='true'] { color: var(--cc-text); border-color: var(--cc-accent); }
-.kp-hb-quick { width: 100%; margin-top: 6px; min-height: var(--cc-control-md); font-weight: 400; }
-.kp-hb-hint { margin: 0 0 10px; font-size: 12.5px; opacity: 0.75; }
-.kp-hb-scope { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 10px; border: 1px solid var(--cc-border); border-radius: 999px; font-size: 12.5px; color: var(--cc-text-2); }
+.kp-hb-quick { width: 100%; min-height: var(--cc-control-md); }
+.cc-root .kp-hb-quick:focus-visible { outline-offset: -1px; }
+.kp-hb-hint { margin: 0 0 var(--cc-space-4); font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
 
 .kp-hb-lane { display: flex; flex-direction: column; flex: 1 0 auto; margin-top: 10px; }
 .kp-hb-lane .kp-hb-cells { flex: 1; }
@@ -146,26 +149,29 @@
 .kp-hb-detail header button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .kp-hb-moves button:disabled { opacity: 0.25; cursor: default; }
 
-.kp-hb-station { flex: 1; min-height: 0; overflow: auto; max-width: 860px; }
-.kp-hb-room h3 { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 13px; }
+.kp-hb-station { flex: 1; min-height: 0; overflow: auto; }
+.kp-hb-room { margin-bottom: var(--cc-space-5); overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+.kp-hb-room h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: var(--cc-space-3) var(--cc-space-4); font-size: var(--cc-fs-md); font-weight: 600; }
 .kp-hb-room h3 b { font-weight: 400; color: var(--cc-text-3); }
-.kp-hb-room ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.kp-hb-room ul { margin: 0; padding: 0; list-style: none; }
 .kp-hb-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--cc-border);
-  border-radius: 10px;
-  background: var(--cc-surface);
+  min-height: 56px;
+  padding: var(--cc-space-2) var(--cc-space-4);
+  border: 0;
+  border-top: 1px solid var(--cc-border);
+  background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--cc-dur-fast);
+  transition: background var(--cc-dur-fast);
 }
-.kp-hb-row:hover { border-color: var(--cc-border-strong); }
+.kp-hb-row:hover { background: var(--cc-surface-hover); }
+.kp-hb-row:focus-visible { outline-offset: -2px; }
 .kp-hb-row-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .kp-hb-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .kp-hb-row-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--cc-text-3); }
@@ -199,14 +205,18 @@
 
 /* A phone shows one column at a time, each cell labelled. */
 @media (max-width: 767px) {
-  .kp-hb { padding: 8px; }
+  .kp-hb { padding: var(--cc-space-2); }
   /* The column names stay as a strip: each one carries the + that adds a card, the only way to add one on a phone. */
-  .kp-hb-head { display: flex; flex-wrap: wrap; gap: 4px 10px; position: static; border-bottom: 0; }
+  .kp-hb-head { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; position: static; border-bottom: 0; }
   .kp-hb-head > span { display: block; }
-  .kp-hb-head > span:has(.kp-hb-quick) { flex: 1 1 100%; order: 1; }
   .kp-hb-head b { display: inline; }
   .kp-hb-cells { grid-template-columns: 1fr; }
+  .kp-tn-list.is-tree .kp-tn-row { flex-wrap: wrap; }
+  .kp-tn-list.is-tree .kp-tn-title { flex: 1 1 40%; }
+  .kp-tn-list.is-tree .kp-tn-state { order: 1; flex: 1 0 100%; width: auto; margin-top: -6px; padding: 0 0 8px 104px; text-align: left; }
+  .kp-tn-list.is-tree .kp-tn-title { white-space: normal; padding-block: 6px; }
   .kp-hb-fields { grid-template-columns: 1fr; }
+  .kp-hb-row .kp-hb-row-meta { overflow: visible; white-space: normal; }
   .kp-hb-cell:empty { display: none; }
   .kp-hb-cell::before { content: attr(data-label); font-size: 11px; font-weight: 600; opacity: 0.6; }
   .kp-hb-moves { opacity: 1; }
@@ -230,7 +240,7 @@
 .kp-hb-subs li > button:first-child { flex: 1; text-align: left; }
 .kp-hb-subs button { border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
 .kp-hb-subs li.is-done > button:first-child { color: var(--cc-text-3); text-decoration: line-through; }
-.kp-hb-delete { justify-self: start; color: var(--cc-danger, #f38ba8); }
+.kp-hb-delete { justify-self: start; margin-top: var(--cc-space-4); color: var(--cc-danger, #f38ba8); }
 
 /* Goals: a row above the board, each goal a button with the share of its cards that are done. */
 .kp-goals { display: flex; flex-direction: column; gap: 8px; }
@@ -345,7 +355,11 @@
 .kp-tn-add { margin: 2px 0 4px 28px; }
 .kp-tn-add .cc-input { min-height: 28px; padding-block: 3px; }
 
-.kp-tn-explorer { max-width: 920px; }
+/* The tree is one block of rows, like every other list. */
+.kp-tn-list.is-tree[role='tree'] { overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+.kp-tn-list.is-tree[role='tree'] > .kp-tn-item + .kp-tn-item { border-top: 1px solid var(--cc-border); }
+.kp-tn-list.is-tree[role='tree'] > .kp-tn-item > .kp-tn-row { min-height: 44px; padding-inline: var(--cc-space-3) var(--cc-space-4); border-radius: 0; }
+.kp-tn-state { flex: none; width: 84px; font-size: var(--cc-fs-xs); color: var(--cc-text-2); text-align: right; }
 .kp-tn-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--cc-text-3); }
 .kp-tn-rootdrop { position: sticky; bottom: 0; margin-top: 10px; padding: 12px; border: 1px dashed var(--cc-border-strong); border-radius: 8px; background: var(--cc-surface); color: var(--cc-text-2); text-align: center; }
 
@@ -374,15 +388,23 @@
 /* From the fourth level down the card stops indenting. Focus opens the branch on a board of its own. */
 .kp-tn-list.is-card .kp-tn-list.is-deep { margin-left: 0; padding-left: 0; border-left: 0; }
 
-/* A column with no cards folds into a strip: name and count stay, the cards' room goes to the others. */
-.kp-hb-head > .is-folded .kp-hb-colname { gap: 5px; font-size: 12px; }
-.kp-hb-head > .is-folded .kp-hb-colname b { display: none; }
-.kp-hb-cell.is-folded { min-height: 0; }
-
 /* The project chip only repeats the sidebar, so it gives way when the bar is tight. */
 /* Narrow: the search takes what is left of the row, never a fixed width. */
 @media (max-width: 700px) {
-  .kp-hb-bar .kp-hb-search { max-width: none; margin-left: 0; }
+  .kp-hb-bar .kp-hb-search { flex-basis: 100%; max-width: none; margin-left: 0; }
+  .kp-hb-seg { flex: 1 1 100%; }
+  .kp-hb-seg button { flex: 1; justify-content: center; height: 36px; }
+  .kp-hb .kp-hb-btn, .kp-hb .kp-goals button { min-height: 36px; }
+  .kp-hb-colname button { min-width: 36px; min-height: 36px; }
 }
 
 .kp-hb-colname { white-space: nowrap; }
+
+.kp-list-in { display: grid; gap: var(--cc-space-3); }
+.kp-list-in label { display: grid; gap: 6px; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-list-in p { margin: 0; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-list-in ul { margin: 0; padding: 0; list-style: none; }
+.kp-list-in li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--cc-border); font-size: var(--cc-fs-sm); }
+.kp-list-in li[data-under] { padding-left: 16px; }
+.kp-list-in li span { min-width: 0; overflow-wrap: anywhere; }
+.kp-list-in li small { flex: none; color: var(--cc-text-2); }

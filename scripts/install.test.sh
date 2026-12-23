@@ -50,6 +50,19 @@ good="$work/good"
 check "a good release installs" run_install "$good"
 check "the command runs the installed app" test "$("$good/bin/kepler-desktop")" = "kepler-fake-app"
 
+# The launcher of a source build stays, and starts the release it finds. Another program is not replaced.
+kept="$work/kept"
+mkdir -p "$kept/bin"
+cp "$here/kepler-desktop" "$kept/bin/kepler-desktop"
+check "a release installs beside the launcher" run_install "$kept"
+check "the launcher is kept" cmp -s "$here/kepler-desktop" "$kept/bin/kepler-desktop"
+check "the launcher starts the release" test "$(HOME="$kept" KEPLER_HOME="$kept/opt/kepler" GEMINI_API_KEY=x bash "$kept/bin/kepler-desktop")" = "kepler-fake-app"
+other="$work/other"
+mkdir -p "$other/bin"
+printf 'another program\n' >"$other/bin/kepler-desktop"
+check "another program is reported" sh -c "! KEPLER_VERSION=9.9.9 KEPLER_PREFIX='$other' KEPLER_RELEASE_URL='http://127.0.0.1:$port' sh '$here/install.sh' >/dev/null 2>&1"
+check "another program is not replaced" grep -q "another program" "$other/bin/kepler-desktop"
+
 # 2. A release whose file does not match its checksum installs nothing.
 printf 'tampered\n' >>"$release/Kepler-9.9.9-linux-x86_64.AppImage"
 bad="$work/bad"

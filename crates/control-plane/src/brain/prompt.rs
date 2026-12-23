@@ -6,7 +6,9 @@
 //! Fresh active mental models share the same total character budget.
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{defense, lessons::sanitize};
@@ -66,6 +68,26 @@ struct OrganizationLessonRow {
     content: String,
 }
 
+/// One note, mental model or lesson that fitted in a prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct UsedNote {
+    pub scope: String,
+    pub kind: String,
+    /// Absent for a note of the owner's private Brain: other members read this record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl UsedNote {
+    fn new(scope: &str, kind: &str, title: &str) -> Self {
+        Self {
+            scope: scope.to_string(),
+            kind: kind.to_string(),
+            title: (scope != "owner").then(|| defense::redact_secrets(title.trim())),
+        }
+    }
+}
+
 /// The block appended to an agent's instructions, or `None` when there is nothing approved.
 /// Notes arrive ordered from the general to the specific; those over the budget are counted.
 pub fn compose(notes: &[Note]) -> Option<String> {
@@ -90,6 +112,15 @@ pub fn compose_all(
     models: &[MentalModelNote],
     lessons: &[PromptLesson],
 ) -> Option<String> {
+    compose_traced(notes, models, lessons).map(|(text, _)| text)
+}
+
+/// `compose_all`, with the notes that fitted, in the order they appear.
+fn compose_traced(
+    notes: &[Note],
+    models: &[MentalModelNote],
+    lessons: &[PromptLesson],
+) -> Option<(String, Vec<UsedNote>)> {
     if notes.is_empty() && models.is_empty() && lessons.is_empty() {
         return None;
     }
@@ -103,6 +134,7 @@ pub fn compose_all(
         BUDGET.saturating_sub(LESSON_TOTAL)
     };
     let mut used = 0usize;
+    let mut fitted = Vec::new();
     let mut left_out = 0usize;
     for note in notes {
         let clean_title = defense::redact_secrets(note.title.trim());
@@ -122,6 +154,7 @@ pub fn compose_all(
         }
         used += size;
         out.push_str(&entry);
+        fitted.push(UsedNote::new(&note.scope, &note.kind, &note.title));
     }
     if left_out > 0 {
         out.push_str(&format!(
@@ -154,6 +187,7 @@ pub fn compose_all(
         }
         used += size;
         out.push_str(&entry);
+        fitted.push(UsedNote::new(&model.scope, "mental model", &model.name));
     }
     if models_left_out > 0 {
         out.push_str(&format!(
@@ -187,6 +221,11 @@ pub fn compose_all(
             }
             lesson_used += size;
             out.push_str(&entry);
+            fitted.push(UsedNote::new(
+                &lesson.scope,
+                "lesson",
+                &sanitize(&lesson.title, 160),
+            ));
         }
         lessons_left_out += lessons.len().saturating_sub(LESSON_LIMIT);
         if lessons_left_out > 0 {
@@ -195,7 +234,7 @@ pub fn compose_all(
             ));
         }
     }
-    Some(out)
+    Some((out, fitted))
 }
 
 async fn load_verified_lessons(pool: &PgPool, project_id: Uuid) -> Vec<PromptLesson> {
@@ -280,6 +319,17 @@ async fn load_verified_lessons(pool: &PgPool, project_id: Uuid) -> Vec<PromptLes
 /// The doctrine is not here: it is too long for a prompt and an agent reads the part it needs with
 /// `kepler_read_doctrine`. A read failure is logged and leaves the prompt as it was: it must not stop the work.
 pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Option<String> {
+    load_traced(pool, project_id, agent_id)
+        .await
+        .map(|(text, _)| text)
+}
+
+/// `load`, with the notes that fitted in the prompt.
+pub async fn load_traced(
+    pool: &PgPool,
+    project_id: Uuid,
+    agent_id: Option<Uuid>,
+) -> Option<(String, Vec<UsedNote>)> {
     let notes: Vec<Note> = sqlx::query_as(
         "SELECT scope, kind, title, content FROM scoped_brain_entries \
          WHERE organization_id = (SELECT organization_id FROM projects WHERE id = $1) \
@@ -309,7 +359,7 @@ pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Op
             .ok()
             .flatten();
     let Some(organization_id) = organization_id else {
-        return compose_all(&notes, &[], &lessons);
+        return compose_traced(&notes, &[], &lessons);
     };
     let visibility = crate::brain::recall::RecallVisibility {
         privileged: false,
@@ -327,7 +377,7 @@ pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Op
         Ok(watermark) => watermark,
         Err(error) => {
             tracing::warn!(%error, "failed to read the Brain memory watermark");
-            return compose_all(&notes, &[], &lessons);
+            return compose_traced(&notes, &[], &lessons);
         }
     };
     let models: Vec<MentalModelNote> = match sqlx::query_as(
@@ -359,7 +409,7 @@ pub async fn load(pool: &PgPool, project_id: Uuid, agent_id: Option<Uuid>) -> Op
             Vec::new()
         }
     };
-    compose_all(&notes, &models, &lessons)
+    compose_traced(&notes, &models, &lessons)
 }
 
 #[cfg(test)]
@@ -388,6 +438,30 @@ mod tests {
     fn nothing_approved_adds_nothing() {
         assert!(compose(&[]).is_none());
         assert!(compose_with_lessons(&[], &[]).is_none());
+    }
+
+    #[test]
+    fn the_trace_names_what_fitted_and_hides_the_titles_of_private_notes() {
+        let mut notes = vec![
+            note("owner", "Private title", "body"),
+            note("project", "Shared title", "body"),
+        ];
+        notes.extend((0..8).map(|i| note("agent", &format!("big {i}"), &"x".repeat(3_000))));
+        let lessons = vec![lesson("project", "source=review", "A lesson", "body")];
+        let (text, used) = compose_traced(&notes, &[], &lessons).expect("block");
+        assert!(text.contains("Private title"));
+        assert_eq!(used[0].title, None);
+        assert_eq!(used[1].title.as_deref(), Some("Shared title"));
+        assert_eq!(used.last().expect("lesson").kind, "lesson");
+        for i in 0..8 {
+            let title = format!("big {i}");
+            assert_eq!(
+                text.contains(&title),
+                used.iter().any(|n| n.title.as_deref() == Some(&title)),
+                "{title}"
+            );
+        }
+        assert!(used.len() < notes.len() + lessons.len());
     }
 
     #[test]

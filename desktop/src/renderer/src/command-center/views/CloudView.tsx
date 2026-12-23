@@ -1,360 +1,181 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { RefreshCw } from 'lucide-react';
 import type {
   CloudCredentialSummary,
   CloudDeployJob,
-  CloudGcpInstance,
   CloudGcpInstancesResponse,
-  CloudOvhConfig,
   CloudOvhStatus,
-  CloudResource,
-  CloudTab,
-  GcpProjectsResponse,
+  CloudServersResponse,
+  Project,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { requestPage } from '../appRequests';
+import { CLOUD_PLUGIN, isPluginOn } from '../ownPlugins';
+import { CloudMachines } from '../components/CloudMachines';
+import { CloudServers, hostState } from '../components/CloudServers';
+import { formatRelativeTime } from '../agentManagerHelpers';
+import { Meter, StatePill, Surface, SurfaceRow } from '../components/Surface';
 
-export const CLOUD_TABS: Array<[CloudTab, string]> = [
-  ['overview', 'Overview'],
-  ['ovh', 'OVH'],
-  ['gcp', 'GCP'],
-  ['deploys', 'Deploys'],
-];
+const UNITS: Record<string, number> = { '': 1, K: 1, M: 2, G: 3, T: 4, P: 5 };
 
-function serviceList(status: CloudOvhStatus, detailed: boolean): string {
-  const pairs: Array<[string, boolean]> = [
+function size(text: string): number {
+  const match = /^([\d.]+)\s*([KMGTP]?)/.exec(text.trim());
+  return match ? Number(match[1]) * 1024 ** UNITS[match[2]] : NaN;
+}
+
+/** `18Gi/31Gi` as the words and the share of a meter; nothing when the machine did not say. */
+export function usage(raw: string): { value: string; share: number } | null {
+  const [used, total] = raw.split('/');
+  const share = size(used ?? '') / size(total ?? '');
+  if (!Number.isFinite(share)) return null;
+  const words = (part: string): string => part.trim().replace(/^([\d.]+)([KMGTP])i?$/, '$1 $2B');
+  return { value: `${words(used)} of ${words(total)}`, share };
+}
+
+/** The servers that compile, each with the projects that use it. */
+export function buildServers(projects: readonly Project[]): Array<{ host: string; projects: string[] }> {
+  const hosts = new Map<string, string[]>();
+  for (const project of projects) {
+    if (project.buildHost && project.status !== 'archived') hosts.set(project.buildHost, [...(hosts.get(project.buildHost) ?? []), project.name]);
+  }
+  return [...hosts].map(([host, names]) => ({ host, projects: names }));
+}
+
+interface CloudData {
+  /** Nothing for a role that does not govern the servers. */
+  servers: CloudServersResponse | null;
+  status: CloudOvhStatus;
+  credentials: CloudCredentialSummary[];
+  instances: CloudGcpInstancesResponse;
+  jobs: CloudDeployJob[];
+}
+
+const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
+  /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
+
+export function CloudContent({ data, projects, canSpend, onChanged }: { data: CloudData; projects: readonly Project[]; canSpend: boolean; onChanged: () => Promise<void> }): ReactElement {
+  const { status, servers: others, credentials, instances, jobs } = data;
+  const memory = usage(status.ram);
+  const disk = usage(status.disk);
+  const servers = buildServers(projects);
+  const services: Array<[string, boolean | null]> = [
     ['Docker', status.services.docker],
     ['SSH', status.services.ssh],
-    ['UFW firewall', status.services.ufw],
+    ['Firewall', status.services.ufw],
     ['fail2ban', status.services.fail2ban],
   ];
-  return detailed
-    ? pairs.map(([name, on]) => `${name}: ${on ? 'active' : 'inactive'}`).join(' · ')
-    : pairs.filter(([, on]) => on).map(([name]) => name).join(', ') || 'none detected';
-}
-
-export function statusRows(status: CloudOvhStatus): Array<[string, string]> {
-  return [
-    ['Status', status.status],
-    ['OS', status.os],
-    ['Host', status.hostname],
-    ['Kernel', status.kernel],
-    ['Uptime', status.uptime],
-    ['IP', status.ip],
-    ['RAM', status.ram],
-    ['Disk', status.disk],
-    ['CPU', status.cpu],
-    ['Arch Linux', status.arch ? 'yes' : 'no'],
-    ['User', status.username],
-    ['Services', serviceList(status, true)],
-  ];
-}
-
-function configRows(config: CloudOvhConfig): Array<[string, string]> {
-  return [
-    ['Host', config.hostname],
-    ['Timezone', config.timezone],
-    ['Locale', config.locale],
-    ['User', config.username],
-    ['SSH key', config.ssh_key_path],
-    ['Git user', config.git_username || '—'],
-    ['Git email', config.git_email || '—'],
-    ['Branch', config.default_branch],
-    ['Editor', config.git_editor],
-    ['Mirror', config.mirror_country],
-  ];
-}
-
-function Rows({ rows }: { rows: Array<[string, string]> }): ReactElement {
+  const host = hostState(status.status);
   return (
-    <dl className="cc-cloud-grid">
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
+    <>
+      <Surface
+        title={status.hostname}
+        note={`The machine Kepler runs on · ${status.os} · ${status.cpu} cores · ${status.uptime} · read ${formatRelativeTime(status.read_at)}`}
+        side={<StatePill state={host.state}>{host.word}</StatePill>}
+      >
+        {status.reasons.length > 0 && <p className="kp-sf-none">{status.reasons.join(' ')}</p>}
+        <div className="kp-sf-body">
+          <div className="kp-sf-meters">
+            {memory && <Meter label="Memory" {...memory} />}
+            {disk && <Meter label="Disk" {...disk} />}
+          </div>
+          <div className="kp-sf-pills">
+            {services.map(([name, on]) => (
+              <StatePill key={name} state={on ? 'ok' : on === null ? 'plain' : 'off'}>{name} {on === null ? 'not known' : on ? 'on' : 'off'}</StatePill>
+            ))}
+          </div>
         </div>
-      ))}
-    </dl>
+      </Surface>
+
+      {others && <CloudServers answer={others} onChanged={onChanged} />}
+
+      <Surface title="Build servers" note="Where Rust is compiled. Each project chooses its own in Settings, Projects.">
+        {servers.length > 0 ? (
+          <ul className="kp-sf-rows">
+            {servers.map((server) => (
+              <SurfaceRow key={server.host} title={server.host} note={`Used by ${server.projects.join(', ')}`} />
+            ))}
+          </ul>
+        ) : (
+          <p className="kp-sf-none">No project uses one: Rust is compiled on this machine.</p>
+        )}
+      </Surface>
+
+      <CloudMachines instances={instances} credentials={credentials} canSpend={canSpend} onChanged={onChanged} />
+
+      <Surface title="History" note="Machines made, stopped or deleted from Kepler, and what was put online.">
+        {jobs.length > 0 ? (
+          <ul className="kp-sf-rows">
+            {jobs.map((job) => (
+              <SurfaceRow key={job.id} title={`${job.resource_name}, ${job.action}`} note={`${job.provider.toUpperCase()} · ${formatRelativeTime(job.created_at)}`}>
+                <StatePill state={jobState(job.status)}>{job.status}</StatePill>
+              </SurfaceRow>
+            ))}
+          </ul>
+        ) : (
+          <p className="kp-sf-none">Nothing yet.</p>
+        )}
+      </Surface>
+    </>
   );
 }
 
-function resourceRows(resources: CloudResource[]): Array<[string, string]> {
-  return resources.map((resource) => [
-    `${resource.provider.toUpperCase()} ${resource.resource_type} · ${resource.name}`,
-    [resource.status, resource.region, resource.project_id].filter(Boolean).join(' · ') || '—',
-  ]);
-}
-
-function credentialRows(credentials: CloudCredentialSummary[]): Array<[string, string]> {
-  return credentials.map((credential) => [
-    `${credential.provider.toUpperCase()} · ${credential.name}`,
-    credential.last_checked_at
-      ? `checked ${credential.last_checked_at}`
-      : credential.project_id || 'never checked',
-  ]);
-}
-
-function instanceRows(instances: CloudGcpInstance[]): Array<[string, string]> {
-  return instances.map((instance) => [
-    `${instance.name} · ${instance.zone}`,
-    [
-      instance.status,
-      instance.machine_type,
-      instance.internal_ip ? `internal ${instance.internal_ip}` : '',
-      instance.external_ip ? `external ${instance.external_ip}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ') || '—',
-  ]);
-}
-
-interface CloudViewProps {
-  activeTab: CloudTab;
-  onTabChange: (tab: CloudTab) => void;
-  onRefresh: () => Promise<void>;
-}
-
-export function CloudView({ activeTab, onTabChange, onRefresh }: CloudViewProps): ReactElement {
-  const [status, setStatus] = useState<CloudOvhStatus | null>(null);
-  const [config, setConfig] = useState<CloudOvhConfig | null>(null);
-  const [resources, setResources] = useState<CloudResource[]>([]);
-  const [credentials, setCredentials] = useState<CloudCredentialSummary[]>([]);
-  const [gcp, setGcp] = useState<GcpProjectsResponse | null>(null);
-  const [gcpInstances, setGcpInstances] = useState<CloudGcpInstancesResponse | null>(null);
-  const [jobs, setJobs] = useState<CloudDeployJob[]>([]);
+export function CloudView({ projects, canSpend, onRefresh }: { projects: Project[]; canSpend: boolean; onRefresh: () => Promise<void> }): ReactElement {
+  const [data, setData] = useState<CloudData | null>(null);
+  const [off, setOff] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const [
-        nextStatus,
-        nextConfig,
-        resourceView,
-        credentialView,
-        gcpView,
-        deployView,
-        instanceView,
-      ] = await Promise.all([
+      const { plugins } = await api.getStorePlugins();
+      const on = isPluginOn(plugins, CLOUD_PLUGIN);
+      setOff(!on);
+      if (!on) return;
+      const [status, credentials, deploys, instances, servers] = await Promise.all([
         api.getCloudOvhStatus(),
-        api.getCloudOvhConfig(),
-        api.getCloudResources(),
         api.getCloudCredentials(),
-        api.getCloudGcpProjects(),
         api.getCloudDeployJobs(),
         api.getCloudGcpInstances(),
+        canSpend ? api.getCloudServers() : null,
       ]);
-      setStatus(nextStatus);
-      setConfig(nextConfig);
-      setResources(resourceView.resources);
-      setCredentials(credentialView);
-      setGcp(gcpView);
-      setGcpInstances(instanceView);
-      setJobs(deployView.jobs);
+      setData({ status, servers, credentials, instances, jobs: deploys.jobs });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach the cloud endpoints');
+      setError(err instanceof Error ? err.message : 'Could not read the machines');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canSpend]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const handleRefresh = useCallback(async () => {
-    await onRefresh();
-    void load();
-  }, [onRefresh, load]);
-
-  const gcpResources = resources.filter((resource) => resource.provider === 'gcp');
-
   return (
-    <section className="kp-ag-section" aria-label="Cloud infrastructure">
-      <div className="kp-ag-section-head">
-        <span className="kp-ag-section-label">Cloud</span>
-        <div className="kp-ag-segmented" role="tablist" aria-label="Cloud sections">
-          {CLOUD_TABS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              className={`kp-ag-seg-btn ${activeTab === id ? 'active' : ''}`}
-              onClick={() => onTabChange(id)}
-              title={label}
-            >
-              <span className="kp-ag-nav-row-label">{label}</span>
+    <div className="kp-page-scroll">
+      <div className="kp-view-page">
+        <header className="kp-view-header">
+          <div>
+            <h1 className="kp-view-title">Cloud</h1>
+            <p className="kp-view-subtitle">The machines your projects run and compile on, and the ones you rent.</p>
+          </div>
+          <div className="kp-view-actions">
+            <button type="button" className="cc-btn cc-btn-sm" disabled={loading} onClick={() => void Promise.all([onRefresh(), load()])}>
+              <RefreshCw size={14} aria-hidden="true" /> {loading ? 'Reading…' : 'Refresh'}
             </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="cc-btn cc-btn-sm cc-btn-ghost"
-          onClick={handleRefresh}
-          disabled={loading}
-          aria-label="Refresh cloud data"
-        >
-          Refresh
-        </button>
+          </div>
+        </header>
+        {error && <div className="cc-alert" role="alert">{error}</div>}
+        {off ? (
+          <Surface title="The Cloud plugin is off">
+            <p className="kp-sf-none">It makes machines on Google Cloud, with or without a GPU, and shows what they cost. Install it to have this page in the sidebar.</p>
+            <div className="kp-sf-line"><button type="button" className="cc-btn cc-btn-sm cc-btn-primary" onClick={() => requestPage('plugins', 'cloud')}>Open the Market</button></div>
+          </Surface>
+        ) : (
+          data && <CloudContent data={data} projects={projects} canSpend={canSpend} onChanged={load} />
+        )}
       </div>
-
-      {error && <div className="cc-alert" role="alert">{error}</div>}
-
-      <div className="kp-ag-tree">
-        {activeTab === 'overview' && (
-          <>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">Overview</span>
-              </header>
-              <p className="cc-content">
-                Read-only host state, organization cloud resources and deploy history.
-              </p>
-              {status && (
-                <div className="cc-content">
-                  <Rows
-                    rows={[
-                      ['Host', status.hostname],
-                      ['OS', status.os],
-                      ['Uptime', status.uptime],
-                      ['Services', serviceList(status, false)],
-                      ['Resources', String(resources.length)],
-                      ['Credentials', String(credentials.length)],
-                      ['GCP projects', gcp?.configured ? String(gcp.projects.length) : 'not configured'],
-                      ['Deploy jobs', String(jobs.length)],
-                    ]}
-                  />
-                </div>
-              )}
-            </article>
-          </>
-        )}
-
-        {activeTab === 'ovh' && (
-          <>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">OVH status</span>
-                <span className="kp-ag-sidebar-meta cc-num">
-                  {loading ? 'Loading…' : error ? 'Error' : 'Live'}
-                </span>
-              </header>
-              {loading && <p className="cc-content">Loading host status…</p>}
-              {error && <p className="cc-content">{error}</p>}
-              {status && !error && <Rows rows={statusRows(status)} />}
-            </article>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">OVH configuration</span>
-              </header>
-              <p className="cc-content">
-                Read from OVH_* environment variables. Secrets never returned.
-              </p>
-              {config && <Rows rows={configRows(config)} />}
-            </article>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">Provider credentials</span>
-                <span className="kp-ag-sidebar-meta cc-num">{credentials.length}</span>
-              </header>
-              <p className="cc-content">
-                Sealed in the organization vault; summaries only, secrets are never returned.
-              </p>
-              {credentials.length > 0 ? (
-                <Rows rows={credentialRows(credentials)} />
-              ) : (
-                <p className="cc-content">No provider credential stored for this organization.</p>
-              )}
-            </article>
-          </>
-        )}
-
-        {activeTab === 'gcp' && (
-          <>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">GCP projects</span>
-                <span className="kp-ag-sidebar-meta cc-num">
-                  {gcp?.configured ? gcp.projects.length : 'Not configured'}
-                </span>
-              </header>
-              {gcp?.configured ? (
-                <Rows
-                  rows={gcp.projects.map((project) => [project.project_id, project.source])}
-                />
-              ) : (
-                <p className="cc-content">
-                  No GCP project configured. Set GCP_PROJECT_ID in the deployment environment.
-                </p>
-              )}
-            </article>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">GCP resources</span>
-                <span className="kp-ag-sidebar-meta cc-num">{gcpResources.length}</span>
-              </header>
-              {gcpResources.length > 0 ? (
-                <Rows rows={resourceRows(gcpResources)} />
-              ) : (
-                <p className="cc-content">No GCP resource registered for this organization.</p>
-              )}
-            </article>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">GCP VM instances</span>
-                <span className="kp-ag-sidebar-meta cc-num">
-                  {gcpInstances?.configured ? gcpInstances.instances.length : 'Not configured'}
-                </span>
-              </header>
-              {gcpInstances?.configured ? (
-                gcpInstances.instances.length > 0 ? (
-                  <Rows rows={instanceRows(gcpInstances.instances)} />
-                ) : (
-                  <p className="cc-content">
-                    No VM instance visible for the configured projects.
-                  </p>
-                )
-              ) : (
-                <p className="cc-content">
-                  No GCP service account stored for this organization. Add a GCP credential or
-                  set GOOGLE_APPLICATION_CREDENTIALS.
-                </p>
-              )}
-            </article>
-          </>
-        )}
-
-        {activeTab === 'deploys' && (
-          <>
-            <article className="cc-card">
-              <header className="kp-ag-section-head">
-                <span className="kp-ag-section-label">Deploy jobs</span>
-                <span className="kp-ag-sidebar-meta cc-num">{jobs.length}</span>
-              </header>
-              {jobs.length > 0 ? (
-                <dl className="cc-cloud-grid">
-                  {jobs.map((job) => (
-                    <div key={job.id}>
-                      <dt>
-                        {job.provider.toUpperCase()} · {job.resource_name} · {job.action}
-                      </dt>
-                      <dd>
-                        {job.status}
-                        {job.project_id ? ` · ${job.project_id}` : ''}
-                        {` · ${job.created_at}`}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="cc-content">No deploy job yet for this organization.</p>
-              )}
-            </article>
-          </>
-        )}
-
-      </div>
-    </section>
+    </div>
   );
 }

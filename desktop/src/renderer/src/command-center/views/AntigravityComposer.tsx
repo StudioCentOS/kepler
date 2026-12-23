@@ -1,5 +1,6 @@
 // The chat composer: where the work runs on top, what is typed in the middle, and below it the
 // pills that decide who answers and how much it may do by itself. Every choice here reaches the engine.
+import { enterSends } from '../enterSends';
 import {
   lazy,
   Suspense,
@@ -22,6 +23,7 @@ import {
   Bot,
   ChevronDown,
   Folder,
+  FileText,
   FolderPlus,
   GitBranch,
   Globe,
@@ -42,6 +44,8 @@ import {
   Workflow,
   X,
   Zap,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { api, type ClientBrainAttachment } from '../apiClient';
 import type {
@@ -59,12 +63,13 @@ import { ComposerMenu, MenuItem } from '../components/composer/ComposerMenu';
 import { activeModel, CliMenu, effortLabel } from '../components/composer/ModelMenu';
 
 const ModelMenu = lazy(() => import('../components/composer/ModelMenuPanel').then((module) => ({ default: module.ModelMenu })));
-import { chatModelLabel, decodeChatModel, isOfferedChatModel, unresolvedModelLabel } from '../composerCliChoices';
+import { answeringModelId, chatModelLabel, decodeChatModel, isOfferedChatModel, unresolvedModelLabel } from '../composerCliChoices';
 import { initialVoiceState, stepVoice, stripWakePrefix, type VoiceEvent, type VoicePhase } from '../../../../shared/voiceSession';
 import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../shared/voiceAudio';
 import { FolderPicker } from '../components/FolderPicker';
 import {
   detectComposerTrigger,
+  DOCUMENTATION_WORKFLOW,
   filterMentions,
   filterSlashWorkflows,
   type MentionItem,
@@ -122,6 +127,8 @@ interface Props {
   onSelectRepoId: (repoId: string) => void;
   onSubmit: (overridePrompt?: string) => Promise<void>;
   onStopStream?: () => void;
+  /** Answers read aloud. Nothing while this machine has no voice. */
+  readAloud?: { on: boolean; speaking: boolean; onToggle: () => void; onHush: () => void };
   onSpawnSquad: () => Promise<void>;
   onProbeCapabilities: () => Promise<void>;
   onOpenMandateForm: () => void;
@@ -170,6 +177,7 @@ export function AntigravityComposer({
   onSelectRepoId,
   onSubmit,
   onStopStream,
+  readAloud,
   onSpawnSquad,
   onProbeCapabilities,
   onOpenMandateForm,
@@ -276,7 +284,12 @@ export function AntigravityComposer({
   const segmentTimerRef = useRef<number | null>(null);
   const mediaOkRef = useRef(false);
 
+  const speakingRef = useRef(false);
+  speakingRef.current = readAloud?.speaking ?? false;
+
   const handleFinalText = (text: string) => {
+    // The microphone hears the answer too: that is not something the person said.
+    if (speakingRef.current) return;
     for (const action of applyVoice({ type: 'final', text })) {
       if (action.kind === 'bargeIn') onStopStream?.();
       if (action.kind === 'submit') {
@@ -491,6 +504,7 @@ export function AntigravityComposer({
       return;
     }
     if (!voiceAvailable) return;
+    readAloud?.onHush();
     setStandby(true);
     applyVoice({ type: 'toggleOn' });
     startRecognition();
@@ -538,9 +552,10 @@ export function AntigravityComposer({
     }
   };
 
-  const model = activeModel(options, selectedModelId);
+  const answeringId = answeringModelId(selectedModelId, dockCliId, projectId);
+  const model = activeModel(options, answeringId);
   const modelEfforts = (() => {
-    const decoded = decodeChatModel(selectedModelId);
+    const decoded = decodeChatModel(answeringId);
     return decoded ? (options?.clis ?? []).find((cli) => cli.id === decoded.cliId)?.efforts : undefined;
   })();
   const agentName = options?.agents.find((a) => a.id === selectedAgentId)?.name;
@@ -555,7 +570,7 @@ export function AntigravityComposer({
   const modelPillName = `Model: ${
     single
       ? `${cli?.name ?? dockCliId}${cliModel ? ` ${cliModel}` : ''}`
-      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}${
+      : `${agentName ? `${agentName} · ` : ''}${model?.label ?? chatModelLabel(answeringId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}${
           model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0 ? ` ${effortLabel(effort)}` : ''
         }`
   }`;
@@ -689,7 +704,7 @@ export function AntigravityComposer({
       }
     }
 
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (enterSends(e, window.matchMedia('(pointer: coarse)').matches)) {
       e.preventDefault();
       if (!busy && canManage && dockPrompt.trim()) {
         void onSubmit();
@@ -783,6 +798,7 @@ export function AntigravityComposer({
             <hr />
             {onOpenBrowser && <MenuItem icon={<Globe size={ICON_MD} />} label="Open the browser preview" onClick={() => { closeMenu(); onOpenBrowser(); }} />}
             {onOpenRepoStudy && <MenuItem icon={<BookOpen size={ICON_MD} />} label="Study a repository" onClick={() => { closeMenu(); onOpenRepoStudy(); }} />}
+            <MenuItem icon={<FileText size={ICON_MD} />} label="Write the documentation" disabled={!projectId} onClick={() => applySlashWorkflow(DOCUMENTATION_WORKFLOW)} />
             {onOpenAgentStudio && <MenuItem icon={<Bot size={ICON_MD} />} label="Create an agent" onClick={() => { closeMenu(); onOpenAgentStudio('agent'); }} />}
             <MenuItem icon={<LayoutGrid size={ICON_MD} />} label="Spawn a 3-agent squad" disabled={busy || !canManage} onClick={() => { closeMenu(); void onSpawnSquad(); }} />
             <MenuItem icon={<Activity size={ICON_MD} />} label="Check the tools on this machine" disabled={busy} onClick={() => { closeMenu(); void onProbeCapabilities(); }} />
@@ -835,7 +851,7 @@ export function AntigravityComposer({
             anchor={menu.anchor}
             onClose={closeMenu}
             options={options}
-            modelId={selectedModelId}
+            modelId={answeringId}
             onModel={onChangeModelId}
             onCli={onChangeCliId}
             effort={effort}
@@ -852,7 +868,7 @@ export function AntigravityComposer({
       {menu?.kind === 'autonomy' && (
         <ComposerMenu anchor={menu.anchor} label="Autonomy" onClose={closeMenu}>
           <div className="kp-cm-head">Autonomy</div>
-          <MenuItem icon={<Shield size={ICON_MD} />} label="Review first" detail="Orders wait for your click" checked={!turbo} onClick={() => { onChangeAutonomy('review'); closeMenu(); }} />
+          <MenuItem icon={<Shield size={ICON_MD} />} label="Review first" detail="Orders wait for your click, unless you ask to start them" checked={!turbo} onClick={() => { onChangeAutonomy('review'); closeMenu(); }} />
           <MenuItem
             icon={<Zap size={ICON_MD} />}
             label="Turbo"
@@ -961,7 +977,7 @@ export function AntigravityComposer({
           ) : (
             <>
               {agentName && <Bot size={ICON_MD} aria-hidden="true" />}
-              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(selectedModelId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}</span>
+              <span>{agentName ? `${agentName} · ` : ''}{model?.label ?? chatModelLabel(answeringId, options?.clis ?? []) ?? unresolvedModelLabel(options !== null && options !== undefined)}</span>
               {(model?.source === 'claude' || (modelEfforts?.length ?? 0) > 0) && (
                 <>
                   {' '}
@@ -980,6 +996,18 @@ export function AntigravityComposer({
             {turbo ? <Zap size={ICON_MD} aria-hidden="true" /> : <Shield size={ICON_MD} aria-hidden="true" />}
             <span>{turbo ? 'Turbo' : 'Review'}</span>
             <ChevronDown size={ICON_SM} aria-hidden="true" />
+          </button>
+        )}
+        {readAloud && (
+          <button
+            type="button"
+            className="kp-pill is-icon"
+            aria-pressed={readAloud.on}
+            aria-label={readAloud.speaking ? 'Stop the voice' : 'Read answers aloud'}
+            title={readAloud.speaking ? 'Stop the voice' : `Read answers aloud: ${readAloud.on ? 'on' : 'off'}`}
+            onClick={readAloud.speaking ? readAloud.onHush : readAloud.onToggle}
+          >
+            {readAloud.speaking ? <Square size={ICON_MD} aria-hidden="true" /> : readAloud.on ? <Volume2 size={ICON_LG} aria-hidden="true" /> : <VolumeX size={ICON_LG} aria-hidden="true" />}
           </button>
         )}
         {voiceAvailable && (
@@ -1004,7 +1032,7 @@ export function AntigravityComposer({
             <Square size={ICON_MD} aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" className="kp-ag-send-round" disabled={busy || !canManage || !dockPrompt.trim()} aria-label="Send message" title="Send message (Ctrl+Enter)">
+          <button type="submit" className="kp-ag-send-round" disabled={busy || !canManage || !dockPrompt.trim()} aria-label="Send message" title="Send message (Enter)">
             <ArrowUp size={ICON_LG} aria-hidden="true" />
           </button>
         )}

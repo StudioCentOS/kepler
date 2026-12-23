@@ -1,0 +1,25 @@
+.kp-account-end {
+  display: grid;
+  /* An address has no space to break at: without these it pushes the form past a phone. */
+  grid-template-columns: minmax(0, 420px);
+  gap: var(--cc-space-3);
+  padding: 0 var(--cc-space-4) var(--cc-space-4);
+  overflow-wrap: anywhere;
+}
+
+.kp-account-end p {
+  margin: 0;
+}
+
+.kp-account-end-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kp-account-end-error {
+  margin: 0;
+  padding: 0 var(--cc-space-4) var(--cc-space-4);
+  overflow-wrap: anywhere;
+  color: var(--cc-danger);
+}

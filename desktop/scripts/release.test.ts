@@ -110,11 +110,11 @@ describe('electron-builder config', () => {
     expect(config.mac.fileAssociations).toBeUndefined();
   });
 
-  it('excludes renderer bundles and keeps the desktop API runtime dependencies', () => {
+  it('excludes renderer bundles and keeps the runtime dependencies', () => {
     const files: string[] = load({}).files;
     const left = files.find((f) => f.startsWith('!node_modules/{'))!.slice('!node_modules/{'.length, -'}{,/**/*}'.length).split(',');
     for (const name of ['@tiptap/core', 'prosemirror-view', 'heic-to', 'lucide-react', 'marked', 'pdfjs-dist']) expect(left).toContain(name);
-    for (const name of ['@babel/parser', 'express', 'node-pty']) expect(left).not.toContain(name);
+    for (const name of ['@babel/parser', 'node-pty']) expect(left).not.toContain(name);
     expect(files).toContain('!**/*.map');
   });
 
@@ -131,6 +131,6 @@ describe('electron-builder config', () => {
         }
       }
     }
-    expect([...imported].sort()).toEqual(['express', 'node-pty']);
+    expect([...imported].sort()).toEqual(['node-pty']);
   });
 });

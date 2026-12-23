@@ -102,6 +102,29 @@ jobs:
             diff -u contracts/openapi.json /tmp/openapi.json
       - cargo_cache_save
 
+  # The sandbox of the build machine needs user namespaces, which a container does not have: there its tests
+  # pass without running. The module uses only the standard library, so it is compiled alone.
+  sandbox:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - skip_unless_changed:
+          pattern: '^(crates/swarm-engine/src/build_host\.rs|\.circleci/)'
+      - run:
+          name: Rust and bwrap
+          command: |
+            sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap cargo rustc >/dev/null
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run:
+          name: Code that is compiled reaches nothing of the build machine
+          environment:
+            KEPLER_TEST_BWRAP: '1'
+          command: |
+            /usr/bin/rustc --edition 2021 --test -o /tmp/build_host crates/swarm-engine/src/build_host.rs
+            PATH="/usr/bin:$PATH" /tmp/build_host
+
   web:
     executor: node
     steps:
@@ -188,6 +211,18 @@ jobs:
       - run:
           name: Build the API once
           command: cargo build -p kepler-control-plane --bin kepler-api -p kepler-cli --bin kepler
+      # A commit whose message says [keep-api] leaves the program, to try the change by hand without
+      # compiling it on a workstation.
+      - run:
+          name: Keep the API program when the commit asks
+          command: |
+            mkdir -p /tmp/api
+            if git log -1 --format=%B | grep -qF '[keep-api]'; then
+              strip -o /tmp/api/kepler-api target/debug/kepler-api
+              gzip /tmp/api/kepler-api
+            fi
+      - store_artifacts:
+          path: /tmp/api
       - run:
           name: M3 runtime gate
           command: ./scripts/verify-m3.sh
@@ -199,6 +234,21 @@ jobs:
       - run:
           name: Lessons from a failed review write a draft
           command: cargo test -p kepler-control-plane --lib brain::lessons -- --nocapture
+      - run:
+          name: Stop ends an answer on the server
+          command: cargo test -p kepler-control-plane --test chat_stop -- --nocapture
+      - run:
+          name: Leads correct their orders, and a review goes on with another model
+          command: cargo test -p kepler-control-plane --no-fail-fast --test chat_leads --test chat_corrections --test review_retry -- --nocapture
+      - run:
+          name: A deleted account leaves nothing behind
+          command: cargo test -p kepler-control-plane --test account_erase --test account_export -- --nocapture
+      # A commit that names its test with a Red-first line is also tried with the sources of the commit before,
+      # after a red step too: a failure elsewhere says nothing about this proof.
+      - run:
+          name: The test of this commit is red without its change
+          when: always
+          command: ./scripts/red-first.sh
       - cargo_cache_save
 
   # The Linux release, from a v* tag (docs/releasing.md). It replaces .github/workflows/release.yml while Actions is
@@ -269,6 +319,9 @@ jobs:
             (cd "$work/deb" && ar p "$OLDPWD/$deb" "$(ar t "$OLDPWD/$deb" | grep '^data.tar')" > data.tar && tar -xf data.tar)
             test ! -e "$work/deb/opt/Kepler/resources/app-update.yml"
             test -s "$work/deb/opt/Kepler/resources/licenses/LICENSE"
+            # Electron links ALSA and GBM: a deb that does not ask for them installs and never starts.
+            (cd "$work" && ar p "$OLDPWD/$deb" "$(ar t "$OLDPWD/$deb" | grep '^control.tar')" > control.tar && tar -xf control.tar ./control)
+            grep '^Depends:.*libgbm1' "$work/control" | grep libasound2
             ls -l "$appimage" "$deb"
       - run:
           name: Checksums and SBOM
@@ -290,6 +343,7 @@ workflows:
     jobs:
       - hygiene
       - rust
+      - sandbox
       - web
       - desktop
       - postgres

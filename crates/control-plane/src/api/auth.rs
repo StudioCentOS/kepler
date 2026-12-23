@@ -54,12 +54,17 @@ pub struct CurrentUserResponse {
     pub teams: Vec<Value>,
 }
 
-fn bearer_token(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<String> {
     headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .map(|value| value.to_string())
+}
+
+/// Whether an agent makes this call, with the token of its turn, and not a person.
+pub(crate) fn is_agent(headers: &HeaderMap) -> bool {
+    bearer_token(headers).is_some_and(|token| crate::auth_delegated::is_ours(&token))
 }
 
 pub(crate) async fn require_auth(
@@ -446,8 +451,6 @@ pub struct AuthStatusResponse {
     pub claimed: bool,
     #[serde(rename = "passcodeEnabled")]
     pub passcode_enabled: bool,
-    #[serde(rename = "organizationName")]
-    pub organization_name: String,
     #[serde(rename = "erosConfigured")]
     pub eros_configured: bool,
     #[serde(rename = "ephemeralEncryptionKey")]
@@ -470,12 +473,6 @@ pub struct AuthStatusResponse {
 )]
 pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResponse>, ApiError> {
     let claimed = state.auth.user_count().await.map_err(ApiError::internal)? > 0;
-    let organization_name = state
-        .auth
-        .first_organization_name()
-        .await
-        .map_err(ApiError::internal)?
-        .unwrap_or_default();
     let mut oidc_providers = oidc_providers();
     if state.google_auth.enabled() {
         if let Some(google) = oidc_providers
@@ -489,7 +486,6 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<AuthStatusResp
         claimed,
         passcode_enabled: std::env::var("AUTCIR_ADMIN_PASSCODE")
             .is_ok_and(|value| !value.trim().is_empty()),
-        organization_name,
         eros_configured: false,
         ephemeral_encryption_key: crate::store_core::secrets::is_using_ephemeral_encryption_key(),
         oidc_providers,

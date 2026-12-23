@@ -12,7 +12,10 @@
 .kp-wb-el.is-text:has(.kp-wb-words:empty)::after { content: 'Text'; color: var(--cc-text-3); }
 .kp-wb-el.is-stroke { padding: 0; border: 0; background: none; place-items: start; }
 .kp-wb polyline { fill: none; stroke: var(--wb, var(--cc-text)); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.kp-wb-input { width: 100%; height: 100%; padding: 0; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; text-align: inherit; }
+.kp-wb-input { width: 100%; max-height: 100%; field-sizing: content; padding: 0; border: 0; resize: none; background: none; color: inherit; font: inherit; text-align: inherit; }
+/* The shape that is being written wears the focus ring, in its own outline: the field is a smaller rectangle inside it. */
+.cc-root .kp-wb-el .kp-wb-input:focus-visible { outline: 0; }
+.kp-wb-el:has(.kp-wb-input:focus) { box-shadow: 0 0 0 2px var(--cc-bg), 0 0 0 4px var(--cc-accent); }
 .kp-wb .react-flow__handle { opacity: 0; background: var(--wb); }
 .kp-wb .react-flow__node:hover .react-flow__handle { opacity: 1; }
 .kp-wb-pen { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
@@ -46,7 +49,7 @@
 .kp-wb-pages button:hover, .kp-wb-pages button[aria-selected='true'] { background: color-mix(in srgb, var(--cc-text) 12%, transparent); color: var(--cc-text); }
 .kp-wb-pages button.is-sure { background: var(--cc-danger); color: #1e1e2e; }
 .kp-wb-pages input { width: 110px; height: 28px; }
-.kp-wb-here { display: flex; margin-right: 6px; }
+.kp-wb-here { display: flex; margin: 0 6px 0 4px; }
 .kp-wb-here span { display: grid; place-items: center; width: 22px; height: 22px; margin-left: -4px; border-radius: 50%; color: #1e1e2e; font-size: 11px; font-weight: 700; }
 .kp-wb-cursor { position: absolute; top: 0; left: 0; z-index: 20; transform-origin: 0 0; pointer-events: none; transition: transform 0.9s linear; }
 .kp-wb-cursor span { display: block; width: max-content; margin: -2px 0 0 14px; padding: 1px 6px; border-radius: 6px; color: #1e1e2e; font-size: 11px; }
@@ -74,3 +77,12 @@
   color: var(--cc-text-2);
 }
 .kp-wb-empty p { margin: 0; }
+/* The zoom buttons are a bar like the others. */
+.kp-wb .react-flow__controls { gap: 2px; margin: 10px; padding: 4px; border: 1px solid var(--cc-border); border-radius: 12px; background: var(--cc-surface); box-shadow: none; }
+.kp-wb .react-flow__controls-button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; }
+.kp-wb .react-flow__controls-button:hover { background: color-mix(in srgb, var(--cc-text) 12%, transparent); }
+/* Pastel lines and words are lost on a light page. */
+[data-cc-theme='catppuccin-latte'] .kp-wb polyline { stroke: color-mix(in srgb, var(--wb, var(--cc-text)) 55%, #3c3f58); }
+[data-cc-theme='catppuccin-latte'] .kp-wb-el.is-text:not(.is-gray) { color: color-mix(in srgb, var(--wb) 45%, #3c3f58); }
+[data-cc-theme='catppuccin-latte'] .kp-wb-el:not(.is-note, .is-image, .is-comment, .is-stroke, .is-text, .is-diamond) { border-color: color-mix(in srgb, var(--wb) 65%, #3c3f58); }
+@media (max-width: 520px) { .kp-wb-colors { margin: 0; } .kp-wb-colors button { width: 32px; height: 36px; } }

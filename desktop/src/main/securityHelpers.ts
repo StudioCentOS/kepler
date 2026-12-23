@@ -1,14 +1,6 @@
 // Shared security helpers for the Electron main process, extracted from
 // server/security.ts so main-process tooling does not depend on the Node
 // server tree (R8). The main process must not import ../server/* after R8.
-import { createHash, timingSafeEqual } from 'node:crypto';
-
-export function timingSafeStringEqual(a: string, b: string): boolean {
-  const bufA = createHash('sha256').update(a).digest();
-  const bufB = createHash('sha256').update(b).digest();
-  return timingSafeEqual(bufA, bufB);
-}
-
 // ---------------------------------------------------------------------------
 // Secret Redaction (for logs, errors, and immutable audit trail)
 // ---------------------------------------------------------------------------

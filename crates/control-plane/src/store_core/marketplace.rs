@@ -127,6 +127,9 @@ pub struct LiveMarketplaceItem {
     pub docs_url: Option<String>,
     #[serde(rename = "mcpAppSpec", skip_serializing_if = "Option::is_none")]
     pub mcp_app_spec: Option<String>,
+    /// Present when nothing is behind the card: what is missing. Such an item cannot be installed.
+    #[serde(rename = "notConnected", skip_serializing_if = "Option::is_none")]
+    pub not_connected: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -150,35 +153,33 @@ pub struct MarketplaceInstallResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopMcpRegistryItem {
     pub name: String,
-    pub description: String,
     pub version: String,
+    pub description: String,
+    /// The page of its code, when it is a plain https address.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub transport: Option<String>,
+    pub source: Option<String>,
+    /// Where it answers, when it needs nothing installed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-    #[serde(rename = "endpointUrl", skip_serializing_if = "Option::is_none")]
-    pub endpoint_url: Option<String>,
+    pub remote: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopMcpRegistryResponse {
-    pub servers: Vec<DesktopMcpRegistryItem>,
+    pub entries: Vec<DesktopMcpRegistryItem>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopOpenVsxItem {
     pub namespace: String,
     pub name: String,
-    #[serde(rename = "displayName")]
-    pub display_name: String,
     pub version: String,
+    pub title: String,
     pub description: String,
-    pub url: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopOpenVsxResponse {
-    pub extensions: Vec<DesktopOpenVsxItem>,
+    pub entries: Vec<DesktopOpenVsxItem>,
 }
 
 // ---------------------------------------------------------------------------
@@ -217,10 +218,11 @@ fn query_str(value: Option<String>, max_chars: usize) -> String {
         .unwrap_or_default()
 }
 
-const TRUSTED_RAW_SKILL_PREFIXES: [&str; 4] = [
+const TRUSTED_RAW_SKILL_PREFIXES: [&str; 5] = [
     "https://raw.githubusercontent.com/anthropics/skills/",
     "https://raw.githubusercontent.com/openai/skills/",
     "https://raw.githubusercontent.com/google-gemini/",
+    "https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/",
     "https://raw.githubusercontent.com/modelcontextprotocol/",
 ];
 
@@ -304,6 +306,7 @@ fn trimmed_or(value: Option<&str>, fallback: &str) -> String {
 
 fn map_plugin_ecosystem_to_source(ecosystem: Option<&str>) -> &'static str {
     match ecosystem {
+        Some("kepler") => "kepler",
         Some("anthropic") => "anthropic",
         Some("openai") => "openai",
         Some("google_cloud") => "google",
@@ -348,6 +351,7 @@ fn build_curated_marketplace_items() -> Vec<LiveMarketplaceItem> {
             markdown_body: None,
             docs_url: plugin.docs_url.map(str::to_string),
             mcp_app_spec: None,
+            not_connected: super::connected::missing_in(plugin),
         });
     }
     for mcp in CURATED_MCP_CATALOG {
@@ -387,6 +391,7 @@ fn build_curated_marketplace_items() -> Vec<LiveMarketplaceItem> {
             markdown_body: None,
             docs_url: None,
             mcp_app_spec: mcp.mcp_app_spec.map(str::to_string),
+            not_connected: None,
         });
     }
     for skill in CURATED_OFFICIAL_SKILLS_CATALOG {
@@ -421,6 +426,7 @@ fn item_from_curated_skill(skill: &CuratedOfficialSkillItem) -> LiveMarketplaceI
         markdown_body: Some(skill.markdown_body.to_string()),
         docs_url: skill.docs_url.map(str::to_string),
         mcp_app_spec: None,
+        not_connected: None,
     }
 }
 
@@ -540,6 +546,7 @@ fn map_mcp_registry_payload(payload: &Value) -> Vec<LiveMarketplaceItem> {
                 "https://registry.modelcontextprotocol.io",
             )),
             mcp_app_spec: None,
+            not_connected: None,
         });
     }
     items
@@ -597,20 +604,58 @@ fn map_open_vsx_payload(payload: &Value) -> Vec<LiveMarketplaceItem> {
                 ),
             )),
             mcp_app_spec: None,
+            not_connected: Some(super::connected::OPEN_VSX.to_string()),
         });
     }
     items
 }
 
-fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplaceItem> {
+/// A folder of a public repository where every directory is one skill.
+struct SkillShelf {
+    repo: &'static str,
+    folder: &'static str,
+    source: &'static str,
+    maker: &'static str,
+}
+
+const SKILL_SHELVES: &[SkillShelf] = &[
+    SkillShelf {
+        repo: "anthropics/skills",
+        folder: "skills",
+        source: "anthropic",
+        maker: "Anthropic",
+    },
+    // The ones OpenAI offers are one level down; the level above holds no skill at all.
+    SkillShelf {
+        repo: "openai/skills",
+        folder: "skills/.curated",
+        source: "openai",
+        maker: "OpenAI",
+    },
+    SkillShelf {
+        repo: "google-gemini/gemini-skills",
+        folder: "skills",
+        source: "google",
+        maker: "Google",
+    },
+    SkillShelf {
+        repo: "GoogleChrome/modern-web-guidance",
+        folder: "skills",
+        source: "google",
+        maker: "Google",
+    },
+];
+
+fn map_github_skills_payload(payload: &Value, from: &SkillShelf) -> Vec<LiveMarketplaceItem> {
     let Some(entries) = payload.as_array() else {
         return Vec::new();
     };
-    let (source, publisher) = if repo == "anthropics/skills" {
-        ("anthropic", "anthropic")
-    } else {
-        ("openai", "openai")
-    };
+    let SkillShelf {
+        repo,
+        folder,
+        source,
+        maker,
+    } = *from;
     let mut items = Vec::new();
     for entry in entries
         .iter()
@@ -619,7 +664,7 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
                 && payload_str(entry, "name")
                     .is_some_and(|name| !name.is_empty() && !name.starts_with('.'))
         })
-        .take(18)
+        .take(60)
     {
         let dir_name = payload_str(entry, "name").expect("filtered above");
         let slug = sanitize_slug(&format!("{source}-{dir_name}"));
@@ -639,18 +684,11 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
             id: format!("live-skill-{slug}"),
             kind: "skill".to_string(),
             slug,
-            name: format!(
-                "{pretty_name} ({})",
-                if source == "anthropic" {
-                    "Anthropic"
-                } else {
-                    "OpenAI"
-                }
-            ),
-            publisher: publisher.to_string(),
+            name: format!("{pretty_name} ({})", maker),
+            publisher: source.to_string(),
             version: "SKILL.md".to_string(),
             description: format!(
-                "Official SKILL.md module from github.com/{repo}/tree/main/skills/{dir_name}."
+                "Official SKILL.md module from github.com/{repo}/tree/main/{folder}/{dir_name}."
             ),
             source: "skills_market".to_string(),
             category: source.to_string(),
@@ -670,18 +708,19 @@ fn map_github_skills_payload(payload: &Value, repo: &str) -> Vec<LiveMarketplace
                 dir_name.to_string(),
             ]),
             raw_skill_url: Some(format!(
-                "https://raw.githubusercontent.com/{repo}/main/skills/{}/SKILL.md",
+                "https://raw.githubusercontent.com/{repo}/main/{folder}/{}/SKILL.md",
                 encode_uri_component(dir_name)
             )),
             markdown_body: None,
             docs_url: Some(non_empty(
                 payload_str(entry, "html_url"),
                 &format!(
-                    "https://github.com/{repo}/tree/main/skills/{}",
+                    "https://github.com/{repo}/tree/main/{folder}/{}",
                     encode_uri_component(dir_name)
                 ),
             )),
             mcp_app_spec: None,
+            not_connected: None,
         });
     }
     items
@@ -696,7 +735,7 @@ const JSON_TIMEOUT_MS: u64 = 5500;
 const GITHUB_TIMEOUT_MS: u64 = 4500;
 const RAW_SKILL_TIMEOUT_MS: u64 = 5000;
 
-fn http_client() -> Option<Client> {
+pub(super) fn http_client() -> Option<Client> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -766,7 +805,7 @@ async fn fetch_json(client: Option<&Client>, url: &str, timeout_ms: u64) -> Opti
 
 /// Node `fetchTrustedRawSkillMarkdown`: trusted gate again, 5000 ms,
 /// blank bodies rejected, text capped at 24000 chars.
-async fn fetch_trusted_raw_skill_markdown(
+pub(super) async fn fetch_trusted_raw_skill_markdown(
     client: Option<&Client>,
     raw_url: &str,
 ) -> Option<String> {
@@ -839,11 +878,12 @@ async fn fetch_open_vsx_registry(
 
 async fn fetch_official_github_skills(
     client: Option<&Client>,
-    repo: &'static str,
+    from: &'static SkillShelf,
 ) -> Vec<LiveMarketplaceItem> {
-    let url = format!("https://api.github.com/repos/{repo}/contents/skills");
+    let SkillShelf { repo, folder, .. } = from;
+    let url = format!("https://api.github.com/repos/{repo}/contents/{folder}");
     match fetch_json(client, &url, GITHUB_TIMEOUT_MS).await {
-        Some(payload) => map_github_skills_payload(&payload, repo),
+        Some(payload) => map_github_skills_payload(&payload, from),
         None => Vec::new(),
     }
 }
@@ -881,17 +921,13 @@ async fn search_unified_official_marketplace(
                 fetch_open_vsx_registry(owned_client.as_ref(), &owned_query, 14).await
             }));
         }
-        if source == "skills_market" || source == "anthropic" {
-            let owned_client = client.cloned();
-            tasks.push(Box::pin(async move {
-                fetch_official_github_skills(owned_client.as_ref(), "anthropics/skills").await
-            }));
-        }
-        if source == "skills_market" || source == "openai" {
-            let owned_client = client.cloned();
-            tasks.push(Box::pin(async move {
-                fetch_official_github_skills(owned_client.as_ref(), "openai/skills").await
-            }));
+        for shelf in SKILL_SHELVES {
+            if source == "skills_market" || source == shelf.source {
+                let owned_client = client.cloned();
+                tasks.push(Box::pin(async move {
+                    fetch_official_github_skills(owned_client.as_ref(), shelf).await
+                }));
+            }
         }
         for bucket in futures::future::join_all(tasks).await {
             if !bucket.is_empty() {
@@ -926,7 +962,12 @@ async fn search_unified_official_marketplace(
                 haystack.push(' ');
                 haystack.push_str(extra);
             }
-            if !haystack.to_lowercase().contains(&q_lower) {
+            // Word by word: "code review" must find `code-review` and "reviews the code".
+            let haystack = haystack.to_lowercase();
+            if !q_lower
+                .split_whitespace()
+                .all(|word| haystack.contains(word))
+            {
                 continue;
             }
         }
@@ -982,7 +1023,7 @@ pub async fn search_marketplace(
     Json(result).into_response()
 }
 
-fn content_sha256_hex(text: &str) -> String {
+pub(super) fn content_sha256_hex(text: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(text.as_bytes());
     format!("{:x}", hasher.finalize())
@@ -992,7 +1033,7 @@ fn content_sha256_hex(text: &str) -> String {
     post,
     path = "/api/v1/store/marketplace/install-skill",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `slug`, `rawSkillUrl`, `name`, `description`, `tags`, `markdownBody`, `publisher`."),
     responses(
         (status = 201, description = "Marketplace skill installed", body = MarketplaceInstallResponse),
         (status = 200, description = "Marketplace skill already installed", body = MarketplaceInstallResponse),
@@ -1226,7 +1267,74 @@ pub async fn install_marketplace_skill(
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct DesktopToolsParams {
-    pub q: Option<String>,
+    pub search: Option<String>,
+}
+
+/// A plain https address: no password inside, no `{placeholder}` to fill.
+fn plain_https(value: Option<&str>) -> Option<String> {
+    let text = value.filter(|text| text.len() <= 2048 && !text.contains('{'))?;
+    let url = Url::parse(text).ok()?;
+    let plain = url.scheme() == "https" && url.username().is_empty() && url.password().is_none();
+    plain.then(|| url.to_string())
+}
+
+fn cut(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
+/// The active servers of the official registry, under the name the registry gives them.
+fn registry_entries(payload: &Value) -> Vec<DesktopMcpRegistryItem> {
+    let rows = payload["servers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    rows.iter()
+        .filter(|row| {
+            row["_meta"]["io.modelcontextprotocol.registry/official"]["status"] == "active"
+        })
+        .filter_map(|row| {
+            let server = &row["server"];
+            let remote = server["remotes"].as_array().and_then(|remotes| {
+                remotes
+                    .iter()
+                    .filter(|remote| remote["type"] == "streamable-http")
+                    .find_map(|remote| plain_https(remote["url"].as_str()))
+            });
+            Some(DesktopMcpRegistryItem {
+                name: cut(server["name"].as_str()?, 256),
+                version: cut(server["version"].as_str()?, 80),
+                description: cut(server["description"].as_str()?, 600),
+                source: plain_https(server["repository"]["url"].as_str()),
+                remote,
+            })
+        })
+        .collect()
+}
+
+/// The extensions under their own name: it is what installing one asks for.
+fn extension_entries(payload: &Value) -> Vec<DesktopOpenVsxItem> {
+    let plain = |text: &str| {
+        text.len() <= 100
+            && text.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    let rows = payload["extensions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    rows.iter()
+        .filter_map(|row| {
+            let (namespace, name) = (row["namespace"].as_str()?, row["name"].as_str()?);
+            let version = row["version"].as_str().filter(|text| text.len() <= 80)?;
+            (plain(namespace) && plain(name)).then(|| DesktopOpenVsxItem {
+                namespace: namespace.to_string(),
+                name: name.to_string(),
+                version: version.to_string(),
+                title: cut(row["displayName"].as_str().unwrap_or(name), 160),
+                description: cut(row["description"].as_str().unwrap_or_default(), 500),
+            })
+        })
+        .collect()
 }
 
 #[utoipa::path(
@@ -1236,7 +1344,8 @@ pub struct DesktopToolsParams {
     params(DesktopToolsParams),
     responses(
         (status = 200, description = "Official MCP registry servers for the desktop tools view", body = DesktopMcpRegistryResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 502, description = "The registry did not answer", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn desktop_mcp_registry(
@@ -1247,21 +1356,20 @@ pub async fn desktop_mcp_registry(
     if let Err(response) = auth_or_node_error(&state, &headers).await {
         return response;
     }
-    let q = query_str(params.q, 120);
+    let mut url = Url::parse(&mcp_registry_url(&query_str(params.search, 120), 20))
+        .expect("static registry URL parses");
+    url.query_pairs_mut().append_pair("version", "latest");
     let client = http_client();
-    let items = fetch_official_mcp_registry(client.as_ref(), &q, 24).await;
-    let servers = items
-        .into_iter()
-        .map(|item| DesktopMcpRegistryItem {
-            name: format!("{}/{}", item.publisher, item.name),
-            description: item.description,
-            version: item.version,
-            transport: item.transport,
-            command: item.command,
-            endpoint_url: item.endpoint_url,
+    match fetch_json(client.as_ref(), url.as_str(), JSON_TIMEOUT_MS).await {
+        Some(payload) => Json(DesktopMcpRegistryResponse {
+            entries: registry_entries(&payload),
         })
-        .collect();
-    Json(DesktopMcpRegistryResponse { servers }).into_response()
+        .into_response(),
+        None => node_error(
+            StatusCode::BAD_GATEWAY,
+            "The MCP Registry did not answer. Try again in a moment.",
+        ),
+    }
 }
 
 #[utoipa::path(
@@ -1271,7 +1379,8 @@ pub async fn desktop_mcp_registry(
     params(DesktopToolsParams),
     responses(
         (status = 200, description = "Open VSX extensions for the desktop tools view", body = DesktopOpenVsxResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 502, description = "The catalogue did not answer", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn desktop_open_vsx(
@@ -1282,31 +1391,24 @@ pub async fn desktop_open_vsx(
     if let Err(response) = auth_or_node_error(&state, &headers).await {
         return response;
     }
-    let q_input = query_str(params.q, 120);
-    let q = if q_input.is_empty() {
-        "typescript".to_string()
-    } else {
-        q_input
-    };
+    let url = open_vsx_url(&query_str(params.search, 100), 20);
     let client = http_client();
-    let items = fetch_open_vsx_registry(client.as_ref(), &q, 18).await;
-    let extensions = items
-        .into_iter()
-        .map(|item| DesktopOpenVsxItem {
-            namespace: item.publisher,
-            name: item.slug,
-            display_name: item.name,
-            version: item.version,
-            description: item.description,
-            url: item.docs_url,
+    match fetch_json(client.as_ref(), &url, JSON_TIMEOUT_MS).await {
+        Some(payload) => Json(DesktopOpenVsxResponse {
+            entries: extension_entries(&payload),
         })
-        .collect();
-    Json(DesktopOpenVsxResponse { extensions }).into_response()
+        .into_response(),
+        None => node_error(
+            StatusCode::BAD_GATEWAY,
+            "Open VSX did not answer. Try again in a moment.",
+        ),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store_core::catalog::WORKSPACE_GATE_PLUGIN_SLUGS;
     use serde_json::json;
 
     fn plain_item(
@@ -1340,7 +1442,69 @@ mod tests {
             markdown_body: None,
             docs_url: None,
             mcp_app_spec: None,
+            not_connected: None,
         }
+    }
+
+    #[test]
+    fn what_can_be_installed_has_something_behind_it() {
+        let mut items = build_curated_marketplace_items();
+        items.extend(map_open_vsx_payload(&json!({
+            "extensions": [{ "namespace": "acme", "name": "colours" }]
+        })));
+        let offered =
+            |item: &&LiveMarketplaceItem| item.kind == "plugin" && item.not_connected.is_none();
+        for item in items.iter().filter(offered) {
+            let server = item.companion_mcp_slug.as_deref().is_some_and(|slug| {
+                items
+                    .iter()
+                    .any(|other| other.kind == "mcp" && other.slug == slug)
+            });
+            let check = WORKSPACE_GATE_PLUGIN_SLUGS.contains(&item.slug.as_str());
+            let ours = crate::plugins::is_own(&item.slug)
+                || crate::project_checks::is_check(&item.slug)
+                || crate::store_core::skill_packs::pack_of(&item.slug).is_some();
+            assert!(
+                server || check || ours,
+                "{} is offered and does nothing",
+                item.slug
+            );
+        }
+        let waiting = items.iter().filter(|item| item.not_connected.is_some());
+        assert_eq!(
+            waiting.count(),
+            12,
+            "eleven of the catalogue and the extension"
+        );
+    }
+
+    #[test]
+    fn the_registries_answer_with_the_names_the_page_reads() {
+        let active = serde_json::json!({ "io.modelcontextprotocol.registry/official": { "status": "active" } });
+        let servers = registry_entries(&serde_json::json!({ "servers": [
+            { "server": { "name": "io.acme/files", "version": "1.2.0", "description": "Files.",
+                "repository": { "url": "https://github.com/acme/files" },
+                "remotes": [{ "type": "sse", "url": "https://acme.test/sse" },
+                    { "type": "streamable-http", "url": "https://{tenant}.acme.test/mcp" },
+                    { "type": "streamable-http", "url": "https://acme.test/mcp" }] }, "_meta": active },
+            { "server": { "name": "io.acme/old", "version": "1.0.0", "description": "Gone." },
+                "_meta": { "io.modelcontextprotocol.registry/official": { "status": "deleted" } } },
+        ] }));
+        assert_eq!(
+            serde_json::to_value(servers).unwrap(),
+            serde_json::json!([{ "name": "io.acme/files", "version": "1.2.0", "description": "Files.",
+                "source": "https://github.com/acme/files", "remote": "https://acme.test/mcp" }])
+        );
+
+        let extensions = extension_entries(&serde_json::json!({ "extensions": [
+            { "namespace": "Acme", "name": "Colours", "version": "2.0.1", "displayName": "All the colours" },
+            { "namespace": "../etc", "name": "x", "version": "1.0.0" },
+        ] }));
+        assert_eq!(
+            serde_json::to_value(extensions).unwrap(),
+            serde_json::json!([{ "namespace": "Acme", "name": "Colours", "version": "2.0.1",
+                "title": "All the colours", "description": "" }])
+        );
     }
 
     #[test]
@@ -1573,7 +1737,7 @@ mod tests {
             { "name": "web_app-testing", "type": "dir" },
             { "type": "dir" }
         ]);
-        let items = map_github_skills_payload(&payload, "anthropics/skills");
+        let items = map_github_skills_payload(&payload, &SKILL_SHELVES[0]);
         assert_eq!(items.len(), 2);
         let first = &items[0];
         assert_eq!(first.id, "live-skill-anthropic-mcp-builder");
@@ -1607,20 +1771,20 @@ mod tests {
 
         let openai = map_github_skills_payload(
             &json!([{ "name": "my skill", "type": "dir" }]),
-            "openai/skills",
+            &SKILL_SHELVES[1],
         );
         assert_eq!(openai[0].name, "My skill (OpenAI)");
         assert_eq!(
             openai[0].raw_skill_url.as_deref(),
-            Some("https://raw.githubusercontent.com/openai/skills/main/skills/my%20skill/SKILL.md")
+            Some("https://raw.githubusercontent.com/openai/skills/main/skills/.curated/my%20skill/SKILL.md")
         );
-        assert!(map_github_skills_payload(&json!({}), "openai/skills").is_empty());
+        assert!(map_github_skills_payload(&json!({}), &SKILL_SHELVES[1]).is_empty());
     }
 
     #[test]
     fn curated_items_match_node_shape() {
         let items = build_curated_marketplace_items();
-        assert_eq!(items.len(), 37 + 21 + 10);
+        assert_eq!(items.len(), 39 + 21 + 10);
 
         let firebase_plugin = items
             .iter()
@@ -1679,8 +1843,15 @@ mod tests {
         let result = search_unified_official_marketplace(None, "all", "", false).await;
         assert_eq!(result.source, "all");
         assert!(!result.live_registry_reachable);
-        assert_eq!(result.items.len(), 68);
+        assert_eq!(result.items.len(), 70);
         assert!(result.items.iter().all(|item| !item.live_from_registry));
+
+        // The words count, not the phrase.
+        let words = search_unified_official_marketplace(None, "all", "builder MCP", false).await;
+        assert!(words
+            .items
+            .iter()
+            .any(|item| item.slug == "anthropic-mcp-builder"));
 
         let filtered =
             search_unified_official_marketplace(None, "anthropic", "mcp-builder", false).await;

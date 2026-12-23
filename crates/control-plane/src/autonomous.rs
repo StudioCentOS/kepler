@@ -2316,10 +2316,11 @@ fn check_budget_allowance(budgets: &[BudgetRowLite], project_id: Option<Uuid>) -
 }
 
 async fn load_budgets(state: &AppState, organization_id: Uuid) -> Vec<BudgetRowLite> {
-    sqlx::query_as::<_, (String, Option<String>, String, i64, i64, String)>(
+    sqlx::query_as::<_, (String, Option<String>, String, i64, i64, String)>(&format!(
         "SELECT scope, scope_id, scope_name, spent_cents, monthly_limit_cents, status \
-         FROM budget_limits WHERE organization_id = $1",
-    )
+         FROM {} WHERE organization_id = $1",
+        crate::spending::BUDGETS
+    ))
     .bind(organization_id)
     .fetch_all(&state.db)
     .await
@@ -2639,7 +2640,7 @@ pub async fn capability_probe(State(state): State<AppState>, headers: HeaderMap)
     patch,
     path = "/api/v1/autonomous/capabilities/credentials",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `targetType`, `routeId`, `endpointUrl`, `modelId`, `apiKey`, `otlpEndpoint`, `otlpAuthHeader`."),
     responses(
         (status = 200, description = "Credentials updated", body = CredentialsResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2872,7 +2873,7 @@ pub async fn patch_credentials(
     post,
     path = "/api/v1/autonomous/models/candidates",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `modelId`, `role`, `endpointUrl`, `apiKey`, `maxReasoningLoops`, `toolCallParser`, `contextWindowTokens`."),
     responses(
         (status = 201, description = "Candidate route created", body = CandidateResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -3021,7 +3022,7 @@ pub async fn create_candidate(
     post,
     path = "/api/v1/autonomous/models/compare",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `targetRole`, `routeIds`, `autoSelect`."),
     responses(
         (status = 201, description = "Model comparison report", body = CompareResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3267,7 +3268,7 @@ fn doc_str_owned_value(doc: &Value, key: &str) -> Option<String> {
     post,
     path = "/api/v1/autonomous/mandates",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `repositoryId`, `title`, `mandatePrompt`, `intervalSeconds`, `maxCycleBudgetUsd`, `autonomyMode`, `checks`, `protectedOperations`."),
     responses(
         (status = 201, description = "Mandate created", body = MandateResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3400,7 +3401,7 @@ pub async fn create_mandate(
     path = "/api/v1/autonomous/mandates/{mandate_id}",
     tag = "brain",
     params(("mandate_id" = String, Path, description = "Mandate identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `status`, `autonomyMode`, `intervalSeconds`, `maxCycleBudgetUsd`, `resetBudget`."),
     responses(
         (status = 200, description = "Mandate updated", body = MandateResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -5483,7 +5484,7 @@ pub async fn run_mandate_handler(
     path = "/api/v1/autonomous/workflows/{workflow_id}/authorize",
     tag = "brain",
     params(("workflow_id" = String, Path, description = "Closed-loop workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`, `note`."),
     responses(
         (status = 200, description = "Workflow authorized", body = WorkflowResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -5618,7 +5619,7 @@ pub async fn retry_workflow_handler(
     post,
     path = "/api/v1/autonomous/daemon/control",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `action`, `enabled`, `tickIntervalSeconds`, `forceDue`."),
     responses(
         (status = 200, description = "Daemon control result", body = DaemonControlResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

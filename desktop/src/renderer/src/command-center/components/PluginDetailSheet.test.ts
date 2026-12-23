@@ -42,6 +42,9 @@ const installed = (overrides: Partial<InstalledPlugin> = {}): InstalledPlugin =>
   ...overrides,
 });
 
+const checkProject = vi.hoisted(() => vi.fn());
+vi.mock('../apiClient', () => ({ api: { checkProject } }));
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -58,6 +61,7 @@ const props = (overrides: Partial<PluginDetailSheetProps> = {}): PluginDetailShe
   canGovern: true,
   busy: false,
   error: null,
+  projects: [],
   onClose: vi.fn(),
   onInstall: vi.fn(),
   onToggle: vi.fn(),
@@ -102,6 +106,31 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+});
+
+describe('a plugin that reads the files of a project', () => {
+  const projects = [{ id: 'p1', name: 'Shop' }] as unknown as PluginDetailSheetProps['projects'];
+  const docker = (enabled: boolean) => installed({ slug: 'docker-compose-companion', setupRequired: false, enabled });
+
+  it('checks the project that was chosen and shows the file and the line', async () => {
+    checkProject.mockResolvedValue({ plugin: 'docker-compose-companion', files: ['Dockerfile'], total: 1, findings: [{ file: 'Dockerfile', line: 3, level: 'wrong', message: 'It is open.' }] });
+    await render({ installed: docker(true), projects });
+    act(() => button('Check')!.click());
+    await settle();
+    expect(checkProject).toHaveBeenCalledWith('p1', 'docker-compose-companion');
+    expect(host.textContent).toContain('Read Dockerfile: 1 thing to look at.');
+    expect(host.textContent).toContain('Dockerfile:3');
+  });
+
+  it('says what it looks for when the project has none, and has no button while it is off', async () => {
+    checkProject.mockResolvedValue({ plugin: 'docker-compose-companion', files: [], total: 0, findings: [] });
+    await render({ installed: docker(true), projects });
+    act(() => button('Check')!.click());
+    await settle();
+    expect(host.textContent).toContain('the check looks for a Dockerfile or a compose file');
+    await render({ installed: docker(false), projects });
+    expect(button('Check')).toBeUndefined();
+  });
 });
 
 describe('PluginDetailSheet', () => {

@@ -1,19 +1,16 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   FileText,
   Globe2,
-  MoreVertical,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  Plus,
-  Puzzle,
   Search,
   Terminal,
 } from 'lucide-react';
-import { KeplerMarkSmall } from '../KeplerBrand';
+import { ConversationMenu, type OpenConversation } from './ConversationMenu';
 
 export interface KeplerTopBarProps {
   /** Project, team and agent switcher. */
@@ -30,7 +27,8 @@ export interface KeplerTopBarProps {
   canGoForward?: boolean;
   onGoBack?: () => void;
   onGoForward?: () => void;
-  onNewConversation?: () => void;
+  /** The conversation on screen, once it exists. */
+  conversation?: OpenConversation;
   onOpenReview?: () => void;
   onExpandLeft: () => void;
   onToggleRight: () => void;
@@ -38,7 +36,6 @@ export interface KeplerTopBarProps {
   /** Agents waiting for the owner. Above zero it shows as a button that lists them. */
   onToggleBrowser: () => void;
   onOpenPalette: () => void;
-  onSetCenterMode: (mode: 'agent_thread' | 'workflows' | 'automations' | 'plugins') => void;
 }
 
 export function KeplerTopBar({
@@ -55,36 +52,21 @@ export function KeplerTopBar({
   canGoForward = false,
   onGoBack,
   onGoForward,
-  onNewConversation,
+  conversation,
   onOpenReview,
   onExpandLeft,
   onToggleRight,
   onToggleTerminal,
   onToggleBrowser,
   onOpenPalette,
-  onSetCenterMode,
 }: KeplerTopBarProps): ReactElement {
   const showBreadcrumbTitle = centerMode === 'agent_thread';
-  const [threadMenuOpen, setThreadMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!threadMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setThreadMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
-  }, [threadMenuOpen]);
 
   return (
     <header className="kp-topbar kp-ag-topbar">
       <div className="kp-topbar-left">
         {!leftOpen && (
           <div className="kp-ag-topbar-nav">
-            <KeplerMarkSmall size={19} className="kp-ag-topbar-brand" />
             <button
               type="button"
               className="ag-icon-btn kp-topbar-btn"
@@ -129,83 +111,24 @@ export function KeplerTopBar({
         {context}
 
         {showBreadcrumbTitle && (
-          <div className="kp-ag-topbar-title-wrap" ref={menuRef}>
+          <div className="kp-ag-topbar-title-wrap">
             {/* The repository and branch are one hover away: beside the title they crowded the bar. */}
-            <span className="kp-ag-topbar-title" title={subtitle ? `${title || 'New conversation'} · ${subtitle}` : undefined}>
-              {title || 'New conversation'}
-            </span>
+            <ConversationMenu
+              title={title || 'New conversation'}
+              hint={subtitle ? `${title || 'New conversation'} · ${subtitle}` : undefined}
+              conversation={conversation}
+            />
 
-            {centerMode === 'agent_thread' && (
-              <>
-                <div style={{ position: 'relative', display: 'inline-flex' }}>
-                  <button
-                    type="button"
-                    className={`ag-icon-btn kp-topbar-btn ${threadMenuOpen ? 'active' : ''}`}
-                    aria-label="Conversation actions"
-                    aria-expanded={threadMenuOpen}
-                    onClick={() => setThreadMenuOpen((v) => !v)}
-                  >
-                    <MoreVertical size={14} aria-hidden="true" />
-                  </button>
-                  {threadMenuOpen && (
-                    <div
-                      className="ag-menu-popover"
-                      style={{ left: 0, top: 'calc(100% + 6px)', minWidth: 196 }}
-                      role="menu"
-                    >
-                      {onNewConversation && (
-                        <button
-                          type="button"
-                          className="ag-menu-item"
-                          onClick={() => {
-                            setThreadMenuOpen(false);
-                            onNewConversation();
-                          }}
-                        >
-                          <span>New Conversation</span>
-                          <Plus size={13} />
-                        </button>
-                      )}
-                      {onOpenReview && (
-                        <button
-                          type="button"
-                          className="ag-menu-item"
-                          onClick={() => {
-                            setThreadMenuOpen(false);
-                            onOpenReview();
-                          }}
-                        >
-                          <span>Open Review &amp; Diffs</span>
-                          <FileText size={13} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="ag-menu-item"
-                        onClick={() => {
-                          setThreadMenuOpen(false);
-                          onSetCenterMode('plugins');
-                        }}
-                      >
-                        <span>Customizations &amp; Plugins</span>
-                        <Puzzle size={13} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {onOpenReview && (
-                  <button
-                    type="button"
-                    className="ag-icon-btn kp-topbar-btn"
-                    onClick={onOpenReview}
-                    aria-label="Open Review and Changes"
-                    title="Review Changes & Artifacts"
-                  >
-                    <FileText size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </>
+            {onOpenReview && (
+              <button
+                type="button"
+                className="ag-icon-btn kp-topbar-btn"
+                onClick={onOpenReview}
+                aria-label="Open Review and Changes"
+                title="Review Changes & Artifacts"
+              >
+                <FileText size={14} aria-hidden="true" />
+              </button>
             )}
           </div>
         )}
@@ -221,7 +144,7 @@ export function KeplerTopBar({
             title="Search / Command Palette (Ctrl+K)"
           >
             <Search size={14} aria-hidden="true" />
-            <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys="⌘K" aria-hidden="true" />
+            <span className="kp-topbar-label-hide-sm kp-topbar-keys" data-keys={/Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl K'} aria-hidden="true" />
           </button>
         )}
 

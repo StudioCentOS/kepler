@@ -22,7 +22,9 @@ import {
   pluginStageTone,
   type PluginFacts,
 } from '../../../../shared/pluginPresentation';
+import type { Project } from '../../../../shared/commandCenter';
 import { brandTile } from './brandTile';
+import { PluginCheck, PROJECT_CHECKS } from './PluginCheck';
 import { SideSheet } from './UiStates';
 
 export interface PluginDetailSheetProps {
@@ -32,6 +34,7 @@ export interface PluginDetailSheetProps {
   canGovern: boolean;
   busy: boolean;
   error: string | null;
+  projects: readonly Project[];
   onClose: () => void;
   onInstall: () => void;
   onToggle: () => void;
@@ -47,6 +50,7 @@ export function PluginDetailSheet({
   canGovern,
   busy,
   error,
+  projects,
   onClose,
   onInstall,
   onToggle,
@@ -77,13 +81,14 @@ export function PluginDetailSheet({
     secretEnvVar: installed?.secretEnvVar ?? curated?.secretEnvVar,
     companionMcpSlug: installed?.companionMcpSlug ?? curated?.companionMcpSlug,
     endpointUrl: installed?.endpointUrl,
+    notConnected: installed?.notConnected ?? curated?.notConnected,
   };
   const stage = pluginStage({ ...facts, installed: Boolean(installed) }, { installedMcpSlugs });
   const tone = pluginStageTone(stage);
   const requirements = pluginRequirements(facts, { installedMcpSlugs });
   const diagnostics = pluginDiagnostics({ ...facts, installed: Boolean(installed) }, { installedMcpSlugs });
   const tile = brandTile(`${installed?.slug ?? curated?.slug ?? name} ${category}`);
-  const canConfigure = Boolean(installed && (facts.setupRequired || facts.secretEnvVar || facts.endpointUrl));
+  const canConfigure = Boolean(installed && !facts.notConnected && (facts.setupRequired || facts.secretEnvVar || facts.endpointUrl));
   const mayChange = canGovern && !busy;
 
   const submitConfig = (event: FormEvent): void => {
@@ -116,6 +121,7 @@ export function PluginDetailSheet({
         </div>
 
         <p className="kp-plugin-kind">{pluginKindExplanation(stage)}</p>
+        {facts.notConnected && <p className="kp-plugin-kind">{facts.notConnected}</p>}
 
         <div>
           <div className="cc-row-title">Description</div>
@@ -123,7 +129,7 @@ export function PluginDetailSheet({
         </div>
 
         <div>
-          <div className="cc-row-title">Capabilities</div>
+          <div className="cc-row-title">{facts.notConnected ? 'What it is meant to do' : 'Capabilities'}</div>
           {capabilities.length > 0 ? (
             <ul className="kp-plugin-chips">
               {capabilities.map((capability) => (
@@ -172,6 +178,8 @@ export function PluginDetailSheet({
           </p>
         </div>
 
+        {installed?.enabled && PROJECT_CHECKS.has(installed.slug) && <PluginCheck slug={installed.slug} projects={projects} />}
+
         {(diagnostics.length > 0 || error) && (
           <div className="kp-plugin-diagnostics" role="status">
             <div className="cc-row-title">Diagnostics</div>
@@ -191,7 +199,7 @@ export function PluginDetailSheet({
           </a>
         )}
 
-        {!installed && curated && (
+        {!installed && curated && !facts.notConnected && (
           <div className="kp-plugin-actions">
             {canGovern ? (
               <button type="button" className="cc-btn cc-btn-primary" disabled={busy} onClick={onInstall}>

@@ -25,7 +25,7 @@ describe('top bar search button', () => {
     );
     expect(html).toMatch(/aria-label="Search commands, projects, and conversations"/);
     // The hint is drawn by CSS from data-keys, so it is not a text label that the accessible name would have to repeat.
-    expect(html).toMatch(/<span[^>]*data-keys="⌘K"[^>]*aria-hidden="true"/);
+    expect(html).toMatch(/<span[^>]*data-keys="(?:⌘K|Ctrl K)"[^>]*aria-hidden="true"/);
     expect(html).not.toMatch(/>⌘K</);
   });
 });

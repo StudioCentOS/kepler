@@ -49,6 +49,7 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Control plane | `crates/control-plane` | Axum + SQLx on PostgreSQL 16: auth, projects, orchestration, dispatch, review, automations, OpenAPI |
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
+| On a server | `crates/host` | `kepler-host`: what a server says about itself, and the few orders an SSH key of Kepler may give it |
 | Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
 | CLI | `apps/cli` | `kepler agents discover`, `kepler agents run`, and a client for a running control plane ([docs/agent-cli.md](docs/agent-cli.md)) |
 
@@ -68,7 +69,17 @@ KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS to
 
 ## Install
 
-The desktop app, on Linux x86_64, with one command and no sudo:
+**Arch Linux and Omarchy.** Download `kepler-<version>-1-x86_64.pkg.tar.zst` from the
+[latest release](https://github.com/autcir/kepler/releases/latest) (releases after 0.6.0 carry it) and install it:
+
+```bash
+sudo pacman -U kepler-*-x86_64.pkg.tar.zst
+```
+
+It adds Kepler to the menu and the `kepler-desktop` command. Without a package, the AppImage below runs on Arch
+too: it needs `fuse2`, `alsa-lib` and `mesa`.
+
+**Any Linux x86_64**, with one command and no sudo:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.sh | sh
@@ -77,7 +88,10 @@ curl -fsSL https://raw.githubusercontent.com/autcir/kepler/main/scripts/install.
 [`scripts/install.sh`](scripts/install.sh) downloads the AppImage of the latest release (or the one in
 `KEPLER_VERSION`), checks it against the release's `SHA256SUMS`, and puts it in `~/.local/opt/kepler` with a
 `kepler-desktop` command in `~/.local/bin`. Nothing is written when the checksum differs.
-`sh scripts/install.test.sh` tests it against a fake release.
+`sh scripts/install.test.sh` tests it against a fake release. Debian and Ubuntu can use the `.deb` of the release.
+
+The app opens on a control plane: name its address in `~/.config/KEPLER/control-plane.env`, as
+`KEPLER_CONTROL_PLANE_URL=https://kepler.example.com`, or in the environment.
 
 ## Run it
 
@@ -207,6 +221,7 @@ eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEP
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The bar for a change |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
 | [docs/decisions](docs/decisions/README.md) | Settled questions |
+| [docs/many-agents.md](docs/many-agents.md) | Ten rules for more than one agent, and what holds each of them |
 | [docs/provider-registry.md](docs/provider-registry.md) | External API provider manifest, commercial-use guard and periodic terms check |
 | [docs/osv-scanning.md](docs/osv-scanning.md) | The OSV vulnerability gate for Cargo.lock and pnpm-lock.yaml |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |

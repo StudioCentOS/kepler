@@ -36,7 +36,7 @@ function withDependencies(names, from = __dirname, found = new Set()) {
 // electron-vite bundles the main process, preload and renderer, so the packages they import are already in out/. Main
 // requires the update and Command Center backend dependencies at runtime, because electron-vite leaves dependencies external
 // in main and preload. app.asar keeps it and what it depends on and leaves out every other production dependency.
-const runtime = withDependencies(['express', '@babel/parser', 'node-pty']);
+const runtime = withDependencies(['@babel/parser', 'node-pty']);
 const bundled = [...withDependencies(Object.keys(require('./package.json').dependencies))].filter((name) => !runtime.has(name));
 
 module.exports = {
@@ -157,7 +157,24 @@ module.exports = {
     fileAssociations: markdown,
     publish: null,
   },
-  deb: { artifactName: 'kepler_${version}_${arch}.${ext}' },
+  deb: {
+    artifactName: 'kepler_${version}_${arch}.${ext}',
+    // This list replaces electron-builder's own, which leaves out ALSA and GBM: Electron links both, and
+    // without them the installed app does not start. Debian 13 and Ubuntu 24.04 renamed the package.
+    depends: [
+      'libgtk-3-0',
+      'libnotify4',
+      'libnss3',
+      'libxss1',
+      'libxtst6',
+      'xdg-utils',
+      'libatspi2.0-0',
+      'libuuid1',
+      'libsecret-1-0',
+      'libgbm1',
+      'libasound2t64 | libasound2',
+    ],
+  },
   rpm: { artifactName: 'kepler-${version}.${arch}.${ext}' },
   appImage: {
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',

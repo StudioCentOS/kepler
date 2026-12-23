@@ -8,16 +8,18 @@ import { AntigravityComposer } from './AntigravityComposer';
 let host: HTMLDivElement;
 let root: Root;
 let started = 0;
+let recognizer: { onresult: ((event: unknown) => void) | null } | null = null;
 
 class FakeRecognition {
   continuous = false;
   interimResults = false;
   lang = '';
-  onresult: unknown = null;
+  onresult: ((event: unknown) => void) | null = null;
   onerror: unknown = null;
   onend: unknown = null;
   start(): void {
     started += 1;
+    recognizer = this;
   }
   stop(): void {}
 }
@@ -43,7 +45,7 @@ afterEach(() => {
 const noop = (): void => undefined;
 const asyncNoop = async (): Promise<void> => undefined;
 
-const mount = (): void => {
+const mount = (more: Record<string, unknown> = {}): void => {
   const props = {
     compact: false,
     busy: false,
@@ -80,6 +82,7 @@ const mount = (): void => {
     onSpawnSquad: asyncNoop,
     onProbeCapabilities: asyncNoop,
     onOpenMandateForm: noop,
+    ...more,
   };
   act(() => root.render(createElement(AntigravityComposer, props as unknown as Parameters<typeof AntigravityComposer>[0])));
 };
@@ -97,6 +100,43 @@ describe('composer voice', () => {
     expect(mic).not.toBeNull();
     act(() => mic?.click());
     expect(started).toBeGreaterThan(0);
+  });
+});
+
+describe('answers read aloud', () => {
+  const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+
+  it('has no button while the machine has no voice', () => {
+    mount();
+    expect(button('Read answers aloud')).toBeNull();
+  });
+
+  it('is turned on and off, and while it speaks the same button stops it', () => {
+    const onToggle = vi.fn();
+    const onHush = vi.fn();
+    mount({ readAloud: { on: false, speaking: false, onToggle, onHush } });
+    expect(button('Read answers aloud')?.getAttribute('aria-pressed')).toBe('false');
+    act(() => button('Read answers aloud')?.click());
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    mount({ readAloud: { on: true, speaking: true, onToggle, onHush } });
+    act(() => button('Stop the voice')?.click());
+    expect([onToggle.mock.calls.length, onHush.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('stops when the person starts to dictate, and does not write what the microphone hears of it', () => {
+    const onHush = vi.fn();
+    const onChangePrompt = vi.fn();
+    const heard = (speaking: boolean) => {
+      mount({ onChangePrompt, readAloud: { on: true, speaking, onToggle: noop, onHush } });
+      act(() => recognizer?.onresult?.({ results: [{ 0: { transcript: `said ${speaking}` }, isFinal: true }] }));
+    };
+    mount({ onChangePrompt, readAloud: { on: true, speaking: false, onToggle: noop, onHush } });
+    act(() => button('Voice dictation')?.click());
+    expect(onHush).toHaveBeenCalled();
+    heard(true);
+    expect(onChangePrompt).not.toHaveBeenCalled();
+    heard(false);
+    expect(onChangePrompt).toHaveBeenCalledWith('said false');
   });
 });
 

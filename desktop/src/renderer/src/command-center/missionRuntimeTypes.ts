@@ -19,6 +19,7 @@ import type {
   InstalledPlugin,
   RepoStudyReportRecord,
 } from '../../../shared/storeCatalog';
+import type { PendingAction } from './apiClient';
 
 export interface MissionRuntimeBridge {
   busy: boolean;
@@ -41,7 +42,7 @@ export interface MissionRuntimeBridge {
   /** Phase, failed attempts and last error of the live stream; absent until the stream client reports them. */
   realtime?: { phase?: string; attempt?: number; lastError?: string } | null;
   storageStats: {
-    storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+    storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
     llm: { geminiConfigured: boolean; configuredModelRoutes: number };
     vaultKeyMode?: 'persistent' | 'ephemeral';
@@ -57,6 +58,8 @@ export interface MissionRuntimeBridge {
   readiness: PortfolioReadinessReport | null;
   signals: PortfolioSignal[];
   workflows: ClosedLoopWorkflow[];
+  /** Asked in chat and waiting for a yes or a no, from every project. */
+  pendingActions?: PendingAction[];
   selectedPlanIdForRoute: string;
   setSelectedPlanIdForRoute: (planId: string) => void;
   planRoutingPreview: HerdrRoutingRecommendation[];

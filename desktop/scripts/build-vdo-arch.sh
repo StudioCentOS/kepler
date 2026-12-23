@@ -19,15 +19,4 @@ electron-builder --linux AppImage --x64 --publish never \
   -c.linux.icon=resources/icon.png \
   -c.appImage.artifactName="$image_name"
 
-stage=$(mktemp -d)
-trap 'rm -rf -- "$stage"' EXIT
-cp "dist/$image_name" "$stage/Kepler.AppImage"
-cp packaging/arch/{kepler,kepler.desktop,kepler.svg} "$stage/"
-arch_version=${package_version//-/_}
-sed "s/@VERSION@/$arch_version/" packaging/arch/PKGBUILD.in > "$stage/PKGBUILD"
-mkdir -p "$root/dist/arch"
-(
-  cd "$stage"
-  makepkg -g >> PKGBUILD
-  PKGDEST="$root/dist/arch" makepkg --force --nodeps
-)
+../scripts/arch-package.sh "dist/$image_name" dist/arch

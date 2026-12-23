@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Market opens as a short overview: one row per group with its count, nothing unrolled.
+// The Market opens with the first cards of every group in view; the rest of a long group is one press away.
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,13 +34,13 @@ afterEach(() => {
 
 const cards = [{ key: 'p1', kind: 'installed_plugin' as const }];
 
-const render = (query = ''): void => {
+const render = (query = '', shown = cards): void => {
   act(() =>
     root.render(
       createElement(MarketSections, {
         scope: 'installed',
         query,
-        cards,
+        cards: shown,
         renderCard: (card: { key: string }) => createElement('div', { key: card.key, 'data-card': card.key }, 'Plugin card'),
         loading: false,
         skills: [],
@@ -57,9 +57,21 @@ const render = (query = ''): void => {
 };
 
 describe('Market sections', () => {
-  it('opens with every group closed', () => {
-    render();
-    expect(host.querySelector('[data-card]')).toBeNull();
+  it('keeps what does nothing apart from what works', () => {
+    render('', [...cards, { key: 'idea', kind: 'installed_plugin' as const, notConnected: 'Missing: a server.' }] as typeof cards);
+    const inGroup = (title: string): string[] =>
+      [...host.querySelectorAll(`section[aria-label="${title}"] [data-card]`)].map((card) => card.getAttribute('data-card') ?? '');
+    expect(inGroup('Plugins')).toEqual(['p1']);
+    expect(inGroup('Not connected yet')).toEqual(['idea']);
+  });
+
+  it('shows the first cards of a group, and all of them on demand', () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ key: `p${i}`, kind: 'installed_plugin' as const }));
+    render('', many);
+    expect(host.querySelectorAll('[data-card]')).toHaveLength(3);
+    const all = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all 6');
+    act(() => all?.click());
+    expect(host.querySelectorAll('[data-card]')).toHaveLength(6);
     expect(host.textContent).toContain('Plugins');
     expect(host.textContent).toContain('Agents');
   });
@@ -74,4 +86,21 @@ describe('Market sections', () => {
     render('plugin');
     expect(host.querySelector('[data-card]')).not.toBeNull();
   });
+});
+
+it('does not say that nothing matches while the registries are still being read', () => {
+  const show = (loading: boolean): string => {
+    act(() =>
+      root.render(
+        createElement(MarketSections, {
+          scope: 'marketplace', query: 'mobbin', cards: [], renderCard: () => null, loading, skills: [], mcpServers: [],
+          onRefreshStore: async () => undefined, onAddPlugin: () => undefined, onToast: () => undefined, canGovern: true,
+          onManageRules: () => undefined, onManageMcp: () => undefined,
+        } as unknown as Parameters<typeof MarketSections>[0]),
+      ),
+    );
+    return host.querySelector('.kp-market-none')?.textContent ?? '';
+  };
+  expect(show(true)).toBe('Reading the registries…');
+  expect(show(false)).toBe('Nothing matches.');
 });

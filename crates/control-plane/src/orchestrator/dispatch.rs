@@ -5,25 +5,30 @@
 //! this module decides which agent runs each order, runs the cold review afterwards, and records
 //! the evidence and the verdict. A task reaches `done` only with passing evidence and an OK review.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kepler_swarm_engine::{
+    compiles_rust,
     routing::{thompson_order, ModelRecord},
-    AgentLaunch, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent, SwarmPlan,
-    TaskOutcome, TaskReport, WorktreeManager,
+    AgentLaunch, BuildHost, OutputKind, PlannedTask, SwarmConfig, SwarmEngine, SwarmEvent,
+    SwarmPlan, TaskOutcome, TaskReport, WorktreeError, WorktreeManager,
 };
 use rand::Rng;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::orders::Order;
-use super::review::{parse_verdict, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict};
+use super::calibration;
+use super::orders::{changes_rust, Order};
+use super::review::{
+    parse_verdict, read_only, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict,
+};
 use crate::agents::AgentRegistration;
 use crate::error::ApiError;
 use crate::state::AppState;
+use crate::store_core::for_agents;
 use crate::swarm::attempts;
 use crate::swarm::models::{may_complete, CompletionGate};
 use crate::swarm::store::RoleModelHistory;
@@ -45,12 +50,12 @@ pub fn launch_for_model(raw: &str) -> Result<AgentLaunch, String> {
             std::env::var("KEPLER_WORKER_MODEL").ok().as_deref(),
         )?);
     }
-    single_launch(raw)
+    worker_chain(raw)
 }
 
-/// `KEPLER_WORKER_MODEL` may list several models of one runtime, comma separated: when one stays
+/// `KEPLER_WORKER_MODEL` and `KEPLER_REVIEW_MODEL` may list several models of one runtime, comma separated: when one stays
 /// silent, the next one takes the task over.
-fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
+pub(super) fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
     let mut entries = configured
         .split(',')
         .map(str::trim)
@@ -60,7 +65,7 @@ fn worker_chain(configured: &str) -> Result<AgentLaunch, String> {
         let next = single_launch(entry)?;
         if next.runtime != launch.runtime {
             return Err(format!(
-                "KEPLER_WORKER_MODEL mixes runtimes: \"{entry}\" is not {}.",
+                "A list of models has one runtime: \"{entry}\" is not {}.",
                 launch.runtime
             ));
         }
@@ -211,13 +216,47 @@ pub fn routed_worker_chain<R: Rng + ?Sized>(
     worker_chain(&ordered.join(","))
 }
 
+/// Puts `lead` in front of the chain. The configured models stay behind it as fallbacks; a model of
+/// another runtime cannot lead, because one launch has one command.
+fn led_by(mut launch: AgentLaunch, lead: Option<&str>) -> AgentLaunch {
+    let Some(lead) = lead
+        .and_then(|raw| single_launch(raw).ok())
+        .filter(|lead| lead.runtime == launch.runtime && lead.model.is_some())
+    else {
+        return launch;
+    };
+    let configured = launch.model.take().into_iter().chain(launch.fallbacks);
+    launch.fallbacks = configured
+        .filter(|model| Some(model) != lead.model.as_ref())
+        .collect();
+    launch.model = lead.model;
+    launch
+}
+
+/// The most one order of an agent may cost, given to the tool that runs it. Claude Code is the only
+/// one that takes a limit; one written by hand in the arguments stays.
+fn with_cost_limit(runtime: &str, mut args: Vec<String>, most_usd: f64) -> Vec<String> {
+    let flag = "--max-budget-usd";
+    if runtime == kepler_agent_adapters::CLAUDE_CODE_RUNTIME
+        && most_usd > 0.0
+        && !args.iter().any(|arg| arg.starts_with(flag))
+    {
+        args.extend([flag.to_string(), most_usd.to_string()]);
+    }
+    args
+}
+
 /// The launch of a registered agent: runtime, command, args, env and model come from the pool row,
 /// not from the order's `model:` string. That is what makes the registry drive the work.
 pub fn launch_for_registration(registration: &AgentRegistration) -> AgentLaunch {
     AgentLaunch {
         runtime: registration.runtime.clone(),
         command: registration.command.clone(),
-        base_args: registration.args.clone(),
+        base_args: with_cost_limit(
+            &registration.runtime,
+            registration.args.clone(),
+            registration.max_cost_per_run_usd,
+        ),
         model: registration.model.clone(),
         fallbacks: Vec::new(),
         timeout_secs: Some(900),
@@ -267,6 +306,30 @@ fn other_than_writer(
         reviewer.fallbacks = candidates;
     }
     reviewer
+}
+
+/// How many reviewers are asked before a review without a verdict counts as failed.
+pub(super) const MAX_REVIEWERS: usize = 3;
+
+/// One launch for each model that may review, in order. The review changes model by itself, because it
+/// must do so for more than silence: an answer without a verdict, a changed file, an error.
+///
+/// A reviewer with nobody behind it is asked twice: work must not count as refused because the only
+/// reviewer once said nothing.
+fn reviewers_in_order(reviewer: &AgentLaunch) -> Vec<AgentLaunch> {
+    let mut reviewers: Vec<AgentLaunch> = std::iter::once(reviewer.model.clone())
+        .chain(reviewer.fallbacks.iter().cloned().map(Some))
+        .take(MAX_REVIEWERS)
+        .map(|model| AgentLaunch {
+            model,
+            fallbacks: Vec::new(),
+            ..reviewer.clone()
+        })
+        .collect();
+    if let [only] = reviewers.as_slice() {
+        reviewers.push(only.clone());
+    }
+    reviewers
 }
 
 /// The readable name of a launch, recorded on the attempt and on the review row.
@@ -356,7 +419,7 @@ pub(crate) fn worktree_base() -> Option<PathBuf> {
 }
 
 /// Where the worktrees live: outside the repository, one directory per run.
-fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
+pub(super) fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
     worktree_base()
         .map(|base| base.join(run_id.to_string()))
         .ok_or_else(|| {
@@ -364,7 +427,12 @@ fn worktree_root(run_id: Uuid) -> Result<PathBuf, ApiError> {
         })
 }
 
-async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, ApiError> {
+/// The folder the workers start from: the indexed repository, else the one attached to the project.
+pub(super) async fn repository_root(
+    state: &AppState,
+    organization: Uuid,
+    project_id: Uuid,
+) -> Result<String, ApiError> {
     let root: Option<String> = sqlx::query_scalar(
         "SELECT root_path FROM knowledge_repositories WHERE project_id = $1 ORDER BY indexed_at DESC LIMIT 1",
     )
@@ -372,14 +440,22 @@ async fn repository_root(state: &AppState, project_id: Uuid) -> Result<String, A
     .fetch_optional(&state.db)
     .await
     .map_err(ApiError::internal)?;
-    root.ok_or_else(|| {
-        ApiError::validation("This project has no indexed repository: add one before dispatching.")
-    })
+    if let Some(root) = root {
+        return Ok(root);
+    }
+    super::chat::attached_folder(&state.db, organization, project_id)
+        .await
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .ok_or_else(|| {
+            ApiError::validation(
+                "This project has no folder on this machine: add one before dispatching.",
+            )
+        })
 }
 
 /// Tells every open client that this run's tasks changed, so the panel shows who is working now
 /// without waiting for the person to press a button.
-async fn announce(state: &AppState, run_id: Uuid) {
+pub(super) async fn announce(state: &AppState, run_id: Uuid) {
     if let Ok(organization) = organization_id(state, run_id).await {
         state
             .realtime
@@ -423,6 +499,63 @@ struct Assignment {
     order: Order,
     worker: AgentLaunch,
     attempt_id: Option<Uuid>,
+    /// Accepted work goes on the working branch by itself.
+    save: bool,
+}
+
+/// What a worker delivered, kept with a review that gave no verdict: the review alone can then be asked
+/// again, on this work and no other.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Delivery {
+    pub order: Order,
+    /// `runtime/model` of the worker and of the models behind it. Never its settings: they hold keys.
+    pub worker: String,
+    pub models: Vec<String>,
+    pub branch: String,
+    pub commit: String,
+    pub folder: PathBuf,
+    pub files: Vec<String>,
+    pub unproven: Option<String>,
+    pub save: bool,
+}
+
+impl Delivery {
+    fn of(assignment: &Assignment, result: &TaskReport) -> Option<Self> {
+        let worker = &assignment.worker;
+        let chain: Vec<String> = std::iter::once(worker.model.clone())
+            .chain(worker.fallbacks.iter().cloned().map(Some))
+            .map(|model| {
+                launch_label(&AgentLaunch {
+                    model,
+                    ..worker.clone()
+                })
+            })
+            .collect();
+        Some(Self {
+            order: assignment.order.clone(),
+            worker: chain.join(","),
+            models: result.models.clone(),
+            branch: result.branch.clone()?,
+            commit: result.commit_sha.clone()?,
+            folder: result.worktree_path.clone()?,
+            files: result.changed_files.clone(),
+            unproven: result.unproven.clone(),
+            save: assignment.save,
+        })
+    }
+
+    pub fn report(&self) -> TaskReport {
+        TaskReport {
+            outcome: TaskOutcome::Succeeded,
+            branch: Some(self.branch.clone()),
+            commit_sha: Some(self.commit.clone()),
+            worktree_path: Some(self.folder.clone()),
+            changed_files: self.files.clone(),
+            models: self.models.clone(),
+            unproven: self.unproven.clone(),
+            ..empty_report(TaskOutcome::Succeeded)
+        }
+    }
 }
 
 /// The worker of an order, resolved from the run's pinned roster. `None` means the roster, the
@@ -454,7 +587,10 @@ async fn resolve_worker(
 
 /// The reviewer of the pinned version. `None` keeps today's behaviour: `KEPLER_REVIEW_MODEL`, or
 /// the worker itself when that variable is unset.
-async fn resolve_reviewer(state: &AppState, members: &[TeamMember]) -> Option<(Uuid, AgentLaunch)> {
+pub(super) async fn resolve_reviewer(
+    state: &AppState,
+    members: &[TeamMember],
+) -> Option<(Uuid, AgentLaunch)> {
     let member = reviewer_member(members)?;
     let registration = state.agents.get(member.agent_id).await.ok().flatten()?;
     if !registration.enabled {
@@ -474,6 +610,50 @@ pub async fn dispatch_run(
     run_id: Uuid,
     orders: Vec<Order>,
 ) -> Result<Vec<DispatchedTask>, ApiError> {
+    dispatch(state, run_id, orders, false, None).await
+}
+
+/// Starts a run of a project's lead: work that passes its check and its review is saved on the
+/// working branch by itself, as decision 0030 says. `caller` is who hears about the orders that fail.
+pub async fn dispatch_for_lead(
+    state: &AppState,
+    run_id: Uuid,
+    orders: Vec<Order>,
+    caller: Option<LeadCaller>,
+) -> Result<Vec<DispatchedTask>, ApiError> {
+    dispatch(state, run_id, orders, true, caller).await
+}
+
+const NOWHERE_TO_COMPILE: &str =
+    "This computer does not compile Rust, and the project has no build machine. \
+    Write one in Settings, Projects, Where Rust is compiled, then start again.";
+
+/// Whether the check of the order runs the compiler.
+pub(super) fn compiles(order: &Order) -> bool {
+    compiles_rust(order.verify.as_deref().unwrap_or_default())
+}
+
+/// The build machine of the project. A database that does not answer stops the work: it would compile here.
+async fn build_host(state: &AppState, project: Uuid) -> Result<Option<BuildHost>, ApiError> {
+    let destination: Option<Option<String>> =
+        sqlx::query_scalar("SELECT build_host FROM projects WHERE id = $1")
+            .bind(project)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(ApiError::internal)?;
+    Ok(destination.flatten().map(|destination| BuildHost {
+        destination,
+        folder: project.to_string(),
+    }))
+}
+
+async fn dispatch(
+    state: &AppState,
+    run_id: Uuid,
+    orders: Vec<Order>,
+    save: bool,
+    caller: Option<LeadCaller>,
+) -> Result<Vec<DispatchedTask>, ApiError> {
     let run = state
         .swarm
         .get_run(run_id)
@@ -481,7 +661,20 @@ pub async fn dispatch_run(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Run not found"))?;
     let organization = organization_id(state, run_id).await?;
-    let root = repository_root(state, run.project_id).await?;
+    let root = repository_root(state, organization, run.project_id).await?;
+    let build_host = build_host(state, run.project_id).await?;
+    let here = std::env::var("KEPLER_COMPILE_HERE").as_deref() != Ok("off");
+    if !here && build_host.is_none() && orders.iter().any(compiles) {
+        return Err(ApiError::validation(NOWHERE_TO_COMPILE));
+    }
+    // Before any task exists: work on a project with no place to save it does not start.
+    let chosen = crate::work_branch::chosen(&state.db, run.project_id)
+        .await
+        .map_err(ApiError::validation)?;
+    let branch = chosen.as_deref().unwrap_or(crate::work_branch::DEFAULT);
+    crate::work_branch::ready(Path::new(&root), branch)
+        .await
+        .map_err(ApiError::validation)?;
 
     // The roster of the version this run pinned at creation. A later version never reaches it.
     let members = match run.team_version_id {
@@ -547,12 +740,14 @@ pub async fn dispatch_run(
                 routed_worker_chain(Some(configured), &records, &mut rng)
                     .map_err(ApiError::validation)?
             };
-            routed_by_role.insert(role, launch);
+            let chosen = crate::teamswarm::choose_model(&order.kind, &order.files).await;
+            routed_by_role.insert(role, led_by(launch, chosen.as_deref()));
         }
     }
 
     let mut hints: Vec<Option<AgentLaunch>> = Vec::with_capacity(orders.len());
     let mut personas: Vec<String> = Vec::with_capacity(orders.len());
+    let skills = state.skills.for_prompts(organization).await;
     for order in &orders {
         let routed = routed_by_role.get(&role_key(order));
         let (hint, persona) = match resolve_worker(state, &members, order, routed).await {
@@ -578,11 +773,26 @@ pub async fn dispatch_run(
         )
         .map(|member| member.agent_id);
         let notes = crate::brain::prompt::load(&state.db, run.project_id, agent_id).await;
-        personas.push(match notes {
-            Some(notes) if persona.trim().is_empty() => notes,
-            Some(notes) => format!("{persona}\n\n{notes}"),
-            None => persona,
-        });
+        let agent = match agent_id {
+            Some(id) => state.agents.get(id).await.ok().flatten(),
+            None => None,
+        };
+        if let Some(Some(hint)) = hints.last_mut() {
+            let servers = for_agents::load(
+                &state.db,
+                organization,
+                Some(run.project_id),
+                agent.as_ref(),
+            )
+            .await;
+            for_agents::equip(hint, &servers);
+        }
+        let assigned = agent.map(|agent| agent.assigned_skill_slugs);
+        let assigned = assigned.unwrap_or_default();
+        let taught = crate::skills::worker::block(&skills, &assigned, &order.mandate());
+        let persona = Some(persona).filter(|persona| !persona.trim().is_empty());
+        let parts: Vec<String> = [persona, notes, taught].into_iter().flatten().collect();
+        personas.push(parts.join("\n\n"));
     }
 
     let mut plan =
@@ -665,6 +875,7 @@ pub async fn dispatch_run(
             order: order.clone(),
             worker,
             attempt_id,
+            save,
         });
     }
 
@@ -680,6 +891,7 @@ pub async fn dispatch_run(
     let reviewer = resolve_reviewer(state, &members).await;
     let state = state.clone();
     tokio::spawn(async move {
+        let _held = super::cut_off::hold(&state, run_id).await;
         run_workers(
             state,
             run_id,
@@ -691,6 +903,9 @@ pub async fn dispatch_run(
             worktrees,
             reviewer,
             review_model,
+            save,
+            build_host,
+            caller,
         )
         .await;
     });
@@ -710,10 +925,13 @@ async fn run_workers(
     worktrees: PathBuf,
     reviewer: Option<(Uuid, AgentLaunch)>,
     review_model: Option<String>,
+    save: bool,
+    build_host: Option<BuildHost>,
+    caller: Option<LeadCaller>,
 ) {
     let Some(worker) = plan.tasks.first().and_then(|task| task.launch.clone()) else {
         tracing::warn!(%run_id, "dispatch received a plan with no task");
-        finish_run(&state, run_id, true, &[], None).await;
+        finish_run(&state, run_id, true, 0, None).await;
         return;
     };
     if run_is_stopped(&state, run_id).await {
@@ -728,6 +946,14 @@ async fn run_workers(
         .iter()
         .map(|assignment| (assignment.plan_id.clone(), assignment.dispatched.task_id))
         .collect();
+    // A limit that cannot be read stops the work: it is there for money.
+    let spend_limit = match crate::spending::left(&state.db, organization, project_id).await {
+        Ok(limit) => limit,
+        Err(error) => {
+            tracing::warn!(%error, %run_id, "failed to read the spending limits");
+            Some(("unreadable, try again".to_string(), 0.0))
+        }
+    };
     let output_sink = Arc::new(ControlPlaneOutputSink::new(
         state.tool_outputs.clone(),
         organization,
@@ -745,6 +971,7 @@ async fn run_workers(
             worker,
             verify_command: None,
             verify_sandbox: std::env::var("KEPLER_VERIFY_SANDBOX").as_deref() != Ok("off"),
+            build_host,
             max_retries: 1,
             silence_secs: Some(120),
             task_timeout_secs: Some(1800),
@@ -759,8 +986,10 @@ async fn run_workers(
             cost_floor_usd: std::env::var("KEPLER_COST_FLOOR_USD")
                 .ok()
                 .and_then(|value| value.parse().ok()),
+            spend_limit,
         },
     )
+    .with_owner(organization, project_id)
     .with_output_sink(output_sink)
     .with_output_kind(OutputKind::Worker);
 
@@ -770,12 +999,27 @@ async fn run_workers(
         return;
     }
     let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
-    let outcome = engine.run(plan).await;
+    let needs: BTreeMap<String, Vec<String>> = plan
+        .tasks
+        .iter()
+        .map(|task| (task.id.clone(), task.depends_on.clone()))
+        .collect();
+    let Some(outcome) = super::cut_off::unless_stopping(engine.run(plan)).await else {
+        return;
+    };
     state.run_engines.unregister(run_id, engine_token);
     drop(engine);
     let _ = forward.await;
 
     let mut spent_usd: Option<f64> = None;
+    let mut copy = None;
+    let mut unproven = 0;
+    // Rust that no compiler has read: it stays in its copy.
+    let mut uncompiled = BTreeSet::new();
+    // The orders that passed, with the branch of their work.
+    let mut accepted: BTreeMap<String, String> = BTreeMap::new();
+    // The copies that still hold work of this run.
+    let mut kept: Vec<PathBuf> = Vec::new();
     let failed = match outcome {
         Ok(report) => {
             let by_name: BTreeMap<String, &TaskReport> = report
@@ -784,6 +1028,11 @@ async fn run_workers(
                 .map(|task| (task.task_id.clone(), task))
                 .collect();
             let mut failed = !report.conflicts.is_empty();
+            // An order that only reports commits nothing, so there is nothing to save.
+            let changed = report.tasks.iter().any(|task| task.commit_sha.is_some());
+            if changed && report.integration_branch.is_some() {
+                copy = Some(worktrees.join("integration"));
+            }
             for assignment in &tasks {
                 let Some(result) = by_name.get(&assignment.plan_id) else {
                     let message = "the engine returned no report for this task".to_string();
@@ -791,7 +1040,7 @@ async fn run_workers(
                     failed = true;
                     continue;
                 };
-                let (done, cost) = finalize_task(
+                let ended = finalize_task(
                     &state,
                     run_id,
                     organization,
@@ -802,11 +1051,35 @@ async fn run_workers(
                     &worktrees,
                     reviewer.as_ref(),
                     review_model.as_deref(),
-                )
-                .await;
+                );
+                let Some((done, cost)) = super::cut_off::unless_stopping(ended).await else {
+                    return;
+                };
                 spent_usd = add_money(spent_usd, cost);
+                if changes_rust(&result.changed_files) && !compiles(&assignment.order) {
+                    uncompiled.insert(result.task_id.clone());
+                }
+                let merged = done && !report.conflicts.contains(&result.task_id);
+                if let (true, Some(branch), Some(_)) =
+                    (merged, result.branch.as_ref(), result.commit_sha.as_ref())
+                {
+                    accepted.insert(result.task_id.clone(), branch.clone());
+                }
+                if done && result.unproven.is_some() {
+                    unproven += 1;
+                }
                 if !done {
                     failed = true;
+                }
+                // What succeeded and merged is in the integration copy; the rest is only in its own.
+                // A failed worker may have written without a commit.
+                let own = result.worktree_path.as_ref().filter(|path| {
+                    !merged
+                        && (result.commit_sha.is_some() || !result.changed_files.is_empty())
+                        && path.exists()
+                });
+                if let Some(path) = own {
+                    kept.push(path.clone());
                 }
             }
             failed
@@ -819,7 +1092,261 @@ async fn run_workers(
             true
         }
     };
-    finish_run(&state, run_id, failed, &[], spent_usd).await;
+    let save = save && !run_is_stopped(&state, run_id).await;
+    let mut partial = false;
+    if save && failed && copy.is_some() {
+        // One order that fails does not hold back the others. The integration copy has the refused work
+        // too, so what passed is put together again in a copy of its own.
+        accepted = stands_alone(accepted, &needs);
+        if !accepted.is_empty() {
+            uncompiled.retain(|id| accepted.contains_key(id));
+            match gather(&root, &worktrees, run_id, "accepted", accepted.values()).await {
+                Ok(gathered) => {
+                    partial = true;
+                    copy = Some(gathered);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, %run_id, "the accepted work could not be put together");
+                }
+            }
+        }
+    }
+    let saves = save && (!failed || partial);
+    if !partial {
+        kept.extend(copy.iter().cloned());
+    }
+    if !saves || partial {
+        say_kept(&state, run_id, organization, project_id, &kept, failed).await;
+    }
+    if let Some(copy) = copy.filter(|_| saves) {
+        save_work(
+            &state,
+            run_id,
+            organization,
+            project_id,
+            Path::new(&root),
+            &copy,
+            !uncompiled.is_empty(),
+            partial,
+        )
+        .await;
+    }
+    finish_run(&state, run_id, failed, unproven, spent_usd).await;
+    if let Some(caller) = caller.filter(|_| save && failed) {
+        super::chat::lead::hear_failures(&state, caller, organization, project_id, run_id).await;
+    }
+}
+
+/// Who started the run of a lead: the lead answers again with the same permissions and model.
+#[derive(Debug, Clone)]
+pub struct LeadCaller {
+    pub headers: axum::http::HeaderMap,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// The accepted work that needs nothing that was refused: a branch carries the work it was built on.
+fn stands_alone(
+    mut accepted: BTreeMap<String, String>,
+    needs: &BTreeMap<String, Vec<String>>,
+) -> BTreeMap<String, String> {
+    loop {
+        let left: BTreeMap<String, String> = accepted
+            .iter()
+            .filter(|(id, _)| {
+                needs
+                    .get(*id)
+                    .is_none_or(|needs| needs.iter().all(|need| accepted.contains_key(need)))
+            })
+            .map(|(id, branch)| (id.clone(), branch.clone()))
+            .collect();
+        if left.len() == accepted.len() {
+            return left;
+        }
+        accepted = left;
+    }
+}
+
+/// Merges `branches` in a new copy of the project and gives back its folder.
+pub(super) async fn gather(
+    root: &str,
+    worktrees: &Path,
+    run_id: Uuid,
+    name: &str,
+    branches: impl Iterator<Item = &String>,
+) -> Result<PathBuf, WorktreeError> {
+    let manager =
+        WorktreeManager::new(root, worktrees).with_flat_prefix(run_branch_prefix("work", run_id));
+    let copy = manager.create(run_id, name, "HEAD").await?;
+    for branch in branches {
+        manager.merge(&copy, branch).await?;
+    }
+    Ok(copy.path)
+}
+
+const UNCOMPILED: &str =
+    "It changes Rust code and its check never ran the compiler. Give the order a \
+    `verify:` with `cargo check` or `cargo test`, or compile it and merge it by hand.";
+
+/// One at a time: two runs of a project share its folder.
+pub(super) static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Puts the accepted work on the project's working branch, pushes it, and says in the run's thread
+/// where it is. Work that is still only on this machine is shown as not safe, there and in the alerts.
+/// `uncompiled` work does not even reach the branch, because the next push would take it along.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn save_work(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    root: &Path,
+    copy: &Path,
+    uncompiled: bool,
+    partial: bool,
+) {
+    let _saving = SAVING.lock().await;
+    let saved = match crate::work_branch::chosen(&state.db, project_id).await {
+        Ok(_) if uncompiled => Err(UNCOMPILED.to_string()),
+        Ok(chosen) => crate::workspace::save_on_working_branch(root, copy, chosen.as_deref())
+            .await
+            .map(|branch| (branch, chosen)),
+        Err(reason) => Err(reason),
+    };
+    // The merge that holds the work: with its name the work can be taken back.
+    let commit = match &saved {
+        Ok(_) => crate::workspace::git_output(root, &["rev-parse", "HEAD"], 5)
+            .await
+            .ok()
+            .map(|commit| commit.trim().to_string()),
+        Err(_) => None,
+    };
+    let (branch, reason) = match saved {
+        Ok((branch, chosen)) => {
+            let working = chosen.as_deref().unwrap_or(crate::work_branch::DEFAULT);
+            let pushed = super::safekeeping::push(root, &branch, working).await;
+            (Some(branch), pushed.err())
+        }
+        Err(reason) => (None, Some(reason)),
+    };
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            "orchestrator".to_string(),
+            "work_saved".to_string(),
+            serde_json::json!({
+                "saved": branch.is_some(),
+                "partial": partial,
+                "branch": branch,
+                "commit": commit,
+                "safe": reason.is_none(),
+                "reason": reason,
+            }),
+        )
+        .await;
+    let Some(reason) = reason else {
+        return;
+    };
+    tracing::warn!(%run_id, %reason, "the work of the run is only on this machine");
+    let place = branch.map_or_else(
+        || format!("in its own copy, {}", copy.display()),
+        |branch| format!("on {branch} in {}", root.display()),
+    );
+    let body = format!("Accepted work is {place}, and was not pushed. {reason}");
+    alert_not_safe(
+        state,
+        run_id,
+        organization,
+        project_id,
+        "work not safe",
+        body,
+    )
+    .await;
+}
+
+/// Says where the work of a run is when it was not saved: refused, stopped, or waiting for a merge.
+/// Nothing deletes these copies by itself.
+pub(super) async fn say_kept(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    kept: &[PathBuf],
+    refused: bool,
+) {
+    if kept.is_empty() {
+        return;
+    }
+    let folders: Vec<String> = kept.iter().map(|path| path.display().to_string()).collect();
+    let _ = state
+        .swarm
+        .append_event(
+            run_id,
+            "orchestrator".to_string(),
+            "work_kept".to_string(),
+            serde_json::json!({ "accepted": !refused, "folders": folders }),
+        )
+        .await;
+    // Work that waits for a merge has its buttons on the card, so it needs no alert.
+    if refused {
+        let body = format!(
+            "The work was not accepted, so it was neither saved nor pushed. It is kept in {}. Kepler does not delete it by itself.",
+            folders.join(" and ")
+        );
+        alert_not_safe(
+            state,
+            run_id,
+            organization,
+            project_id,
+            "work not accepted",
+            body,
+        )
+        .await;
+    }
+}
+
+pub(super) async fn alert_not_safe(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    what: &str,
+    body: String,
+) {
+    let project: Option<String> = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+        .bind(project_id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten();
+    if let Err(error) = crate::inbox::add_notification(
+        state,
+        organization,
+        crate::inbox::NewNotification {
+            source: "agent",
+            severity: "warning",
+            kind: "failed",
+            title: format!(
+                "{}: {what}, only on this machine",
+                project.as_deref().unwrap_or("A project")
+            ),
+            body,
+            project_id: Some(project_id),
+            task_id: None,
+            session_id: None,
+            approval_id: None,
+            workspace_id: None,
+            entity_type: Some("run".to_string()),
+            entity_id: Some(run_id.to_string()),
+            assigned_user_id: None,
+            mentioned_user_ids: Vec::new(),
+        },
+    )
+    .await
+    {
+        tracing::warn!(%error, %run_id, "failed to say that the work is not safe");
+    }
 }
 
 /// True when the task reached `done`: worker succeeded, evidence passed and the review said OK.
@@ -864,6 +1391,8 @@ async fn finalize_task(
     // A report order commits nothing, so its evidence is the check alone.
     let report_only = order.kind.trim() == "report";
     let evidence_passed = exit_code == Some(0) && (report_only || result.commit_sha.is_some());
+    // Green, and no proof that the check looks at this work.
+    let unproven = result.unproven.as_deref().filter(|_| !report_only);
     let commands = if verify_command.trim().is_empty() {
         Vec::new()
     } else {
@@ -899,6 +1428,7 @@ async fn finalize_task(
             serde_json::json!({
                 "task_id": dispatched.task_id,
                 "passed": evidence_passed,
+                "unproven": unproven,
                 "commit_sha": result.commit_sha,
                 "commands": evidence_commands,
                 "exit_codes": evidence_exit_codes,
@@ -916,6 +1446,7 @@ async fn finalize_task(
             },
             reviewer: "report".to_string(),
             cost_usd: None,
+            answered: true,
         }
     } else {
         run_review(
@@ -931,6 +1462,7 @@ async fn finalize_task(
             &assignment.worker,
             reviewer,
             review_model,
+            0,
         )
         .await
     };
@@ -976,6 +1508,8 @@ async fn finalize_task(
                 "passed": review.verdict.ok,
                 "verdict": verdict_text,
                 "notes": review.verdict.notes,
+                "answered": review.answered,
+                "delivery": (!review.answered).then(|| Delivery::of(assignment, result)).flatten(),
             }),
         )
         .await;
@@ -1031,6 +1565,10 @@ async fn finalize_task(
             review.verdict.notes.join(" | ")
         ));
     }
+    if let Some(reason) = unproven {
+        summary.push_str(crate::evidence_stages::UNPROVEN_MARK);
+        summary.push_str(reason);
+    }
     if report_only && done {
         // A report is its answer: without it the owner sees "Done" and nothing to read.
         let full = match result.worker_output_id.as_deref() {
@@ -1053,16 +1591,22 @@ async fn finalize_task(
     (done, cost)
 }
 
-struct ReviewOutcome {
-    verdict: ReviewVerdict,
-    reviewer: String,
+pub(super) struct ReviewOutcome {
+    pub verdict: ReviewVerdict,
+    pub reviewer: String,
     /// What the review itself cost, when the runtime told us.
-    cost_usd: Option<f64>,
+    pub cost_usd: Option<f64>,
+    /// A reviewer gave a verdict. Without one the work was refused, and nobody judged it.
+    pub answered: bool,
 }
 
-/// Runs the cold review on the worker's branch. Any failure to review is a `FAIL`, never a pass.
+/// Runs the cold review on the worker's branch. A reviewer that gives no verdict, or changes a file,
+/// is replaced by the next model, in a copy of its own. When nobody gives one it is a `FAIL`, never a
+/// pass.
+///
+/// `asked_before` counts the reviewers of an earlier review, whose copies are still there.
 #[allow(clippy::too_many_arguments)]
-async fn run_review(
+pub(super) async fn run_review(
     state: &AppState,
     run_id: Uuid,
     organization: Uuid,
@@ -1075,6 +1619,7 @@ async fn run_review(
     worker: &AgentLaunch,
     reviewer: Option<&(Uuid, AgentLaunch)>,
     review_model: Option<&str>,
+    asked_before: usize,
 ) -> ReviewOutcome {
     let reviewer_process = match reviewer {
         Some((_, launch)) => launch.clone(),
@@ -1085,6 +1630,7 @@ async fn run_review(
         },
     };
     let reviewer_process = other_than_writer(reviewer_process, worker, &result.models);
+    let reviewer_process = read_only(reviewer_process);
     let name = reviewer_name(&reviewer_process);
 
     let Some(branch) = result.branch.as_deref() else {
@@ -1098,12 +1644,156 @@ async fn run_review(
         Err(error) => return failed_review(&name, format!("cannot read the diff: {error}")),
     };
 
+    let prompt = review_prompt(
+        order,
+        &result.changed_files,
+        &diff,
+        result.unproven.as_deref(),
+    );
+
+    let reviewers = reviewers_in_order(&reviewer_process);
+    let mut cost_usd = None;
+    let mut last = failed_review(&name, "no reviewer could be started");
+    for (index, launch) in reviewers.iter().enumerate() {
+        // The first keeps the plain name; a second copy with the same one would collide.
+        let id = match index + asked_before {
+            0 => format!("review-{}", task_name(order)),
+            before => format!("review-{}-{}", task_name(order), before + 1),
+        };
+        let ask = |id: String, prompt: String| async move {
+            ask_reviewer(
+                state,
+                run_id,
+                organization,
+                project_id,
+                task_id,
+                order,
+                repo,
+                worktrees,
+                branch,
+                &id,
+                &prompt,
+                launch,
+            )
+            .await
+        };
+        // A reserve that nobody has seen judge is tried on known works before it votes.
+        let is_reserve = launch.model != reviewers[0].model;
+        let mut spent = None;
+        let trusted = !is_reserve || {
+            let (votes, cost) = votes_well(&reviewer_name(launch), &id, ask).await;
+            spent = cost;
+            votes
+        };
+        let asked = if trusted {
+            ask(id.clone(), prompt.clone()).await
+        } else {
+            Err(failed_review(
+                &reviewer_name(launch),
+                "this reviewer did not judge two known works as they are, so it does not vote",
+            ))
+        };
+        cost_usd = add_money(cost_usd, spent);
+        let (mut review, answered) = match asked {
+            Ok(review) => (review, true),
+            Err(review) => (review, false),
+        };
+        cost_usd = add_money(cost_usd, review.cost_usd);
+        review.cost_usd = cost_usd;
+        if answered || run_is_stopped(state, run_id).await {
+            return review;
+        }
+        if let Some(next) = reviewers.get(index + 1) {
+            say_next_reviewer(state, run_id, &id, index, launch, next, &review).await;
+        }
+        last = review;
+    }
+    last
+}
+
+/// Whether a reserve reviewer judges the known works as they are, and what the trial cost. One that did
+/// not answer is not remembered: it can be tried again at the next review.
+async fn votes_well<F>(
+    reviewer: &str,
+    id: &str,
+    ask: impl Fn(String, String) -> F,
+) -> (bool, Option<f64>)
+where
+    F: std::future::Future<Output = Result<ReviewOutcome, ReviewOutcome>>,
+{
+    if let Some(votes) = calibration::known(reviewer) {
+        return (votes, None);
+    }
+    let mut cost = None;
+    for work in calibration::known_works() {
+        match ask(format!("{id}-{}", work.name), work.prompt.clone()).await {
+            Ok(review) => {
+                cost = add_money(cost, review.cost_usd);
+                if !work.is_judged_well(&review.verdict) {
+                    calibration::remember(reviewer, false);
+                    return (false, cost);
+                }
+            }
+            Err(review) => return (false, add_money(cost, review.cost_usd)),
+        }
+    }
+    calibration::remember(reviewer, true);
+    (true, cost)
+}
+
+/// Says in the thread that another model takes the review, and why.
+async fn say_next_reviewer(
+    state: &AppState,
+    run_id: Uuid,
+    id: &str,
+    index: usize,
+    from: &AgentLaunch,
+    to: &AgentLaunch,
+    review: &ReviewOutcome,
+) {
+    let event = SwarmEvent::ModelDowngraded {
+        task_id: id.to_string(),
+        attempt: index as u32 + 2,
+        from: from.model.clone(),
+        to: to.model.clone().unwrap_or_default(),
+        reason: truncate_chars(&review.verdict.notes.join(" "), 200),
+    };
+    if let Ok(payload) = serde_json::to_value(&event) {
+        let _ = state
+            .swarm
+            .append_event(
+                run_id,
+                "swarm".to_string(),
+                "swarm_event".to_string(),
+                payload,
+            )
+            .await;
+    }
+}
+
+/// Asks one reviewer. `Ok` is a verdict, good or bad; `Err` is a review that did not happen.
+#[allow(clippy::too_many_arguments)]
+async fn ask_reviewer(
+    state: &AppState,
+    run_id: Uuid,
+    organization: Uuid,
+    project_id: Uuid,
+    task_id: Uuid,
+    order: &Order,
+    repo: &str,
+    worktrees: &Path,
+    branch: &str,
+    id: &str,
+    prompt: &str,
+    reviewer: &AgentLaunch,
+) -> Result<ReviewOutcome, ReviewOutcome> {
+    let name = reviewer_name(reviewer);
     let task = PlannedTask {
-        id: format!("review-{}", task_name(order)),
-        prompt: review_prompt(order, &result.changed_files, &diff),
+        id: id.to_string(),
+        prompt: prompt.to_string(),
         owned_paths: Vec::new(),
         depends_on: Vec::new(),
-        launch: Some(reviewer_process.clone()),
+        launch: Some(reviewer.clone()),
         verify: None,
         read_only: true,
     };
@@ -1122,9 +1812,10 @@ async fn run_review(
         SwarmConfig {
             max_parallel: 1,
             base_ref: branch.to_string(),
-            worker: reviewer_process,
+            worker: reviewer.clone(),
             verify_command: None,
             verify_sandbox: true,
+            build_host: None,
             max_retries: 0,
             silence_secs: Some(120),
             task_timeout_secs: Some(600),
@@ -1139,8 +1830,10 @@ async fn run_review(
             cost_floor_usd: std::env::var("KEPLER_COST_FLOOR_USD")
                 .ok()
                 .and_then(|value| value.parse().ok()),
+            spend_limit: None,
         },
     )
+    .with_owner(organization, project_id)
     .with_output_sink(review_sink)
     .with_output_kind(OutputKind::Review);
     let plan = SwarmPlan {
@@ -1151,7 +1844,7 @@ async fn run_review(
     if run_is_stopped(state, run_id).await {
         state.run_engines.unregister(run_id, engine_token);
         drop(engine);
-        return failed_review(&name, "the run was stopped");
+        return Err(failed_review(&name, "the run was stopped"));
     }
     let forward = forward_swarm_events(state, run_id, engine.subscribe(), true);
 
@@ -1169,21 +1862,28 @@ async fn run_review(
                     None => review.worker_output.clone(),
                 };
                 match parse_verdict(&full_output) {
-                    Some(verdict) => ReviewOutcome {
+                    Some(verdict) => Ok(ReviewOutcome {
                         verdict,
                         reviewer: name,
                         cost_usd: review.cost_usd,
-                    },
-                    None => failed_review(
-                        &name,
-                        "the reviewer did not answer OK or FAIL, so the review cannot pass",
-                    ),
+                        answered: true,
+                    }),
+                    None => Err(ReviewOutcome {
+                        cost_usd: review.cost_usd,
+                        ..failed_review(
+                            &name,
+                            "the reviewer did not answer OK, or FAIL with a reason, so there is no verdict",
+                        )
+                    }),
                 }
             }
-            Some(review) => failed_review(&name, summary_for(review)),
-            None => failed_review(&name, "the review engine returned no report"),
+            Some(review) => Err(ReviewOutcome {
+                cost_usd: review.cost_usd,
+                ..failed_review(&name, summary_for(review))
+            }),
+            None => Err(failed_review(&name, "the review engine returned no report")),
         },
-        Err(error) => failed_review(&name, error.to_string()),
+        Err(error) => Err(failed_review(&name, error.to_string())),
     };
     state.run_engines.unregister(run_id, engine_token);
     drop(engine);
@@ -1235,6 +1935,7 @@ fn failed_review(reviewer: &str, reason: impl Into<String>) -> ReviewOutcome {
         },
         reviewer: reviewer.to_string(),
         cost_usd: None,
+        answered: false,
     }
 }
 
@@ -1320,6 +2021,34 @@ fn summary_for(result: &TaskReport) -> String {
     }
 }
 
+fn empty_report(outcome: TaskOutcome) -> TaskReport {
+    TaskReport {
+        task_id: String::new(),
+        outcome,
+        attempts: 0,
+        branch: None,
+        worktree_path: None,
+        changed_files: Vec::new(),
+        exit_code: None,
+        models: Vec::new(),
+        commit_sha: None,
+        verify_exit_code: None,
+        unproven: None,
+        input_tokens: None,
+        output_tokens: None,
+        cost_usd: None,
+        duration_ms: 0,
+        worker_output: String::new(),
+        worker_output_id: None,
+        worker_output_bytes: 0,
+        worker_output_truncated: false,
+        verify_output: None,
+        verify_output_id: None,
+        verify_output_bytes: 0,
+        verify_output_truncated: false,
+    }
+}
+
 async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment, summary: &str) {
     record_status(
         state,
@@ -1327,30 +2056,7 @@ async fn record_failure(state: &AppState, run_id: Uuid, assignment: &Assignment,
         assignment,
         "failed",
         summary,
-        &TaskReport {
-            task_id: String::new(),
-            outcome: TaskOutcome::Failed(summary.to_string()),
-            attempts: 0,
-            branch: None,
-            worktree_path: None,
-            changed_files: Vec::new(),
-            exit_code: None,
-            models: Vec::new(),
-            commit_sha: None,
-            verify_exit_code: None,
-            input_tokens: None,
-            output_tokens: None,
-            cost_usd: None,
-            duration_ms: 0,
-            worker_output: String::new(),
-            worker_output_id: None,
-            worker_output_bytes: 0,
-            worker_output_truncated: false,
-            verify_output: None,
-            verify_output_id: None,
-            verify_output_bytes: 0,
-            verify_output_truncated: false,
-        },
+        &empty_report(TaskOutcome::Failed(summary.to_string())),
     )
     .await;
 }
@@ -1473,6 +2179,7 @@ async fn record_status(
                 "changed_files": result.changed_files,
                 "models": result.models,
                 "commit_sha": result.commit_sha,
+                "unproven": summary.contains(crate::evidence_stages::UNPROVEN_MARK),
                 "summary": summary,
             }),
         )
@@ -1489,11 +2196,11 @@ async fn run_is_stopped(state: &AppState, run_id: Uuid) -> bool {
         .is_some_and(|run| run.status == "stopped")
 }
 
-async fn finish_run(
+pub(super) async fn finish_run(
     state: &AppState,
     run_id: Uuid,
     failed: bool,
-    conflicts: &[String],
+    unproven: usize,
     spent_usd: Option<f64>,
 ) {
     // A stop requested while the workers ran wins over whatever the engine reports afterwards.
@@ -1516,7 +2223,7 @@ async fn finish_run(
             run_id,
             "orchestrator".to_string(),
             "run_finished".to_string(),
-            serde_json::json!({ "status": status, "conflicts": conflicts, "cost_usd": spent_usd }),
+            serde_json::json!({ "status": status, "unproven": unproven, "cost_usd": spent_usd }),
         )
         .await;
     announce(state, run_id).await;
@@ -1524,6 +2231,48 @@ async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cost_limit_of_an_agent_reaches_the_tool_that_takes_one() {
+        let own = vec!["--max-budget-usd=3".to_string()];
+        assert_eq!(
+            with_cost_limit("claude_code", vec![], 2.5),
+            ["--max-budget-usd", "2.5"]
+        );
+        assert_eq!(with_cost_limit("claude_code", own.clone(), 2.5), own);
+        assert!(with_cost_limit("opencode", vec![], 2.5).is_empty());
+    }
+
+    #[test]
+    fn accepted_work_built_on_refused_work_is_not_saved() {
+        let names = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let accepted: BTreeMap<String, String> = ["a", "c", "d"]
+            .map(|id| (id.to_string(), format!("work/{id}")))
+            .into();
+        // `b` was refused, `c` was built on it and `d` on `c`.
+        let needs = [
+            ("a", names(&[])),
+            ("c", names(&["b"])),
+            ("d", names(&["c"])),
+        ]
+        .map(|(id, needs)| (id.to_string(), needs))
+        .into();
+        let left = stands_alone(accepted, &needs);
+        assert_eq!(left.into_keys().collect::<Vec<_>>(), ["a"]);
+    }
+
+    #[test]
+    fn the_chosen_model_leads_and_the_configured_ones_stay_behind_it() {
+        let chain = || worker_chain("opencode/a/one,opencode/b/two").expect("chain");
+        let led = led_by(chain(), Some("opencode/b/two"));
+        assert_eq!(led.model.as_deref(), Some("b/two"));
+        assert_eq!(led.fallbacks, ["a/one"]);
+        let led = led_by(chain(), Some("opencode/c/three"));
+        assert_eq!(led.model.as_deref(), Some("c/three"));
+        assert_eq!(led.fallbacks, ["a/one", "b/two"]);
+        assert_eq!(led_by(chain(), None), chain());
+        assert_eq!(led_by(chain(), Some("claude/opus")), chain());
+    }
+
     #[test]
     fn a_roster_agent_without_a_model_keeps_the_one_the_order_resolved() {
         let registered = launch_for_model("opencode/x/y").expect("launch");
@@ -1701,6 +2450,7 @@ mod tests {
             models: Vec::new(),
             commit_sha: None,
             verify_exit_code: None,
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: None,
@@ -1875,6 +2625,7 @@ mod tests {
             models: vec!["a/one".to_string()],
             commit_sha: Some("abc".to_string()),
             verify_exit_code: Some(0),
+            unproven: None,
             input_tokens: None,
             output_tokens: None,
             cost_usd: Some(0.4),
@@ -1934,5 +2685,21 @@ mod tests {
 
         let untouched = other_than_writer(reviewer.clone(), &worker, &written[..1]);
         assert_eq!(untouched.model, reviewer.model);
+    }
+
+    #[test]
+    fn a_review_asks_three_models_at_most_one_at_a_time() {
+        let models = "opencode/a/one,opencode/b/two,opencode/c/three,opencode/d/four";
+        let asked = reviewers_in_order(&worker_chain(models).expect("chain"));
+        let names: Vec<_> = asked
+            .iter()
+            .filter_map(|one| one.model.as_deref())
+            .collect();
+        assert_eq!(names, ["a/one", "b/two", "c/three"]);
+        assert!(asked.iter().all(|one| one.fallbacks.is_empty()));
+        // The only one there is gets a second chance to answer.
+        let alone = reviewers_in_order(&worker_chain("opencode/a/one").expect("chain"));
+        assert_eq!(alone.len(), 2);
+        assert_eq!(alone[0], alone[1]);
     }
 }

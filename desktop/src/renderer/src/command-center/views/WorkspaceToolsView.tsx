@@ -1,8 +1,9 @@
 import { WORKSPACE_AUTO_UPDATE_KEY } from '../../../../shared/workspaceTools';
 import { OpenVsxCatalog } from './OpenVsxCatalog';
 import { useId, useState, type FormEvent } from 'react';
+import { Surface } from '../components/Surface';
 import { api } from '../apiClient';
-import { ConfirmDialog, EmptyStateCard, ErrorStateCard } from '../components/UiStates';
+import { ConfirmDialog, ErrorStateCard } from '../components/UiStates';
 import type { DockerContainer, GitHubWorkspace, WorkspaceUpdateInfo } from '../../../../shared/workspaceTools';
 
 function githubUrl(value: string): string | undefined {
@@ -136,9 +137,9 @@ export function WorkspaceToolsView({
         </header>
       )}
       {!desktop ? (
-        <EmptyStateCard
-          title="Desktop runtime required"
-          description="Open Kepler desktop to connect to your local GitHub CLI, AppImage updater, and Docker daemon."
+        <Surface
+          title={section === 'updates' ? 'Updates' : 'GitHub and Docker of this computer'}
+          note={section === 'updates' ? 'The desktop app looks for them. In the browser, reload the page after an update.' : 'Open the Kepler desktop app to use them.'}
         />
       ) : (
         <>
@@ -191,8 +192,8 @@ export function WorkspaceToolsView({
             <section className="cc-panel" aria-labelledby="vdo-updates-heading">
               <div className="cc-panel-head">
                 <div>
-                  <h2 id="vdo-updates-heading" className="cc-panel-title">Desktop Updates</h2>
-                  <span className="cc-panel-sub">Verify signed AppImage releases and manage automatic updates.</span>
+                  <h2 id="vdo-updates-heading" className="cc-panel-title">Updates</h2>
+                  <span className="cc-panel-sub">Kepler installs only a release it can verify.</span>
                 </div>
                 <button type="button" className="cc-btn cc-btn-sm" onClick={() => void checkUpdates()}>
                   Check for updates
@@ -215,7 +216,7 @@ export function WorkspaceToolsView({
                   </label>
                 )}
                 <p className="cc-row-meta" role="status">
-                  {updateMessage || 'Check GitHub Releases for newer Kepler builds.'}
+                  {updateMessage || 'Look for a newer version on GitHub.'}
                 </p>
                 {updates?.update && (
                   <div className="vdo-workspace-actions">

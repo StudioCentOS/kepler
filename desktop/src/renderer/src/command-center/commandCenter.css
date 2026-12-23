@@ -158,6 +158,14 @@
 
 /* Catppuccin Latte */
 [data-cc-theme='catppuccin-latte'] {
+  --kp-project-1: #8839ef;
+  --kp-project-2: #1e66f5;
+  --kp-project-3: #40a02b;
+  --kp-project-4: #fe640b;
+  --kp-project-5: #ea76cb;
+  --kp-project-6: #179299;
+  --kp-project-7: #df8e1d;
+  --kp-project-8: #209fb5;
   color-scheme: light;
   --cc-bg: #eff1f5;
   --cc-surface: #e6e9ef;
@@ -167,7 +175,7 @@
   --cc-border-strong: #b4b9c8;
   --cc-text: #383a50;
   --cc-text-2: #50536b;
-  --cc-text-3: #5c5f77;
+  --cc-text-3: #55586f;
   --cc-accent: #7c2ee6;
   --cc-accent-solid: #7c2ee6;
   --cc-accent-hover: #6620c7;
@@ -175,9 +183,9 @@
   --cc-primary-fg: #ffffff;
   --cc-ok: #1f6613;
   --cc-ok-subtle: rgba(39, 117, 25, 0.11);
-  --cc-warn: #8e5300;
+  --cc-warn: #7f4a00;
   --cc-warn-subtle: rgba(142, 83, 0, 0.12);
-  --cc-danger: #c40d35;
+  --cc-danger: #b00b2f;
   --cc-danger-subtle: rgba(196, 13, 53, 0.11);
   --cc-term-bg: #1e1e2e;
   --cc-term-bar: #181825;
@@ -626,6 +634,19 @@
   margin-bottom: 12px;
 }
 
+/* The fields of a form, one under the other. */
+form.cc-stack-md,
+.cc-stack-sm,
+.cc-stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cc-stack-sm { gap: 8px; }
+.cc-stack-xs { gap: 4px; }
+form.cc-stack-md > .cc-field,
+form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
+
 .cc-label {
   font-size: 12px;
   font-weight: 500;
@@ -705,32 +726,24 @@
   gap: 16px;
 }
 
+/* The two stack when their own space is small: an open side panel leaves little in a wide window. */
 .cc-grid-main-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
 }
 
-.cc-cloud-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px var(--cc-space-5);
-  font-size: var(--cc-fs-sm);
+.cc-grid-main-side > * {
+  flex: 1 1 300px;
+  min-width: 0;
 }
 
-.cc-cloud-grid dt {
-  color: var(--cc-text-3);
-  margin: 0;
-}
-
-.cc-cloud-grid dd {
-  color: var(--cc-text);
-  margin: 0 0 var(--cc-space-2) 0;
+.cc-grid-main-side > :first-child:not(:last-child) {
+  flex: 1.45 1 420px;
 }
 
 @media (max-width: 1023px) {
-  .cc-grid-2,
-  .cc-grid-main-side {
+  .cc-grid-2 {
     grid-template-columns: 1fr;
   }
 }
@@ -847,85 +860,6 @@
 }
 
 /* Models & Keys: fixed columns, the model id truncates instead of wrapping, actions stay visible. */
-.kp-route-table {
-  table-layout: fixed;
-}
-.kp-route-col-route {
-  width: 24%;
-}
-.kp-route-col-model {
-  width: 34%;
-}
-.kp-route-col-profile {
-  width: 18%;
-}
-.kp-route-col-status {
-  width: 120px;
-}
-.kp-route-col-actions {
-  width: 132px;
-}
-.kp-route-model-cell {
-  min-width: 0;
-}
-.kp-route-model-cell .kp-route-model-text {
-  display: inline-block;
-  max-width: calc(100% - 34px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-.kp-route-actions {
-  white-space: nowrap;
-}
-
-@container kp-table (max-width: 1040px) {
-  .kp-route-table,
-  .kp-route-table tbody,
-  .kp-route-table tr,
-  .kp-route-table td {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-  .kp-route-table thead {
-    display: none;
-  }
-  .kp-route-table tr {
-    padding: var(--cc-space-2) 0;
-    border-bottom: 1px solid var(--cc-border);
-  }
-  .kp-route-table td {
-    border: 0;
-    padding: 4px 14px;
-  }
-  .kp-route-model-cell .kp-route-model-text {
-    max-width: calc(100% - 34px);
-  }
-  /* The header row is gone with the columns, so each cell carries the name of its column. */
-  .kp-route-table td[data-label] {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    text-align: right;
-  }
-  .kp-route-table td[data-label]::before {
-    content: attr(data-label);
-    font-weight: 600;
-    color: var(--cc-text-3);
-    text-align: left;
-    flex: 0 0 auto;
-  }
-  .kp-route-table td[data-label]:first-child {
-    text-align: left;
-  }
-  .kp-route-table td[data-label]:first-child::before {
-    content: none;
-  }
-}
-
 /* A narrow panel stacks each row as a card: the header row is gone, so every cell carries the name
    of its column in data-label. Tables without labels (markdown, editable grids) keep scrolling. */
 @container kp-table (max-width: 560px) {
@@ -1038,17 +972,21 @@
 .kp-task-evidence .cc-input { flex: 1; min-width: 0; }
 
 /* Tabs & Segmented Switcher */
-.cc-tabs {
+.cc-tabs,
+.kp-hub-tabs {
   display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
   align-items: center;
   gap: 2px;
-  background: var(--cc-surface-2);
+  background: color-mix(in srgb, var(--cc-text) 6%, transparent);
   border: 1px solid var(--cc-border);
-  border-radius: 6px;
-  padding: 2px;
+  border-radius: 9px;
+  padding: 3px;
 }
 
-.cc-tab {
+.cc-tab,
+.kp-hub-tab {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1057,17 +995,21 @@
   border: none;
   background: transparent;
   color: var(--cc-text-2);
-  padding: 5px 10px;
-  border-radius: 4px;
-  font-size: 12px;
+  min-height: 26px;
+  padding: 0 13px;
+  border-radius: 6px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
 }
 
-.cc-tab.active {
-  background: var(--cc-surface);
+.cc-tab.active,
+.kp-hub-tab.active {
+  background: var(--cc-surface-2);
   color: var(--cc-text);
 }
+
+[data-cc-theme='catppuccin-latte'] :is(.cc-tab, .kp-hub-tab).active { background: var(--cc-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
 /* Board Columns */
 .cc-board {
@@ -1309,9 +1251,10 @@
     padding: 12px;
   }
 
-  .cc-tabs {
-    max-width: 100%;
+  .cc-tabs,
+  .kp-hub-tabs {
     overflow-x: auto;
+    scrollbar-width: none;
   }
 }
 
@@ -1580,20 +1523,7 @@
   align-items: start;
 }
 
-.cc-intel-svg-wrap {
-  border: 1px solid var(--cc-border);
-  border-radius: 8px;
-  padding: 12px;
-  background: var(--cc-bg);
-  overflow-x: auto;
-}
 
-.cc-intel-svg {
-  width: 100%;
-  min-width: 560px;
-  height: auto;
-  display: block;
-}
 
 .cc-dag-lanes {
   display: flex;
@@ -2049,7 +1979,7 @@
 
 .ag-agent-code {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -2071,7 +2001,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   padding: 2px 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-family: var(--cc-font-mono);
   cursor: pointer;
@@ -2152,7 +2082,7 @@
   background: var(--cc-surface-2);
   border: 1px solid var(--cc-border-strong);
   color: var(--cc-text);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -3138,7 +3068,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 5px 9px 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3233,7 +3163,7 @@
 }
 
 .ag-pulse-label {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--cc-text-3);
   font-weight: 500;
 }
@@ -3318,7 +3248,7 @@
 
 .ag-dag-lane-tag {
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--cc-text-3);
   padding: 5px 6px;
@@ -3542,7 +3472,7 @@
   border-radius: 7px;
   padding: 8px 10px;
   font-family: var(--cc-font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.45;
   overflow-x: auto;
   display: flex;
@@ -4046,11 +3976,7 @@
   color: var(--cc-text-2);
 }
 
-.vdo-workspace-tools-view {
-  max-width: 62rem;
-}
-
-.vdo-workspace-tools-view > section {
+.vdo-workspace-tools-view > section:not(.kp-sf) {
   border-top: 1px solid var(--cc-border);
   padding-block: 0.75rem;
 }
@@ -4391,6 +4317,15 @@
 .cc-btn-sm {
   min-height: var(--cc-touch-min);
   padding-inline: var(--cc-space-3);
+}
+
+/* A mouse is precise: 44px is for fingers, and beside 13px text it makes every button look like a banner. */
+@media (min-width: 1024px) and (not (pointer: coarse)) {
+  .cc-btn,
+  .cc-input,
+  .cc-select { min-height: var(--cc-control-md); }
+  .cc-btn-sm,
+  .kp-filter-chip { min-height: var(--cc-control-sm); }
 }
 
 /* Dense table rows may stay compact when another primary target exists */
@@ -4741,45 +4676,43 @@
   white-space: nowrap;
 }
 
-.kp-step-badge--running {
+.kp-step-badge--accent {
   border-color: var(--cc-accent);
   background: var(--cc-accent-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--running svg {
+.kp-step-badge--accent svg {
   color: var(--cc-accent);
 }
 
-.kp-step-badge--waiting,
-.kp-step-badge--blocked {
+.kp-step-badge--warn {
   border-color: var(--cc-warn);
   background: var(--cc-warn-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--waiting svg,
-.kp-step-badge--blocked svg {
+.kp-step-badge--warn svg {
   color: var(--cc-warn);
 }
 
-.kp-step-badge--completed {
+.kp-step-badge--ok {
   border-color: var(--cc-ok);
   background: var(--cc-ok-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--completed svg {
+.kp-step-badge--ok svg {
   color: var(--cc-ok);
 }
 
-.kp-step-badge--failed {
+.kp-step-badge--danger {
   border-color: var(--cc-danger);
   background: var(--cc-danger-subtle);
   color: var(--cc-text);
 }
 
-.kp-step-badge--failed svg {
+.kp-step-badge--danger svg {
   color: var(--cc-danger);
 }
 
@@ -5112,8 +5045,9 @@
   font-size: var(--cc-fs-base);
 }
 
-.kp-palette-input:focus {
+.cc-root .kp-palette-input:is(:focus, :focus-visible) {
   outline: none;
+  box-shadow: none;
 }
 
 .kp-palette-list {
@@ -5373,6 +5307,8 @@
   min-width: 0;
 }
 
+.kp-page-scroll { height: 100%; overflow-y: auto; }
+
 .kp-view-header {
   display: flex;
   align-items: flex-start;
@@ -5388,7 +5324,8 @@
   flex-wrap: wrap;
 }
 
-.kp-view-title {
+.kp-view-title,
+.kp-ag-cust-title {
   margin: 0;
   font-size: var(--cc-fs-xl);
   font-weight: 650;
@@ -5409,22 +5346,6 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--cc-space-3);
-}
-
-.kp-editor-heading {
-  margin: 0;
-  font-size: var(--cc-fs-lg);
-  font-weight: 650;
-  color: var(--cc-text);
-  letter-spacing: -0.015em;
-}
-
-.kp-workflow-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cc-space-3);
-  padding: var(--cc-space-2) var(--cc-space-3) 0;
 }
 
 .kp-search-field {
@@ -5636,6 +5557,11 @@
   }
 }
 
+/* The rail has its own button: the bar shows one only where there is no rail. */
+@media (min-width: 820px) {
+  .kp-topbar [aria-label='Expand left sidebar'] { display: none; }
+}
+
 /* The left sidebar floats over the work only below 820px; keep in step with LEFT_OVERLAY_MAX. */
 @media (max-width: 819px) {
   .kp-left.is-rail {
@@ -5794,57 +5720,6 @@
 
 .cc-root .cc-btn:active:not(:disabled) {
   transform: scale(0.985);
-}
-
-.kp-hub-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--cc-space-1);
-  border-bottom: 1px solid var(--cc-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 1px;
-}
-
-.kp-hub-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.kp-hub-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cc-space-2);
-  min-height: 40px;
-  padding: 0 var(--cc-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--cc-text-3);
-  font-family: var(--cc-font-sans);
-  font-size: var(--cc-fs-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--cc-dur-fast) var(--cc-ease-standard),
-    border-color var(--cc-dur-fast) var(--cc-ease-standard),
-    background var(--cc-dur-fast) var(--cc-ease-standard);
-}
-
-.kp-hub-tab:hover {
-  color: var(--cc-text);
-  background: var(--cc-surface-hover);
-}
-
-.kp-hub-tab.active,
-.kp-hub-tab[aria-selected='true'] {
-  color: var(--cc-text);
-  border-bottom-color: var(--cc-accent);
-  font-weight: 600;
-}
-
-.kp-hub-tab.active svg,
-.kp-hub-tab[aria-selected='true'] svg {
-  color: var(--cc-accent);
 }
 
 /* Accessible In-App ConfirmDialog */
@@ -6173,78 +6048,6 @@
 }
 
 /* Centered Antigravity Settings Dialog (886x720 desktop, full-screen mobile) */
-.kp-settings-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 115;
-  background: rgba(0, 0, 0, 0.58);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.kp-settings-dialog {
-  position: relative;
-  width: min(900px, 100%);
-  height: min(720px, calc(100vh - 40px));
-  background: var(--cc-bg);
-  border: 1px solid var(--cc-border-strong);
-  border-radius: 14px;
-  box-shadow: var(--kp-shadow-dialog);
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  overflow: hidden;
-}
-
-.kp-settings-nav {
-  background: var(--cc-surface);
-  border-right: 1px solid var(--cc-border);
-  padding: 16px 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow-y: auto;
-}
-
-.kp-settings-nav-title {
-  padding: 2px 10px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cc-text);
-}
-
-.kp-settings-nav-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.kp-settings-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--cc-bg);
-}
-
-.kp-settings-body-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 24px 12px;
-  background: var(--cc-bg);
-}
-
-.kp-settings-body-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 24px 28px;
-}
 
 /* Responsive tiers.
    The required viewports are 1440x900, 1280x800, 1024x768, 977x1030, 768x1024, 390x844 and
@@ -6280,38 +6083,17 @@
   .kp-ag-cust-header {
     flex-wrap: wrap;
   }
-
-  /* Settings takes the screen: the nav is a strip that scrolls sideways, the body is the only
-     element that scrolls down. */
-  .kp-settings-backdrop {
-    padding: 0;
-  }
-
-  .kp-settings-dialog {
-    width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: none;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .kp-settings-nav {
-    border-right: none;
-    border-bottom: 1px solid var(--cc-border);
-    flex-direction: row;
-    overflow: auto hidden;
-    padding: 8px 12px;
-  }
 }
 
 @media (max-width: 767px) {
-  .kp-ag-cust-page,
-  .kp-settings-shell {
+  .kp-ag-cust-page {
     padding-left: var(--cc-space-3);
     padding-right: var(--cc-space-3);
   }
+
+
+  .kp-view-header { flex-wrap: nowrap; }
+  .kp-view-header > :first-child { flex: 1; min-width: 0; }
 
   .cc-kpi-grid,
   .kp-market-grid {
@@ -6375,7 +6157,9 @@
   .kp-topbar .kp-context-crumb { gap: 4px; padding: 0 5px; }
   .kp-topbar .kp-context-crumb > svg { display: none; }
   .kp-topbar .kp-context-crumb > .kp-cascade-dot { display: none; }
-  .kp-topbar .kp-context-value { max-width: 7ch; }
+  .kp-topbar { gap: 8px; }
+  .kp-topbar .kp-context-value { max-width: 11ch; }
+  .kp-topbar .kp-context-crumb.is-team { display: none; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
   .kp-topbar [aria-label='Toggle agent terminal'],
   .kp-topbar [aria-label='Toggle preview browser'] { display: none; }

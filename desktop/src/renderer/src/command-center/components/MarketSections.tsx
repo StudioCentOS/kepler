@@ -12,7 +12,9 @@ import { SideSheet } from './UiStates';
 interface Card {
   key: string;
   kind: 'integration' | 'installed_plugin' | 'marketplace_item';
-  marketplaceItem?: { kind: string };
+  marketplaceItem?: { kind: string; source?: string };
+  installedPlugin?: { ecosystem?: string };
+  notConnected?: string;
 }
 
 interface Props<C extends Card> {
@@ -32,6 +34,8 @@ interface Props<C extends Card> {
 }
 
 const PAGE = 24;
+/** The cards of a closed group: one row on a wide page. */
+const FIRST = 3;
 const builtIn = (skill: AgentSkill): boolean => skill.sourceType.startsWith('builtin');
 
 function Menu({ label, trigger, open, onOpen, className = 'kp-ag-cust-more', children }: { label: string; trigger: ReactNode; open: boolean; onOpen: (open: boolean) => void; className?: string; children: ReactNode }): ReactElement {
@@ -78,7 +82,8 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
   // A search looks inside every group.
   const open = (id: string): boolean => Boolean(query) || Boolean(opened[id]);
   const toggle = (id: string) => (): void => setOpened((all) => ({ ...all, [id]: !all[id] }));
-  const matches = (text: string): boolean => !query || text.toLowerCase().includes(query);
+  const words = query.split(/\s+/).filter(Boolean);
+  const matches = (text: string): boolean => words.every((word) => text.toLowerCase().includes(word));
 
   const kindOf = (card: C): string => card.marketplaceItem?.kind ?? 'plugin';
   const ofKind = (kind: string): C[] => cards.filter((card) => kindOf(card) === kind);
@@ -86,13 +91,17 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
   const skillRows = skills.filter((s) => (skillFilter === 'all' || (skillFilter === 'builtin') === builtIn(s)) && matches(`${s.name} ${s.description}`));
   const mcpRows = mcpServers.filter((m) => matches(`${m.name} ${m.description ?? ''}`));
 
-  const grid = (label: string, children: ReactNode, empty: boolean): ReactElement =>
-    empty ? (
-      <div className="kp-ag-cust-empty">{loading && !installed ? 'Reading the registries…' : 'Nothing here'}</div>
+  const grid = (id: string, label: string, children: ReactElement[]): ReactElement =>
+    children.length === 0 ? (
+      <p className="kp-market-none">{loading && !installed ? 'Reading the registries…' : query ? (installed ? 'Nothing installed matches.' : 'Nothing matches.') : 'None yet.'}</p>
     ) : (
       <div className="kp-ag-cust-grid" role="list" aria-label={label}>
-        {children}
+        {open(id) ? children : children.slice(0, FIRST)}
       </div>
+    );
+  const more = (id: string, total: number): ReactNode =>
+    !open(id) && total > FIRST && (
+      <button type="button" className="kp-market-create-btn" onClick={toggle(id)}>Show all {total}</button>
     );
 
   const showAgent = (row: AgentListing): void => {
@@ -154,19 +163,33 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
     void agents.create(draft.name, draft.instructions).then((ok) => ok && setDraft(null));
   }
 
-  const plugins = installed ? cards : ofKind('plugin');
+  // A card with nothing behind it stays in view, away from the ones that work.
+  const waiting = cards.filter((card) => card.notConnected);
+  const works = (installed ? cards : ofKind('plugin')).filter((card) => !card.notConnected);
+  const isOurs = (card: C): boolean => card.marketplaceItem?.source === 'kepler' || card.installedPlugin?.ecosystem === 'kepler';
+  const ours = works.filter(isOurs);
+  const plugins = works.filter((card) => !isOurs(card));
   const marketSkills = ofKind('skill');
   const marketMcp = ofKind('mcp');
 
   return (
     <div className="kp-market-sections">
+      {ours.length > 0 && (
+        <MarketSection title="Made by Kepler" count={ours.length} open={open('ours')} onToggle={toggle('ours')}>
+          {grid('ours', 'Made by Kepler', ours.map(renderCard))}
+          {more('ours', ours.length)}
+        </MarketSection>
+      )}
+
       <MarketSection title="Plugins" count={plugins.length} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
-        {grid('Plugins', plugins.map(renderCard), plugins.length === 0)}
+        {grid('plugins', 'Plugins', plugins.map(renderCard))}
+        {more('plugins', plugins.length)}
       </MarketSection>
 
       <MarketSection title="Agents" count={agentRows.length} open={open('agents')} onToggle={toggle('agents')} action={create('Create', () => setDraft({ name: '', instructions: '' }))}>
-        {grid('Agents', agentRows.slice(0, shownAgents).map(agentItem), agentRows.length === 0)}
-        {agentRows.length > shownAgents && (
+        {grid('agents', 'Agents', agentRows.slice(0, shownAgents).map(agentItem))}
+        {more('agents', agentRows.length)}
+        {open('agents') && agentRows.length > shownAgents && (
           <button type="button" className="kp-market-create-btn" onClick={() => setShownAgents((n) => n + PAGE * 2)}>
             Show more ({agentRows.length - shownAgents})
           </button>
@@ -196,7 +219,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
       >
         {installed ? (
           <ul className="kp-market-rows">
-            {skillRows.map((skill) => (
+            {(open('skills') ? skillRows : skillRows.slice(0, FIRST)).map((skill) => (
               <li key={skill.id}>
                 <button type="button" aria-expanded={openSkill === skill.id} onClick={() => setOpenSkill((id) => (id === skill.id ? '' : skill.id))}>
                   <strong>/{skill.slug}</strong>
@@ -206,16 +229,18 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                 {openSkill === skill.id && <pre>{skill.markdownBody}</pre>}
               </li>
             ))}
-            {skillRows.length === 0 && <li className="kp-ag-cust-empty">Nothing here</li>}
+            {skillRows.length === 0 && <li className="kp-market-none">{query ? 'Nothing matches.' : 'None yet.'}</li>}
           </ul>
         ) : (
-          grid('Skills', marketSkills.map(renderCard), marketSkills.length === 0)
+          grid('skills', 'Skills', marketSkills.map(renderCard))
         )}
+        {more('skills', installed ? skillRows.length : marketSkills.length)}
       </MarketSection>
 
       <MarketSection title="MCP Servers" count={installed ? mcpRows.length : marketMcp.length} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
         {installed
           ? grid(
+              'mcp',
               'MCP Servers',
               mcpRows.map((server) => (
                 <Item
@@ -234,10 +259,17 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                   }
                 />
               )),
-              mcpRows.length === 0,
             )
-          : grid('MCP Servers', marketMcp.map(renderCard), marketMcp.length === 0)}
+          : grid('mcp', 'MCP Servers', marketMcp.map(renderCard))}
+        {more('mcp', installed ? mcpRows.length : marketMcp.length)}
       </MarketSection>
+
+      {waiting.length > 0 && (
+        <MarketSection title="Not connected yet" count={waiting.length} open={open('waiting')} onToggle={toggle('waiting')}>
+          {grid('waiting', 'Not connected yet', waiting.map(renderCard))}
+          {more('waiting', waiting.length)}
+        </MarketSection>
+      )}
 
       <SideSheet open={Boolean(detail)} title={detail?.title ?? ''} onClose={() => setDetail(null)}>
         <pre className="kp-market-text">{detail?.text}</pre>

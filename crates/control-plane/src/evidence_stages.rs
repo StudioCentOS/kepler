@@ -61,6 +61,9 @@ impl EvidenceStages {
     }
 }
 
+/// In a task summary, before the reason why its green check proves nothing.
+pub const UNPROVEN_MARK: &str = "; not proven: ";
+
 /// The observed facts behind a task-shaped response.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StageFacts {
@@ -106,7 +109,7 @@ pub fn task_stages(
     facts: StageFacts,
 ) -> EvidenceStages {
     let summary = result_summary.unwrap_or("").trim();
-    let test_verified = facts.passing_evidence;
+    let test_verified = facts.passing_evidence && !summary.contains(UNPROVEN_MARK);
     let code_reported_done = facts.has_evidence
         || facts.attempt_done
         || summary.starts_with("succeeded;")
@@ -169,6 +172,19 @@ mod tests {
         assert!(stages.code_reported_done);
         assert!(!stages.test_verified);
         assert_eq!(stages.label(), Some(CODE_REPORTED_DONE_LABEL));
+    }
+
+    #[test]
+    fn a_green_check_that_proves_nothing_does_not_verify_the_work() {
+        let facts = StageFacts {
+            has_evidence: true,
+            passing_evidence: true,
+            ..StageFacts::default()
+        };
+        let summary = format!("succeeded; exit_code=Some(0){UNPROVEN_MARK}no test");
+        let stages = task_stages("done", Some(&summary), facts);
+        assert!(stages.code_reported_done);
+        assert!(!stages.test_verified);
     }
 
     #[test]

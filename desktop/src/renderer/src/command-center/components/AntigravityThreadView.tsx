@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  CircleHelp,
   ChevronRight,
   Copy,
   Cpu,
@@ -48,12 +49,14 @@ import {
   type ClientBrainToolTrace,
   type ClientRichBrainTurn,
 } from '../apiClient';
+import { TurnWhyPanel } from './TurnWhyPanel';
 import { ErrorStateCard, StepStateBadge, ViewSkeleton } from './UiStates';
+import { changedWords, folderChanges, type FolderChanges } from '../folderChanges';
+import { planAttempts } from '../planAttempts';
 import { PlanDecisionCard } from './PlanDecisionCard';
 import { PlanCompare } from './PlanCompare';
 import { ServerActionCard } from './ServerActionCard';
 import { ResultActions } from './ResultActions';
-import { TaskProgressHeader } from './TaskProgressHeader';
 import { withoutOrderBlocks } from '../planOrders';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useCommandCenterMode } from '../../affectui';
@@ -68,6 +71,8 @@ export interface AntigravityThreadViewProps {
   checkpoints?: ClientBrainCheckpoint[];
   sessionId?: string;
   streaming: boolean;
+  /** How many wait before this answer for a free agent; absent or negative when it is at work. */
+  inLine?: number;
   liveThinking: string;
   liveTools: ClientBrainToolTrace[];
   liveDelta: string;
@@ -527,13 +532,41 @@ export function taskBranch(task: LaunchedTask): string | undefined {
 /** What a report order answered: the control plane appends it to the summary after this mark. */
 const REPORT_MARK = '; report: ';
 
+/** Done, and the control plane wrote in the summary why its check proves nothing. */
+export function taskUnproven(task: LaunchedTask): boolean {
+  return task.status === 'done' && (task.summary ?? '').includes('; not proven: ');
+}
+
 export function taskOutcome(task: LaunchedTask): string {
   const summary = task.summary ?? '';
-  if (task.status === 'failed') return summary.split('; exit_code=')[0]!.replace(/^failed: /, '');
+  // The worker succeeded and the reviewer refused: its reasons are why the task failed.
+  const refused = summary.split('; review notes: ')[1];
+  if (task.status === 'failed') return (refused ?? summary).split('; not proven: ')[0]!.split('; exit_code=')[0]!.replace(/^failed: /, '');
   // A finished branch is shown by the card with the buttons for it, not repeated here; a report
   // has no branch, so its answer is the result.
   const at = summary.indexOf(REPORT_MARK);
   return task.status === 'done' && at >= 0 ? summary.slice(at + REPORT_MARK.length) : '';
+}
+
+/** A message of the owner. A long one, such as pasted code, shows its start and opens on request. */
+export function UserText({ text }: { text: string }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 900 || text.split('\n').length > 10;
+  return (
+    <>
+      <p className="kp-ag-user-text" data-cut={(long && !open) || undefined}>{text}</p>
+      {long && (
+        <button type="button" className="kp-ag-user-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Where the tasks a plan launched are remembered. */
+function planKey(turnId: string | undefined, artifactId: string): string {
+  return `kp-plan:${turnId ?? ''}:${artifactId}`;
 }
 
 function readLaunched(key: string): LaunchedTask[] {
@@ -546,7 +579,7 @@ function readLaunched(key: string): LaunchedTask[] {
 }
 
 /** The tasks a plan card launched, kept across reloads so the same plan is not launched twice. */
-function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[], (next: LaunchedTask[]) => void] {
+export function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[], (next: LaunchedTask[]) => void] {
   const [saved, setTasks] = useState<LaunchedTask[]>(() => readLaunched(key));
   // Work the engine started by itself counts as launched, also before anything was saved here.
   const tasks = saved.length ? saved : started;
@@ -563,11 +596,15 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
   );
 
   const pending = tasks.filter((t) => !FINISHED_TASK.test(t.status)).map((t) => t.taskId).join(',');
+  // A failed order may have been reviewed again from another window, so it is read once when the card opens.
+  const unread = useRef(tasks.filter((t) => t.status !== 'done').map((t) => t.taskId).join(','));
   useEffect(() => {
-    if (!pending) return;
-    const timer = setInterval(() => {
+    const first = pending || unread.current;
+    unread.current = '';
+    if (!first) return;
+    const read = (): void => {
       api
-        .planTasks(pending.split(','))
+        .planTasks(first.split(','))
         .then((r) => {
           const known = readLaunched(key);
           save(
@@ -578,7 +615,11 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
           );
         })
         .catch(() => undefined);
-    }, 4000);
+    };
+    // At once: a card opened hours later said Working until the first turn of the clock.
+    read();
+    if (!pending) return;
+    const timer = setInterval(read, 4000);
     return () => clearInterval(timer);
     // `started` is rebuilt on every render from the same plan; `pending` already tracks it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -587,17 +628,23 @@ function useLaunchedTasks(key: string, started: LaunchedTask[]): [LaunchedTask[]
   return [tasks, save];
 }
 
+/** An answer cut by a restart or by its program was an empty line under a name. The last one is told by the bar above the message box. */
+export function AnswerCut({ turn, told }: { turn: Pick<ClientRichBrainTurn, 'state' | 'error'>; told: boolean }): ReactElement | null {
+  if (turn.state !== 'failed' || told) return null;
+  return <p className="kp-turn-cut">This answer did not finish. {turn.error}</p>;
+}
+
 /** One column per model that ran the same plan, each with what to do with its branch. */
 export function CompareResults({ tasks, projectId }: { tasks: LaunchedTask[]; projectId?: string }): ReactElement {
   const models = [...new Set(tasks.map((task) => task.model).filter((model): model is string => Boolean(model)))];
-  const label = (status: string): string => (status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Working');
+  const label = (status: string): string => (status === 'done' ? 'Done' : status === 'unproven' ? 'Done, not proven' : status === 'failed' ? 'Failed' : 'Working');
   return (
     <section className="kp-compare" aria-label="The same plan, run by different models">
       <p className="kp-compare-hint">Same plan, {models.length} models. Look at both, merge the one you prefer, discard the other.</p>
       <div className="kp-compare-grid">
         {models.map((model) => {
           const mine = tasks.filter((task) => task.model === model);
-          const status = mine.some((task) => task.status === 'failed') ? 'failed' : mine.every((task) => task.status === 'done') ? 'done' : 'running';
+          const status = mine.some((task) => task.status === 'failed') ? 'failed' : !mine.every((task) => task.status === 'done') ? 'running' : mine.some(taskUnproven) ? 'unproven' : 'done';
           return (
             <article className="kp-compare-col" key={model}>
               <header className="kp-compare-head">
@@ -699,6 +746,7 @@ export function ArtifactCard({
   onOpenFile,
   onToast,
   autoLaunch = false,
+  attempt,
 }: {
   artifact: ClientBrainArtifact;
   verticals: EngineeringVertical[];
@@ -707,6 +755,8 @@ export function ArtifactCard({
   turnId?: string;
   /** The owner asked in chat to do the work now: the plan starts without a click. */
   autoLaunch?: boolean;
+  /** Which run of the same files this plan is, in this conversation. */
+  attempt?: { number: number; of: number };
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
   onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
@@ -731,8 +781,9 @@ export function ArtifactCard({
     lineText: string;
   } | null>(null);
   const [launched, setLaunched] = useLaunchedTasks(
-    `kp-plan:${turnId ?? ''}:${artifact.id}`,
-    (artifact.tasks ?? []).map((task) => ({ ...task, status: 'running' })),
+    planKey(turnId, artifact.id),
+    // How they stand is not known yet: said as Working, an order that failed yesterday looked alive.
+    (artifact.tasks ?? []).map((task) => ({ ...task, status: '' })),
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
   const runId = artifact.runId ?? launched.find((task) => task.runId)?.runId;
@@ -790,14 +841,15 @@ export function ArtifactCard({
     const comparing = launched.some((task) => task.model);
     return (
       <>
-        <TaskProgressHeader tasks={launched} />
         {comparing && <CompareResults tasks={launched} projectId={projectId} />}
         {!comparing && <PlanDecisionCard
           orders={artifact.orders}
           verticals={verticals}
-          progress={launched.map((t) => ({ status: t.status, outcome: taskOutcome(t), branch: taskBranch(t) }))}
+          progress={launched.map((t) => ({ taskId: t.taskId, status: t.status, outcome: taskOutcome(t), branch: taskBranch(t), unproven: taskUnproven(t) }))}
           runId={runId}
+          attempt={attempt}
           projectId={projectId}
+          onReviewAgain={(taskId) => setLaunched(launched.map((task) => (task.taskId === taskId ? { ...task, status: 'running', summary: undefined } : task)))}
           onAskChange={onSteerWithComment && ((note) => onSteerWithComment(`Update plan "${artifact.title}": ${note}`))}
           action={
             <>
@@ -1177,6 +1229,7 @@ function AssistantTurnActions({
 }): ReactElement {
   const [repromptOpen, setRepromptOpen] = useState(false);
   const [lessonOpen, setLessonOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [lessonType, setLessonType] = useState<'best_practice' | 'lesson_learned'>('best_practice');
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonBody, setLessonBody] = useState('');
@@ -1194,6 +1247,7 @@ function AssistantTurnActions({
     setLessonBody(turn.content.replace(/```[\s\S]*?```/g, '').trim().slice(0, 800));
     setLessonOpen((v) => !v);
     setRepromptOpen(false);
+    setWhyOpen(false);
   };
 
   const handleSaveLesson = async () => {
@@ -1224,36 +1278,56 @@ function AssistantTurnActions({
           <button
             type="button"
             className={`kp-ag-subtle-btn ${repromptOpen ? 'active' : ''}`}
+            aria-label="Ask again with another model"
+            aria-expanded={repromptOpen}
             onClick={() => {
               setRepromptOpen((v) => !v);
               setLessonOpen(false);
+              setWhyOpen(false);
             }}
           >
-            <RefreshCw size={11} />
-            <span>Reprompt with…</span>
+            <RefreshCw size={14} aria-hidden="true" />
           </button>
         )}
         <button
           type="button"
           className={`kp-ag-subtle-btn ${lessonOpen ? 'active' : ''}`}
+          aria-label="Save as a lesson"
+          aria-expanded={lessonOpen}
           onClick={openLessonDrawer}
         >
-          <Lightbulb size={11} />
-          <span>Save Lesson / Best Practice</span>
+          <Lightbulb size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
           className="kp-ag-subtle-btn"
+          aria-label={copied ? 'Copied' : 'Copy the answer'}
           onClick={() => {
             void navigator.clipboard?.writeText(turn.content);
             setCopied(true);
             setTimeout(() => setCopied(false), 1400);
           }}
         >
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
         </button>
+        {turn.context && (
+          <button
+            type="button"
+            className={`kp-ag-subtle-btn ${whyOpen ? 'active' : ''}`}
+            aria-label="Why this answer"
+            aria-expanded={whyOpen}
+            onClick={() => {
+              setWhyOpen((v) => !v);
+              setRepromptOpen(false);
+              setLessonOpen(false);
+            }}
+          >
+            <CircleHelp size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
+
+      {whyOpen && turn.context && <TurnWhyPanel context={turn.context} model={turn.model} />}
 
       {repromptOpen && onRepromptTurn && previousUserPrompt && (
         <div className="kp-ag-reprompt-panel" role="region" aria-label="Reprompt with another model or specialist">
@@ -1506,6 +1580,7 @@ export function AntigravityThreadView({
   checkpoints = [],
   sessionId,
   streaming,
+  inLine = -1,
   liveThinking,
   liveTools,
   liveDelta,
@@ -1533,7 +1608,7 @@ export function AntigravityThreadView({
   const [webDrawerOpen, setWebDrawerOpen] = useState(false);
   const [gitDiffText, setGitDiffText] = useState<string>('');
   const [gitBranch, setGitBranch] = useState<string>('');
-  const [gitStat, setGitStat] = useState<{ files: number; added: number; removed: number } | null>(null);
+  const [gitStat, setGitStat] = useState<FolderChanges | null>(null);
   const [shellOutput, setShellOutput] = useState<string>('');
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [rewindingCpId, setRewindingCpId] = useState<string | null>(null);
@@ -1547,25 +1622,7 @@ export function AntigravityThreadView({
           if (active) setGitStat(null);
           return;
         }
-        const statusLines = (res.status || '')
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-        let added = 0;
-        let removed = 0;
-        for (const line of (res.diff || '').split('\n')) {
-          if (line.startsWith('+') && !line.startsWith('+++')) added += 1;
-          else if (line.startsWith('-') && !line.startsWith('---')) removed += 1;
-        }
-        if (statusLines.length > 0 || added > 0 || removed > 0) {
-          setGitStat({
-            files: statusLines.length || (added + removed > 0 ? 1 : 0),
-            added,
-            removed,
-          });
-        } else {
-          setGitStat(null);
-        }
+        setGitStat(folderChanges(res.status ?? '', res.diff ?? ''));
       })
       .catch(() => {
         if (active) setGitStat(null);
@@ -1590,8 +1647,8 @@ export function AntigravityThreadView({
         }
       }
     }
-    if (fileSet.size === 0) return null;
-    return { files: fileSet.size, added, removed };
+    if (fileSet.size === 0 || added + removed === 0) return null;
+    return { files: fileSet.size, added, removed, fresh: 0 };
   }, [turns]);
 
   const effectiveDiffStat = gitStat ?? artifactDiffStat;
@@ -1624,6 +1681,17 @@ export function AntigravityThreadView({
     }
   }
 
+  const attempts = planAttempts(
+    turns.flatMap((turn) =>
+      turn.artifacts
+        .filter((art) => art.kind === 'plan' && art.orders?.length)
+        .map((art) => {
+          const key = planKey(turn.id, art.id);
+          return { key, orders: art.orders ?? [], states: readLaunched(key).map((task) => task.status) };
+        }),
+    ),
+  );
+
   if (loading && turns.length === 0 && !streaming) {
     return <ViewSkeleton shape="thread" label="Loading conversation" />;
   }
@@ -1639,7 +1707,7 @@ export function AntigravityThreadView({
           >
             {turn.role === 'user' ? (
               <div className="kp-ag-user-msg">
-                <p className="kp-ag-user-text">{turn.content}</p>
+                <UserText text={turn.content} />
                 {turn.attachments && turn.attachments.length > 0 && (
                   <div className="kp-ag-attach-row">
                     {turn.attachments.map((att, i) => (
@@ -1653,7 +1721,7 @@ export function AntigravityThreadView({
                 <div className="kp-ag-assistant-head">
                   <Bot size={13} style={{ color: 'var(--cc-accent)' }} />
                   {/* A control plane turn is the Orchestrator: its thread lives in Postgres, not in the interface server. */}
-                  <span>{turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
+                  <span>{turn.state || turn.metrics?.provider === 'control-plane' ? 'Orchestrator' : 'Kepler Central Brain'}</span>
                   {turn.model && <span className="cc-mono kp-ag-sec-pill" title={turn.model}>{turn.model.split('/').pop()}</span>}
                   {turn.metrics?.durationMs && (
                     <span className="cc-mono kp-ag-thought-ms">
@@ -1687,12 +1755,14 @@ export function AntigravityThreadView({
                   text={splitActions(turn.artifacts.some((art) => art.orders?.length) ? withoutOrderBlocks(splitChoices(turn.content).body) : splitChoices(turn.content).body).body}
                   onOpenFile={onOpenFile}
                 />
+                <AnswerCut turn={turn} told={Boolean(streamError) && turn.id === turns[turns.length - 1]?.id} />
                 {splitActions(turn.content).actions.some((action) => action.do !== 'launch') && (
                   <AppActionCard
                     turnId={turn.id}
                     actions={splitActions(turn.content).actions.filter((action) => action.do !== 'launch')}
                     skipped={splitActions(turn.content).skipped}
-                    autoRun={isFreshTurn(turn.createdAt)}
+                    autoRun={!turn.appChanges && isFreshTurn(turn.createdAt)}
+                    made={turn.appChanges === 'done'}
                     projects={projects}
                     verticals={verticals}
                     onDone={(touched) => onAppChanged?.(touched)}
@@ -1716,6 +1786,7 @@ export function AntigravityThreadView({
                     projectId={projectId}
                     sessionId={sessionId}
                     turnId={turn.id}
+                    attempt={attempts.get(planKey(turn.id, art.id))}
                     autoLaunch={isFreshTurn(turn.createdAt) && splitActions(turn.content).actions.some((action) => action.do === 'launch')}
                     onDispatchStepToHerdr={onDispatchStepToHerdr}
                     onSteerWithComment={onSteerWithComment}
@@ -1765,9 +1836,12 @@ export function AntigravityThreadView({
           <div className="kp-ag-assistant-msg">
             <div className="kp-ag-assistant-head">
               <Loader2 size={13} className="kp-spin" style={{ color: 'var(--cc-accent)' }} />
-              <span>Kepler Central Brain</span>
-              <span className="cc-mono kp-ag-badge live">Streaming</span>
+              <span>Orchestrator</span>
+              <span className="cc-mono kp-ag-badge live">{inLine >= 0 ? 'In line' : 'Streaming'}</span>
             </div>
+            {inLine >= 0 && (
+              <p role="status">All the agents of this machine are at work. This answer starts by itself{inLine > 0 ? `, after ${inLine} before it` : ' when one ends'}.</p>
+            )}
 
             {(liveSwarmSubagents.length > 0 || liveSwarmMessages.length > 0) && (
               <SwarmCoordinatorPanel
@@ -1797,7 +1871,7 @@ export function AntigravityThreadView({
               </div>
             )}
 
-            <ThinkingAndToolsAccordion thinking={liveThinking} tools={liveTools} running />
+            {inLine < 0 && <ThinkingAndToolsAccordion thinking={liveThinking} tools={liveTools} running />}
             {liveDelta && <SafeMarkdownBlocks text={liveDelta} onOpenFile={onOpenFile} />}
             {liveArtifacts.map((art) => (
               <ArtifactCard
@@ -1860,7 +1934,7 @@ export function AntigravityThreadView({
       )}
 
       {/* Antigravity Signature "X files changed +A -D > [Review]" Summary Bar */}
-      {effectiveDiffStat && effectiveDiffStat.files > 0 && (
+      {effectiveDiffStat && (
         <div className="kp-ag-files-changed-bar" role="region" aria-label="Workspace file changes">
           <button
             type="button"
@@ -1872,10 +1946,14 @@ export function AntigravityThreadView({
             }}
           >
             <span className="kp-ag-files-count">
-              {effectiveDiffStat.files} file{effectiveDiffStat.files === 1 ? '' : 's'} changed
+              {changedWords(effectiveDiffStat)}
             </span>
-            <span className="kp-ag-diff-plus cc-mono">+{effectiveDiffStat.added}</span>
-            <span className="kp-ag-diff-minus cc-mono">-{effectiveDiffStat.removed}</span>
+            {effectiveDiffStat.files > 0 && (
+              <>
+                <span className="kp-ag-diff-plus cc-mono">+{effectiveDiffStat.added}</span>
+                <span className="kp-ag-diff-minus cc-mono">-{effectiveDiffStat.removed}</span>
+              </>
+            )}
             <ChevronRight size={13} className="kp-ag-files-chev" aria-hidden="true" />
           </button>
 
@@ -1904,7 +1982,7 @@ export function AntigravityThreadView({
           }}
         >
           <GitBranch size={12} />
-          <span>{webDrawerOpen ? 'Hide Workspace Diff & Checks' : 'Inspect Git Diff & Checks'}</span>
+          <span>{webDrawerOpen ? 'Hide changes and checks' : 'Changes and checks'}</span>
         </button>
 
         {webDrawerOpen && (

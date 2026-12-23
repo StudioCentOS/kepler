@@ -1,0 +1,98 @@
+/* The parts every page is made of. One padding, one row height, one pill: a page does not bring its own. */
+.kp-sf { width: 100%; container-type: inline-size; overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); background: var(--cc-surface); }
+.kp-sf-head { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 52px; padding: var(--cc-space-3) var(--cc-space-4); }
+.kp-gov-tabs { margin-bottom: var(--cc-space-4); overflow-x: auto; }
+.kp-sf-head > div:first-child { flex: 1; min-width: 0; }
+.kp-sf-head h2 { margin: 0; font-size: var(--cc-fs-md); font-weight: 600; line-height: var(--cc-lh-tight); color: var(--cc-text); overflow-wrap: anywhere; }
+.kp-sf-head p { margin: 3px 0 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-sf-body { padding: var(--cc-space-1) var(--cc-space-4) var(--cc-space-4); }
+.kp-sf-none { margin: 0; padding: 0 var(--cc-space-4) var(--cc-space-4); max-width: 68ch; font-size: var(--cc-fs-sm); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+
+.cc-stack-md > .kp-view-toolbar + *,
+.cc-stack-md > .kp-sf + .kp-sf { margin-top: var(--cc-space-4); }
+.kp-sf-rows { margin: 0; padding: 0; list-style: none; }
+.kp-sf-row { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 52px; padding: var(--cc-space-2) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.kp-sf-row-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.kp-sf-row-main strong { font-size: var(--cc-fs-sm); font-weight: 500; color: var(--cc-text); overflow-wrap: anywhere; }
+button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.kp-sf-row.is-active { background: var(--cc-surface-2); }
+.kp-sf-row:has(button.kp-sf-row-main:hover) { background: var(--cc-surface-hover); }
+/* One value to write: what it is on the left, the field and its button on the right. */
+.kp-sf-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: var(--cc-space-2) var(--cc-space-5); align-items: center; padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.kp-sf-field label { display: block; font-size: var(--cc-fs-sm); font-weight: 500; color: var(--cc-text); }
+.kp-sf-field p { margin: 3px 0 0; font-size: var(--cc-fs-xs); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+@container (max-width: 560px) {
+  .kp-sf-field { grid-template-columns: minmax(0, 1fr); }
+}
+.kp-sf-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-2); }
+.kp-sf-line > .cc-input { flex: 1 1 140px; min-width: 0; }
+.kp-sf-line > .cc-select { flex: 0 1 auto; width: auto; }
+.kp-sf-foot > p { flex: 1 0 100%; margin: 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-sf-foot { padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.kp-sf-head + .kp-sf-foot { border-top: 0; padding-top: 0; }
+/* A title can be a whole message with code in it. */
+.kp-sf-row-main strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-sf-row-main small { overflow: hidden; font-size: var(--cc-fs-xs); color: var(--cc-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.kp-sf-row-main small.is-wrapped { white-space: normal; line-height: var(--cc-lh-base); overflow-wrap: anywhere; }
+.kp-sf-none + .kp-sf-line { padding: 0 var(--cc-space-4) var(--cc-space-4); }
+
+.kp-sf-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: var(--cc-fs-xs); color: var(--cc-text-2); white-space: nowrap; }
+.kp-sf-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--cc-text-3); }
+.kp-sf-pill.is-ok::before { background: var(--cc-ok); }
+.kp-sf-pill.is-warn::before { background: var(--cc-warn); }
+.kp-sf-pill.is-bad::before { background: var(--cc-danger); }
+.kp-sf-pill.is-off::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-text-3); }
+
+.kp-sf-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--cc-space-5); }
+.kp-sf-meter { display: grid; grid-template-columns: 1fr auto; gap: var(--cc-space-2); font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-sf-meter b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--cc-text); }
+.kp-sf-meter-track { grid-column: 1 / -1; height: 6px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--cc-text) 10%, transparent); }
+.kp-sf-meter-track i { display: block; height: 100%; border-radius: 3px; background: var(--cc-accent); }
+.kp-sf-meter.is-full .kp-sf-meter-track i { background: var(--cc-danger); }
+.kp-sf-pills { display: flex; flex-wrap: wrap; gap: var(--cc-space-2) var(--cc-space-5); margin-top: var(--cc-space-5); }
+
+.kp-sf-past > summary { padding: var(--cc-space-3) var(--cc-space-4); font-size: var(--cc-fs-sm); color: var(--cc-text-2); cursor: pointer; }
+.kp-sf-more > summary { padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); font-size: var(--cc-fs-sm); color: var(--cc-text-2); cursor: pointer; }
+.kp-sf-more > summary:hover { color: var(--cc-text); }
+
+@media (max-width: 767px) {
+  .kp-sf-head { flex-wrap: wrap; }
+  .kp-sf-head > div:first-child { flex-basis: 60%; }
+  .kp-sf-row { flex-wrap: wrap; }
+  /* What fits stays on the same line; more than one control goes below. */
+  .kp-sf-row-main { flex: 1 1 150px; }
+  .kp-sf-row-main:has(> .is-wrapped) { flex-basis: 100%; }
+  .kp-sf-row-main small { white-space: normal; overflow-wrap: anywhere; }
+}
+.kp-sf .kp-sf-pick { flex: none; width: auto; }
+
+/* Cloud */
+.kp-cloud-form { display: grid; gap: var(--cc-space-3); }
+.kp-cloud-form > *, .kp-cloud-form .cc-field { margin: 0; min-width: 0; }
+.kp-cloud-form p, .kp-cloud-form small { font-size: var(--cc-fs-sm); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+.kp-cloud-form small { font-size: var(--cc-fs-xs); }
+.kp-cloud-form .kp-cloud-warn { color: var(--cc-warn); }
+.kp-cloud-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cc-space-3); align-items: end; }
+.kp-cloud-check { display: flex; align-items: center; gap: var(--cc-space-2); min-height: 32px; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-cloud-price { display: grid; gap: var(--cc-space-1); padding: var(--cc-space-4); border: 1px solid var(--cc-border-strong); border-radius: var(--cc-radius-lg); font-variant-numeric: tabular-nums; }
+.kp-cloud-price p { margin: 0; }
+.kp-cloud-price strong { font-size: 22px; font-weight: 600; color: var(--cc-text); }
+.kp-cloud-price ul { margin: var(--cc-space-2) 0; padding: 0; list-style: none; }
+.kp-cloud-price li { display: flex; justify-content: space-between; gap: var(--cc-space-3); padding-block: 3px; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-cloud-acts { display: inline-flex; flex: none; gap: var(--cc-space-2); }
+.kp-cloud-alert { margin: 0 var(--cc-space-4) var(--cc-space-3); }
+.kp-cloud-made { padding: 0 var(--cc-space-4) var(--cc-space-3); font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-cloud-made p { margin: 0 0 var(--cc-space-1); }
+.kp-cloud-made code { display: block; margin-top: var(--cc-space-1); overflow-wrap: anywhere; color: var(--cc-text); }
+@container (max-width: 480px) {
+  .kp-sf-row:has(.kp-cloud-acts) { flex-wrap: wrap; }
+  .kp-sf-row:has(.kp-cloud-acts) .kp-sf-row-main { flex-basis: 100%; }
+}
+
+.kp-br-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--cc-space-3); margin: 0; padding: 0 var(--cc-space-4) var(--cc-space-4); border: 0; }
+.kp-br-levels label { display: flex; gap: var(--cc-space-2); padding: var(--cc-space-3); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); cursor: pointer; }
+.kp-br-levels label.is-on { border-color: var(--cc-accent); }
+.kp-br-levels input { flex: none; margin: 3px 0 0; accent-color: var(--cc-accent); }
+.kp-br-levels strong { display: block; font-size: var(--cc-fs-sm); font-weight: 500; color: var(--cc-text); }
+.kp-br-levels small { font-size: var(--cc-fs-xs); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+.kp-br-picture { display: block; width: 100%; border-block: 1px solid var(--cc-border); }

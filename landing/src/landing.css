@@ -809,6 +809,7 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
 .footer-inner p { margin: 0.35rem 0; }
 .footer-inner a { color: var(--muted); text-underline-offset: 3px; }
 .footer-inner a:hover { color: var(--text); }
+.footer-family { --family-muted: var(--muted); margin-top: 1.75rem; padding-block: 1.5rem 1rem; border-top: 1px solid var(--border); color: var(--text); }
 
 /* Motion ------------------------------------------------------------------ */
 @keyframes rise {

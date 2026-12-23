@@ -108,9 +108,12 @@ export function AgentsHubView({
   const [studioProjectId, setStudioProjectId] = useState(focusedProjectId || projects[0]?.id || '');
   const [studioCliId, setStudioCliId] = useState(runtime.herdrCatalog[0]?.id || 'claude-code');
   const [studioPrompt, setStudioPrompt] = useState('');
+  const approvedSkills = runtime.governorSkills.filter((skill) => skill.trustStatus === 'approved');
   const [studioSkills, setStudioSkills] = useState<string[]>([]);
   const [studioMcps, setStudioMcps] = useState<string[]>([]);
   const [studioPlugins, setStudioPlugins] = useState<string[]>([]);
+  // An agent is given only what works.
+  const usefulPlugins = runtime.storePlugins.filter((plugin) => !plugin.notConnected);
   const [studioTools, setStudioTools] = useState<string[]>(['git', 'shell', 'tests', 'mcp']);
   const [studioToolInput, setStudioToolInput] = useState('');
   const [studioMaxRuns, setStudioMaxRuns] = useState(3);
@@ -773,14 +776,14 @@ export function AgentsHubView({
               </div>
 
               {/* Skills / MCPs / Plugins assignment */}
-              {runtime.governorSkills.length > 0 && (
+              {approvedSkills.length > 0 && (
                 <div className="kp-field">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Sparkles size={11} style={{ color: 'var(--cc-accent)' }} />
                     Skills ({studioSkills.length})
                   </span>
                   <div className="kp-studio-pick-grid">
-                    {runtime.governorSkills.slice(0, 14).map((sk) => {
+                    {approvedSkills.map((sk) => {
                       const active = studioSkills.includes(sk.slug);
                       return (
                         <button
@@ -821,14 +824,14 @@ export function AgentsHubView({
                 </div>
               )}
 
-              {runtime.storePlugins.length > 0 && (
+              {usefulPlugins.length > 0 && (
                 <div className="kp-field">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Puzzle size={11} style={{ color: 'var(--cc-accent)' }} />
                     Plugins ({studioPlugins.length})
                   </span>
                   <div className="kp-studio-pick-grid">
-                    {runtime.storePlugins.map((plg) => {
+                    {usefulPlugins.map((plg) => {
                       const active = studioPlugins.includes(plg.id);
                       return (
                         <button

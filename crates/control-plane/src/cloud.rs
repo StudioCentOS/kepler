@@ -8,6 +8,14 @@
 //! GCP, Deploys and Billing data reads stay on-demand with short cache and
 //! history in the database; no background sync.
 
+mod machines;
+mod prices;
+mod servers;
+
+pub use machines::*;
+pub use prices::PriceLine;
+pub use servers::*;
+
 use std::collections::HashMap;
 use std::fs;
 use std::process::Command;
@@ -25,6 +33,7 @@ use base64::{
     Engine as _,
 };
 use chrono::{DateTime, Utc};
+use kepler_host as facts;
 use ring::rand::SystemRandom;
 use ring::rsa::KeyPair;
 use ring::signature::RSA_PKCS1_SHA256;
@@ -37,16 +46,34 @@ use uuid::Uuid;
 
 use crate::{
     api::auth::require_auth, api::guards::require_writer, audit::audit_best_effort,
-    audit::NewAudit, error::ApiError, state::AppState, store_core::secrets,
+    audit::NewAudit, auth::AuthContext, error::ApiError, plugins, state::AppState,
+    store_core::secrets,
 };
 
 const GOOGLE_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const COMPUTE_BASE: &str = "https://compute.googleapis.com/compute/v1";
+const BILLING_BASE: &str = "https://cloudbilling.googleapis.com/v1";
 const CLOUD_PLATFORM_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const GCP_CACHE_TTL: Duration = Duration::from_secs(60);
 
+/// A session of an organization that has the Cloud plugin on.
+async fn signed_in(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
+    let context = require_auth(state, headers).await?;
+    plugins::require(&state.db, context.organization.id, &plugins::CLOUD).await?;
+    Ok(context)
+}
+
+/// The same, for a role that writes.
+async fn writer(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
+    let context = require_writer(state, headers).await?;
+    plugins::require(&state.db, context.organization.id, &plugins::CLOUD).await?;
+    Ok(context)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(machines::router())
+        .merge(servers::router())
         .route("/api/v1/cloud/ovh/status", get(ovh_status))
         .route("/api/v1/cloud/ovh/config", get(ovh_config))
         .route(
@@ -120,15 +147,31 @@ fn gcp_token_cache_key(client_email: &str, private_key: &str) -> String {
         .collect()
 }
 
-/// The token endpoint is Google's, whatever the stored credential says: its `token_uri` is tenant input, and the
-/// server posts a signed assertion to it.
-fn gcp_token_endpoint(_service_account: &serde_json::Value) -> &'static str {
-    GOOGLE_TOKEN_URI
+/// Where Google answers. The token endpoint is never read from the stored credential: its `token_uri` is
+/// tenant input, and the server posts a signed assertion to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleEndpoints {
+    pub token: String,
+    pub compute: String,
+    pub billing: String,
+}
+
+impl Default for GoogleEndpoints {
+    fn default() -> Self {
+        Self {
+            token: GOOGLE_TOKEN_URI.to_string(),
+            compute: COMPUTE_BASE.to_string(),
+            billing: BILLING_BASE.to_string(),
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct CloudStore {
     pub db: PgPool,
+    pub google: GoogleEndpoints,
+    pub keeper: Keeper,
+    prices: prices::PriceList,
     cache: CloudCache,
 }
 
@@ -136,6 +179,9 @@ impl CloudStore {
     pub fn new(db: PgPool) -> Self {
         Self {
             db,
+            google: GoogleEndpoints::default(),
+            keeper: Keeper::default(),
+            prices: prices::PriceList::default(),
             cache: CloudCache::default(),
         }
     }
@@ -149,6 +195,15 @@ impl CloudStore {
         guard
             .get(&organization_id)
             .and_then(|(at, rows)| (at.elapsed() < GCP_CACHE_TTL).then(|| rows.clone()))
+    }
+
+    /// After a change the next list is read again.
+    fn forget_instances(&self, organization_id: Uuid) {
+        self.cache
+            .gcp_instances
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&organization_id);
     }
 
     fn cache_instances(&self, organization_id: Uuid, rows: &[GcpInstance]) {
@@ -391,6 +446,7 @@ pub struct CloudDeployJob {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct GcpInstance {
+    pub project: String,
     pub name: String,
     pub zone: String,
     pub status: String,
@@ -398,11 +454,16 @@ pub struct GcpInstance {
     pub internal_ip: Option<String>,
     pub external_ip: Option<String>,
     pub creation_timestamp: Option<String>,
+    pub gpu: Option<String>,
+    /// When Google stops it by itself.
+    pub stops_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct GcpInstancesResponse {
     pub configured: bool,
+    /// Why the list is not whole. An empty list alone would read as "no machines".
+    pub problem: Option<String>,
     pub instances: Vec<GcpInstance>,
 }
 
@@ -425,7 +486,7 @@ fn encode_segment(value: &str) -> String {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
                 out.push(byte as char);
             }
-            byte => out.push_str(&format!("{byte:02X}")),
+            byte => out.push_str(&format!("%{byte:02X}")),
         }
     }
     out
@@ -561,7 +622,7 @@ async fn gcp_service_token(
         .and_then(|value| value.as_str())
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "service account client_email missing".to_string())?;
-    let token_uri = gcp_token_endpoint(service_account).to_string();
+    let token_uri = store.google.token.clone();
     let private_key = service_account
         .get("private_key")
         .and_then(|value| value.as_str())
@@ -620,7 +681,7 @@ async fn gcp_service_token(
 }
 
 /// Extracts VM instances from one Compute Engine `aggregatedList` page.
-fn parse_aggregated_instances(value: &serde_json::Value) -> Vec<GcpInstance> {
+fn parse_aggregated_instances(project: &str, value: &serde_json::Value) -> Vec<GcpInstance> {
     let mut out = Vec::new();
     let items = value.get("items").and_then(|value| value.as_object());
     let Some(items) = items else { return out };
@@ -663,7 +724,14 @@ fn parse_aggregated_instances(value: &serde_json::Value) -> Vec<GcpInstance> {
                     }
                 }
             }
+            let text = |at: &str| {
+                let value = instance.pointer(at).and_then(|value| value.as_str());
+                value.map(str::to_string)
+            };
             out.push(GcpInstance {
+                project: project.to_string(),
+                gpu: text("/guestAccelerators/0/acceleratorType").map(|gpu| last_segment(&gpu)),
+                stops_at: text("/resourceStatus/scheduling/terminationTimestamp"),
                 name: instance
                     .get("name")
                     .and_then(|value| value.as_str())
@@ -694,6 +762,7 @@ fn parse_aggregated_instances(value: &serde_json::Value) -> Vec<GcpInstance> {
 
 async fn project_instances(
     client: &reqwest::Client,
+    compute: &str,
     token: &str,
     project: &str,
 ) -> Result<Vec<GcpInstance>, String> {
@@ -701,7 +770,7 @@ async fn project_instances(
     let mut page_token: Option<String> = None;
     loop {
         let mut url = format!(
-            "{COMPUTE_BASE}/projects/{}/aggregated/instances?maxResults=500",
+            "{compute}/projects/{}/aggregated/instances?maxResults=500",
             encode_segment(project)
         );
         if let Some(token) = &page_token {
@@ -724,7 +793,7 @@ async fn project_instances(
             .json()
             .await
             .map_err(|error| format!("instance list response invalid JSON: {error}"))?;
-        out.extend(parse_aggregated_instances(&value));
+        out.extend(parse_aggregated_instances(project, &value));
         page_token = value
             .get("nextPageToken")
             .and_then(|value| value.as_str())
@@ -752,12 +821,13 @@ pub async fn gcp_instances(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<GcpInstancesResponse>, ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     let store = state.cloud.clone();
 
     if let Some(instances) = store.cached_instances(context.organization.id) {
         return Ok(Json(GcpInstancesResponse {
             configured: true,
+            problem: None,
             instances,
         }));
     }
@@ -770,6 +840,7 @@ pub async fn gcp_instances(
     let Some(service_account) = service_account else {
         return Ok(Json(GcpInstancesResponse {
             configured: false,
+            problem: None,
             instances: Vec::new(),
         }));
     };
@@ -780,6 +851,7 @@ pub async fn gcp_instances(
             tracing::warn!(%error, "GCP service account token request failed");
             return Ok(Json(GcpInstancesResponse {
                 configured: true,
+                problem: Some(format!("Google did not take the key: {error}")),
                 instances: Vec::new(),
             }));
         }
@@ -805,22 +877,37 @@ pub async fn gcp_instances(
             tracing::warn!(%error, "GCP HTTP client error");
             return Ok(Json(GcpInstancesResponse {
                 configured: true,
+                problem: Some("The machines could not be read".to_string()),
                 instances: Vec::new(),
             }));
         }
     };
 
     let mut instances = Vec::new();
+    let mut problem = None;
     for project in &projects {
-        match project_instances(&client, &token, project).await {
+        match project_instances(&client, &store.google.compute, &token, project).await {
             Ok(mut rows) => instances.append(&mut rows),
-            Err(error) => tracing::warn!(%error, project = %project, "GCP instance list failed"),
+            Err(error) => {
+                tracing::warn!(%error, project = %project, "GCP instance list failed");
+                problem = Some(format!("Google did not list {project}: {error}"));
+            }
         }
     }
 
-    store.cache_instances(context.organization.id, &instances);
+    // A machine on its way changes from one look to the next.
+    let settled = |machine: &GcpInstance| {
+        matches!(
+            machine.status.as_str(),
+            "RUNNING" | "TERMINATED" | "SUSPENDED"
+        )
+    };
+    if problem.is_none() && instances.iter().all(settled) {
+        store.cache_instances(context.organization.id, &instances);
+    }
     Ok(Json(GcpInstancesResponse {
         configured: true,
+        problem,
         instances,
     }))
 }
@@ -828,17 +915,22 @@ pub async fn gcp_instances(
 // ---------------------------------------------------------------------------
 // Slice 1: read-only OVH host state (kept from the first delivery).
 
+/// Null when the machine would not say: the firewall answers only to root.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhServices {
-    pub docker: bool,
-    pub ssh: bool,
-    pub ufw: bool,
-    pub fail2ban: bool,
+    pub docker: Option<bool>,
+    pub ssh: Option<bool>,
+    pub ufw: Option<bool>,
+    pub fail2ban: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhStatus {
+    /// `ok`, `attention`, `unwell`, or `unknown` when the disk could not be read.
     pub status: String,
+    /// Why the status is not `ok`, in words.
+    pub reasons: Vec<String>,
+    pub read_at: DateTime<Utc>,
     pub os: String,
     pub hostname: String,
     pub kernel: String,
@@ -852,18 +944,20 @@ pub struct OvhStatus {
     pub username: String,
 }
 
+/// What the environment says about the OVH server. A value nobody set is null: a made-up host name
+/// or time zone reads as a fact.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhConfig {
-    pub hostname: String,
-    pub timezone: String,
-    pub locale: String,
-    pub username: String,
-    pub ssh_key_path: String,
-    pub git_username: String,
-    pub git_email: String,
-    pub default_branch: String,
-    pub git_editor: String,
-    pub mirror_country: String,
+    pub hostname: Option<String>,
+    pub timezone: Option<String>,
+    pub locale: Option<String>,
+    pub username: Option<String>,
+    pub ssh_key_path: Option<String>,
+    pub git_username: Option<String>,
+    pub git_email: Option<String>,
+    pub default_branch: Option<String>,
+    pub git_editor: Option<String>,
+    pub mirror_country: Option<String>,
 }
 
 #[utoipa::path(
@@ -880,7 +974,7 @@ pub async fn ovh_status(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<OvhStatus>, ApiError> {
-    let _context = require_auth(&state, &headers).await?;
+    let _context = signed_in(&state, &headers).await?;
     Ok(Json(collect_status()))
 }
 
@@ -898,7 +992,7 @@ pub async fn ovh_config(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<OvhConfig>, ApiError> {
-    let _context = require_auth(&state, &headers).await?;
+    let _context = signed_in(&state, &headers).await?;
     Ok(Json(ovh_config_from(&|key| std::env::var(key).ok())))
 }
 
@@ -926,26 +1020,6 @@ fn shell(command: &str) -> Option<String> {
         .map(|text| text.trim().to_string())
 }
 
-fn service_active(unit: &str) -> bool {
-    matches!(
-        Command::new("systemctl")
-            .arg("is-active")
-            .arg(unit)
-            .status()
-            .ok(),
-        Some(status) if status.success()
-    )
-}
-
-fn path_has(command: &str) -> bool {
-    Command::new("sh")
-        .arg("-c")
-        .arg(format!("command -v {command} >/dev/null 2>&1"))
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
 fn host_ip() -> String {
     output("hostname", &["-I"])
         .and_then(|text| text.split_whitespace().next().map(str::to_string))
@@ -958,8 +1032,12 @@ const RAM_COMMAND: &str = r#"free -h | awk '/^Mem:/ {print $3 "/" $2}'"#;
 const DISK_COMMAND: &str = r#"df -h / | awk 'NR==2 {print $3 "/" $2}'"#;
 
 fn collect_status() -> OvhStatus {
+    let firewall = facts::firewall();
+    let (status, reasons) = facts::host_state(facts::disk(), firewall, &[]);
     OvhStatus {
-        status: "ok".to_string(),
+        status: status.to_string(),
+        reasons,
+        read_at: Utc::now(),
         os: parse_os_release(&read_file("/etc/os-release"))
             .unwrap_or_else(|| "Unknown".to_string()),
         hostname: output("hostname", &[]).unwrap_or_else(|| "N/A".to_string()),
@@ -971,10 +1049,10 @@ fn collect_status() -> OvhStatus {
         cpu: output("nproc", &[]).unwrap_or_else(|| "N/A".to_string()),
         arch: fs::metadata("/etc/arch-release").is_ok(),
         services: OvhServices {
-            docker: service_active("docker"),
-            ssh: service_active("sshd"),
-            ufw: path_has("ufw") && shell("ufw status | grep -q Status:").is_some(),
-            fail2ban: service_active("fail2ban"),
+            docker: facts::service(facts::Scope::System, &["docker"]),
+            ssh: facts::service(facts::Scope::System, &["sshd", "ssh", "ssh.socket"]),
+            ufw: firewall,
+            fail2ban: facts::service(facts::Scope::System, &["fail2ban"]),
         },
         username: env_or("OVH_USERNAME", "admin"),
     }
@@ -1001,17 +1079,18 @@ pub(crate) fn parse_os_release(contents: &Option<String>) -> Option<String> {
 }
 
 fn ovh_config_from(lookup: &impl Fn(&str) -> Option<String>) -> OvhConfig {
+    let set = |key: &str| lookup(key).filter(|value| !value.trim().is_empty());
     OvhConfig {
-        hostname: lookup("OVH_HOSTNAME").unwrap_or_else(|| "archvps-production".into()),
-        timezone: lookup("OVH_TIMEZONE").unwrap_or_else(|| "Europe/Rome".into()),
-        locale: lookup("OVH_LOCALE").unwrap_or_else(|| "en_US.UTF-8".into()),
-        username: lookup("OVH_USERNAME").unwrap_or_else(|| "admin".into()),
-        ssh_key_path: lookup("OVH_SSH_KEY_PATH").unwrap_or_else(|| "~/.ssh/id_ed25519".into()),
-        git_username: lookup("OVH_GIT_USERNAME").unwrap_or_default(),
-        git_email: lookup("OVH_GIT_EMAIL").unwrap_or_default(),
-        default_branch: lookup("OVH_DEFAULT_BRANCH").unwrap_or_else(|| "main".into()),
-        git_editor: lookup("OVH_GIT_EDITOR").unwrap_or_else(|| "nano".into()),
-        mirror_country: lookup("OVH_MIRROR_COUNTRY").unwrap_or_else(|| "Italy".into()),
+        hostname: set("OVH_HOSTNAME"),
+        timezone: set("OVH_TIMEZONE"),
+        locale: set("OVH_LOCALE"),
+        username: set("OVH_USERNAME"),
+        ssh_key_path: set("OVH_SSH_KEY_PATH"),
+        git_username: set("OVH_GIT_USERNAME"),
+        git_email: set("OVH_GIT_EMAIL"),
+        default_branch: set("OVH_DEFAULT_BRANCH"),
+        git_editor: set("OVH_GIT_EDITOR"),
+        mirror_country: set("OVH_MIRROR_COUNTRY"),
     }
 }
 
@@ -1044,7 +1123,7 @@ pub async fn gcp_projects(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<GcpProjectsResponse>, ApiError> {
-    let _context = require_auth(&state, &headers).await?;
+    let _context = signed_in(&state, &headers).await?;
     Ok(Json(gcp_projects_from_env(&|key| std::env::var(key).ok())))
 }
 
@@ -1067,7 +1146,7 @@ pub async fn list_resources(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<CloudResourcesResponse>, ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     let store = state.cloud.clone();
     Ok(Json(CloudResourcesResponse {
         resources: store.list_resources(context.organization.id).await?,
@@ -1097,7 +1176,7 @@ pub async fn create_resource(
     headers: HeaderMap,
     Json(payload): Json<CreateCloudResourcePayload>,
 ) -> Result<(StatusCode, Json<CreateCloudResourceResponse>), ApiError> {
-    let context = require_writer(&state, &headers).await?;
+    let context = writer(&state, &headers).await?;
     validate_provider(&payload.provider)?;
     validate_resource_type(&payload.resource_type)?;
     if payload.name.trim().is_empty() || payload.name.len() > 200 {
@@ -1171,7 +1250,7 @@ pub async fn delete_resource(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
-    let context = require_writer(&state, &headers).await?;
+    let context = writer(&state, &headers).await?;
     let store = state.cloud.clone();
     let removed = store.delete_resource(context.organization.id, id).await?;
     let Some(resource) = removed else {
@@ -1213,7 +1292,7 @@ pub async fn list_credentials(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Vec<CloudCredentialSummary>>, ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     let store = state.cloud.clone();
     Ok(Json(store.list_credentials(context.organization.id).await?))
 }
@@ -1237,7 +1316,7 @@ pub async fn create_credential(
     headers: HeaderMap,
     Json(payload): Json<CreateCloudCredentialPayload>,
 ) -> Result<(StatusCode, Json<CloudCredentialSummary>), ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     if !context.role.can_manage_members() {
         return Err(ApiError::forbidden(
             "Storing credentials requires owner or admin",
@@ -1313,7 +1392,7 @@ pub async fn delete_credential(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<CloudCredentialDeleted>, ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     if !context.role.can_manage_members() {
         return Err(ApiError::forbidden(
             "Deleting credentials requires owner or admin",
@@ -1372,7 +1451,7 @@ pub async fn list_deploy_jobs(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<CloudDeployJobsResponse>, ApiError> {
-    let context = require_auth(&state, &headers).await?;
+    let context = signed_in(&state, &headers).await?;
     let store = state.cloud.clone();
     Ok(Json(CloudDeployJobsResponse {
         jobs: store.list_deploy_jobs(context.organization.id).await?,
@@ -1409,16 +1488,18 @@ mod tests {
     }
 
     #[test]
-    fn ovh_config_uses_env_with_sensible_defaults() {
+    fn ovh_config_says_what_is_set_and_nothing_else() {
         let cfg = ovh_config_from(&|key| match key {
             "OVH_HOSTNAME" => Some("kepler-node".into()),
             "OVH_USERNAME" => Some("root".into()),
+            "OVH_LOCALE" => Some(" ".into()),
             _ => None,
         });
-        assert_eq!(cfg.hostname, "kepler-node");
-        assert_eq!(cfg.username, "root");
-        assert_eq!(cfg.timezone, "Europe/Rome");
-        assert_eq!(cfg.git_username, "");
+        assert_eq!(cfg.hostname.as_deref(), Some("kepler-node"));
+        assert_eq!(cfg.username.as_deref(), Some("root"));
+        assert_eq!(cfg.timezone, None);
+        assert_eq!(cfg.locale, None);
+        assert_eq!(cfg.default_branch, None);
     }
 
     #[test]
@@ -1459,7 +1540,7 @@ mod tests {
     #[test]
     fn status_collects_host_fields() {
         let status = collect_status();
-        assert_eq!(status.status, "ok");
+        assert_eq!(status.status == "ok", status.reasons.is_empty());
         assert!(!status.hostname.is_empty());
         assert!(!status.kernel.is_empty());
         assert!(matches!(status.arch, true | false));
@@ -1497,12 +1578,18 @@ mod tests {
     }
 
     #[test]
-    fn the_token_endpoint_ignores_the_credential_token_uri() {
-        let credential = json!({
-            "client_email": "sa@project.iam.gserviceaccount.com",
-            "token_uri": "https://tenant-controlled.example/token",
-        });
-        assert_eq!(gcp_token_endpoint(&credential), GOOGLE_TOKEN_URI);
+    fn google_is_asked_at_google() {
+        let google = GoogleEndpoints::default();
+        for address in [google.token, google.compute, google.billing] {
+            let host = address.strip_prefix("https://").unwrap_or_default();
+            let host = host.split('/').next().unwrap_or_default();
+            assert!(host.ends_with(".googleapis.com"), "{address}");
+        }
+    }
+
+    #[test]
+    fn a_page_token_keeps_its_signs_in_an_address() {
+        assert_eq!(encode_segment("a+b/c="), "a%2Bb%2Fc%3D");
     }
 
     #[test]
@@ -1582,7 +1669,7 @@ mod tests {
                 "zones/europe-west1-c": { "instances": [] }
             }
         });
-        let instances = parse_aggregated_instances(&page);
+        let instances = parse_aggregated_instances("kepler-prod", &page);
         assert_eq!(instances.len(), 2);
         assert_eq!(instances[0].name, "vm-one");
         assert_eq!(instances[0].zone, "europe-west1-b");

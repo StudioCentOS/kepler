@@ -1,5 +1,6 @@
 // A menu with any number of nested levels. Each level is its own fixed panel beside the row that opened
 // it; pointer and keyboard drive the same open path.
+import { AgentFace } from './AgentFace';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, Search } from 'lucide-react';
@@ -163,7 +164,8 @@ export function CascadeMenu({ anchor, label, nodes, onClose, searchLabel }: Prop
                   onPointerEnter={() => hover(level, node)}
                   onClick={() => choose(level, node)}
                 >
-                  {node.dot && <span className={`kp-cascade-dot is-${node.dot}`} aria-hidden="true" />}
+                  {node.face && <AgentFace id={node.face} name={node.label} size={20} paused />}
+                  {node.dot && <span className={`kp-cascade-dot is-${node.dot}`} style={node.color ? { background: node.color } : undefined} aria-hidden="true" />}
                   <span className="kp-cascade-label">
                     {node.label}
                     {node.hint && <span className="kp-cascade-hint">{node.hint}</span>}

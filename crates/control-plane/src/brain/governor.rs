@@ -592,23 +592,31 @@ pub(crate) async fn load_policy_context(
         .into_iter()
         .map(|(name, _, enforcement)| (name, enforcement))
         .collect();
-    let budgets: Vec<BudgetInfo> = sqlx::query_as::<_, (String, Option<String>, String, i64, i64, f64)>(
+    let budgets: Vec<BudgetInfo> = sqlx::query_as::<
+        _,
+        (String, Option<String>, String, i64, i64, f64),
+    >(&format!(
         "SELECT scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct \
-         FROM budget_limits WHERE organization_id = $1",
-    )
+         FROM {} WHERE organization_id = $1",
+        crate::spending::BUDGETS
+    ))
     .bind(organization_id)
     .fetch_all(&state.db)
     .await
     .unwrap_or_default()
     .into_iter()
-    .map(|(scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct)| BudgetInfo {
-        scope,
-        scope_id,
-        scope_name,
-        spent_usd: spent_cents as f64 / 100.0,
-        monthly_limit_usd: monthly_limit_cents as f64 / 100.0,
-        alert_threshold_pct,
-    })
+    .map(
+        |(scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct)| {
+            BudgetInfo {
+                scope,
+                scope_id,
+                scope_name,
+                spent_usd: spent_cents as f64 / 100.0,
+                monthly_limit_usd: monthly_limit_cents as f64 / 100.0,
+                alert_threshold_pct,
+            }
+        },
+    )
     .collect();
     let capabilities = load_capabilities(state, organization_id).await;
     // Skill trust for policy evaluation, in precedence order:
@@ -800,7 +808,7 @@ pub async fn governor_summary(State(state): State<AppState>, headers: HeaderMap)
     .into_iter()
     .map(|(document,)| document)
     .collect();
-    let skills: Vec<Value> = sqlx::query_as::<_, (Value,)>(
+    let mut skills: Vec<Value> = sqlx::query_as::<_, (Value,)>(
         "SELECT document FROM governor_skills WHERE organization_id = $1 ORDER BY created_at DESC",
     )
     .bind(org)
@@ -810,6 +818,17 @@ pub async fn governor_summary(State(state): State<AppState>, headers: HeaderMap)
     .into_iter()
     .map(|(document,)| document)
     .collect();
+    // The skills of the registry, the Market's included: one that is not on this list cannot be given to
+    // an agent, or paused.
+    let registry = state.skills.list_records(org).await.unwrap_or_default();
+    for record in &registry {
+        if !skills
+            .iter()
+            .any(|skill| skill["slug"] == record.slug.as_str())
+        {
+            skills.push(registry_skill_document(record));
+        }
+    }
     let approved_skills = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM governor_skills WHERE organization_id = $1 AND trust_status = 'approved'",
     )
@@ -958,7 +977,7 @@ async fn save_decision_document(
     post,
     path = "/api/v1/governor/decisions",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `objective`, `projectId`, `responsibility`, `priority`, `riskLevel`, `destructive`, `budgetLimitUsd`, `proposedBy`, `proposedByModelId`, `requestedTools`, `requestedSkillSlugs`, `dependencies`, `requiredEvidence`, `scope`, `owner`, `deadline`, `planId`."),
     responses(
         (status = 201, description = "Decision created", body = DecisionResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1192,7 +1211,7 @@ fn str_field_opt(body: &Value, key: &str, max_chars: usize) -> Option<String> {
     path = "/api/v1/governor/decisions/{decision_id}/authorize",
     tag = "brain",
     params(("decision_id" = String, Path, description = "Decision identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`, `note`."),
     responses(
         (status = 200, description = "Decision authorized", body = DecisionResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1357,7 +1376,7 @@ pub struct ChallengeResponse {
     path = "/api/v1/governor/decisions/{decision_id}/challenge",
     tag = "brain",
     params(("decision_id" = String, Path, description = "Decision identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `objection`, `requiredAction`, `verticalId`, `category`, `severity`."),
     responses(
         (status = 201, description = "Challenge raised", body = ChallengeResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1473,7 +1492,7 @@ pub async fn challenge_decision(
         ("decision_id" = String, Path, description = "Decision identifier"),
         ("challenge_id" = String, Path, description = "Challenge identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `resolutionNote`."),
     responses(
         (status = 200, description = "Challenge resolved", body = ChallengeResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1575,7 +1594,7 @@ pub struct CapabilityResponse {
         ("capability_id" = String, Path, description = "Capability provider identifier"),
         ("tool_name" = String, Path, description = "Tool name")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `allowedByPolicy`, `requiresApproval`."),
     responses(
         (status = 200, description = "Tool policy updated", body = CapabilityResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -1978,6 +1997,63 @@ pub struct CapabilitiesListResponse {
     pub capabilities: Vec<CapabilityRecord>,
 }
 
+/// A skill of the registry in the shape of the ones taken in by hand.
+fn registry_skill_document(record: &kepler_skills_engine::SkillRecord) -> Value {
+    use kepler_skills_engine::ReviewStatus;
+    let trust = match record.review_status {
+        ReviewStatus::Reviewed if record.enabled => "approved",
+        ReviewStatus::Unreviewed => "under_review",
+        _ => "quarantined",
+    };
+    let source = record.provenance.source_repo.clone();
+    json!({
+        "id": record.id,
+        "slug": record.slug,
+        "name": record.name,
+        "version": record.version,
+        "owner": record.provenance.author,
+        "category": "skill",
+        "description": record.description,
+        "compatibility": record.compatible_clis,
+        "sources": source.iter().collect::<Vec<_>>(),
+        "allowedTools": record.permissions.allowed_tools,
+        "verificationCriteria": [],
+        "grantsPermissions": false,
+        "sourceType": if source.is_some() { "github" } else { "builtin_catalog" },
+        "trustStatus": trust,
+        "injectionScan": scan_untrusted_skill_content(&record.body),
+        "markdownBody": record.body,
+        "updatedAt": record.created_at,
+    })
+}
+
+/// Approves or pauses a skill of the registry. `None` when there is none with this id or slug.
+async fn review_registry_skill(
+    state: &AppState,
+    organization_id: Uuid,
+    id_or_slug: &str,
+    approve: bool,
+) -> anyhow::Result<Option<Value>> {
+    let records = state.skills.list_records(organization_id).await?;
+    let mut records = records.into_iter();
+    let found = records.find(|one| one.slug == id_or_slug || one.id.to_string() == id_or_slug);
+    let Some(mut record) = found else {
+        return Ok(None);
+    };
+    let scripts = record.permissions.script_policy != kepler_skills_engine::ScriptPolicy::Blocked;
+    state
+        .skills
+        .review_skill(organization_id, record.id, approve, approve, scripts)
+        .await?;
+    record.enabled = approve;
+    record.review_status = if approve {
+        kepler_skills_engine::ReviewStatus::Reviewed
+    } else {
+        kepler_skills_engine::ReviewStatus::Rejected
+    };
+    Ok(Some(registry_skill_document(&record)))
+}
+
 async fn load_governor_skill(
     state: &AppState,
     organization_id: Uuid,
@@ -2045,7 +2121,7 @@ pub async fn list_capabilities(State(state): State<AppState>, headers: HeaderMap
     post,
     path = "/api/v1/governor/skills/ingest",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `slug`, `name`, `markdownBody`, `sourceType`, `version`, `owner`, `category`, `description`, `sourceUrl`, `compatibility`, `allowedTools`, `verificationCriteria`."),
     responses(
         (status = 201, description = "Skill ingested", body = SkillResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2193,7 +2269,7 @@ pub async fn ingest_governor_skill(
     path = "/api/v1/governor/skills/{skill_id}/review",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`."),
     responses(
         (status = 200, description = "Skill reviewed", body = SkillResponse),
         (status = 400, description = "Validation error or unsafe skill approval", body = crate::api::auth::NodeErrorBody),
@@ -2220,11 +2296,35 @@ pub async fn review_governor_skill(
         Ok(document) => document,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    let decision = s(&body, "decision", 30);
+    let known = ["approve", "quarantine", "deprecate"].contains(&decision.as_str());
+    if document.is_none() && known {
+        let approve = decision == "approve";
+        match review_registry_skill(&state, org, &skill_id, approve).await {
+            Ok(Some(skill)) => {
+                audit_governor(
+                    &state,
+                    &context,
+                    &format!("governor:skill:{decision}"),
+                    "skill",
+                    &skill_id,
+                    "success",
+                    format!(
+                        "Updated skill {} trustStatus={}",
+                        skill["slug"], skill["trustStatus"]
+                    ),
+                )
+                .await;
+                return Json(SkillResponse { skill }).into_response();
+            }
+            Ok(None) => {}
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
     let Some(document) = document.as_mut() else {
         return node_error(StatusCode::NOT_FOUND, "Skill not found.");
     };
-    let decision = s(&body, "decision", 30);
-    if decision != "approve" && decision != "quarantine" && decision != "deprecate" {
+    if !known {
         return node_error(
             StatusCode::BAD_REQUEST,
             "decision must be \"approve\", \"quarantine\", or \"deprecate\".",
@@ -2297,7 +2397,7 @@ pub async fn review_governor_skill(
     path = "/api/v1/governor/skills/{skill_id}/propose-update",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `proposedVersion`, `rationale`, `markdownDelta`."),
     responses(
         (status = 201, description = "Skill update proposed", body = SkillResponse),
         (status = 400, description = "Validation error or unsafe delta", body = crate::api::auth::NodeErrorBody),
@@ -2393,7 +2493,7 @@ pub async fn propose_governor_skill_update(
     path = "/api/v1/governor/skills/{skill_id}/decide-update",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`."),
     responses(
         (status = 200, description = "Skill update decided", body = SkillResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2519,7 +2619,7 @@ pub struct ModelRoleResponse {
     path = "/api/v1/governor/model-roles/{role_id}",
     tag = "brain",
     params(("role_id" = String, Path, description = "Model role route identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `endpointUrl`, `modelId`, `toolCallParser`, `enabled`, `maxReasoningLoops`."),
     responses(
         (status = 200, description = "Model role updated", body = ModelRoleResponse),
         (status = 400, description = "Invalid inference endpoint URL", body = crate::api::auth::NodeErrorBody),
@@ -2964,7 +3064,7 @@ fn index_findings(indexes: &[IndexView]) -> Vec<ContinuousFinding> {
                 "medium",
                 "drift",
                 format!(
-                    "Project Intelligence index is stale for {}",
+                    "The code map is out of date for {}",
                     index.repository_full_name
                 ),
                 format!(
@@ -3143,7 +3243,7 @@ pub struct ContinuousScanResponse {
     post,
     path = "/api/v1/governor/continuous/scan",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `createDecisions`."),
     responses(
         (status = 201, description = "Continuous engineering report", body = ContinuousScanResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3640,7 +3740,7 @@ pub(crate) async fn run_autcir_benchmark(
             "latencyMs": task_latency(started),
             "tokensUsed": 0,
             "estimatedCostUsd": 0,
-            "evidence": "No repository indexed yet — attach and index a repository in Projects -> Project Intelligence for full score.",
+            "evidence": "No repository indexed yet — attach a repository and read its code in Settings, Projects, Code map.",
         }));
     }
     {
@@ -3989,7 +4089,7 @@ pub struct BenchmarkRunResponse {
     post,
     path = "/api/v1/governor/benchmarks/run",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `routeId`."),
     responses(
         (status = 201, description = "Benchmark run created", body = BenchmarkRunResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

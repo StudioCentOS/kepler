@@ -4,15 +4,22 @@
 //! is executed through `kepler-agent-runtime`, is checked against the paths it owns, is verified
 //! by a separate command, and is finally merged into an integration branch.
 
+pub mod build_host;
 pub mod cost;
+mod countercheck;
 pub mod engine;
 pub mod output;
+mod owner;
 pub mod plan;
 pub mod routing;
 pub mod runner;
+mod signs;
+mod types;
 pub mod worktree;
 
+pub use build_host::{compiles_rust, is_destination, BuildHost};
 pub use cost::{parse_usage, ModelPrice, PriceTable, Usage};
+pub use countercheck::{is_code, only_parses};
 pub use engine::{
     SwarmConfig, SwarmEngine, SwarmError, SwarmEvent, SwarmReport, TaskOutcome, TaskReport,
 };

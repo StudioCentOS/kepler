@@ -1,12 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
-import {
-  GitBranch,
-  Play,
-  Plus,
-  Server,
-  ShieldAlert,
-  Wrench,
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type {
   AgentRun,
   Approval,
@@ -19,9 +12,10 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { formatRelativeTime, humanStatus } from '../agentManagerHelpers';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { daemonLine, mandateLabel, mandateWhy } from '../mandateText';
 import { api } from '../apiClient';
-import { EmptyStateCard, SideSheet, StepStateBadge } from '../components/UiStates';
+import { SideSheet, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { InboxHubView, type InboxHubTab } from './InboxHubView';
 import { RoutinesPanel } from './RoutinesPanel';
@@ -38,8 +32,6 @@ export interface AutomationsViewProps {
   repositories: Repository[];
   focusedProjectId?: string;
   missions: HerdrSession[];
-  libraryHost: HTMLElement | null;
-  propertiesHost: HTMLElement | null;
   initialBrief?: { projectId: string; text: string };
   onBrain: (projectId: string, sessionId?: string) => void;
   approvals: Approval[];
@@ -64,8 +56,6 @@ export function AutomationsView({
   repositories,
   focusedProjectId,
   missions,
-  libraryHost,
-  propertiesHost,
   initialBrief,
   onBrain,
   approvals,
@@ -189,8 +179,6 @@ export function AutomationsView({
           projects={projects}
           missions={missions}
           focusedProjectId={focusedProjectId}
-          libraryHost={libraryHost}
-          propertiesHost={propertiesHost}
           onBrain={onBrain}
           initialBrief={initialBrief}
           active={active && activeTab === 'workflows'}
@@ -202,167 +190,103 @@ export function AutomationsView({
         <div className="kp-ag-auto-scroll">
           <div className="kp-view-page" style={{ paddingTop: 18 }}>
             {runtime.daemonState && (
-              <section className="cc-panel" aria-label="Continuity Daemon Control">
-                <div className="cc-panel-head">
-                  <div>
-                    <h2 className="cc-panel-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                      <Server size={14} aria-hidden="true" />
-                      <span>Headless Continuity Daemon</span>
-                    </h2>
-                    <span className="cc-panel-sub">
-                      {daemonLine(runtime.daemonState)}
-                    </span>
+              <Surface
+                title="Background work"
+                note={daemonLine(runtime.daemonState)}
+                side={<StatePill state={runtime.daemonState.enabled ? 'ok' : 'off'}>{runtime.daemonState.enabled ? 'On' : 'Paused'}</StatePill>}
+              >
+                {runtime.canGovern && (
+                  <div className="kp-sf-line kp-sf-foot">
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn-primary cc-btn-sm"
+                      disabled={runtime.busy}
+                      onClick={() => void runtime.onDaemonControl({ enabled: !runtime.daemonState?.enabled })}
+                    >
+                      {runtime.daemonState.enabled ? 'Pause' : 'Turn on'}
+                    </button>
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn-sm"
+                      disabled={runtime.busy}
+                      onClick={() => void runtime.onDaemonControl({ action: 'tick', forceDue: true })}
+                    >
+                      Run one cycle now
+                    </button>
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn-sm"
+                      disabled={runtime.busy}
+                      onClick={() => void runtime.onCrashRecovery()}
+                    >
+                      Look for work a crash left half done
+                    </button>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <StepStateBadge
-                      status={runtime.daemonState.enabled ? 'verified' : 'blocked'}
-                      detail={runtime.daemonState.enabled ? 'Active' : 'Paused'}
-                      label={runtime.daemonState.enabled ? 'Active' : 'Paused'}
-                    />
-                    {runtime.canGovern && (
-                      <>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-primary cc-btn-sm"
-                          disabled={runtime.busy}
-                          onClick={() => void runtime.onDaemonControl({ enabled: !runtime.daemonState?.enabled })}
-                        >
-                          {runtime.daemonState.enabled ? 'Pause Daemon' : 'Enable Daemon'}
-                        </button>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm"
-                          disabled={runtime.busy}
-                          onClick={() => void runtime.onDaemonControl({ action: 'tick', forceDue: true })}
-                        >
-                          <Play size={11} aria-hidden="true" />
-                          <span>Run Tick</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm"
-                          disabled={runtime.busy}
-                          onClick={() => void runtime.onCrashRecovery()}
-                        >
-                          <Wrench size={11} aria-hidden="true" />
-                          <span>Reconcile Recovery</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </section>
+                )}
+              </Surface>
             )}
 
-            <section className="cc-panel" aria-label="Repository Mandates">
-              <div className="cc-panel-head">
-                <div>
-                  <h2 className="cc-panel-title">Continuous Repository Mandates</h2>
-                  <span className="cc-panel-sub">
-                    Autonomous watchers detecting CI checks, CVEs, and drift on scheduled intervals.
-                  </span>
-                </div>
-                {runtime.canManage && (
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn-primary cc-btn-sm"
-                    onClick={() => setShowMandateSheet(true)}
-                  >
-                    <Plus size={12} aria-hidden="true" />
-                    <span>Assign Mandate</span>
-                  </button>
-                )}
-              </div>
-
+            <Surface
+              title={`Mandates (${runtime.mandates.length})`}
+              note="A standing order on a repository: Kepler watches its checks, its security notices and its drift, on a schedule."
+              side={runtime.canManage && (
+                <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowMandateSheet(true)}>
+                  <Plus size={13} aria-hidden="true" />
+                  <span>New mandate</span>
+                </button>
+              )}
+            >
               {runtime.mandates.length === 0 ? (
-                <EmptyStateCard
-                  icon={<GitBranch size={18} />}
-                  title="No continuous mandates assigned"
-                  description="Assign a permanent repository mandate so Kepler monitors CI checks, dependency security, and drift automatically."
-                  actionLabel={runtime.canManage ? 'Assign Mandate' : undefined}
-                  onAction={runtime.canManage ? () => setShowMandateSheet(true) : undefined}
-                />
+                <p className="kp-sf-none">None yet.</p>
               ) : (
-                <div className="cc-row-list">
+                <ul className="kp-sf-rows">
                   {runtime.mandates.map((m) => (
-                    <div key={m.id} className="cc-row-item">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="cc-row-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>{m.title}</span>
-                          <StepStateBadge
-                            status={m.status === 'active' ? 'verified' : 'blocked'}
-                            detail={humanStatus(m.status)}
-                            label={mandateLabel(m.status)}
-                          />
-                        </div>
-                        <div className="cc-row-meta cc-num">
-                          <span className="cc-mono">{m.repositoryFullName}</span> · Cycles {m.cyclesCompleted} · Signals{' '}
-                          {m.signalsDetectedTotal} · Budget ${m.spentBudgetUsd.toFixed(2)}/${m.maxCycleBudgetUsd}
-                        </div>
-                        {mandateWhy(m) && <div className="cc-row-meta" style={{ marginTop: 2 }}>{mandateWhy(m)}</div>}
-                        {m.lastCycleSummary && (
-                          <div className="cc-row-meta" style={{ marginTop: 2 }}>{m.lastCycleSummary}</div>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-primary cc-btn-sm"
-                          disabled={runtime.busy || m.status === 'halted_budget'}
-                          onClick={() => void handleRunMandateNow(m.id)}
-                        >
-                          <Play size={11} aria-hidden="true" />
-                          <span>Run Now</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm"
-                          disabled={runtime.busy}
-                          onClick={() =>
-                            void handleToggleMandateStatus(m.id, m.status === 'active' ? 'paused' : 'active')
-                          }
-                        >
-                          {m.status === 'active' ? 'Pause' : 'Resume'}
-                        </button>
-                      </div>
-                    </div>
+                    <SurfaceRow
+                      key={m.id}
+                      wrap
+                      title={m.title}
+                      note={[
+                        `${m.repositoryFullName} · ${m.cyclesCompleted} cycles · ${m.signalsDetectedTotal} signals · $${m.spentBudgetUsd.toFixed(2)} of $${m.maxCycleBudgetUsd}`,
+                        mandateWhy(m),
+                        m.lastCycleSummary,
+                      ].filter(Boolean).join(' · ')}
+                    >
+                      <StatePill state={m.status === 'active' ? 'ok' : m.status === 'paused' ? 'off' : 'bad'}>{mandateLabel(m.status)}</StatePill>
+                      <button
+                        type="button"
+                        className="cc-btn cc-btn-sm"
+                        disabled={runtime.busy || m.status === 'halted_budget'}
+                        onClick={() => void handleRunMandateNow(m.id)}
+                      >
+                        Run now
+                      </button>
+                      <button
+                        type="button"
+                        className="cc-btn cc-btn-sm"
+                        disabled={runtime.busy}
+                        onClick={() => void handleToggleMandateStatus(m.id, m.status === 'active' ? 'paused' : 'active')}
+                      >
+                        {m.status === 'active' ? 'Pause' : 'Resume'}
+                      </button>
+                    </SurfaceRow>
                   ))}
-                </div>
+                </ul>
               )}
-            </section>
+            </Surface>
 
-            <section className="cc-panel" aria-label="Detected Repository Signals">
-              <div className="cc-panel-head">
-                <div>
-                  <h2 className="cc-panel-title">Portfolio Signals (<span className="cc-num">{runtime.signals.length}</span>)</h2>
-                  <span className="cc-panel-sub">Real-time CI, CVE, and runtime drift events awaiting or under remediation</span>
-                </div>
-              </div>
+            <Surface title={`Signals (${runtime.signals.length})`} note="What the mandates found: failed checks, security notices and drift.">
               {runtime.signals.length === 0 ? (
-                <EmptyStateCard
-                  icon={<ShieldAlert size={18} />}
-                  title="All signals clear"
-                  description="No repository anomalies or failed checks detected."
-                />
+                <p className="kp-sf-none">None yet.</p>
               ) : (
-                <div className="cc-row-list">
+                <ul className="kp-sf-rows">
                   {runtime.signals.slice(0, 12).map((sig) => (
-                    <div key={sig.id} className="cc-row-item">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="cc-row-title">{sig.title}</div>
-                        <div className="cc-row-meta">
-                          <span className="cc-mono">{sig.source}</span> · {sig.status} · {formatRelativeTime(sig.detectedAt)}
-                        </div>
-                      </div>
-                      <StepStateBadge
-                        status={sig.severity === 'critical' || sig.severity === 'high' ? 'failed' : 'waiting_machine'}
-                        detail={sig.severity}
-                      />
-                    </div>
+                    <SurfaceRow key={sig.id} title={sig.title} note={`${sig.source} · ${sig.status} · ${formatRelativeTime(sig.detectedAt)}`}>
+                      <StatePill state={sig.severity === 'critical' || sig.severity === 'high' ? 'bad' : 'warn'}>{sig.severity}</StatePill>
+                    </SurfaceRow>
                   ))}
-                </div>
+                </ul>
               )}
-            </section>
+            </Surface>
           </div>
         </div>
       )}
@@ -386,30 +310,16 @@ export function AutomationsView({
           />
           {runs.length > 0 && (
             <div className="kp-view-page" style={{ paddingTop: 0 }}>
-              <section className="cc-panel" aria-label="Recent Agent Runs">
-                <div className="cc-panel-head">
-                  <div>
-                    <h2 className="cc-panel-title">Recent Execution Runs (<span className="cc-num">{runs.length}</span>)</h2>
-                    <span className="cc-panel-sub">Latest autonomous &amp; CLI execution history across repositories</span>
-                  </div>
-                </div>
-                <div className="cc-row-list">
-                  {runs.slice(0, 8).map((r) => (
-                    <div key={r.id} className="cc-row-item">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="cc-row-title">{r.summary || r.branch || r.id}</div>
-                        <div className="cc-row-meta cc-mono">
-                          {r.provider || 'kepler'} · {formatRelativeTime(r.startedAt)}
-                        </div>
-                      </div>
-                      <StepStateBadge
-                        status={r.status === 'succeeded' ? 'verified' : r.status === 'failed' ? 'failed' : 'waiting_machine'}
-                        detail={humanStatus(r.status)}
-                      />
-                    </div>
+              <details className="kp-sf kp-sf-past">
+                <summary>Past runs of every project ({runs.length})</summary>
+                <ul className="kp-sf-rows">
+                  {runs.slice(0, 8).map((run) => (
+                    <SurfaceRow key={run.id} title={run.summary || run.branch || run.id} note={formatRelativeTime(run.startedAt)}>
+                      <StepStateBadge status={run.unproven ? 'unproven' : run.status} detail={humanStatus(run.status)} />
+                    </SurfaceRow>
                   ))}
-                </div>
-              </section>
+                </ul>
+              </details>
             </div>
           )}
         </div>
@@ -417,66 +327,74 @@ export function AutomationsView({
 
       <SideSheet
         open={showMandateSheet && runtime.canManage}
-        title="Assign Permanent Mandate"
-        subtitle="Attach continuous autonomous engineering governance to a repository."
+        title="New mandate"
+        subtitle="A standing order on a repository. It runs by itself until you pause it."
         onClose={() => setShowMandateSheet(false)}
       >
         <form className="cc-stack-md" onSubmit={(e) => void handleCreateMandate(e)}>
-          <select
-            aria-label="Repository for mandate"
-            className="cc-select"
-            value={mandateRepoId}
-            onChange={(e) => setMandateRepoId(e.target.value)}
-            required
-          >
-            <option value="">Select repository...</option>
-            {repositories.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.fullName} ({r.provider})
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="Mandate title"
-            className="cc-input"
-            placeholder="Continuous Quality & Security Guard"
-            value={mandateTitle}
-            onChange={(e) => setMandateTitle(e.target.value)}
-          />
-          <textarea
-            aria-label="Mandate instructions"
-            className="cc-textarea"
-            rows={4}
-            value={mandatePrompt}
-            onChange={(e) => setMandatePrompt(e.target.value)}
-            required
-          />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <label className="cc-field">
+            <span className="cc-label">Repository</span>
+            <select
+              className="cc-select"
+              value={mandateRepoId}
+              onChange={(e) => setMandateRepoId(e.target.value)}
+              required
+            >
+              <option value="">Choose a repository</option>
+              {repositories.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.fullName} ({r.provider})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">Name</span>
             <input
-              aria-label="Polling interval seconds"
-              type="number"
-              min={60}
               className="cc-input"
-              placeholder="Interval (sec)"
-              value={mandateInterval}
-              onChange={(e) => setMandateInterval(e.target.value)}
+              placeholder="Continuous Quality & Security Guard"
+              value={mandateTitle}
+              onChange={(e) => setMandateTitle(e.target.value)}
             />
-            <input
-              aria-label="Max cycle budget USD"
-              type="number"
-              min={1}
-              className="cc-input"
-              placeholder="Max USD/cycle"
-              value={mandateBudget}
-              onChange={(e) => setMandateBudget(e.target.value)}
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">What to watch and what to do</span>
+            <textarea
+              className="cc-textarea"
+              rows={4}
+              value={mandatePrompt}
+              onChange={(e) => setMandatePrompt(e.target.value)}
+              required
             />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label className="cc-field">
+              <span className="cc-label">Look every, in seconds</span>
+              <input
+                type="number"
+                min={60}
+                className="cc-input"
+                value={mandateInterval}
+                onChange={(e) => setMandateInterval(e.target.value)}
+              />
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">At most per check, in dollars</span>
+              <input
+                type="number"
+                min={1}
+                className="cc-input"
+                value={mandateBudget}
+                onChange={(e) => setMandateBudget(e.target.value)}
+              />
+            </label>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowMandateSheet(false)}>
               Cancel
             </button>
             <button type="submit" className="cc-btn cc-btn-primary cc-btn-sm" disabled={creatingMandate}>
-              {creatingMandate ? 'Activating…' : 'Activate Mandate'}
+              {creatingMandate ? 'Starting…' : 'Start the mandate'}
             </button>
           </div>
         </form>

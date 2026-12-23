@@ -4,7 +4,7 @@
 //! offline) without creating a second registry.
 
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -41,8 +41,6 @@ pub fn router() -> Router<AppState> {
             "/api/v1/agents/sessions/herdr",
             get(list_sessions_agents_alias),
         )
-        .route("/api/v1/workspace/sessions", get(list_workspace_sessions))
-        .route("/api/v1/sessions", get(list_legacy_sessions))
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -600,20 +598,6 @@ pub async fn end_session(
     )
 )]
 pub async fn list_sessions(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    list_sessions_inner(state, headers, None).await
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct SessionProjectQuery {
-    #[serde(rename = "projectId", alias = "project_id")]
-    pub project_id: Option<String>,
-}
-
-async fn list_sessions_inner(
-    state: AppState,
-    headers: HeaderMap,
-    project_filter: Option<Uuid>,
-) -> Response {
     let context = match require_auth(&state, &headers).await {
         Ok(context) => context,
         Err(_) => return node_error(StatusCode::UNAUTHORIZED, "Authentication required"),
@@ -631,9 +615,6 @@ async fn list_sessions_inner(
     };
     let mut sessions = Vec::new();
     for row in rows {
-        if project_filter.is_some_and(|pid| row.project_id != Some(pid)) {
-            continue;
-        }
         if let Some(project_id) = row.project_id {
             if !can_access_project_id(&state, &context, Some(project_id)).await {
                 continue;
@@ -642,16 +623,6 @@ async fn list_sessions_inner(
         sessions.push(row.into_dto());
     }
     Json(HerdrAgentSessionListResponse { sessions }).into_response()
-}
-
-fn project_filter(raw: Option<&str>) -> Result<Option<Uuid>, Response> {
-    match raw.map(str::trim).filter(|value| !value.is_empty()) {
-        Some(value) => value
-            .parse::<Uuid>()
-            .map(Some)
-            .map_err(|_| node_error(StatusCode::BAD_REQUEST, "projectId must be a UUID")),
-        None => Ok(None),
-    }
 }
 
 #[utoipa::path(
@@ -668,46 +639,6 @@ pub async fn list_sessions_agents_alias(
     headers: HeaderMap,
 ) -> Response {
     list_sessions(State(state), headers).await
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/workspace/sessions",
-    tag = "herdr",
-    responses(
-        (status = 200, description = "Live and recent workspace sessions", body = HerdrAgentSessionListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_workspace_sessions(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<SessionProjectQuery>,
-) -> Response {
-    match project_filter(query.project_id.as_deref()) {
-        Ok(filter) => list_sessions_inner(state, headers, filter).await,
-        Err(response) => response,
-    }
-}
-
-#[utoipa::path(
-    get,
-    path = "/api/v1/sessions",
-    tag = "herdr",
-    responses(
-        (status = 200, description = "Live and recent sessions", body = HerdrAgentSessionListResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
-    )
-)]
-pub async fn list_legacy_sessions(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<SessionProjectQuery>,
-) -> Response {
-    match project_filter(query.project_id.as_deref()) {
-        Ok(filter) => list_sessions_inner(state, headers, filter).await,
-        Err(response) => response,
-    }
 }
 
 #[utoipa::path(

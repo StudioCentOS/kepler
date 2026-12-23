@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
-import { CheckCircle2, Copy, Download, MailPlus, Plus, RefreshCw, Save, Search, Shield, Trash2, Unplug } from 'lucide-react';
+import { formatRelativeTime } from '../agentManagerHelpers';
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  MailPlus,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Trash2,
+  Unplug,
+} from 'lucide-react';
 import type {
   AuditEvent,
   AuditVerifyResult,
@@ -23,7 +35,10 @@ import type {
   TeamInvite,
   UserPublic,
 } from '../../../../shared/commandCenter';
+import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { api } from '../apiClient';
+import { ModelRoutesPanel } from './ModelRoutesPanel';
+import { ChatModelNow } from '../components/ChatModelNow';
 import { MarkdownView } from '../MarkdownView';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -156,8 +171,7 @@ export function DocumentsGovernanceView({
   const [createdInviteToken, setCreatedInviteToken] = useState<string | null>(null);
 
   // Add Budget
-  const [bdgScope, setBdgScope] = useState<'organization' | 'project' | 'agent'>('organization');
-  const [bdgName, setBdgName] = useState('');
+  const [bdgScope, setBdgScope] = useState('');
   const [bdgLimit, setBdgLimit] = useState('500');
   const [busy, setBusy] = useState(false);
   const [auditVerify, setAuditVerify] = useState<AuditVerifyResult | null>(null);
@@ -443,51 +457,51 @@ export function DocumentsGovernanceView({
           onClose={() => setShowNewMem(false)}
         >
           <form onSubmit={handleCreateMemory} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Memory Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Memory Title</span>
               <input className="cc-input" placeholder="ADR: All production rollouts require V04 Security Gate" value={memTitle} onChange={(e) => setMemTitle(e.target.value)} required />
-            </div>
+            </label>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Memory Type</label>
+              <label className="cc-field">
+                <span className="cc-label">Memory Type</span>
                 <select className="cc-select" value={memType} onChange={(e) => setMemType(e.target.value as MemoryType)}>
                   {MEMORY_TYPES.map((t) => (
                     <option key={t} value={t}>{t.replace('_', ' ')}</option>
                   ))}
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Decision Status</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Decision Status</span>
                 <select className="cc-select" value={memStatus} onChange={(e) => setMemStatus(e.target.value as MemoryStatus)}>
                   <option value="active">Active Knowledge</option>
                   <option value="approved_decision">Approved Decision (immutable, supersede only)</option>
                 </select>
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Project Scope (isolated per project)</label>
+            <label className="cc-field">
+              <span className="cc-label">Project Scope (isolated per project)</span>
               <select className="cc-select" value={memProjectId} onChange={(e) => setMemProjectId(e.target.value)}>
                 <option value="">Organization-wide</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.key}: {p.name}</option>)}
               </select>
-            </div>
+            </label>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Vertical</label>
+              <label className="cc-field">
+                <span className="cc-label">Vertical</span>
                 <select className="cc-select" value={memVerticalId} onChange={(e) => setMemVerticalId(e.target.value)}>
                   <option value="">No specific vertical</option>
                   {verticals.map((v) => <option key={v.id} value={v.id}>{v.code} {v.name}</option>)}
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Source Provenance</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Source Provenance</span>
                 <input className="cc-input" placeholder="e.g. ADR-012 / PR #44" value={memSource} onChange={(e) => setMemSource(e.target.value)} />
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Content (secrets are automatically redacted server-side)</label>
+            <label className="cc-field">
+              <span className="cc-label">Content (secrets are automatically redacted server-side)</span>
               <textarea className="cc-textarea" style={{ minHeight: 110 }} value={memContent} onChange={(e) => setMemContent(e.target.value)} required />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Save Memory Entry</button>
               <button type="button" className="cc-btn" onClick={() => setShowNewMem(false)}>Cancel</button>
@@ -502,13 +516,13 @@ export function DocumentsGovernanceView({
           onClose={() => setShowNewDoc(false)}
         >
           <form onSubmit={handleCreateDoc} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cc-field">
-              <label className="cc-label">Document Title</label>
+            <label className="cc-field">
+              <span className="cc-label">Document Title</span>
               <input className="cc-input" placeholder="ADR-014: Control Plane Cutover" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} required />
-            </div>
+            </label>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Category</label>
+              <label className="cc-field">
+                <span className="cc-label">Category</span>
                 <select className="cc-select" value={docCategory} onChange={(e) => setDocCategory(e.target.value as DocumentCategory)}>
                   <option value="adr">ADR</option>
                   <option value="runbook">Runbook</option>
@@ -516,40 +530,40 @@ export function DocumentsGovernanceView({
                   <option value="deployment_notes">Deployment Notes</option>
                   <option value="checklist">Operational Checklist</option>
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Official Source of Truth</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Official Source of Truth</span>
                 <select className="cc-select" value={docSource} onChange={(e) => setDocSource(e.target.value as DocumentSourceOfTruth)}>
                   <option value="repository">Git Repository</option>
                   <option value="eros">EROS Control Plane</option>
                   <option value="local">Local Workspace</option>
                 </select>
-              </div>
+              </label>
             </div>
             <div className="cc-grid-2">
-              <div className="cc-field">
-                <label className="cc-label">Project (optional)</label>
+              <label className="cc-field">
+                <span className="cc-label">Project (optional)</span>
                 <select className="cc-select" value={docProjectId} onChange={(e) => setDocProjectId(e.target.value)}>
                   <option value="">No project</option>
                   {projects.map((p) => <option key={p.id} value={p.id}>{p.key}</option>)}
                 </select>
-              </div>
-              <div className="cc-field">
-                <label className="cc-label">Repository (optional)</label>
+              </label>
+              <label className="cc-field">
+                <span className="cc-label">Repository (optional)</span>
                 <select className="cc-select" value={docRepoId} onChange={(e) => setDocRepoId(e.target.value)}>
                   <option value="">No repo</option>
                   {repositories.map((r) => <option key={r.id} value={r.id}>{r.fullName}</option>)}
                 </select>
-              </div>
+              </label>
             </div>
-            <div className="cc-field">
-              <label className="cc-label">Canonical Source URL (optional)</label>
+            <label className="cc-field">
+              <span className="cc-label">Canonical Source URL (optional)</span>
               <input className="cc-input" placeholder="https://github.com/org/repo/blob/main/docs/adr-014.md" value={docSourceUrl} onChange={(e) => setDocSourceUrl(e.target.value)} />
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Markdown Content</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Markdown Content</span>
               <textarea className="cc-textarea cc-mono" style={{ minHeight: 160 }} value={docContent} onChange={(e) => setDocContent(e.target.value)} />
-            </div>
+            </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create Document</button>
               <button type="button" className="cc-btn" onClick={() => setShowNewDoc(false)}>Cancel</button>
@@ -921,11 +935,14 @@ export function DocumentsGovernanceView({
   async function handleCreateBudget(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
-      await api.createBudget({ scope: bdgScope, scopeName: bdgName, monthlyLimitUsd: Number(bdgLimit) });
-      setBdgName('');
+      await api.createBudget({
+        ...(bdgScope ? { scope: 'project', scopeId: bdgScope } : { scope: 'organization' }),
+        scopeName: projects.find((project) => project.id === bdgScope)?.name ?? 'Everything',
+        monthlyLimitUsd: Number(bdgLimit),
+      });
       setShowAddBudgetSheet(false);
       await onRefresh();
-      onToast('Budget limit configured');
+      onToast('Spending limit added');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to create budget');
     }
@@ -945,7 +962,7 @@ export function DocumentsGovernanceView({
     try {
       await api.deleteBudget(id);
       await onRefresh();
-      onToast('Budget limit deleted');
+      onToast('Spending limit deleted');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to delete budget');
     }
@@ -1019,10 +1036,10 @@ export function DocumentsGovernanceView({
 
   const govTabLabels: Record<'integrations' | 'team' | 'router' | 'policies' | 'audit', string> = {
     integrations: 'Integrations',
-    team: `Team & RBAC (${members.length})`,
+    team: `People (${members.length})`,
     router: `Model Router (${modelRoutes.length})`,
-    policies: 'Policies & Budgets',
-    audit: `Audit Log (${auditLogs.length})`,
+    policies: 'Spending and policies',
+    audit: `Audit log (${auditLogs.length})`,
   };
 
   return (
@@ -1048,7 +1065,7 @@ export function DocumentsGovernanceView({
           )}
         </header>
       ) : !hideGovTabs ? (
-        <div style={{ display: 'flex', justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+        <div className="kp-gov-tabs">
           <div className="cc-tabs">
             {visibleGovTabs.map((tabId) => (
               <button key={tabId} type="button" className={`cc-tab ${govTab === tabId ? 'active' : ''}`} onClick={() => setGovTab(tabId)}>
@@ -1066,26 +1083,26 @@ export function DocumentsGovernanceView({
         onClose={() => setShowAddMemberSheet(false)}
       >
         <form onSubmit={handleAddMember} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="cc-field">
-            <label className="cc-label">Full Name</label>
+          <label className="cc-field">
+            <span className="cc-label">Full Name</span>
             <input className="cc-input" value={memName} onChange={(e) => setMemName(e.target.value)} required />
-          </div>
-          <div className="cc-field">
-            <label className="cc-label">Work Email</label>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">Work Email</span>
             <input type="email" className="cc-input" value={memEmail} onChange={(e) => setMemEmail(e.target.value)} required />
-          </div>
-          <div className="cc-field">
-            <label className="cc-label">Initial Password (min. 10 chars)</label>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">Initial Password (min. 10 chars)</span>
             <input type="password" className="cc-input" minLength={10} value={memPass} onChange={(e) => setMemPass(e.target.value)} required />
-          </div>
-          <div className="cc-field">
-            <label className="cc-label">RBAC Role</label>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">RBAC Role</span>
             <select className="cc-select" value={memRole} onChange={(e) => setMemRole(e.target.value as Role)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>{r}</option>
               ))}
             </select>
-          </div>
+          </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create Member</button>
             <button type="button" className="cc-btn" onClick={() => setShowAddMemberSheet(false)}>Cancel</button>
@@ -1100,13 +1117,13 @@ export function DocumentsGovernanceView({
         onClose={() => setShowAddRouteSheet(false)}
       >
         <form onSubmit={handleCreateModelRoute} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="cc-field">
-            <label className="cc-label">Route Name</label>
+          <label className="cc-field">
+            <span className="cc-label">Route Name</span>
             <input className="cc-input" placeholder="Primary Architecture & Security Route" value={rtName} onChange={(e) => setRtName(e.target.value)} required />
-          </div>
+          </label>
           <div className="cc-grid-2">
-            <div className="cc-field">
-              <label className="cc-label">Provider</label>
+            <label className="cc-field">
+              <span className="cc-label">Provider</span>
               <select className="cc-select" value={rtProvider} onChange={(e) => setRtProvider(e.target.value as ModelRouteProvider)}>
                 <option value="openhands">OpenHands Runtime</option>
                 <option value="eros">EROS Control Plane</option>
@@ -1115,24 +1132,24 @@ export function DocumentsGovernanceView({
                 <option value="anthropic_compatible">Anthropic-Compatible BFF</option>
                 <option value="gemini_compatible">Gemini-Compatible BFF</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Model Identifier</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Model Identifier</span>
               <input className="cc-input cc-mono" placeholder="provider-configured-model-id" value={rtModelId} onChange={(e) => setRtModelId(e.target.value)} required />
-            </div>
+            </label>
           </div>
           <div className="cc-grid-2">
-            <div className="cc-field">
-              <label className="cc-label">Complexity</label>
+            <label className="cc-field">
+              <span className="cc-label">Complexity</span>
               <select className="cc-select" value={rtComplexity} onChange={(e) => setRtComplexity(e.target.value as 'any' | 'low' | 'medium' | 'high')}>
                 <option value="any">Any</option>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Cost / Latency</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Cost / Latency</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <select className="cc-select" value={rtCostTier} onChange={(e) => setRtCostTier(e.target.value as 'low' | 'medium' | 'high')}>
                   <option value="low">Low $</option>
@@ -1145,15 +1162,15 @@ export function DocumentsGovernanceView({
                   <option value="deep">Deep</option>
                 </select>
               </div>
-            </div>
+            </label>
           </div>
-          <div className="cc-field">
-            <label className="cc-label">Fallback Route (optional)</label>
+          <label className="cc-field">
+            <span className="cc-label">Fallback Route (optional)</span>
             <select className="cc-select" value={rtFallbackId} onChange={(e) => setRtFallbackId(e.target.value)}>
               <option value="">None</option>
               {modelRoutes.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.modelId})</option>)}
             </select>
-          </div>
+          </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={rtConfigured} onChange={(e) => setRtConfigured(e.target.checked)} />
             Provider credentials are configured in backend runtime
@@ -1167,31 +1184,28 @@ export function DocumentsGovernanceView({
 
       <SideSheet
         open={showAddBudgetSheet}
-        title="Add Budget Limit"
-        subtitle="Configure a monthly spend cap with automated warning thresholds."
+        title="Add a spending limit"
+        subtitle="Once the orders of the month reach it, no other order starts. Orders already running finish."
         onClose={() => setShowAddBudgetSheet(false)}
       >
         <form onSubmit={handleCreateBudget} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="cc-grid-2">
-            <div className="cc-field">
-              <label className="cc-label">Scope</label>
-              <select className="cc-select" value={bdgScope} onChange={(e) => setBdgScope(e.target.value as 'organization' | 'project' | 'agent')}>
-                <option value="organization">Organization</option>
-                <option value="project">Project</option>
-                <option value="agent">Agent</option>
+            <label className="cc-field">
+              <span className="cc-label">For</span>
+              <select className="cc-select" value={bdgScope} onChange={(e) => setBdgScope(e.target.value)}>
+                <option value="">Everything</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
               </select>
-            </div>
-            <div className="cc-field">
-              <label className="cc-label">Monthly Limit (USD)</label>
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">Most in a month (USD)</span>
               <input type="number" min="1" className="cc-input cc-mono" value={bdgLimit} onChange={(e) => setBdgLimit(e.target.value)} required />
-            </div>
-          </div>
-          <div className="cc-field">
-            <label className="cc-label">Budget Name</label>
-            <input className="cc-input" placeholder="OpenHands Monthly Compute" value={bdgName} onChange={(e) => setBdgName(e.target.value)} required />
+            </label>
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Add Budget Limit</button>
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Add the limit</button>
             <button type="button" className="cc-btn" onClick={() => setShowAddBudgetSheet(false)}>Cancel</button>
           </div>
         </form>
@@ -1222,15 +1236,15 @@ export function DocumentsGovernanceView({
                   {!isNotImpl && (
                     <>
                       {item.id !== 'github' && (
-                        <div className="cc-field">
-                          <label className="cc-label">Endpoint URL (HTTPS; SSRF-checked)</label>
+                        <label className="cc-field">
+                          <span className="cc-label">Endpoint URL (HTTPS; SSRF-checked)</span>
                           <input
                             className="cc-input cc-mono"
                             placeholder="https://..."
                             value={draft.endpointUrl}
                             onChange={(e) => setIntEdits((p) => ({ ...p, [item.id]: { ...draft, endpointUrl: e.target.value } }))}
                           />
-                        </div>
+                        </label>
                       )}
                       <div className="cc-field">
                         <label className="cc-label">
@@ -1273,348 +1287,152 @@ export function DocumentsGovernanceView({
 
       {govTab === 'team' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Workspace Members ({members.length})</h2>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddMemberSheet(true)}>
-                <Shield size={13} aria-hidden="true" /> Add Team Member
+          <Surface
+            title={`People (${members.length})`}
+            side={
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowAddMemberSheet(true)}>
+                <Plus size={13} aria-hidden="true" /> Add a person
               </button>
-            </div>
-            <div className="kp-table-wrap">
-              <table className="cc-table">
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Role (RBAC)</th>
-                    <th>Status</th>
-                    <th>Last Login</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map((m) => (
-                    <tr key={m.id}>
-                      <td data-label="Member">
-                        <div style={{ fontWeight: 500 }}>{m.name}</div>
-                        <div className="cc-row-meta">{m.email}</div>
-                      </td>
-                      <td data-label="Role (RBAC)">
-                        <select
-                          className="cc-select"
-                          style={{ width: 135, padding: '3px 6px' }}
-                          value={m.role}
-                          disabled={m.id === currentUser.id}
-                          onChange={(e) => void handleRoleChange(m.id, e.target.value as Role)}
-                          aria-label={`Role for ${m.name}`}
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>{r}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td data-label="Status">{m.status}</td>
-                      <td data-label="Last Login" className="cc-row-meta">{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString() : 'Never'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <div>
-                <h2 className="cc-panel-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <MailPlus size={14} /> Single-Use Team Invites ({invites.length})
-                </h2>
-                <span className="cc-panel-sub">
-                  SHA-256 hashed 72-hour invite tokens redeemed on the Sign-In screen. Tokens are shown once at creation.
-                </span>
-              </div>
-            </div>
-            <div className="cc-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <form
-                onSubmit={(e) => void handleCreateInvite(e)}
-                style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}
-              >
-                <div className="cc-field" style={{ margin: 0, flex: '1 1 220px' }}>
-                  <label className="cc-label" htmlFor="cc-invite-email">Invitee Email</label>
-                  <input
-                    id="cc-invite-email"
-                    type="email"
-                    className="cc-input"
-                    placeholder="teammate@company.com"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="cc-field" style={{ margin: 0, width: 160 }}>
-                  <label className="cc-label" htmlFor="cc-invite-role">RBAC Role</label>
+            }
+          >
+            <ul className="kp-sf-rows">
+              {members.map((m) => (
+                <SurfaceRow key={m.id} title={m.name} note={`${m.email} · last here ${m.lastLoginAt ? formatRelativeTime(m.lastLoginAt) : 'never'}`}>
+                  <StatePill state={m.status === 'active' ? 'ok' : 'off'}>{m.status}</StatePill>
                   <select
-                    id="cc-invite-role"
-                    className="cc-select"
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as Role)}
+                    className="cc-select kp-sf-pick"
+                    value={m.role}
+                    disabled={m.id === currentUser.id}
+                    onChange={(e) => void handleRoleChange(m.id, e.target.value as Role)}
+                    aria-label={`Role for ${m.name}`}
                   >
                     {ROLES.map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
-                </div>
-                <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !inviteEmail.trim()}>
-                  <MailPlus size={13} /> Generate Invite Token
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
+
+          <Surface title="Invite someone" note="The code works once, for 72 hours, on the sign in page. You see it only once.">
+            <form className="kp-sf-line kp-sf-foot" onSubmit={(e) => void handleCreateInvite(e)}>
+              <input
+                type="email"
+                className="cc-input"
+                aria-label="Email of the person to invite"
+                placeholder="teammate@company.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                required
+              />
+              <select className="cc-select" aria-label="Role of the person to invite" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as Role)}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !inviteEmail.trim()}>
+                <MailPlus size={13} aria-hidden="true" /> Create the code
+              </button>
+            </form>
+            {createdInviteToken && (
+              <div className="kp-sf-line kp-sf-foot" role="status">
+                <code className="cc-mono" style={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>{createdInviteToken}</code>
+                <button
+                  type="button"
+                  className="cc-btn cc-btn-sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(createdInviteToken);
+                    onToast('Invite code copied');
+                  }}
+                >
+                  <Copy size={13} aria-hidden="true" /> Copy
                 </button>
-              </form>
-
-              {createdInviteToken && (
-                <div className="cc-alert ok" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <strong>One-Time Invite Token:</strong>{' '}
-                    <code className="cc-mono" style={{ wordBreak: 'break-all' }}>{createdInviteToken}</code>
-                  </div>
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(createdInviteToken);
-                      onToast('Invite token copied to clipboard');
-                    }}
-                  >
-                    <Copy size={11} /> Copy Token
-                  </button>
-                </div>
-              )}
-
-              {invites.length > 0 && (
-                <div className="kp-table-wrap">
-                  <table className="cc-table">
-                    <thead>
-                      <tr>
-                        <th>Email</th>
-                        <th>Role</th>
-                        <th>Status</th>
-                        <th>Expires</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {invites.map((inv) => (
-                        <tr key={inv.id}>
-                          <td data-label="Email" className="cc-mono">{inv.email}</td>
-                          <td data-label="Role">{inv.role}</td>
-                          <td data-label="Status">
-                            <span className={`cc-status ${inv.status === 'pending' ? 'warn' : inv.status === 'accepted' ? 'ok' : 'danger'}`}>
-                              <span className="cc-status-dot" />
-                              {inv.status}
-                            </span>
-                          </td>
-                          <td data-label="Expires" className="cc-row-meta">{new Date(inv.expiresAt).toLocaleString()}</td>
-                          <td data-label="Actions">
-                            <button
-                              type="button"
-                              className="cc-btn cc-btn-sm cc-btn-ghost"
-                              disabled={busy}
-                              aria-label={`Revoke invite for ${inv.email}`}
-                              onClick={() => void handleRevokeInvite(inv)}
-                            >
-                              <Trash2 size={12} /> Revoke
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
+            {invites.length > 0 && (
+              <ul className="kp-sf-rows">
+                {invites.map((inv) => (
+                  <SurfaceRow key={inv.id} title={inv.email} note={`${inv.role} · until ${new Date(inv.expiresAt).toLocaleString()}`}>
+                    <StatePill state={inv.status === 'accepted' ? 'ok' : inv.status === 'pending' ? 'plain' : 'bad'}>{inv.status}</StatePill>
+                    <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Revoke invite for ${inv.email}`} onClick={() => void handleRevokeInvite(inv)}>
+                      Revoke
+                    </button>
+                  </SurfaceRow>
+                ))}
+              </ul>
+            )}
+          </Surface>
         </div>
       )}
 
       {govTab === 'router' && (
-        <div className="cc-panel">
-          <div className="cc-panel-head" style={{ flexWrap: 'wrap' }}>
-            <div>
-              <h2 className="cc-panel-title">Configured Model Routes ({modelRoutes.length})</h2>
-              <span className="cc-panel-sub">Selects strictly from enabled and configured routes with controlled fallback.</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleTestRouterResolve()}>
-                Test High-Complexity Route
-              </button>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddRouteSheet(true)}>
-                <Plus size={13} aria-hidden="true" /> Register Model Route
-              </button>
-            </div>
-          </div>
+        <div className="cc-stack-md">
           {rtResolution && (
-            <div className="cc-panel-body" style={{ paddingBottom: 0 }}>
-              <div className={`cc-alert ${rtResolution.selected ? 'ok' : 'warn'}`}>
-                {rtResolution.reason}
-                {rtResolution.fallbackChain.length > 0
-                  ? ` Fallback chain: ${rtResolution.fallbackChain.map((f) => f.name).join(' -> ')}`
-                  : ''}
-              </div>
+            <div className={`cc-alert ${rtResolution.selected ? 'ok' : 'warn'}`} role="status">
+              {rtResolution.reason}
+              {rtResolution.fallbackChain.length > 0 ? ` Then: ${rtResolution.fallbackChain.map((f) => f.name).join(', ')}` : ''}
             </div>
           )}
-          {modelRoutes.length === 0 ? (
-            <EmptyStateCard
-              title="No model routes configured"
-              description="Add routes pointing to your configured OpenHands, EROS, MCP, or compatible LLM providers."
-              actionLabel="Register Model Route"
-              onAction={() => setShowAddRouteSheet(true)}
-            />
-          ) : (
-            <div className="kp-table-wrap">
-              <table className="cc-table kp-route-table">
-                <thead>
-                  <tr>
-                    <th className="kp-route-col-route">Route</th>
-                    <th className="kp-route-col-model">Provider / Model</th>
-                    <th className="kp-route-col-profile">Profile</th>
-                    <th className="kp-route-col-status">Status</th>
-                    <th className="kp-route-col-actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {modelRoutes.map((rt) => (
-                    <tr key={rt.id}>
-                      <td data-label="Route">
-                        <div style={{ fontWeight: 500 }}>{rt.name}</div>
-                        <div className="cc-row-meta cc-mono">Priority {rt.priority} · {rt.totalRequests} reqs</div>
-                      </td>
-                      <td data-label="Provider / Model" className="cc-mono kp-route-model-cell">
-                        <span className="kp-route-model-text" title={`${rt.provider} / ${rt.modelId}`}>
-                          {rt.provider} / {rt.modelId}
-                        </span>
-                        <button
-                          type="button"
-                          className="cc-btn cc-btn-sm cc-btn-ghost"
-                          title="Copy model ID"
-                          aria-label={`Copy model ID ${rt.modelId}`}
-                          onClick={() => {
-                            void navigator.clipboard
-                              .writeText(`${rt.provider}/${rt.modelId}`)
-                              .then(() => onToast('Model ID copied'))
-                              .catch(() => onToast('Could not copy the Model ID'));
-                          }}
-                        >
-                          <Copy size={12} aria-hidden="true" />
-                        </button>
-                      </td>
-                      <td data-label="Profile" className="cc-row-meta">
-                        {rt.complexity} · cost:{rt.costTier} · {rt.latencyTier}
-                      </td>
-                      <td data-label="Status">
-                        <StepStateBadge
-                          status={rt.enabled && rt.configured ? 'ready' : 'waiting'}
-                          detail={rt.enabled ? (rt.configured ? 'active' : 'unconfigured') : 'disabled'}
-                        />
-                      </td>
-                      <td data-label="Actions" className="kp-route-actions">
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleToggleRoute(rt)}>
-                            {rt.enabled ? 'Disable' : 'Enable'}
-                          </button>
-                          <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => void handleDeleteRoute(rt.id)} aria-label={`Delete route ${rt.name}`}>
-                            <Trash2 size={12} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <ChatModelNow />
+          <ModelRoutesPanel
+            routes={modelRoutes}
+            onAdd={() => setShowAddRouteSheet(true)}
+            onTest={() => void handleTestRouterResolve()}
+            onToggle={(route) => void handleToggleRoute(route)}
+            onDelete={(id) => void handleDeleteRoute(id)}
+          />
         </div>
       )}
 
       {govTab === 'policies' && (
-        <div className="cc-grid-2">
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Governance Policies ({policies.length})</h2>
-            </div>
-            <div className="cc-row-list">
-              {policies.map((p) => (
-                <div className="cc-row-item" key={p.id}>
-                  <div>
-                    <div className="cc-row-title">{p.name}</div>
-                    <div className="cc-row-meta">{p.description}</div>
-                    <div className="cc-row-meta">Gates: {p.requireApprovalFor.join(', ') || 'None'}</div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className={`cc-status ${p.enforcement === 'enforce' ? 'ok' : 'warn'}`}>
-                      <span className="cc-status-dot" />
-                      {p.enforcement}
-                    </span>
-                    <button
-                      type="button"
-                      className="cc-btn cc-btn-sm cc-btn-ghost"
-                      onClick={() => void handleDeletePolicy(p.id)}
-                      title="Delete policy"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="cc-panel">
-            <div className="cc-panel-head">
-              <h2 className="cc-panel-title">Agent &amp; Workspace Budgets ({budgets.length})</h2>
-              <button type="button" className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setShowAddBudgetSheet(true)}>
-                <Plus size={13} aria-hidden="true" /> Add Budget Limit
+        <div className="kp-settings-shell">
+          <Surface
+            title={`Spending limits (${budgets.length})`}
+            note="What the orders can cost in a month, as the coding tools report it"
+            side={
+              <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowAddBudgetSheet(true)}>
+                <Plus size={13} aria-hidden="true" /> Add a limit
               </button>
-            </div>
-            <div className="cc-panel-body">
-              {budgets.length === 0 ? (
-                <EmptyStateCard
-                  title="No budget limits set"
-                  description="Configure monthly compute caps per organization, project, or agent."
-                  actionLabel="Add Budget Limit"
-                  onAction={() => setShowAddBudgetSheet(true)}
-                />
-              ) : (
-                budgets.map((b) => (
-                  <div key={b.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontWeight: 500 }}>{b.scopeName}</div>
-                      <div className="cc-row-meta">{b.scope} · Alert at {b.alertThresholdPct}%</div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="cc-mono">
-                        ${b.spentUsd.toFixed(2)} / ${b.monthlyLimitUsd.toFixed(2)}
-                      </span>
-                      <button
-                        type="button"
-                        className="cc-btn cc-btn-sm cc-btn-ghost"
-                        onClick={() => void handleDeleteBudget(b.id)}
-                        title="Delete budget"
-                        aria-label={`Delete budget ${b.scopeName}`}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+            }
+          >
+            <ul className="kp-sf-rows">
+              {budgets.map((b) => (
+                <SurfaceRow key={b.id} title={b.scopeName} note={b.status === 'exceeded' ? 'Reached: no other order starts this month' : `${b.scope === 'project' ? 'This project' : 'Every project'} · warns at ${b.alertThresholdPct}%`}>
+                  <span className="cc-num">
+                    ${b.spentUsd.toFixed(2)} of ${b.monthlyLimitUsd.toFixed(2)}
+                  </span>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete limit" aria-label={`Delete limit ${b.scopeName}`} onClick={() => void handleDeleteBudget(b.id)}>
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
+
+          <Surface title={`Policies (${policies.length})`} note="What stops and waits for a person">
+            <ul className="kp-sf-rows">
+              {policies.map((p) => (
+                <SurfaceRow key={p.id} title={p.name} note={`${p.description} · asks for: ${p.requireApprovalFor.join(', ') || 'nothing'}`}>
+                  <StatePill state={p.enforcement === 'enforce' ? 'ok' : 'off'}>{p.enforcement}</StatePill>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete policy" aria-label={`Delete policy ${p.name}`} onClick={() => void handleDeletePolicy(p.id)}>
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </SurfaceRow>
+              ))}
+            </ul>
+          </Surface>
         </div>
       )}
 
       {govTab === 'audit' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="kp-view-toolbar">
+          {auditLogs.length > 0 && <div className="kp-view-toolbar">
             <label className="kp-search-field">
               <Search size={14} aria-hidden="true" />
               <input
                 type="search"
-                placeholder="Search audit events by actor, action, or details..."
+                placeholder="Search by person, action or detail"
                 value={auditQuery}
                 onChange={(e) => {
                   setAuditQuery(e.target.value);
@@ -1636,23 +1454,22 @@ export function DocumentsGovernanceView({
                 { id: 'denied', label: 'Denied', count: auditLogs.filter((e) => e.outcome !== 'success').length },
               ]}
             />
-          </div>
+          </div>}
 
-          <div className="cc-panel">
-            <div className="cc-panel-head" style={{ flexWrap: 'wrap' }}>
-              <div>
-                <h2 className="cc-panel-title">Tamper-Evident Audit Log ({filteredAuditLogs.length} events)</h2>
-                <span className="cc-panel-sub">SHA-256 hash-chained append-only trail with secret redaction</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Surface
+            title={`Audit log (${filteredAuditLogs.length})`}
+            note="Every action, in a chain of hashes that shows if a line was changed. Secrets are hidden."
+            side={
+              <div className="kp-sf-line">
                 <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => void handleExportBackup()}>
-                  <Download size={12} aria-hidden="true" /> Export Redacted Backup
+                  <Download size={13} aria-hidden="true" /> Export
                 </button>
                 <button type="button" className="cc-btn cc-btn-sm" onClick={() => void handleVerifyAuditChain()}>
-                  <CheckCircle2 size={12} aria-hidden="true" /> Verify Hash Chain
+                  <CheckCircle2 size={13} aria-hidden="true" /> Verify the chain
                 </button>
               </div>
-            </div>
+            }
+          >
             {auditVerify && (
               <div className="cc-panel-body" style={{ paddingBottom: 0 }}>
                 <div className={`cc-alert ${auditVerify.valid ? 'ok' : 'error'}`}>
@@ -1663,50 +1480,28 @@ export function DocumentsGovernanceView({
               </div>
             )}
             {filteredAuditLogs.length === 0 ? (
-              <EmptyStateCard
-                title={auditLogs.length === 0 ? 'No audit events recorded' : 'No matching audit events'}
-                description={
-                  auditLogs.length === 0
-                    ? 'Audit records appear here once actions are executed or when your role includes audit:read.'
-                    : 'Clear the search query or outcome filter to view all recorded events.'
-                }
-                actionLabel={auditLogs.length > 0 ? 'Clear filters' : undefined}
-                onAction={() => {
-                  setAuditQuery('');
-                  setAuditOutcomeFilter('all');
-                }}
-              />
+              auditLogs.length === 0 ? (
+                <p className="kp-sf-none">Nothing recorded, or your role cannot read the log.</p>
+              ) : (
+                <EmptyStateCard
+                  title="Nothing matches"
+                  description="Clear the search or the filter to see every line."
+                  actionLabel="Clear filters"
+                  onAction={() => {
+                    setAuditQuery('');
+                    setAuditOutcomeFilter('all');
+                  }}
+                />
+              )
             ) : (
               <>
-                <div className="kp-table-wrap">
-                  <table className="cc-table">
-                    <thead>
-                      <tr>
-                        <th>Timestamp</th>
-                        <th>Actor</th>
-                        <th>Action</th>
-                        <th>Outcome</th>
-                        <th>Details</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {auditSlice.visible.map((ev) => (
-                        <tr key={ev.id}>
-                          <td data-label="Timestamp" className="cc-mono" style={{ fontSize: 11 }}>{new Date(ev.timestamp).toLocaleString()}</td>
-                          <td data-label="Actor">
-                            <div>{ev.actorEmail}</div>
-                            <div className="cc-row-meta">{ev.actorRole}</div>
-                          </td>
-                          <td data-label="Action" className="cc-mono">{ev.action}</td>
-                          <td data-label="Outcome">
-                            <StepStateBadge status={ev.outcome === 'success' ? 'completed' : 'blocked'} detail={ev.outcome} />
-                          </td>
-                          <td data-label="Details" style={{ color: 'var(--cc-text-2)' }}>{ev.details}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ul className="kp-sf-rows">
+                  {auditSlice.visible.map((ev) => (
+                    <SurfaceRow key={ev.id} title={ev.action} note={`${new Date(ev.timestamp).toLocaleString()} · ${ev.actorEmail} (${ev.actorRole}) · ${ev.details}`}>
+                      <StatePill state={ev.outcome === 'success' ? 'ok' : 'bad'}>{ev.outcome}</StatePill>
+                    </SurfaceRow>
+                  ))}
+                </ul>
                 {auditSlice.hasMore && (
                   <ListShowMore
                     remaining={auditSlice.remaining}
@@ -1716,7 +1511,7 @@ export function DocumentsGovernanceView({
                 )}
               </>
             )}
-          </div>
+          </Surface>
         </div>
       )}
     </div>

@@ -940,6 +940,60 @@ async fn spawn_rejects_ids_that_do_not_pair() {
 
 guarded_test! {
 #[tokio::test]
+async fn a_session_of_an_agent_answers_from_the_folder_of_its_project() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    let root = std::env::temp_dir().join(format!("kepler-session-{}", Uuid::new_v4().simple()));
+    init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": work.project, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
+    // Reads its input to the end before it speaks, as OpenCode does when it finds a pipe.
+    let (status, started) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "runtime": "opencode",
+                "command": "sh",
+                "args": ["-c", "cat; echo closed-in $(pwd -P)", "sh"],
+                "prompt": "say something",
+                "project_id": work.project,
+                "timeout_secs": 30,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let path = format!("/api/v1/agents/sessions/{}", text(&started["id"]));
+    let mut seen = Value::Null;
+    for _ in 0..50 {
+        seen = server
+            .call(Method::GET, &path, Some(&owner.token), Value::Null)
+            .await
+            .1;
+        let output = text(&seen["output_history"]);
+        if output.contains("closed-in") {
+            let folder = root.canonicalize().expect("the folder is there");
+            assert!(output.contains(&folder.display().to_string()), "{output}");
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the session still waits for input: {seen}");
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn idempotency_keys_are_scoped_to_the_run() {
     let Some(server) = server().await else {
         return;
@@ -1215,7 +1269,8 @@ async fn claim_initializes_the_workspace_once() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["claimed"], true);
-    assert_eq!(text(&value["organizationName"]), "Claimed WS");
+    // Anyone can read this answer, so it names no workspace: a name is often an address.
+    assert!(!value.to_string().contains("Claimed WS"), "{value}");
 
     let (status, value) = server
         .call(
@@ -1581,34 +1636,29 @@ async fn repositories_attach_sync_and_index_from_rust() {
         .await;
     assert_eq!(status, StatusCode::OK, "{indexed}");
     assert_eq!(text(&indexed["repository"]["indexStatus"]), "indexed");
-    // The index response is the full Project Intelligence index shape the UI reads.
-    let index = &indexed["index"];
-    assert_eq!(text(&index["repositoryId"]), local_id, "{indexed}");
-    assert!(!text(&index["repositoryFullName"]).is_empty(), "{indexed}");
-    assert!(index["commitSha"]
-        .as_str()
-        .is_some_and(|sha| !sha.is_empty()));
-    assert!(index["filesIndexed"].as_u64().is_some(), "{indexed}");
-    assert_eq!(index["filesSkippedIncremental"], 0, "{indexed}");
-    assert!(index["apiCatalog"].is_array(), "{indexed}");
-    assert!(index["files"].is_array(), "{indexed}");
+    assert!(indexed["files"].as_u64().is_some_and(|files| files > 0), "{indexed}");
+    assert_eq!(indexed["unchanged"], false, "{indexed}");
 
-    // Project Intelligence maps the knowledge row back to the attached repositories.id.
-    let (status, intelligence) = server
+    let map_path = format!("/api/v1/repositories/{local_id}/map");
+    let read_map = || server.call(Method::GET, &map_path, Some(&owner.token), Value::Null);
+    let (status, map) = read_map().await;
+    assert_eq!(status, StatusCode::OK, "{map}");
+    assert_eq!(map["files"], indexed["files"], "{map}");
+    assert!(!map["parts"].as_array().expect("parts").is_empty(), "{map}");
+    let stranger = server.register().await;
+    let (status, _) = server
+        .call(Method::GET, &map_path, Some(&stranger.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, files) = server
         .call(
             Method::GET,
-            &format!("/api/v1/projects/{project_id}/intelligence"),
+            &format!("{map_path}/files?search=no-such-word-anywhere"),
             Some(&owner.token),
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{intelligence}");
-    let listed_indexes = intelligence["indexes"].as_array().expect("indexes");
-    let listed = listed_indexes
-        .iter()
-        .find(|item| item["repositoryId"] == local_id)
-        .unwrap_or_else(|| panic!("local repository index mapped: {intelligence}"));
-    assert_eq!(text(&listed["id"]), local_id);
+    assert_eq!((status, &files["total"]), (StatusCode::OK, &json!(0)));
 
     // Indexing the same commit again reports the files served from the cache.
     let (status, cached) = server
@@ -1619,14 +1669,16 @@ async fn repositories_attach_sync_and_index_from_rust() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{cached}");
-    let cached_index = &cached["index"];
-    let cached_files = cached_index["filesIndexed"].as_u64().expect("filesIndexed");
-    assert!(cached_files > 0, "{cached}");
-    assert_eq!(
-        cached_index["filesSkippedIncremental"].as_u64(),
-        Some(cached_files),
-        "{cached}"
-    );
+    assert_eq!(cached["unchanged"], true, "{cached}");
+    assert_eq!(cached["files"], indexed["files"], "{cached}");
+    let (_, again) = server
+        .post(
+            &format!("/api/v1/repositories/{local_id}/index"),
+            &owner,
+            json!({ "again": true }),
+        )
+        .await;
+    assert_eq!(again["unchanged"], false, "{again}");
 
     let knowledge_id: Uuid = sqlx::query_scalar(
         "SELECT id FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
@@ -1646,7 +1698,7 @@ async fn repositories_attach_sync_and_index_from_rust() {
             .expect("knowledge node count");
     assert!(knowledge_nodes_before > 0);
 
-    // Disconnecting the local repository removes its knowledge rows and intelligence.
+    // Disconnecting the local repository removes its knowledge rows and its map.
     let (status, value) = server
         .call(
             Method::DELETE,
@@ -1670,23 +1722,8 @@ async fn repositories_attach_sync_and_index_from_rust() {
             .await
             .expect("knowledge node count");
     assert_eq!(nodes_after, 0, "disconnect cascades to knowledge nodes");
-    let (status, intelligence) = server
-        .call(
-            Method::GET,
-            &format!("/api/v1/projects/{project_id}/intelligence"),
-            Some(&owner.token),
-            Value::Null,
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{intelligence}");
-    assert!(
-        !intelligence["indexes"]
-            .as_array()
-            .expect("indexes")
-            .iter()
-            .any(|item| item["repositoryId"] == local_id),
-        "disconnected repository has no intelligence: {intelligence}"
-    );
+    let (status, _) = read_map().await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let (status, value) = server
         .call(
@@ -2993,6 +3030,15 @@ async fn approvals_budgets_and_policies_flow() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{exceeded}");
     assert_eq!(text(&exceeded["budget"]["status"]), "exceeded");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/budgets",
+            &owner,
+            json!({ "scope": "project", "scopeName": "No project", "monthlyLimitUsd": 5 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
 
     let (status, value) = server
         .post(
@@ -4605,12 +4651,33 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
 
     sqlx::query(
         "INSERT INTO budget_limits (organization_id, scope, scope_name, monthly_limit_cents, spent_cents, status) \
-         VALUES ($1, 'organization', 'org', 100, 100, 'exceeded')",
+         VALUES ($1, 'organization', 'org', 100, 0, 'healthy')",
     )
     .bind(org)
     .execute(&server.state.db)
     .await
     .expect("budget row");
+    // The money comes from the work of this month: an older run does not count.
+    let project_uuid: Uuid = project_id.parse().expect("project id");
+    for (age, cost, left) in [("40 days", 9.0, 1.0), ("0 days", 0.4, 0.6), ("0 days", 0.8, 0.0)] {
+        sqlx::query(
+            "WITH run AS (INSERT INTO runs (id, project_id, goal, status) \
+                 VALUES (gen_random_uuid(), $1, 'spend', 'done') RETURNING id) \
+             INSERT INTO events (run_id, agent, kind, payload, created_at) \
+             SELECT id, 'orchestrator', 'run_finished', jsonb_build_object('cost_usd', $2::float8), \
+                 now() - $3::interval FROM run",
+        )
+        .bind(project_uuid)
+        .bind(cost)
+        .bind(age)
+        .execute(&server.state.db)
+        .await
+        .expect("finished run");
+        let limit = kepler_control_plane::spending::left(&server.state.db, org, project_uuid)
+            .await
+            .expect("limit");
+        assert_eq!(limit, Some(("org".to_string(), left)), "after {cost} USD");
+    }
     let (status, value) = server
         .post(
             "/api/v1/brain/launch",
@@ -6523,20 +6590,20 @@ async fn store_roles_and_the_mcp_command_gate() {
         .post(
             "/api/v1/store/mcp",
             &member,
-            json!({ "curatedSlug": "github-mcp" }),
+            json!({ "curatedSlug": "sequential-thinking-mcp" }),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{curated}");
-    assert_eq!(text(&curated["server"]["slug"]), "github-mcp");
+    assert_eq!(text(&curated["server"]["slug"]), "sequential-thinking-mcp");
     assert_eq!(text(&curated["server"]["source"]), "curated");
-    let github_id = text(&curated["server"]["id"]);
+    let curated_id = text(&curated["server"]["id"]);
 
     // Re-installing the same slug reports alreadyInstalled without a 201.
     let (status, again) = server
         .post(
             "/api/v1/store/mcp",
             &member,
-            json!({ "curatedSlug": "github-mcp" }),
+            json!({ "curatedSlug": "sequential-thinking-mcp" }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{again}");
@@ -6572,16 +6639,16 @@ async fn store_roles_and_the_mcp_command_gate() {
     let (status, patched) = server
         .call(
             Method::PATCH,
-            &format!("/api/v1/store/mcp/{github_id}"),
+            &format!("/api/v1/store/mcp/{curated_id}"),
             Some(&member.token),
-            json!({ "command": "npx -y @modelcontextprotocol/server-github" }),
+            json!({ "command": "npx -y @modelcontextprotocol/server-sequential-thinking" }),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{patched}");
     let (status, denied_patch) = server
         .call(
             Method::PATCH,
-            &format!("/api/v1/store/mcp/{github_id}"),
+            &format!("/api/v1/store/mcp/{curated_id}"),
             Some(&member.token),
             json!({ "command": "npx -y something-else" }),
         )
@@ -6918,6 +6985,46 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
         "env fallback must configure the plugin"
     );
     std::env::remove_var("FIGMA_ACCESS_TOKEN");
+
+    // A new workspace has the plugin and not its server: an agent given the plugin gets the server all
+    // the same. One that waits for its key brings nothing, and one switched off stays off.
+    let org: Uuid = sqlx::query_scalar(
+        "SELECT organization_id FROM memberships WHERE user_id = $1",
+    )
+    .bind(owner.user_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("the workspace of the owner");
+    let given = |plugins: &'static [&'static str]| {
+        let plugins: Vec<String> = plugins.iter().map(|id| id.to_string()).collect();
+        let pool = server.state.db.clone();
+        async move {
+            let servers = kepler_control_plane::store_core::for_agents::chosen(&pool, org, &[], &plugins);
+            let servers = servers.await.expect("servers of the plugins");
+            servers.into_iter().map(|server| server.name).collect::<Vec<_>>()
+        }
+    };
+    let both = &["plg-google-developer-knowledge", "plg-figma"];
+    assert_eq!(given(both).await, ["kepler-google-developer-knowledge"]);
+    let install = json!({ "curatedSlug": "google-developer-knowledge" });
+    let (status, made) = server.post("/api/v1/store/mcp", &owner, install).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let path = format!("/api/v1/store/mcp/{}", text(&made["server"]["id"]));
+    let off = json!({ "enabled": false });
+    let (status, off) = server.call(Method::PATCH, &path, Some(&owner.token), off).await;
+    assert_eq!(status, StatusCode::OK, "{off}");
+    assert_eq!(given(both).await, [""; 0]);
+
+    // Nothing is behind these two: the Market shows them, and installing them is refused.
+    let hollow = [
+        json!({ "curatedSlug": "openai-agents-sdk" }),
+        json!({ "name": "Colours", "slug": "acme-colours", "source": "open_vsx" }),
+    ];
+    for body in hollow {
+        let (status, refused) = server.post("/api/v1/store/plugins", &owner, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert!(text(&refused["error"]).contains("not connected yet"), "{refused}");
+    }
 
     // Companion auto-install: playwright-trace-viewer is not seeded, and its
     // companion playwright-mcp is not installed either.
@@ -8372,6 +8479,32 @@ async fn governor_skills_capabilities_and_model_roles() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
     assert_eq!(text(&value["error"]), "Skill not found.", "{value}");
 
+    // A skill of the registry is on the same list, and is paused and approved from there.
+    for (decision, trust) in [("quarantine", "quarantined"), ("approve", "approved")] {
+        let (status, value) = server
+            .post(
+                "/api/v1/governor/skills/test-driven-development/review",
+                &owner,
+                json!({ "decision": decision }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        let (_, summary) = server
+            .call(
+                Method::GET,
+                "/api/v1/governor/summary",
+                Some(&owner.token),
+                Value::Null,
+            )
+            .await;
+        let skills = summary["skills"].as_array().expect("skills");
+        let skill = skills
+            .iter()
+            .find(|skill| skill["slug"] == "test-driven-development")
+            .expect("the skill of the registry");
+        assert_eq!(skill["trustStatus"], trust, "{skill}");
+    }
+
     let (status, value) = server
         .post(
             "/api/v1/governor/skills/safe-helper/review",
@@ -9221,18 +9354,21 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&install["resourceType"]), "agent_skill");
     assert!(text(&install["details"]).contains("(liveFetch=false)"));
 
-    // Desktop registry proxies answer with their Node array shapes and
-    // tolerate unreachable upstreams with empty arrays.
+    // The registries answer with entries, or say that they did not answer: never an empty list instead.
+    let told = |status: StatusCode, body: &Value| match status {
+        StatusCode::OK => body["entries"].is_array(),
+        StatusCode::BAD_GATEWAY => text(&body["error"]).contains("did not answer"),
+        _ => false,
+    };
     let (status, body) = server
         .call(
             Method::GET,
-            "/api/v1/desktop/tools/mcp-registry?q=files",
+            "/api/v1/desktop/tools/mcp-registry?search=files",
             Some(&owner.token),
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["servers"].is_array(), "{body}");
+    assert!(told(status, &body), "{status} {body}");
 
     let (status, body) = server
         .call(
@@ -9242,8 +9378,7 @@ async fn marketplace_search_install_and_desktop_registries() {
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["extensions"].is_array(), "{body}");
+    assert!(told(status, &body), "{status} {body}");
 }
 }
 
@@ -12645,7 +12780,7 @@ async fn repo_study_browser_inspect_and_run_stop() {
     assert!(
         inspection["issues"].as_array().is_some_and(|items| items
             .iter()
-            .any(|issue| issue["message"] == "1 of 1 image(s) missing alt text.")),
+            .any(|issue| issue["message"] == "1 of 1 pictures have no text for who cannot see them.")),
         "{inspected}"
     );
     assert!(
@@ -12850,6 +12985,53 @@ async fn agents_have_one_canonical_dto_and_team_agents_route_is_gone() {
 
 guarded_test! {
 #[tokio::test]
+async fn an_agent_is_not_given_a_tool_the_workspace_does_not_have() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let (status, created) = server
+        .post(
+            "/api/v1/agents",
+            &owner,
+            json!({
+                "name": "Tool Bot",
+                "runtime": "opencode",
+                "command": "opencode",
+                "assigned_mcp_server_ids": ["mcp-removed-later"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let path = format!("/api/v1/agents/{}", text(&created["id"]));
+
+    for added in [
+        json!({ "assigned_mcp_server_ids": ["mcp-nobody-installed"] }),
+        json!({ "assigned_plugin_ids": ["plg-nobody-installed"] }),
+    ] {
+        let (status, refused) = server
+            .call(Method::PATCH, &path, Some(&owner.token), added)
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert!(refused.to_string().contains("nobody-installed"), "{refused}");
+    }
+
+    let kept = json!(["mcp-removed-later", "mcp-context7-docs-mcp"]);
+    let (status, saved) = server
+        .call(
+            Method::PATCH,
+            &path,
+            Some(&owner.token),
+            json!({ "assigned_mcp_server_ids": kept }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["assigned_mcp_server_ids"], kept);
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn agent_profile_fields_round_trip_and_caps() {
     let Some(server) = server().await else {
         return;
@@ -12933,8 +13115,8 @@ async fn agent_profile_fields_round_trip_and_caps() {
                 "allowed_tools": ["git", "tests"],
                 "assigned_vertical_ids": ["v03-frontend"],
                 "assigned_skill_slugs": ["skill-c", "skill-d"],
-                "assigned_mcp_server_ids": ["mcp-b"],
-                "assigned_plugin_ids": ["plugin-b", "plugin-c"],
+                "assigned_mcp_server_ids": ["mcp-context7-docs-mcp"],
+                "assigned_plugin_ids": ["plg-firebase", "plg-chrome-devtools"],
                 "preferred_cli_id": "claude-code",
                 "max_concurrent_runs": 99,
                 "max_cost_per_run_usd": 999,
@@ -12948,8 +13130,8 @@ async fn agent_profile_fields_round_trip_and_caps() {
     assert_eq!(agent["system_prompt"], "Updated profile");
     assert_eq!(agent["assigned_vertical_ids"], json!(["v03-frontend"]));
     assert_eq!(agent["assigned_skill_slugs"], json!(["skill-c", "skill-d"]));
-    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
-    assert_eq!(agent["assigned_plugin_ids"], json!(["plugin-b", "plugin-c"]));
+    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-context7-docs-mcp"]));
+    assert_eq!(agent["assigned_plugin_ids"], json!(["plg-firebase", "plg-chrome-devtools"]));
     assert_eq!(agent["preferred_cli_id"], "claude-code");
     assert_eq!(agent["max_concurrent_runs"], 10);
     assert_eq!(agent["max_cost_per_run_usd"].as_f64(), Some(500.0));
@@ -12973,10 +13155,10 @@ async fn agent_profile_fields_round_trip_and_caps() {
         fetched_agent["assigned_skill_slugs"],
         json!(["skill-c", "skill-d"])
     );
-    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
+    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-context7-docs-mcp"]));
     assert_eq!(
         fetched_agent["assigned_plugin_ids"],
-        json!(["plugin-b", "plugin-c"])
+        json!(["plg-firebase", "plg-chrome-devtools"])
     );
     assert_eq!(fetched_agent["preferred_cli_id"], "claude-code");
     assert_eq!(fetched_agent["max_concurrent_runs"], 10);
@@ -14606,7 +14788,7 @@ async fn visual_workflows_n8n_follow_up_drafts_grants_inbound_mission_and_delive
         "{listed}"
     );
 
-    let mailbox = std::env::temp_dir()
+    let mailbox = kepler_control_plane::visual_workflows::mission::mailbox_base()
         .join("kepler-mission-grants")
         .join(org8)
         .join(&grant_id);
@@ -15054,266 +15236,17 @@ fn plan_step<'a>(plan: &'a Value, step_id: &str) -> &'a Value {
 
 guarded_test! {
 #[tokio::test]
-async fn phase9_intelligence_and_scheduler() {
+async fn phase9_scheduler() {
     let Some(server) = server().await else {
         return;
     };
     let owner = server.register().await;
-    let foreign = server.register().await;
     let org = org_of(&server, &owner).await;
     let project = server
         .created("/api/v1/projects", &owner, json!({ "name": "Intel Host" }))
         .await;
     let project_id_text = text(&project["id"]);
     let project_uuid: Uuid = project_id_text.parse().expect("project uuid");
-    let project_key = project["key"].as_str().unwrap_or_default().to_string();
-
-    sqlx::query(
-        "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
-         default_branch, url, sync_status, index_status, last_indexed_at, indexed_commit_sha) \
-         VALUES ($1, $2, 'local', 'local', 'widgets', 'local/widgets', 'main', \
-         'file:///tmp/widgets', 'synced', 'indexed', now(), 'abc123abc123')",
-    )
-    .bind(org)
-    .bind(project_uuid)
-    .execute(&server.state.db)
-    .await
-    .expect("seed repository");
-
-    let kr_id = Uuid::new_v4();
-    let sha = "0123456789abcdef0123456789abcdef01234567";
-    sqlx::query(
-        "INSERT INTO knowledge_repositories (id, organization_id, project_id, name, root_path, \
-         last_commit_sha, files_indexed, status, indexed_at) \
-         VALUES ($1, $2, $3, 'acme/widgets', $4, $5, 3, 'indexed', now())",
-    )
-    .bind(kr_id)
-    .bind(org)
-    .bind(project_uuid)
-    .bind(format!("/tmp/phase9-intel-{}", Uuid::new_v4()))
-    .bind(sha)
-    .execute(&server.state.db)
-    .await
-    .expect("seed knowledge repository");
-    for (kind, name, path, start, end, language) in [
-        (
-            "file",
-            "session.ts",
-            "src/server/auth/session.ts",
-            1,
-            50,
-            "typescript",
-        ),
-        (
-            "function",
-            "loginSession",
-            "src/server/auth/session.ts",
-            3,
-            9,
-            "typescript",
-        ),
-        ("file", "App.tsx", "src/renderer/App.tsx", 1, 20, "tsx"),
-        ("function", "App", "src/renderer/App.tsx", 1, 20, "tsx"),
-        (
-            "file",
-            "auth.test.ts",
-            "src/server/auth.test.ts",
-            1,
-            12,
-            "typescript",
-        ),
-    ] {
-        sqlx::query(
-            "INSERT INTO knowledge_nodes (id, repository_id, organization_id, node_key, kind, name, \
-             file_path, start_line, end_line, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-        )
-        .bind(Uuid::new_v4())
-        .bind(kr_id)
-        .bind(org)
-        .bind(format!("{kind}:{path}:{name}"))
-        .bind(kind)
-        .bind(name)
-        .bind(path)
-        .bind(start)
-        .bind(end)
-        .bind(language)
-        .execute(&server.state.db)
-        .await
-        .expect("seed knowledge node");
-    }
-
-    let intel_path = format!("/api/v1/projects/{project_id_text}/intelligence");
-    let (status, _) = server
-        .call(Method::GET, &intel_path, None, Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let (status, value) = server
-        .call(Method::GET, &intel_path, Some(&owner.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert_eq!(text(&value["project"]["id"]), project_id_text, "{value}");
-    if !project_key.is_empty() {
-        assert_eq!(text(&value["project"]["key"]), project_key, "{value}");
-    } else {
-        assert!(!text(&value["project"]["key"]).is_empty(), "{value}");
-    }
-    let repos = value["repositories"].as_array().expect("repositories");
-    assert_eq!(repos.len(), 1, "{value}");
-    assert_eq!(text(&repos[0]["fullName"]), "local/widgets", "{value}");
-    assert_eq!(text(&repos[0]["indexStatus"]), "indexed", "{value}");
-    assert!(repos[0].get("localPath").is_none(), "{value}");
-    let indexes = value["indexes"].as_array().expect("indexes");
-    assert_eq!(indexes.len(), 1, "{value}");
-    assert_eq!(
-        text(&indexes[0]["repositoryFullName"]),
-        "acme/widgets",
-        "{value}"
-    );
-    assert_eq!(text(&indexes[0]["commitSha"]), sha, "{value}");
-    assert_eq!(
-        indexes[0]["files"].as_array().map(Vec::len),
-        Some(3),
-        "{value}"
-    );
-    let summary = &value["summary"];
-    assert_eq!(summary["indexedRepositoryCount"], 1, "{value}");
-    assert_eq!(summary["totalFilesIndexed"], 3, "{value}");
-    assert_eq!(summary["totalSymbols"], 2, "{value}");
-    assert_eq!(summary["totalTestSuites"], 1, "{value}");
-    assert_eq!(summary["totalApiEndpoints"], 0, "{value}");
-    let tech_names: Vec<String> = summary["technologies"]
-        .as_array()
-        .expect("technologies")
-        .iter()
-        .filter_map(|t| t["name"].as_str().map(str::to_string))
-        .collect();
-    assert!(tech_names.iter().any(|n| n == "typescript"), "{value}");
-    assert!(tech_names.iter().any(|n| n == "tsx"), "{value}");
-    let arch_ids: Vec<String> = indexes[0]["architecture"]["nodes"]
-        .as_array()
-        .expect("arch nodes")
-        .iter()
-        .filter_map(|n| n["id"].as_str().map(str::to_string))
-        .collect();
-    assert!(arch_ids.iter().any(|n| n == "arch-frontend"), "{value}");
-    assert!(arch_ids.iter().any(|n| n == "arch-backend-bff"), "{value}");
-
-    // Query matching: path + symbol hits, provenance, Node answer lines.
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "Where is login handled in auth?" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    let matched = value["matchedFiles"].as_array().expect("matchedFiles");
-    assert!(
-        matched
-            .iter()
-            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
-        "{value}"
-    );
-    assert!(
-        text(&value["answer"]).contains("Indexed repositories (1)"),
-        "{value}"
-    );
-    assert_eq!(
-        text(&value["provenance"][0]["commitSha"]),
-        "0123456789ab",
-        "{value}"
-    );
-    assert!(
-        value["matchedNodes"]
-            .as_array()
-            .expect("matchedNodes")
-            .iter()
-            .any(|n| n["id"] == "arch-backend-bff"),
-        "{value}"
-    );
-
-    // Synonym expansion reaches the auth file from an Italian question word.
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "autenticazione" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert!(
-        value["matchedFiles"]
-            .as_array()
-            .expect("matchedFiles")
-            .iter()
-            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
-        "{value}"
-    );
-
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "ab" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
-    assert_eq!(
-        text(&value["error"]),
-        "Question must be at least 3 characters",
-        "{value}"
-    );
-
-    // A project with no index gets Node's exact empty answer.
-    let bare = server
-        .created("/api/v1/projects", &owner, json!({ "name": "Bare Host" }))
-        .await;
-    let bare_id = text(&bare["id"]);
-    let (status, value) = server
-        .post(
-            &format!("/api/v1/projects/{bare_id}/intelligence/query"),
-            &owner,
-            json!({ "question": "where is auth" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert_eq!(
-        text(&value["answer"]),
-        "No repository has been indexed for this project yet. Attach a local repository or run Index Now to build Project Intelligence.",
-        "{value}"
-    );
-    assert_eq!(value["matchedFiles"], json!([]), "{value}");
-
-    // Cross-organization isolation and unknown project.
-    let (status, value) = server
-        .call(Method::GET, &intel_path, Some(&foreign.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
-    assert_eq!(
-        text(&value["error"]),
-        "Access denied: you are not assigned to this project",
-        "{value}"
-    );
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &foreign,
-            json!({ "question": "auth" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
-    let (status, value) = server
-        .call(
-            Method::GET,
-            &format!("/api/v1/projects/{}/intelligence", Uuid::new_v4()),
-            Some(&owner.token),
-            Value::Null,
-        )
-        .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
-    assert_eq!(text(&value["error"]), "Project not found", "{value}");
-
     // Scheduler readout over seeded steps.
     seed_brain_plan(
         &server,
@@ -15359,10 +15292,6 @@ async fn phase9_intelligence_and_scheduler() {
         .execute(&server.state.db)
         .await
         .expect("viewer joins project");
-    let (status, _) = server
-        .call(Method::GET, &intel_path, Some(&viewer.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::OK);
     let (status, value) = server
         .call(
             Method::GET,
@@ -16028,7 +15957,7 @@ fn make_temp_git_repo() -> std::path::PathBuf {
         assert!(status.success(), "git {args:?} failed in {root:?}");
     };
     let init = std::process::Command::new("git")
-        .args(["init", "--initial-branch=main"])
+        .args(["init", "--initial-branch=dev"])
         .current_dir(&root)
         .status()
         .expect("git init");
@@ -16075,7 +16004,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     sqlx::query(
         "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
          default_branch, url, local_path, sync_status) \
-         VALUES ($1, $2, 'local', 'local', 'phase9repo', 'local/phase9repo', 'main', $3, $4, 'synced')",
+         VALUES ($1, $2, 'local', 'local', 'phase9repo', 'local/phase9repo', 'dev', $3, $4, 'synced')",
     )
     .bind(org)
     .bind(project_uuid)
@@ -16116,7 +16045,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
     for ws in &workspaces {
         assert_eq!(text(&ws["mode"]), "agent_copy", "{value}");
         assert_eq!(text(&ws["status"]), "active", "{value}");
-        assert_eq!(text(&ws["branchName"]), "main", "{value}");
+        assert_eq!(text(&ws["branchName"]), "dev", "{value}");
         assert!(
             Path::new(&text(&ws["worktreePath"])).starts_with(&copies),
             "{value}"
@@ -16134,7 +16063,7 @@ async fn phase9_workspaces_temp_repo_review_conflicts() {
         .current_dir(&repo_root)
         .output()
         .expect("git branch");
-    assert_eq!(String::from_utf8_lossy(&branches.stdout).trim(), "main");
+    assert_eq!(String::from_utf8_lossy(&branches.stdout).trim(), "dev");
 
     // Both worktrees edit the same tracked file: a real multi-agent conflict.
     // (A wholly untracked directory would collapse to `src/` in porcelain
@@ -16919,7 +16848,7 @@ async fn deleting_a_conversation_removes_it_from_the_chat_list() {
 
     let before = listed_chats(&server, &owner.token).await;
     assert!(
-        before.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        before.iter().any(|chat| text(&chat["id"]) == session_id),
         "{before:?}"
     );
 
@@ -16935,7 +16864,7 @@ async fn deleting_a_conversation_removes_it_from_the_chat_list() {
 
     let after = listed_chats(&server, &owner.token).await;
     assert!(
-        !after.iter().any(|chat| text(&chat["sessionId"]) == session_id),
+        !after.iter().any(|chat| text(&chat["id"]) == session_id),
         "{after:?}"
     );
 }
@@ -16945,13 +16874,13 @@ async fn listed_chats(server: &Server, token: &str) -> Vec<Value> {
     let (status, listed) = server
         .call(
             Method::GET,
-            "/api/v1/workspace/chats",
+            "/api/v1/brain/sessions",
             Some(token),
             Value::Null,
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
-    listed["chats"].as_array().cloned().unwrap_or_default()
+    listed["sessions"].as_array().cloned().unwrap_or_default()
 }
 
 guarded_test! {
@@ -17098,4 +17027,37 @@ async fn a_session_ends_half_a_year_after_sign_in_however_often_it_is_used() {
     .expect("age the session further");
     assert_eq!(call(owner.token).await, StatusCode::UNAUTHORIZED);
 }
+}
+
+/// Two folders may have the same last name. The second one is refused with words a person can use, and
+/// goes in under another name; it was "Internal server error".
+#[tokio::test]
+async fn a_second_folder_with_the_same_name_is_told_to_choose_another() {
+    let Some(server) = server().await else { return };
+    let owner = server.register().await;
+    let made = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Notes" }))
+        .await;
+    let project = text(&made["id"]);
+    let root = std::env::temp_dir().join(format!("kepler-names-{}", Uuid::new_v4().simple()));
+    let folder = |parent: &str| {
+        let path = root.join(parent).join("notes");
+        std::fs::create_dir_all(&path).expect("folder");
+        path.display().to_string()
+    };
+    let (first, second) = (folder("one"), folder("two"));
+    let attach = |body: Value| server.post("/api/v1/repositories/attach-local", &owner, body);
+
+    let (status, body) = attach(json!({ "projectId": project, "localPath": first })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = attach(json!({ "projectId": project, "localPath": second })).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(
+        text(&body["error"]).contains("\"notes\" is already used"),
+        "{body}"
+    );
+    let (status, body) =
+        attach(json!({ "projectId": project, "localPath": second, "name": "more notes" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let _ = std::fs::remove_dir_all(&root);
 }

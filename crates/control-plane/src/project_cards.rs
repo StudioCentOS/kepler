@@ -280,9 +280,11 @@ async fn card_stages_for_rows(
                  EXISTS(SELECT 1 FROM task_attempts a WHERE a.task_id = t.id AND a.status = 'done'), \
                  EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id), \
                  EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true) \
+                     AND strpos(COALESCE(t.result_summary, ''), $2) = 0 \
              FROM tasks t WHERE t.id = ANY($1)",
         )
         .bind(&task_ids)
+        .bind(crate::evidence_stages::UNPROVEN_MARK)
         .fetch_all(&state.db)
         .await?;
         for row in task_rows {
@@ -489,7 +491,7 @@ pub async fn list_cards(
     post,
     path = "/api/v1/tasks",
     tag = "tasks",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done."),
     responses(
         (status = 201, description = "Card created", body = CardResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -704,6 +706,9 @@ pub async fn create_card(
         return ApiError::internal(error).into_response();
     }
 
+    state
+        .realtime
+        .changed(context.organization.id, Some(project_id), "task_created");
     if let Some(assignee) = assignee_user_id {
         if assignee != context.user.id {
             let severity = if priority == "critical" {
@@ -1010,6 +1015,11 @@ pub(crate) async fn patch_card_response(
     if let Err(error) = tx.commit().await {
         return ApiError::internal(error).into_response();
     }
+    state.realtime.changed(
+        context.organization.id,
+        Some(current.project_id),
+        "task_updated",
+    );
     match load_card(state, context.organization.id, current.id).await {
         Ok(Some(record)) => Json(CardResponse { task: record }).into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
@@ -1024,7 +1034,7 @@ pub(crate) async fn patch_card_response(
     path = "/api/v1/tasks/{task_id}/move",
     tag = "tasks",
     params(("task_id" = String, Path, description = "Task identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `parentId`, `beforeId`. It moves the card in the tree. Its status changes with `update_task`."),
     responses(
         (status = 200, description = "Card moved; its siblings are renumbered", body = CardResponse),
         (status = 400, description = "Parent or sibling is not valid, or the move would put a card under itself", body = crate::api::auth::NodeErrorBody),
@@ -1192,6 +1202,9 @@ pub async fn move_card(
     if let Err(error) = tx.commit().await {
         return ApiError::internal(error).into_response();
     }
+    state
+        .realtime
+        .changed(context.organization.id, Some(project_id), "task_moved");
     match load_card(&state, context.organization.id, card_id).await {
         Ok(Some(record)) => Json(CardResponse { task: record }).into_response(),
         Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
@@ -1255,7 +1268,12 @@ pub async fn delete_card(
         return ApiError::internal(error).into_response();
     }
     match tx.commit().await {
-        Ok(()) => Json(crate::api::auth::OkResponse { ok: true }).into_response(),
+        Ok(()) => {
+            state
+                .realtime
+                .changed(context.organization.id, None, "task_deleted");
+            Json(crate::api::auth::OkResponse { ok: true }).into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -1294,7 +1312,17 @@ pub(crate) fn apply_remote_status(
                 .split("; exit_code=")
                 .next()
                 .unwrap_or_default();
-            let reason = head.strip_prefix("failed: ").unwrap_or(head).trim();
+            // The worker did its part and the reviewer refused: the reason is what the reviewer wrote.
+            let refused = result_summary.split_once("; review notes: ");
+            let reason = match refused {
+                Some((_, notes)) => format!("The reviewer refused it: {}", notes.trim()),
+                None if head.trim() == "succeeded" => "The reviewer refused it".to_string(),
+                None => head
+                    .strip_prefix("failed: ")
+                    .unwrap_or(head)
+                    .trim()
+                    .to_string(),
+            };
             let reason = if reason.is_empty() {
                 "The worker failed".to_string()
             } else {
@@ -1447,6 +1475,9 @@ pub(crate) async fn sync_card_for_task(state: &AppState, task_id: Uuid) -> anyho
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    state
+        .realtime
+        .changed(card.organization_id, Some(card.project_id), "task_updated");
     let updated = load_card(state, card.organization_id, card.id)
         .await?
         .expect("card still exists after sync");
@@ -1597,6 +1628,19 @@ mod tests {
             Some("wrote outside owned paths")
         );
         assert_eq!(failed.blocked_by.as_deref(), Some("worker"));
+
+        let refused = apply_remote_status(
+            "in_progress",
+            "failed",
+            "succeeded; exit_code=Some(0); reviewer=x/y; verdict=fail; evidence_passed=true; \
+             cost_usd=None; review notes: a.py:3 the docstring is missing",
+        )
+        .expect("a refusal moves the card");
+        assert_eq!(
+            refused.blocked_reason.as_deref(),
+            Some("The reviewer refused it: a.py:3 the docstring is missing"),
+            "a blocked card never says that the work succeeded"
+        );
 
         assert!(apply_remote_status("todo", "done", "").is_none());
         assert!(apply_remote_status("in_progress", "running", "").is_none());

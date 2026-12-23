@@ -2064,7 +2064,7 @@ fn body_or_empty(body: Option<Json<Value>>) -> Value {
     post,
     path = "/api/v1/autonomous/herdr/sessions",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `agentId`, `verticalId`, `cliId`, `model`, `machineId`, `projectId`, `repositoryId`, `planId`, `stepId`, `title`, `initialPrompt`, `streamSessionId`, `budgetLimitUsd`, `idleTimeoutMinutes`, `mcp`, `remoteCwd`."),
     responses(
         (status = 201, description = "Herdr session spawned", body = HerdrSpawnResponse),
         (status = 400, description = "Unsupported CLI or repository mismatch", body = crate::api::auth::NodeErrorBody),
@@ -2338,6 +2338,9 @@ pub async fn spawn_session(
         Ok(count) => count.max(0) as usize,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if let Some(message) = crate::agent_places::refusal(state.runtime.places()) {
+        return node_error(StatusCode::CONFLICT, message);
+    }
     if let Some(message) = vertical_launch_error(
         vertical.as_ref(),
         custom_agent.as_ref(),
@@ -2554,8 +2557,8 @@ pub async fn spawn_session(
         );
     };
 
-    // The agent works in its own copy of the project on the working branch (`dev`, or the default
-    // branch), made once per agent and reused. The project's checkout gets no branch and no worktree.
+    // The agent works in its own copy of the project on the working branch (the one
+    // chosen for it, else `dev` or the default branch), made once per agent and reused. The project's checkout gets no branch and no worktree.
     let mut working_directory = input_cwd.clone();
     let mut base_commit_sha: Option<String> = None;
     let mut base_branch: Option<String> = None;
@@ -2563,7 +2566,15 @@ pub async fn spawn_session(
     if machine_label.is_none() {
         let root = repo_path.clone().unwrap_or_else(|| input_cwd.clone());
         let root = std::fs::canonicalize(&root).unwrap_or(root);
-        let copy = match crate::agent_copy::agent_copy(&root, profile.id).await {
+        let chosen = match project_id {
+            Some(project) => crate::work_branch::chosen(&state.db, project).await,
+            None => Ok(None),
+        };
+        let copy = match chosen {
+            Ok(branch) => crate::agent_copy::agent_copy(&root, profile.id, branch.as_deref()).await,
+            Err(error) => Err(error),
+        };
+        let copy = match copy {
             Ok(copy) => copy,
             Err(error) => {
                 audit_herdr(
@@ -2873,7 +2884,7 @@ pub async fn spawn_session(
     path = "/api/v1/autonomous/herdr/sessions/{id}/send",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `reviewCommentId`, `prompt`."),
     responses(
         (status = 200, description = "Prompt dispatched (dispatch.ok carries the outcome)", body = HerdrSendResponse),
         (status = 400, description = "Prompt text is required", body = crate::api::auth::NodeErrorBody),
@@ -3091,7 +3102,7 @@ pub async fn send_session_prompt(
     path = "/api/v1/autonomous/herdr/sessions/{id}/keys",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `key`."),
     responses(
         (status = 200, description = "Key sent", body = HerdrKeysResponse),
         (status = 400, description = "Unsupported key", body = crate::api::auth::NodeErrorBody),
@@ -3192,7 +3203,7 @@ pub async fn send_session_keys(
     path = "/api/v1/autonomous/herdr/sessions/{id}/split",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `direction`."),
     responses(
         (status = 200, description = "Pane split", body = HerdrSplitResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3290,7 +3301,7 @@ pub async fn split_session(
     path = "/api/v1/autonomous/herdr/sessions/{id}/mcp-approval",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `tool`, `decision`."),
     responses(
         (status = 200, description = "Approval answered", body = HerdrMcpApprovalResponse),
         (status = 400, description = "Invalid mission tool approval", body = crate::api::auth::NodeErrorBody),
@@ -3472,7 +3483,7 @@ pub async fn capture_session(
     path = "/api/v1/autonomous/herdr/sessions/{id}/capture",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "No fields: an empty object."),
     responses(
         (status = 200, description = "Pane captured", body = HerdrCaptureResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3494,7 +3505,7 @@ pub async fn capture_session_post(
     path = "/api/v1/autonomous/herdr/sessions/{id}/collect-evidence",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `planId`."),
     responses(
         (status = 200, description = "Evidence collected", body = HerdrCollectEvidenceResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3770,7 +3781,7 @@ pub async fn session_diff(
     path = "/api/v1/autonomous/herdr/sessions/{id}/commit",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `message`."),
     responses(
         (status = 200, description = "Worktree committed", body = HerdrCommitResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3934,7 +3945,7 @@ async fn preview_mission_apply(
     path = "/api/v1/autonomous/herdr/sessions/{id}/apply-preview",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "No fields: an empty object."),
     responses(
         (status = 200, description = "Apply preview", body = HerdrApplyPreviewResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -3986,7 +3997,7 @@ pub async fn apply_preview(
     path = "/api/v1/autonomous/herdr/sessions/{id}/apply",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `confirmChanges`."),
     responses(
         (status = 200, description = "Branch applied", body = HerdrApplyResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -4139,7 +4150,7 @@ async fn apply_mission_branch(
     path = "/api/v1/autonomous/herdr/sessions/{id}/open-pr",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `body`."),
     responses(
         (status = 200, description = "Pull request opened", body = HerdrOpenPrResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -4317,7 +4328,7 @@ async fn gh_create_pr(
     path = "/api/v1/autonomous/herdr/sessions/{id}/stop",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "No fields: an empty object."),
     responses(
         (status = 200, description = "Session stopped", body = HerdrStopResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -4395,7 +4406,7 @@ pub async fn stop_session(
     path = "/api/v1/autonomous/herdr/sessions/{id}/close-worktree",
     tag = "runs",
     params(("id" = String, Path, description = "Herdr session id")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "No fields: an empty object."),
     responses(
         (status = 200, description = "Worktree closed", body = HerdrStopResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

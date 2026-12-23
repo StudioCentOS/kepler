@@ -870,7 +870,8 @@ pub async fn list_budgets(
 ) -> Result<Json<BudgetListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
     let rows = sqlx::query_as::<_, BudgetRow>(&format!(
-        "SELECT {BUDGET_COLUMNS} FROM budget_limits WHERE organization_id = $1 ORDER BY updated_at DESC"
+        "SELECT {BUDGET_COLUMNS} FROM {} WHERE organization_id = $1 ORDER BY updated_at DESC",
+        crate::spending::BUDGETS
     ))
     .bind(context.organization.id)
     .fetch_all(&state.db)
@@ -897,6 +898,7 @@ pub struct CreateBudgetPayload {
     pub scope_id: Option<String>,
 }
 
+const BUDGET_NO_PROJECT: &str = "Say which project this limit is for";
 const BUDGET_INVALID: &str = "Valid budget scope name and positive monthly USD limit are required";
 
 fn usd_to_cents(value: f64) -> Option<i64> {
@@ -937,6 +939,9 @@ pub async fn create_budget(
         "governance:write",
     ) {
         return response;
+    }
+    if payload.scope.as_deref() == Some("project") && opt_str(&payload.scope_id, 64).is_none() {
+        return node_error(StatusCode::BAD_REQUEST, BUDGET_NO_PROJECT);
     }
     let scope_name = str_trunc(payload.scope_name.as_deref().unwrap_or_default(), 120);
     let monthly_cents = payload
@@ -987,7 +992,19 @@ pub async fn create_budget(
     .bind(status)
     .fetch_one(&state.db)
     .await;
-    match inserted {
+    let counted = match inserted {
+        Ok(row) => {
+            sqlx::query_as::<_, BudgetRow>(&format!(
+                "SELECT {BUDGET_COLUMNS} FROM {} WHERE id = $1",
+                crate::spending::BUDGETS
+            ))
+            .bind(row.id)
+            .fetch_one(&state.db)
+            .await
+        }
+        Err(error) => Err(error),
+    };
+    match counted {
         Ok(row) => (
             StatusCode::CREATED,
             Json(BudgetResponse {

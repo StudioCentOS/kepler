@@ -50,13 +50,6 @@ export function projectChatTarget(group: WorkspaceGroup): { kind: 'chat'; id: st
   return latest ? { kind: 'chat', id: latest.id } : null;
 }
 
-export interface InboxSummary {
-  attentionCount: number;
-  awaitingWorkflows: ClosedLoopWorkflow[];
-  pendingApprovals: Approval[];
-  recentSignals: PortfolioSignal[];
-}
-
 export interface SlashWorkflowItem {
   command: string;
   title: string;
@@ -95,6 +88,16 @@ export interface PlanArtifactSection {
   lines: string[];
 }
 
+/** What "Write the documentation" asks: pages somebody can check against the code, not praise of it. */
+export const DOCUMENTATION_WORKFLOW: SlashWorkflowItem = {
+  command: '/docs',
+  title: 'Write the documentation of this project',
+  description: 'One page for who arrives today and one drawing of how the parts hold together, read from the code',
+  mode: 'planning',
+  templatePrompt:
+    'Write the documentation of this project for somebody who arrives today, in one order. docs/OVERVIEW.md: what it does, how to start it and test it with commands that are in the project, what each folder holds. docs/ARCHITECTURE.md: the parts and who calls whom, with one Mermaid flowchart, and the file where each part begins. Every path and command must exist in the code; what the code does not say is left out. If a page is already there, correct it and keep what is still true. The check reads every path the two pages name and fails when one does not exist.',
+};
+
 export const SLASH_WORKFLOWS: SlashWorkflowItem[] = [
   {
     command: '/swarm',
@@ -128,6 +131,7 @@ export const SLASH_WORKFLOWS: SlashWorkflowItem[] = [
     templatePrompt:
       'Design and implement an end-to-end feature across backend API, frontend UI, database migration, and automated regression tests.',
   },
+  DOCUMENTATION_WORKFLOW,
   {
     command: '/squad',
     title: 'Launch 3-Agent Parallel Squad',
@@ -465,22 +469,6 @@ export function starterPromptsForVertical(
   ];
 }
 
-export function computeInboxSummary(
-  workflows: ClosedLoopWorkflow[],
-  approvals: Approval[],
-  signals: PortfolioSignal[],
-): InboxSummary {
-  const awaitingWorkflows = workflows.filter((w) => w.currentStage === 'awaiting_authorization');
-  const pendingApprovals = approvals.filter((a) => a.status === 'pending');
-  const recentSignals = [...signals].slice(0, 10);
-  return {
-    attentionCount: awaitingWorkflows.length + pendingApprovals.length,
-    awaitingWorkflows,
-    pendingApprovals,
-    recentSignals,
-  };
-}
-
 export function groupMissionsByWorkspace(
   repositories: Repository[],
   workflows: ClosedLoopWorkflow[],
@@ -537,7 +525,7 @@ export function groupMissionsByWorkspace(
       kind: 'workflow',
       title: wf.title,
       status: wf.currentStage,
-      subtitle: `${wf.stageHistory.length} steps`,
+      subtitle: `${wf.stageHistory.length} ${wf.stageHistory.length === 1 ? 'step' : 'steps'}`,
       timestamp: wf.updatedAt || wf.createdAt,
       repositoryId: wf.repositoryId,
     };

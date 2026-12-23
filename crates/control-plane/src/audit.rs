@@ -15,6 +15,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -158,16 +159,41 @@ pub(crate) async fn append_audit(
     organization_id: Uuid,
     entry: NewAudit,
 ) -> anyhow::Result<()> {
+    // The table refuses any other word, and a best-effort write would lose the entry without a sound.
+    debug_assert!(
+        ["success", "denied", "error"].contains(&entry.outcome),
+        "{} is not an outcome",
+        entry.outcome
+    );
     let mut tx = pool.begin().await?;
+    append_in(&mut tx, organization_id, entry).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Nobody else writes in the log of this organization until the transaction ends.
+async fn lock_chain(
+    tx: &mut Transaction<'_, Postgres>,
+    organization_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(format!("audit:{organization_id}"))
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
+    Ok(())
+}
+
+async fn append_in(
+    tx: &mut Transaction<'_, Postgres>,
+    organization_id: Uuid,
+    entry: NewAudit,
+) -> anyhow::Result<()> {
+    lock_chain(tx, organization_id).await?;
     let prev_hash: Option<String> = sqlx::query_scalar(
         "SELECT entry_hash FROM audit_events WHERE organization_id = $1 ORDER BY seq DESC LIMIT 1",
     )
     .bind(organization_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let prev_hash = prev_hash.unwrap_or_else(|| "GENESIS".to_string());
     let now = Utc::now();
@@ -217,10 +243,119 @@ pub(crate) async fn append_audit(
     .bind(&prev_hash)
     .bind(&entry_hash)
     .bind(now)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(())
+}
+
+/// The whole log of one organization, oldest first.
+async fn chain_of(
+    tx: &mut Transaction<'_, Postgres>,
+    organization_id: Uuid,
+) -> Result<Vec<AuditRow>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT {AUDIT_COLUMNS} FROM audit_events WHERE organization_id = $1 ORDER BY seq ASC"
+    ))
+    .bind(organization_id)
+    .fetch_all(&mut **tx)
+    .await
+}
+
+fn hash_of(row: &AuditRow, prev_hash: &str) -> String {
+    compute_audit_hash(
+        &row.id,
+        &format_timestamp(row.created_at),
+        &row.actor_user_id
+            .map(|id| id.to_string())
+            .unwrap_or_default(),
+        &row.actor_email,
+        &row.actor_role,
+        &row.action,
+        &row.resource_type,
+        row.resource_id.as_deref(),
+        &row.outcome,
+        &row.details,
+        prev_hash,
+    )
+}
+
+/// The first entry that does not follow from the one before it.
+fn first_broken(rows: &[AuditRow]) -> Option<String> {
+    let mut previous = "GENESIS";
+    for row in rows {
+        if row.prev_hash != previous || hash_of(row, previous) != row.entry_hash {
+            return Some(row.id.clone());
+        }
+        previous = &row.entry_hash;
+    }
+    None
+}
+
+/// Closes the log to other writers and says where it was already broken, if it was. A chain written again
+/// is whole by construction, and that must not hide what somebody did to it before.
+pub(crate) async fn hold_chain(
+    tx: &mut Transaction<'_, Postgres>,
+    organization_id: Uuid,
+) -> anyhow::Result<Option<String>> {
+    lock_chain(tx, organization_id).await?;
+    Ok(first_broken(&chain_of(tx, organization_id).await?))
+}
+
+/// Takes a person who left off the log, computes the chain again and adds an entry that says so.
+pub(crate) async fn write_chain_again(
+    tx: &mut Transaction<'_, Postgres>,
+    organization_id: Uuid,
+    person: Uuid,
+    broken_before: Option<String>,
+    called: &str,
+) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE audit_events SET actor_user_id = NULL WHERE organization_id = $1 AND actor_user_id = $2",
+    )
+    .bind(organization_id)
+    .bind(person)
+    .execute(&mut **tx)
+    .await?;
+    let (mut ids, mut before, mut hashes) = (Vec::new(), Vec::new(), Vec::new());
+    let mut previous = "GENESIS".to_string();
+    for row in chain_of(tx, organization_id).await? {
+        let hash = hash_of(&row, &previous);
+        ids.push(row.id);
+        before.push(std::mem::replace(&mut previous, hash.clone()));
+        hashes.push(hash);
+    }
+    sqlx::query(
+        "UPDATE audit_events a SET prev_hash = n.prev_hash, entry_hash = n.entry_hash \
+         FROM unnest($2::text[], $3::text[], $4::text[]) AS n(id, prev_hash, entry_hash) \
+         WHERE a.organization_id = $1 AND a.id = n.id",
+    )
+    .bind(organization_id)
+    .bind(&ids)
+    .bind(&before)
+    .bind(&hashes)
+    .execute(&mut **tx)
+    .await?;
+    let state = match broken_before {
+        Some(id) => format!("It was already broken at {id}."),
+        None => "It was whole.".to_string(),
+    };
+    append_in(
+        tx,
+        organization_id,
+        NewAudit {
+            actor_user_id: None,
+            actor_email: called.to_string(),
+            actor_role: String::new(),
+            action: "account:delete".into(),
+            resource_type: "account".into(),
+            resource_id: None,
+            outcome: "success",
+            details: format!(
+                "A person left and their name was taken off this log, so its chain was computed again. {state}"
+            ),
+        },
+    )
+    .await
 }
 
 /// Fire-and-forget append for call sites that must not fail on audit errors.
@@ -343,21 +478,7 @@ pub async fn verify_audit_chain(State(state): State<AppState>, headers: HeaderMa
             })
             .into_response();
         }
-        let expected = compute_audit_hash(
-            &row.id,
-            &format_timestamp(row.created_at),
-            &row.actor_user_id
-                .map(|id| id.to_string())
-                .unwrap_or_default(),
-            &row.actor_email,
-            &row.actor_role,
-            &row.action,
-            &row.resource_type,
-            row.resource_id.as_deref(),
-            &row.outcome,
-            &row.details,
-            &row.prev_hash,
-        );
+        let expected = hash_of(row, &row.prev_hash);
         if expected != row.entry_hash {
             return Json(AuditVerifyResponse {
                 valid: false,

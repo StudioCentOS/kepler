@@ -42,7 +42,7 @@
 }
 
 .cc-root .kp-ag-section {
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 .cc-root .kp-ag-section-head {
@@ -58,9 +58,10 @@
 }
 
 /* The two entries at the top: talk, and see what waits for you. */
+/* A button, not a place: only the open page is filled. */
 .cc-root .kp-ag-nav-new {
   color: var(--cc-text);
-  background: var(--cc-surface-2);
+  box-shadow: inset 0 0 0 1px var(--cc-border);
 }
 
 .cc-root .kp-ag-nav-new:hover {
@@ -72,7 +73,7 @@
   padding: 0 6px;
   border-radius: 9px;
   background: var(--cc-accent);
-  color: var(--cc-on-accent, #fff);
+  color: var(--cc-primary-fg);
   font-size: 11px;
   font-weight: 600;
   line-height: 18px;
@@ -131,49 +132,26 @@
   padding: 0 20px;
 }
 
-.kp-decision-item {
-  display: flex;
-  gap: 14px;
-  padding: 16px 0;
-}
 
-.kp-decision-item + .kp-decision-item {
-  border-top: 1px solid var(--cc-border);
-}
 
-.kp-decision-body {
-  flex: 1;
-  min-width: 0;
-}
 
-.kp-decision-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--cc-text-2);
-}
 
 .kp-decision-status {
   padding: 1px 10px;
   border-radius: var(--cc-radius-pill);
   background: var(--cc-accent-subtle);
-  color: var(--cc-accent);
+  color: color-mix(in srgb, var(--cc-accent) 78%, var(--cc-text));
   font-size: 12px;
 }
 
 .kp-decision-status[data-status='done'] { background: var(--cc-ok-subtle); color: var(--cc-ok); }
 .kp-decision-status[data-status='review'],
+.kp-decision-status[data-status='unproven'],
+.kp-decision-status[data-status='unjudged'],
 .kp-decision-status[data-status='pending'] { background: var(--cc-warn-subtle); color: var(--cc-warn); }
 .kp-decision-status[data-status='failed'],
-.kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: var(--cc-danger); }
+.kp-decision-status[data-status='blocked'] { background: var(--cc-danger-subtle); color: color-mix(in srgb, var(--cc-danger) 78%, var(--cc-text)); }
 
-.kp-decision-goal {
-  margin: 4px 0 10px;
-  font-size: 15.5px;
-  line-height: 1.55;
-  text-wrap: pretty;
-}
 
 .kp-decision-outcome {
   margin: 0 0 10px;
@@ -184,21 +162,7 @@
   overflow-wrap: anywhere;
 }
 
-.kp-decision-report {
-  margin: 0 0 10px;
-  font-size: 13.5px;
-  color: var(--cc-text-2);
-}
 
-.kp-decision-report > summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--cc-text-3, var(--cc-text-2));
-  margin-bottom: 6px;
-}
 
 .kp-decision-report-body {
   max-height: 260px;
@@ -208,23 +172,7 @@
   border-radius: 10px;
 }
 
-.kp-decision-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.kp-decision-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--cc-radius-pill);
-  background: var(--cc-bg);
-  font-size: 12.5px;
-  color: var(--cc-text-2);
-  overflow-wrap: anywhere;
-}
 
 .kp-decision-order summary {
   display: inline-flex;
@@ -318,43 +266,65 @@
 
 .kp-decision-ask input { flex: 1; min-width: 0; min-height: 40px; }
 
-/* A dispatched plan, read at a glance above its card. */
-.kp-task-progress { margin-top: 14px; }
-
-.kp-task-progress-track {
-  height: 4px;
-  background: var(--cc-border);
-}
-
-.kp-task-progress-track > span {
-  display: block;
-  height: 100%;
-  background: var(--cc-ok);
-}
-
-.kp-task-progress-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: var(--cc-space-2) var(--cc-space-3);
+/* One job of a plan: a line that opens. The marks of state are small, the goal is the text. */
+.kp-job > summary {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 14px;
+  cursor: pointer;
   list-style: none;
 }
-
-.kp-task-progress-list > li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12.5px;
-  color: var(--cc-text-2);
+.kp-job > summary::-webkit-details-marker { display: none; }
+.kp-job > summary:focus-visible { border-radius: 8px; outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+.kp-decision-list > li + li { border-top: 1px solid var(--cc-border); }
+.kp-job-turn { color: var(--cc-text-3); transition: transform var(--cc-dur-fast, 120ms) ease; }
+.kp-job[open] > summary > .kp-job-turn { transform: rotate(90deg); }
+.kp-job-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-job[open] > summary > .kp-job-goal { white-space: normal; text-wrap: pretty; }
+.kp-job-goal code { font-family: var(--cc-font-mono); font-size: 0.92em; }
+.kp-job-facts { font-size: 12.5px; color: var(--cc-text-3); white-space: nowrap; }
+.kp-job-why { grid-column: 2 / -1; overflow: hidden; font-size: 12.5px; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.kp-job[open] > summary > .kp-job-why { display: none; }
+.kp-job-body { display: grid; gap: 12px; padding: 4px 0 16px 24px; }
+.kp-job-body .kp-decision-outcome { margin: 0; }
+.kp-job-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 0 12px 24px; }
+@media (max-width: 640px) { .kp-job-again { padding-left: 0; } }
+.kp-job-again.is-run { padding-left: 0; }
+.kp-job-again > p { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--cc-text-2); }
+.kp-job-steps { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 13px; color: var(--cc-text-2); list-style: none; }
+.kp-job-steps > li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
+.kp-job-steps > li::before { content: ''; position: absolute; top: 0.5em; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--cc-text-3); }
+.kp-job-steps > li[data-tone='ok']::before { background: var(--cc-ok); }
+.kp-job-steps > li[data-tone='fail']::before { background: var(--cc-danger); }
+.kp-job-details { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13px; }
+.kp-job-details dt { color: var(--cc-text-3); }
+.kp-job-details dd { display: grid; gap: 2px; margin: 0; min-width: 0; color: var(--cc-text-2); }
+.kp-job-details code { font-family: var(--cc-font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.kp-decision-place { display: grid; gap: 2px; margin: 0; padding: 10px 20px 14px; border-top: 1px solid var(--cc-border); font-size: 13px; color: var(--cc-text-2); overflow-wrap: anywhere; }
+.kp-decision-place[data-tone='fail'] { color: var(--cc-danger); }
+.kp-decision-place span { color: var(--cc-text-2); }
+/* A later try took over: this one stays readable, and steps back. */
+.kp-decision[data-replaced] { background: transparent; border: 1px solid var(--cc-border); opacity: 0.75; }
+@media (max-width: 640px) {
+  .kp-job > summary { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .kp-job-facts { grid-column: 2 / -1; grid-row: 2; }
+  .kp-job-goal { white-space: normal; }
 }
 
-.kp-task-progress-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.kp-ag-user-text[data-cut] { max-height: 12.5em; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.kp-ag-user-more { min-height: 32px; padding: 0; border: 0; background: none; color: var(--cc-accent); font: inherit; font-size: 13px; cursor: pointer; }
+
+/* The conversation with the lead of a project: its title is what was asked, this is who answers. */
+.kp-ag-lead { flex: none; padding: 0 6px; border-radius: var(--cc-radius-pill); background: var(--cc-surface-2); font-size: 11px; color: var(--cc-text-2); }
+
+/* What belongs to a project sits under it: who works, then its chats. */
+.kp-ag-ws-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding-left: 14px; }
+.cc-root .kp-ag-ws-work button.kp-ag-at-work { color: var(--cc-text); }
+.cc-root .kp-ag-ws-work button.kp-ag-all-chats { font-size: 12px; color: var(--cc-text-3); }
 
 .kp-agents-nav {
   display: flex;
@@ -377,9 +347,15 @@
 /* Around a reply, the tools stay quiet until the reply is being read or a key reaches them. */
 .cc-root .kp-ag-turn-actions { border-top: 0; }
 
+.cc-root .kp-ag-turn-action-row { gap: 2px; margin-left: -7px; }
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn { width: 28px; height: 28px; padding: 0; }
+.cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn.active { background: var(--cc-surface-2); color: var(--cc-text); }
+@media (pointer: coarse) {
+  .cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn { width: var(--cc-touch-min); height: var(--cc-touch-min); }
+}
+
 .cc-root .kp-ag-turn-action-row .kp-ag-subtle-btn,
 .cc-root .kp-ag-parity-strip > .kp-ag-subtle-btn {
-  width: auto;
   border-color: transparent;
   background: transparent;
   color: var(--cc-text-3);
@@ -693,7 +669,7 @@
 .kp-state[data-state='working'] { background: var(--cc-warn); animation: kp-beat 1.2s ease-in-out infinite; }
 .kp-state[data-state='waiting'] { background: #89b4fa; }
 .kp-state[data-state='done'] { background: var(--cc-ok); }
-.kp-state[data-state='idle'] { background: var(--cc-text-3); }
+.kp-state[data-state='idle'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cc-text-3); }
 .kp-ag-ws-trigger .kp-state { margin-left: auto; }
 @keyframes kp-beat { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .kp-state { animation: none !important; } }
@@ -724,12 +700,18 @@
   gap: 14px;
   width: min(760px, 100%);
   max-height: calc(100dvh - 48px);
-  padding: 22px;
+  padding: 0 22px;
+  overflow-y: auto;
+  scroll-padding: 72px 0 104px;
   border: 1px solid var(--cc-border);
   border-radius: 20px;
   background: var(--cc-surface);
   color: var(--cc-text);
 }
+.kp-team-dialog > header, .kp-team-dialog > footer { position: sticky; z-index: 1; margin: 0 -22px; padding: 16px 22px; background: var(--cc-surface); }
+.kp-team-dialog > header { top: 0; padding-top: 22px; }
+.kp-team-dialog > footer { bottom: 0; border-top: 1px solid var(--cc-border); }
+.kp-team-dialog > * { flex: none; }
 .kp-team-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kp-team-dialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .kp-team-dialog header button { border: 0; border-radius: 8px; padding: 6px; background: transparent; color: var(--cc-text-2); cursor: pointer; }
@@ -746,8 +728,20 @@
   font: inherit;
   font-size: 14px;
 }
+.kp-team-file { display: grid; gap: 8px; }
+.kp-team-file > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.kp-team-file button { min-height: 32px; padding: 0 12px; border: 1px solid var(--cc-border); border-radius: 8px; background: none; color: var(--cc-text); font: inherit; font-size: 13px; cursor: pointer; }
+.kp-team-file button:disabled { opacity: 0.5; cursor: default; }
+.kp-team-file summary { cursor: pointer; font-size: 13.5px; }
+.kp-team-file small { color: var(--cc-text-2); }
+.kp-team-file pre { max-height: 220px; margin: 6px 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--cc-text-2); }
+@media (max-width: 767px) {
+  .kp-team-file button { min-height: 40px; }
+  .kp-team-backdrop { padding: 8px; }
+  .kp-team-dialog { max-height: calc(100dvh - 16px); scroll-padding-bottom: 190px; }
+}
 .kp-team-hint { margin: 0; color: var(--cc-text-2); font-size: 13.5px; }
-.kp-team-agents { display: grid; flex: 1 1 auto; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; min-height: 120px; overflow-y: auto; }
+.kp-team-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .kp-team-agents button {
   display: flex;
   align-items: center;
@@ -767,6 +761,7 @@
 .kp-team-agents button[aria-pressed='true'] { border-color: var(--cc-accent); background: var(--cc-surface-2); }
 .kp-team-agents button[aria-pressed='true'] > svg { flex: none; color: var(--cc-accent); }
 .kp-team-agents button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+.kp-team-dialog footer > .kp-team-error { flex: 1 0 100%; }
 .kp-team-error { margin: 0; color: var(--cc-danger); font-size: 13.5px; }
 .kp-team-dialog footer { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
 .kp-team-dialog footer > span { margin-left: auto; align-self: center; color: var(--cc-text-3); font-size: 13px; }
@@ -781,7 +776,7 @@
 .kp-act li { display: flex; gap: 8px; overflow-wrap: anywhere; font-size: 13.5px; }
 .kp-act li > :first-child { flex: none; margin-top: 2px; }
 .kp-act li[data-done='true'] { color: var(--cc-text-3); }
-.kp-act p { display: flex; gap: 6px; margin: 0; color: var(--cc-danger); font-size: 13px; }
+.kp-act > p[role='alert'] { display: flex; gap: 6px; margin: 0; color: var(--cc-danger); font-size: 13px; }
 .kp-folder-chosen, .kp-folders-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kp-folder-chosen code, .kp-folders-bar code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-text-2); }
 .kp-folders { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--cc-border); border-radius: 10px; }
@@ -803,10 +798,10 @@
 .kp-market-sections { display: grid; gap: 14px; }
 .kp-market-section { display: grid; gap: 10px; }
 .kp-market-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.kp-market-section-head .kp-ag-cust-drill-row { width: auto; }
+.kp-market-section-head .kp-ag-cust-drill-row { width: auto; margin-left: -10px; }
 .kp-market-section-head [aria-expanded='true'] .kp-ag-cust-drill-arrow { transform: rotate(90deg); }
 .kp-market-section-head .kp-ag-cust-menu-wrap { position: relative; }
-.kp-market-create-btn { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
+.kp-market-create-btn { margin-left: -10px; display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--cc-text-2); cursor: pointer; }
 .kp-market-create-btn:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); color: var(--cc-text); }
 .kp-market-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .kp-market-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -819,36 +814,20 @@
 .kp-market-form, .kp-market-form label { display: grid; gap: 8px; }
 .kp-ag-cust-popover [role='menuitemradio'] { justify-content: space-between; }
 /* The name wins over its badge, and narrow windows get one column. */
-.kp-market-sections .kp-ag-cust-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.kp-market-sections .kp-ag-cust-grid { margin-inline: -12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+/* A long line of a skill must not make every group wider than a phone. */
+.kp-market-sections, .kp-market-section, .kp-market-rows { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .kp-market-rows button { flex-wrap: wrap; row-gap: 2px; padding-block: 7px; }
+  .kp-market-rows button > span { flex: 1 0 100%; }
+}
 .kp-market-sections .kp-ag-cust-name { flex: 0 1 auto; min-width: 0; }
 .kp-market-sections .kp-ag-cust-tag { flex: 0 0 auto; }
+.kp-market-none { margin: 0; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
 .kp-market-actions { display: flex; align-items: center; gap: 4px; }
 
 /* What the run did after the plan left the chat: one line per fact, the last one still arriving. */
-.kp-run-activity { padding: 4px 20px 16px; }
-.kp-run-activity-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 13px; color: var(--cc-text-2); }
-.kp-run-activity-empty { margin: 0; font-size: 12.5px; color: var(--cc-text-3); }
-.kp-run-activity-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.kp-run-activity-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--cc-text-2); }
-.kp-run-activity-line > svg { position: relative; top: 2px; flex: none; }
-.kp-run-activity-line[data-tone='work'] > svg { color: var(--cc-accent); }
-.kp-run-activity-line[data-tone='ok'] > svg { color: var(--cc-ok); }
-.kp-run-activity-line[data-tone='fail'] > svg { color: var(--cc-danger); }
-.kp-run-activity-line[data-tone='info'] > svg { color: var(--cc-text-3); }
-.kp-run-activity-title { flex: none; color: var(--cc-text); }
-.kp-run-activity-detail { min-width: 0; overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
-.kp-waterfall-wrap { margin: 2px 0 8px; }
-.kp-waterfall-summary { font-size: 11.5px; color: var(--cc-text-3); padding-bottom: 4px; }
-.kp-waterfall { display: grid; gap: 3px; }
-.kp-waterfall-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.kp-waterfall-label { flex: none; width: 92px; overflow: hidden; font-size: 11px; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
-.kp-waterfall-track { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--cc-border); opacity: 0.55; }
-.kp-waterfall-bar { position: absolute; top: 2px; height: 6px; border-radius: 3px; background: var(--cc-accent); transition: left var(--cc-dur-normal), width var(--cc-dur-normal); }
-.kp-waterfall-bar[data-tone='ok'] { background: var(--cc-ok); }
-.kp-waterfall-bar[data-tone='fail'] { background: var(--cc-danger); }
-.kp-waterfall-marker { position: absolute; top: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--cc-ok); transform: translateX(-50%); }
-.kp-waterfall-marker[data-tone='fail'] { background: var(--cc-danger); }
-.kp-waterfall-more { font-size: 11px; color: var(--cc-text-3); }
+/* Why it failed, why it is not proven and where the work is must be readable to the end. */
 
 /* Shared attention badges, task action, needs-you queue and guided setup. */
 .kp-attention-badge {
@@ -888,6 +867,7 @@
 .kp-needs-you-list .kp-needs-you-row { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
 .kp-needs-you-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kp-needs-you-title > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.kp-needs-you-row .cc-row-meta { overflow-wrap: anywhere; }
 .kp-needs-you-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .kp-needs-you-empty { margin: 0; padding: 14px 16px; color: var(--cc-text-2); font-size: 13px; }
 
@@ -983,7 +963,7 @@
   border-radius: 999px;
   background: var(--cc-accent-subtle);
   color: var(--cc-text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 .kp-onboard-notify-card {
@@ -1013,13 +993,6 @@
   .kp-task-inspector-bar, .kp-hb-detail-actions { align-items: flex-start; }
 }
 
-.kp-decision-goal code {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--cc-surface-2);
-  font-family: var(--cc-font-mono);
-  font-size: 0.88em;
-}
 .kp-act-head { margin: 0; font-size: 13px; font-weight: 600; color: var(--cc-text-2); }
 .kp-act-note { margin: 0; font-size: 13px; color: var(--cc-text-3); }
 .kp-act details { margin-top: 2px; }
@@ -1044,7 +1017,9 @@
 
 /* A project row: its name and one state dot. The actions show on hover or focus, never all the time. */
 .cc-root .kp-ag-ws-row {
+  position: relative;
   min-height: 30px;
+  padding-right: 7px;
 }
 
 .cc-root .kp-ag-ws-trigger {
@@ -1053,7 +1028,13 @@
   font-size: 13px;
 }
 
+/* They lie over the end of the row, so the state dot keeps its place under the times of the chats. */
 .cc-root .kp-ag-ws-actions {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface-2);
   opacity: 0;
   transition: opacity var(--cc-dur-fast, 120ms) ease;
 }
@@ -1062,6 +1043,14 @@
 .cc-root .kp-ag-ws-row:focus-within .kp-ag-ws-actions,
 .cc-root .kp-ag-ws-node.menu-open .kp-ag-ws-actions {
   opacity: 1;
+}
+
+/* A finger cannot hover: there the actions sit beside the dot, always in view. */
+@media (pointer: coarse) {
+  .cc-root .kp-ag-ws-actions { position: static; background: none; opacity: 1; }
+  .cc-root .kp-ag-ws-actions .kp-ag-ws-plus { width: 36px; }
+  .cc-root .kp-ag-left .kp-ag-tree button,
+  .cc-root .kp-ag-left .kp-ag-nav-row { min-height: var(--cc-touch-min); }
 }
 
 .cc-root .kp-inbox-history {
@@ -1074,3 +1063,99 @@
   color: var(--cc-text-3);
   font-size: 12px;
 }
+
+/* The project that was opened comes before the list of all of them. */
+.kp-settings-projects .kp-view-page { padding: 0 0 var(--cc-space-5); }
+.kp-settings-projects .cc-grid-main-side { grid-template-columns: minmax(0, 1fr); }
+.kp-settings-projects .cc-grid-main-side > :last-child { order: -1; }
+
+/* An icon on its own says its name as soon as the pointer or the keyboard reaches it. */
+.kp-ag-turn-action-row .kp-ag-subtle-btn { position: relative; }
+.kp-ag-turn-action-row .kp-ag-subtle-btn:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  padding: 4px 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: 6px;
+  background: var(--cc-surface);
+  color: var(--cc-text);
+  font-size: var(--cc-fs-xs);
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* With a mouse the buttons of the top bar are as tall as its search; a finger keeps the larger target. */
+@media (pointer: fine) {
+  .cc-root .ag-icon-btn.kp-topbar-btn { height: 28px; min-height: 28px; }
+}
+
+/* The small arrow of a block that opens is one of ours, not the triangle of the browser. */
+.cc-root summary { list-style: none; }
+.cc-root summary::-webkit-details-marker { display: none; }
+.cc-root summary:not(:has(svg)) { display: flex; align-items: center; gap: var(--cc-space-2); }
+.cc-root summary:not(:has(svg))::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--cc-dur-fast) var(--cc-ease-standard);
+}
+.cc-root [open] > summary:not(:has(svg))::before { transform: rotate(45deg); }
+
+/* Under a thumb nothing is lower than 36px. The dots of a drawing keep their size: they stand far apart. */
+@media (max-width: 767px) {
+  .cc-root :is(.ag-icon-btn, .kp-ag-seg-btn, .kp-context-crumb, .cc-btn, .kp-rt-btn, .kp-ag-nav-row, .kp-ag-subtle-btn) { min-height: 36px; }
+  .cc-root .ag-icon-btn { min-width: 36px; }
+  .kp-topbar-search { min-width: 36px; height: 36px; }
+  /* This menu hangs from the body, outside the page. */
+  button.kp-cm-item, .kp-cm-effort button, .kp-cm-item[role] { min-height: 36px; }
+  .cc-root :is(.kp-recent-chip, .kp-pill, .cc-tab, .kp-hub-tab, .kp-first-run-open, .kp-wb-pages button, .kp-wb-bar button, .kp-graph-zoom button) { min-height: 36px; }
+  .cc-root :is(.kp-ag-ws-trigger, .kp-ag-conv-row, .kp-ag-section-toggle, .kp-ag-cli-chip, .ag-terminal-tab, .kp-cascade-search, .kp-search-field input, .kp-ag-cust-search input) { min-height: 36px; }
+  .cc-root :is(.kp-ag-ws-plus, .kp-hb-tools button, .kp-hb-moves button, .kp-tn-actions button, .kp-web-pty .kp-ag-mini-btn) { width: 36px; min-width: 36px; height: 36px; }
+  .cc-root :is(.kp-ag-cust-more, .kp-pill.is-icon, .kp-ag-send-round, .kp-first-run-dismiss) { width: 36px; min-width: 36px; height: 36px; }
+}
+
+/* Search, state and project on one line; the block under it keeps its distance. */
+.kp-inbox-toolbar .cc-select { width: auto; max-width: 180px; }
+.kp-inbox-tools { justify-content: space-between; }
+
+.kp-title-menu { position: relative; display: inline-flex; flex: none; }
+.kp-title-menu .kp-conv-popover { position: fixed; right: auto; width: 168px; }
+.kp-title-input.cc-input { flex: 1 1 auto; width: 360px; max-width: 100%; min-width: 0; height: 30px; }
+.kp-ag-topbar-title-wrap:has(> .kp-title-input) { flex: 1 1 0; min-width: 0; }
+@media (max-width: 520px) {
+  .kp-topbar:has(.kp-title-input) .kp-context { display: none; }
+}
+
+/* The browser panel: one row to go somewhere, one for the page that is open. */
+.kp-ag-browser-omni { min-width: 0; }
+.kp-ag-browser-pagebar { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-bottom: 1px solid var(--cc-border-soft, var(--cc-border)); overflow-x: auto; scrollbar-width: none; }
+.kp-ag-browser-pagebar > * { flex-shrink: 0; }
+.kp-ag-dom-snap-metrics { gap: 14px; font-size: 12px; color: var(--cc-text-3); }
+.kp-ag-dom-snap-metrics .ok { color: var(--cc-ok); }
+.kp-ag-dom-snap-metrics .err { color: var(--cc-danger); }
+.kp-ag-dom-snap-label { text-transform: none; letter-spacing: 0; }
+.kp-ag-browser-audit-title { gap: 10px; }
+.kp-ag-browser-audit-fact { font-weight: 400; color: var(--cc-text-3); }
+.kp-ag-browser-audit-issues { list-style: none; margin: 0; padding: 0; }
+.kp-ag-browser-audit-issues li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; }
+.kp-ag-browser-audit-level { color: var(--cc-text-3); }
+.kp-ag-browser-audit-issues [data-severity='warn'] .kp-ag-browser-audit-level { color: var(--cc-warn); }
+.kp-ag-browser-audit-issues [data-severity='error'] .kp-ag-browser-audit-level { color: var(--cc-danger); }
+.kp-ag-browser-status { display: inline-flex; align-items: center; gap: 8px; }
+.kp-ag-chrome-mcp-tag { font-family: inherit; background: transparent; }
+
+/* Menus are drawn on the body, outside the app: they keep the letter of the app. */
+.kp-cascade, .ag-popover-menu, .kp-cm { font-family: var(--cc-font-sans); }
+
+/* The screen of a terminal the Orchestrator read: columns stay columns, a wide one scrolls inside. */
+.kp-action-screen { margin: 8px 0 0; padding: 8px 10px; overflow-x: auto; border-radius: 8px; background: var(--cc-surface); font: 12px/1.5 var(--cc-font-mono); color: var(--cc-text-2); white-space: pre; }
+
+.kp-turn-cut { margin: 4px 0 0; font-size: 13.5px; color: var(--cc-warn); }

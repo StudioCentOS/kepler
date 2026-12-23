@@ -180,7 +180,7 @@ export function AgentVerticalizerModal({
 
   if (!open) return null;
 
-  const approvedSkills = skills.filter((s) => s.trustStatus === 'approved').slice(0, 12);
+  const approvedSkills = skills.filter((s) => s.trustStatus === 'approved');
   const dynamicModelOptions = [
     ...BUILTIN_DYNAMIC_MODELS.map((m) => ({ id: m.id, label: m.label })),
     ...modelRoutes

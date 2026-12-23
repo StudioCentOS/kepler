@@ -5,6 +5,7 @@
 //! [`validate_order`] refuses an order that leaves a decision to the worker or that breaks the
 //! shape, so a weak worker never receives an ambiguous mandate.
 
+use kepler_swarm_engine::{compiles_rust, is_code, only_parses};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -20,6 +21,9 @@ pub const CHOICE_WORDS: [&str; 5] = [
     "eventually",
     "evaluate",
 ];
+
+/// Words of a goal that tell how the work is checked. The goal is the title of the job for the owner.
+const CHECK_PHRASES: [&str; 4] = ["byte for byte", "tests pass", "test passes", "check passes"];
 
 /// Source file suffixes used to tell a path from a symbol in a step.
 const SOURCE_SUFFIXES: [&str; 15] = [
@@ -108,9 +112,11 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
             "The order must start with the front matter delimiter `---`.",
         ));
     }
+    // Free models forget the second delimiter, or write it at the end. `GOAL:` is no front matter key,
+    // so the first one ends the front matter as surely as the delimiter does.
     let end = lines[start + 1..]
         .iter()
-        .position(|line| line.trim() == "---")
+        .position(|line| line.trim() == "---" || line.trim_start().starts_with("GOAL:"))
         .map(|offset| start + 1 + offset)
         .ok_or_else(|| {
             OrderViolation::new(
@@ -178,9 +184,9 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
     let mut check: Vec<String> = Vec::new();
     let mut in_check = false;
 
-    for line in &lines[end + 1..] {
+    for line in &lines[end..] {
         let trimmed = line.trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed == "---" {
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("GOAL:") {
@@ -231,6 +237,71 @@ pub fn parse_order(text: &str) -> Result<Order, OrderViolation> {
 /// nothing but an order counts too. Prose is never guessed into an order, because a guess would
 /// dispatch work nobody wrote.
 pub fn extract_orders(text: &str) -> Vec<String> {
+    let mut orders = fenced_blocks(text);
+    orders.retain(|block| parse_order(block).is_ok());
+    if orders.is_empty() {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() && parse_order(trimmed).is_ok() {
+            orders.push(trimmed.to_string());
+        }
+    }
+    orders
+}
+
+/// Blocks written as an order that cannot be read as one, with the reason. Without this the answer
+/// looks complete, the reader finds no order and nothing starts.
+pub fn unreadable_orders(text: &str) -> Vec<OrderViolation> {
+    fenced_blocks(text)
+        .iter()
+        .filter(|block| {
+            let mut lines = block.lines().map(str::trim);
+            lines.next() == Some("---")
+                && lines.any(|line| line.starts_with("GOAL:") || line.starts_with("model:"))
+        })
+        .filter_map(|block| parse_order(block).err())
+        .map(|violation| {
+            let message = format!("An order cannot be read: {}", violation.message);
+            OrderViolation::new("shape", message)
+        })
+        .chain(unfenced_order(text).then(|| {
+            OrderViolation::new(
+                "shape",
+                "An order is written outside a fenced code block, where Kepler does not read it: put \
+                 each order between two lines of three backticks.",
+            )
+        }))
+        .collect()
+}
+
+/// Whether the prose of a reply carries the head of an order: a `---` line with `model:` or `kind:`
+/// right after it, and a `GOAL:` further down. A reply that is one bare order is read as it is.
+fn unfenced_order(text: &str) -> bool {
+    if parse_order(text.trim()).is_ok() {
+        return false;
+    }
+    let mut fence = 0;
+    let mut prose = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let ticks = line.len() - line.trim_start_matches('`').len();
+        if fence == 0 && ticks >= 3 {
+            fence = ticks;
+        } else if fence > 0 {
+            if ticks >= fence && line[ticks..].is_empty() {
+                fence = 0;
+            }
+        } else if !line.is_empty() {
+            prose.push(line);
+        }
+    }
+    prose.windows(2).enumerate().any(|(index, pair)| {
+        pair[0] == "---"
+            && (pair[1].starts_with("model:") || pair[1].starts_with("kind:"))
+            && prose[index..].iter().any(|line| line.starts_with("GOAL:"))
+    })
+}
+
+/// The fenced blocks of a reply, in order.
+fn fenced_blocks(text: &str) -> Vec<String> {
     let mut orders = Vec::new();
     let mut current = String::new();
     // Length of the fence that opened the block, and how many blocks are open inside it.
@@ -256,7 +327,7 @@ pub fn extract_orders(text: &str) -> Vec<String> {
                 inner -= 1;
             } else if ticks >= outer {
                 let candidate = current.trim().to_string();
-                if !candidate.is_empty() && parse_order(&candidate).is_ok() {
+                if !candidate.is_empty() {
                     orders.push(candidate);
                 }
                 current.clear();
@@ -266,13 +337,6 @@ pub fn extract_orders(text: &str) -> Vec<String> {
         }
         current.push_str(line);
         current.push('\n');
-    }
-
-    if orders.is_empty() {
-        let trimmed = text.trim();
-        if !trimmed.is_empty() && parse_order(trimmed).is_ok() {
-            orders.push(trimmed.to_string());
-        }
     }
 
     orders
@@ -343,6 +407,34 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
             "verify",
             "The order has no `verify:` command: name the command that proves the work.",
         ));
+    }
+
+    // Said before a worker starts: at the end the work could only be left in its copy.
+    if order.kind.trim() != "report"
+        && changes_rust(&order.files)
+        && !compiles_rust(order.verify.as_deref().unwrap_or_default())
+    {
+        violations.push(OrderViolation::new(
+            "compile",
+            "The order changes Rust code and its `verify:` never runs the compiler: add `cargo check`, `cargo test` or `cargo clippy` to it.",
+        ));
+    }
+    if order.kind.trim() != "report"
+        && order.files.iter().any(|file| is_code(file))
+        && only_parses(order.verify.as_deref().unwrap_or_default())
+    {
+        violations.push(OrderViolation::new(
+            "weak_verify",
+            "The `verify:` command only reads the code and stays green when the code is wrong: run a test that looks at the result.",
+        ));
+    }
+    for phrase in CHECK_PHRASES {
+        if contains_word(&order.goal, phrase) {
+            violations.push(OrderViolation::new(
+                "goal_is_check",
+                format!("`GOAL:` says \"{phrase}\", which is how the work is checked: say what the work changes, and leave the proof to `CHECK:`."),
+            ));
+        }
     }
 
     // One step names exactly one file of the perimeter. A step that names none, or two, leaves
@@ -429,7 +521,10 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
 /// Why the dispatcher would refuse the orders written in an answer, one line per broken rule.
 /// Empty when the answer carries no order or every order passes.
 pub fn refusal_reasons(answer: &str) -> Vec<String> {
-    let mut reasons = Vec::new();
+    let mut reasons: Vec<String> = unreadable_orders(answer)
+        .into_iter()
+        .map(|violation| violation.message)
+        .collect();
     for (index, text) in extract_orders(answer).iter().enumerate() {
         if let Err(violations) = validate_order(text) {
             for violation in violations {
@@ -438,6 +533,17 @@ pub fn refusal_reasons(answer: &str) -> Vec<String> {
         }
     }
     reasons
+}
+
+/// Whether the orders of `second` correct the plan written in `first`: each file they change was named
+/// there. A model asked for a correction can write an older order of the conversation again, and that
+/// work was not asked for.
+pub fn corrects(first: &str, second: &str) -> bool {
+    extract_orders(second)
+        .iter()
+        .filter_map(|text| parse_order(text).ok())
+        .flat_map(|order| order.files)
+        .all(|file| mentions_path(first, &file))
 }
 
 /// The message that sends a refused plan back to the model for one correction.
@@ -450,7 +556,8 @@ pub fn refusal_prompt(reasons: &[String]) -> String {
         text.push('\n');
     }
     text.push_str(
-        "\nReply with the corrected order blocks only, each in its own fenced block in the shape \
+        "\nCorrect these orders and no other: an earlier order of the conversation is not asked again. \
+         Reply with the corrected order blocks only, each in its own fenced block in the shape \
          you were given, then one short sentence in the owner's language saying what you changed. \
          Do not repeat any action and do not say that something is running.",
     );
@@ -494,6 +601,14 @@ fn backticked(text: &str) -> Vec<&str> {
 
 /// Whether `step` names `file` as a path of its own. `calc.py` is not named by `test_calc.py` or by
 /// `src/calc.py`: the characters around the match must not continue a path.
+/// Whether any of `files` is part of a Rust build.
+pub fn changes_rust(files: &[String]) -> bool {
+    files.iter().any(|file| {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        name.ends_with(".rs") || name == "Cargo.toml" || name == "Cargo.lock"
+    })
+}
+
 fn mentions_path(step: &str, file: &str) -> bool {
     let continues = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/');
     step.match_indices(file).any(|(start, _)| {
@@ -515,11 +630,17 @@ fn looks_like_path(token: &str) -> bool {
     if token.chars().any(char::is_whitespace) {
         return false;
     }
-    if token.contains('/') {
+    let lower = token.to_ascii_lowercase();
+    if SOURCE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix)) {
         return true;
     }
-    let lower = token.to_ascii_lowercase();
-    SOURCE_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
+    // A slash alone does not make a path: `Seller/Buyer` and `application/json` are words. With a
+    // slash, a path ends in a name with an extension. Any other file a worker touches is still
+    // refused after its work, when Kepler compares the changes with the perimeter.
+    token.rsplit_once('/').is_some_and(|(_, name)| {
+        name.rsplit_once('.')
+            .is_some_and(|(_, end)| !end.is_empty() && end.chars().all(char::is_alphanumeric))
+    })
 }
 
 fn contains_word(haystack: &str, needle: &str) -> bool {
@@ -726,6 +847,27 @@ CHECK:
     }
 
     #[test]
+    fn a_check_that_only_reads_the_code_is_refused() {
+        let order = |file: &str, verify: &str| {
+            format!("---\nmodel: auto\nkind: file\nfiles:\n- {file}\nverify: {verify}\n---\nGOAL: quarter returns a fourth.\n1. In `{file}`, write it.\nCHECK:\n- `quarter(8)` is 2.")
+        };
+        let weak = validate_order(&order("calc.py", "python3 -m py_compile calc.py"));
+        assert!(rules(&weak.expect_err("weak")).contains(&"weak_verify"));
+        validate_order(&order("calc.py", "python3 test_calc.py")).expect("a test");
+        validate_order(&order("NOTES.md", "echo done")).expect("no code to prove");
+    }
+
+    #[test]
+    fn a_correction_is_about_the_files_of_the_refused_plan() {
+        let order = |file: &str| {
+            format!("```\n---\nmodel: auto\nkind: file\nfiles:\n- calc.py\n- {file}\nverify: true\n---\nGOAL: done.\n1. In `{file}`, write it.\nCHECK:\n- `true` passes.\n```")
+        };
+        let refused = "GOAL: NOTES.md says what `calc.py` is for.\n1. Write NOTES.md.";
+        assert!(corrects(refused, &order("NOTES.md")));
+        assert!(!corrects(refused, &order("test_triple.py")));
+    }
+
+    #[test]
     fn a_refused_plan_is_turned_into_a_message_for_the_model() {
         let answer = "Here is the plan.\n\n```\n---\nmodel: auto\nkind: file\n---\nGOAL: do it.\n1. Do it.\nCHECK:\n- It is done.\n```\n";
         let reasons = refusal_reasons(answer);
@@ -781,6 +923,64 @@ CHECK:
     }
 
     #[test]
+    fn a_forgotten_or_misplaced_second_delimiter_does_not_lose_the_order() {
+        let second = VALID.match_indices("---").nth(1).expect("closing").0;
+        let open = format!("{}{}", &VALID[..second], &VALID[second + 4..]);
+        let expected = parse_order(VALID).expect("order");
+        for written in [open.trim_end().to_string(), format!("{open}---")] {
+            let orders = extract_orders(&format!("I start it.\n\n```\n{written}\n```\n"));
+            assert_eq!(orders.len(), 1, "{written}");
+            assert_eq!(validate_order(&orders[0]).expect("valid"), expected);
+        }
+    }
+
+    #[test]
+    fn an_order_that_cannot_be_read_is_refused_and_not_ignored() {
+        let reply = "I start it.\n\n```\n---\nmodel: auto\nkind: file\nDo the thing.\n```\n";
+        assert!(extract_orders(reply).is_empty());
+        let reasons = refusal_reasons(reply);
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        assert!(reasons[0].contains("not closed"), "{reasons:?}");
+        // A block that only shows something is not an order.
+        assert!(refusal_reasons("```\n---\ntitle: a page\n```").is_empty());
+    }
+
+    #[test]
+    fn an_order_outside_a_fenced_block_is_refused_and_not_ignored() {
+        let bare = VALID.trim_end();
+        for reply in [
+            format!("I send two orders.\n\n{bare}\n\n{bare}\n"),
+            // One order in a block does not hide the one beside it.
+            format!("I send two orders.\n\n```\n{bare}\n```\n\n{bare}\n"),
+        ] {
+            let reasons = refusal_reasons(&reply);
+            assert_eq!(reasons.len(), 1, "{reasons:?}");
+            assert!(reasons[0].contains("outside a fenced"), "{reasons:?}");
+        }
+        for fine in [
+            VALID.to_string(),
+            format!("Plan.\n\n```\n{bare}\n```\n\n---\nDone.\n"),
+            "Some notes.\n\n---\n\nmodel: the word alone is not an order.\n".to_string(),
+        ] {
+            assert!(refusal_reasons(&fine).is_empty(), "{fine}");
+        }
+    }
+
+    #[test]
+    fn a_word_with_a_slash_is_not_taken_for_a_file() {
+        for word in ["Seller/Buyer", "application/json", "and/or"] {
+            let text = VALID.replace("`pub fn greet(name: &str) -> String`", &format!("`{word}`"));
+            assert_ne!(text, VALID);
+            assert!(validate_order(&text).is_ok(), "{word}");
+        }
+        for path in ["src/other.rs", "deploy/unit.service", "notes.md"] {
+            let text = VALID.replace("`pub fn greet(name: &str) -> String`", &format!("`{path}`"));
+            let violations = validate_order(&text).expect_err(path);
+            assert!(rules(&violations).contains(&"undeclared_path"), "{path}");
+        }
+    }
+
+    #[test]
     fn a_code_block_inside_an_order_does_not_cut_it() {
         let inner = VALID.replace(
             "CHECK:",
@@ -820,5 +1020,45 @@ CHECK:
             .replace("`src/greet_test.rs`", "the test file");
         let violations = validate_order(&text).expect_err("no files");
         assert!(rules(&violations).contains(&"files"));
+    }
+
+    #[test]
+    fn a_check_that_never_calls_the_compiler_does_not_compile_rust() {
+        assert!(changes_rust(&["crates/a/src/lib.rs".to_string()]));
+        assert!(changes_rust(&["Cargo.toml".to_string()]));
+        assert!(!changes_rust(&["docs/rs.md".to_string()]));
+        for command in [
+            "cargo test",
+            "cd rust && CARGO_BUILD_JOBS=2 nice cargo +stable --locked check -p a",
+            "test -s a.rs; ~/.cargo/bin/cargo clippy",
+        ] {
+            assert!(compiles_rust(command), "{command}");
+        }
+        for command in [
+            "printf '%s' 'aa  src/lib.rs' | sha256sum -c -",
+            "grep -q cargo src/lib.rs && echo test",
+            "cargo fmt --check",
+            "cargo metadata --no-deps",
+        ] {
+            assert!(!compiles_rust(command), "{command}");
+        }
+    }
+
+    #[test]
+    fn rust_without_a_compiler_and_a_goal_that_is_a_check_are_refused_before_the_start() {
+        let rules = |text: &str| -> Vec<String> {
+            let refused = validate_order(text).err().unwrap_or_default();
+            refused
+                .into_iter()
+                .map(|violation| violation.rule)
+                .collect()
+        };
+        assert!(rules(VALID).is_empty(), "{:?}", rules(VALID));
+        let unbuilt = VALID.replace("verify: cargo test", "verify: sha256sum -c list");
+        assert_eq!(rules(&unbuilt), ["compile"]);
+        let goal = VALID.lines().find(|line| line.starts_with("GOAL:"));
+        let check = "GOAL: both files are identical, byte for byte, to the tested code.";
+        let checked = VALID.replace(goal.expect("goal"), check);
+        assert_eq!(rules(&checked), ["goal_is_check"]);
     }
 }

@@ -1,0 +1,272 @@
+//! The other servers. Their keys belong to another account of this machine (`kepler_host::keys`), and
+//! `pkexec` asks the person for their password before a restart: an agent has the same account as
+//! Kepler, and no password.
+
+use std::path::Path as FsPath;
+use std::process::{Output, Stdio};
+use std::time::Duration;
+
+use axum::{
+    extract::{Path, State},
+    http::HeaderMap,
+    routing::{get, post},
+    Json, Router,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use utoipa::ToSchema;
+
+use super::signed_in;
+use crate::{
+    api::auth::is_agent, audit::audit_best_effort, audit::NewAudit, auth::AuthContext,
+    error::ApiError, state::AppState,
+};
+
+const KEEPER: &str = "/usr/lib/kepler/kepler-keys";
+const READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// The person has to find the window and write a password.
+const ASK_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/cloud/servers", get(list_servers))
+        .route(
+            "/api/v1/cloud/servers/{server}/restart",
+            post(restart_service),
+        )
+}
+
+/// The program that keeps the keys, and what starts it. A test puts its own here.
+#[derive(Debug, Clone)]
+pub struct Keeper {
+    pub program: String,
+    pub started_by: Vec<String>,
+}
+
+impl Default for Keeper {
+    fn default() -> Self {
+        let started_by = [
+            "pkexec",
+            "--disable-internal-agent",
+            "--user",
+            "kepler-keys",
+        ];
+        Self {
+            program: KEEPER.to_string(),
+            started_by: started_by.map(str::to_string).to_vec(),
+        }
+    }
+}
+
+impl Keeper {
+    async fn ask(&self, args: &[&str], limit: Duration) -> Result<Output, String> {
+        let words: Vec<&str> = self
+            .started_by
+            .iter()
+            .map(String::as_str)
+            .chain([self.program.as_str()])
+            .chain(args.iter().copied())
+            .collect();
+        let run = tokio::process::Command::new(words[0])
+            .args(&words[1..])
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        match tokio::time::timeout(limit, run).await {
+            Ok(Ok(output)) => Ok(output),
+            Ok(Err(error)) => Err(format!("The keys could not be asked: {error}")),
+            Err(_) => Err("No answer in time.".to_string()),
+        }
+    }
+}
+
+fn why(output: &Output) -> String {
+    let text = String::from_utf8_lossy(&output.stderr);
+    let last = text.trim().lines().last().unwrap_or_default();
+    match output.status.code() {
+        // pkexec: 126 is a window closed by the person, 127 a password that was wrong or never asked.
+        Some(126) => "Nobody gave the password, so nothing was done.".to_string(),
+        Some(127) if text.contains("Not authorized") => {
+            "The password was not accepted, so nothing was done.".to_string()
+        }
+        Some(127) => {
+            "This needs your password on the computer Kepler runs on, and nothing there could ask for it.".to_string()
+        }
+        _ if last.is_empty() => "The server gave no answer.".to_string(),
+        _ => last.chars().take(200).collect(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerService {
+    pub name: String,
+    pub running: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerReading {
+    pub read_at: DateTime<Utc>,
+    /// `ok`, `attention`, `unwell` or `unknown`.
+    pub state: String,
+    pub reasons: Vec<String>,
+    pub disk_percent: Option<u8>,
+    pub memory_percent: Option<u8>,
+    pub firewall: Option<bool>,
+    pub services: Vec<ServerService>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CloudServer {
+    pub name: String,
+    /// Null when the server did not answer; `problem` says why.
+    pub reading: Option<ServerReading>,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CloudServersResponse {
+    /// Whether the account that keeps the keys is set up on this machine.
+    pub installed: bool,
+    pub problem: Option<String>,
+    pub servers: Vec<CloudServer>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct RestartPayload {
+    pub service: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServiceRestarted {
+    pub restarted: String,
+    /// Read two seconds after the restart.
+    pub running: Option<bool>,
+    pub accepted: bool,
+}
+
+/// The servers belong to the computer, not to one organization.
+async fn governor(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
+    let context = signed_in(state, headers).await?;
+    if context.role.can_manage_members() {
+        Ok(context)
+    } else {
+        Err(ApiError::forbidden(
+            "Only an owner or an admin sees and restarts the servers.",
+        ))
+    }
+}
+
+async fn read(keeper: &Keeper, name: String) -> CloudServer {
+    let said = match keeper.ask(&["status", &name], READ_TIMEOUT).await {
+        Ok(output) if output.status.success() => serde_json::from_slice(&output.stdout)
+            .map_err(|_| "The server answered something else.".to_string()),
+        Ok(output) => Err(why(&output)),
+        Err(problem) => Err(problem),
+    };
+    let (reading, problem) = match said {
+        Ok(reading) => (Some(reading), None),
+        Err(problem) => (None, Some(problem)),
+    };
+    CloudServer {
+        name,
+        reading,
+        problem,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/cloud/servers",
+    tag = "cloud",
+    summary = "The other servers and what each one says about itself",
+    responses(
+        (status = 200, description = "Servers", body = CloudServersResponse),
+        (status = 401, description = "Missing or invalid session", body = crate::error::ApiError),
+        (status = 403, description = "Needs owner or admin", body = crate::error::ApiError)
+    )
+)]
+pub async fn list_servers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<CloudServersResponse>, ApiError> {
+    governor(&state, &headers).await?;
+    let keeper = &state.cloud.keeper;
+    let mut answer = CloudServersResponse {
+        installed: FsPath::new(&keeper.program).is_file(),
+        problem: None,
+        servers: Vec::new(),
+    };
+    if !answer.installed {
+        return Ok(Json(answer));
+    }
+    match keeper.ask(&["list"], READ_TIMEOUT).await {
+        Ok(output) if output.status.success() => {
+            let names = String::from_utf8_lossy(&output.stdout).to_string();
+            let reads = names.lines().map(|name| read(keeper, name.to_string()));
+            answer.servers = futures::future::join_all(reads).await;
+        }
+        Ok(output) => answer.problem = Some(why(&output)),
+        Err(problem) => answer.problem = Some(problem),
+    }
+    Ok(Json(answer))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/cloud/servers/{server}/restart",
+    tag = "cloud",
+    params(("server" = String, Path, description = "Server name")),
+    summary = "Restart one listed service on a server, after the password of the person",
+    request_body = RestartPayload,
+    responses(
+        (status = 200, description = "What is true after the restart", body = ServiceRestarted),
+        (status = 401, description = "Missing or invalid session", body = crate::error::ApiError),
+        (status = 403, description = "Needs owner or admin, never an agent", body = crate::error::ApiError),
+        (status = 502, description = "Not done, with the reason", body = crate::error::ApiError)
+    )
+)]
+pub async fn restart_service(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(server): Path<String>,
+    Json(payload): Json<RestartPayload>,
+) -> Result<Json<ServiceRestarted>, ApiError> {
+    let context = governor(&state, &headers).await?;
+    if is_agent(&headers) {
+        return Err(ApiError::forbidden("An agent asks: a person restarts it."));
+    }
+    let args = ["restart", &server, &payload.service];
+    let done = match state.cloud.keeper.ask(&args, ASK_TIMEOUT).await {
+        Ok(output) if output.status.success() => {
+            serde_json::from_slice::<ServiceRestarted>(&output.stdout)
+                .map_err(|_| "The server answered something else.".to_string())
+        }
+        Ok(output) if output.status.code() == Some(3) => {
+            Err("The server refused: this service is not in its list.".to_string())
+        }
+        Ok(output) => Err(why(&output)),
+        Err(problem) => Err(problem),
+    };
+    audit_best_effort(
+        &state.db,
+        context.organization.id,
+        NewAudit {
+            actor_user_id: Some(context.user.id),
+            actor_email: context.user.email.clone(),
+            actor_role: context.role.as_str().to_string(),
+            action: "cloud:server:restart".to_string(),
+            resource_type: "cloud_server".to_string(),
+            resource_id: Some(server),
+            outcome: if done.is_ok() { "success" } else { "error" },
+            details: json!({
+                "service": payload.service,
+                "running": done.as_ref().ok().and_then(|done| done.running),
+                "problem": done.as_ref().err(),
+            })
+            .to_string(),
+        },
+    )
+    .await;
+    done.map(Json).map_err(ApiError::provider)
+}

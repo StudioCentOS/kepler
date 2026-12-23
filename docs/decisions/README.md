@@ -34,6 +34,13 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0027](0027-main-and-dev.md) | Accepted | Two long-lived branches: `dev` integrates, `main` holds released code |
 | [0028](0028-one-working-branch.md) | Accepted | One working branch, `dev`; each agent works in its own copy of it |
 | [0029](0029-doctrine-in-the-brain.md) | Accepted | One doctrine in the organization Brain, served to every agent as `kepler_read_doctrine`; the vault importer |
+| [0030](0030-many-projects-at-once.md) | Accepted | Every project stays at work: the view is not the work, one limit of agents for the machine with a visible line |
+| [0031](0031-kepler-plugins.md) | Accepted | Parts of Kepler that are plugins; Cloud is the first and leaves the fixed sidebar |
+| [0032](0032-ten-rules-for-several-agents.md) | Accepted | Ten rules for several agents, and where Kepler holds each one |
+| [0033](0033-browser-plugin.md) | Accepted | The Browser plugin: listed sites, three levels, no password typed by an agent |
+| [0034](0034-kepler-host.md) | Accepted | Kepler reaches another server through a key that can only ask |
+| [0035](0035-kepler-keys.md) | Accepted | The keys of the servers belong to another account, and a restart asks for a password |
+| [0036](0036-deleting-an-account.md) | Accepted | A deleted account leaves the work and no trace of the person |
 
 
 Template:

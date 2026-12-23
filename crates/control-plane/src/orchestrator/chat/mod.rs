@@ -12,12 +12,17 @@ pub mod claude;
 pub mod codex;
 pub mod context;
 mod direct;
+pub(crate) use direct::repository_root as attached_folder;
 mod examples;
+pub mod lead;
+pub mod live;
 pub mod model;
 pub mod opencode;
 pub mod options;
 mod roster;
 pub mod store;
+mod terminal;
+pub mod why;
 
 /// One message in the Orchestrator thread. A turn is written by the control plane, not by the
 /// renderer: the conversation is part of the product, so it survives a window that closes.

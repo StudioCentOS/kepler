@@ -36,9 +36,11 @@ import {
   type ClientBrainToolTrace,
   type ClientRichBrainTurn,
   type ClientSessionTelemetry,
+  type AgentPlacesView,
+  type PendingAction,
 } from '../apiClient';
+import { answeringModelId } from '../composerCliChoices';
 import {
-  computeInboxSummary,
   groupMissionsByWorkspace,
   groupPlanStepsByLane,
   humanStatus,
@@ -46,6 +48,9 @@ import {
   type ArtifactComment,
 } from '../agentManagerHelpers';
 import { composerProjectId } from '../composerProject';
+import { hashOf, showAddress } from '../place';
+import { useReopenedConversation, useTabState } from '../tabMemory';
+import { useConversationProject } from '../useConversationProject';
 import { followBottom, isPinned } from '../threadScroll';
 import { INITIAL_REALTIME_STATUS, realtimeDetail, type RealtimeStatus } from '../realtimeStatus';
 import { AUTCIR_THEMES, getThemeById, type AutCirThemeId } from '../themes';
@@ -72,6 +77,8 @@ import {
   type LeftNavGroupKey,
   type RightSidebarTab,
   type WorkspaceLayoutPrefs,
+  isTerminalOpen,
+  withTerminalOpen,
 } from '../workspaceLayout';
 import type {
   InstalledMcpServer,
@@ -86,12 +93,15 @@ import { AgentVerticalizerModal, type AgentStudioMode } from '../components/Agen
 import { AntigravityThreadView } from '../components/AntigravityThreadView';
 import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
+import { pluginPages } from '../ownPlugins';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
+import { needsYouEntries } from '../needsYou';
+import { useReadAloud } from '../useReadAloud';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
-import { SettingsDialog } from '../components/SettingsDialog';
+import { isLead, chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
 import { AgentManagerInspector } from './AgentManagerInspector';
@@ -106,14 +116,13 @@ import { useOpenOnNewWork } from '../useOpenOnNewWork';
 import { OPEN_SESSION_EVENT } from '../useLiveSessions';
 import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
-import type { ProjectsHubTab } from './ProjectsHubView';
 import { SettingsHubView, type SettingsHubTab } from './SettingsHubView';
 
 interface Props {
   activeView: string;
   focusedProjectId?: string;
   onSelectProject: (projectId: string | null) => void;
-  onOpenProjectSpace: (projectId: string) => void;
+  onProjectAction: (projectId: string, action: 'mission_control' | 'workflows' | 'brain') => void;
   projects: Project[];
   repositories: Repository[];
   verticals: EngineeringVertical[];
@@ -132,17 +141,18 @@ interface Props {
   members: UserPublic[];
   policies: GovernancePolicy[];
   auditLogs: AuditEvent[];
+  /** True while Team & Governance is on screen: its policies and audit log are loaded then. */
+  onGovernanceOpen?: (open: boolean) => void;
   appModelRoutes: ModelRoute[];
   hubTabs: {
     automations: AutomationsTab;
     inbox: InboxHubTab;
     customSub: CustomizationsSubView;
-    projects: ProjectsHubTab;
     agents: AgentsHubTab;
     settings: SettingsHubTab;
   };
   onChangeHubTab: (
-    hub: 'automations' | 'inbox' | 'customSub' | 'projects' | 'agents' | 'settings',
+    hub: 'automations' | 'inbox' | 'customSub' | 'agents' | 'settings',
     tab: string,
   ) => void;
   currentUser: UserPublic;
@@ -213,7 +223,7 @@ export function MissionControlView({
   activeView,
   focusedProjectId,
   onSelectProject,
-  onOpenProjectSpace,
+  onProjectAction,
   projects,
   repositories,
   verticals,
@@ -232,6 +242,7 @@ export function MissionControlView({
   members,
   policies,
   auditLogs,
+  onGovernanceOpen,
   appModelRoutes,
   hubTabs,
   onChangeHubTab,
@@ -305,8 +316,6 @@ export function MissionControlView({
   const agentStates = useAgentRows(tasks, projects, repositories, verticals, runs, agents);
   useAgentAlerts(agentStates, onToast);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
-  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
-  const [settingsDialogTab, setSettingsDialogTab] = useState<SettingsHubTab>('appearance');
   const [terminalTab, setTerminalTab] = useState<'shell' | 'herdr'>('shell');
   const [herdrRenderMode, setHerdrRenderMode] = useState<'xterm' | 'log'>('xterm');
   const [composerAttachments, setComposerAttachments] = useState<ClientBrainAttachment[]>([]);
@@ -315,16 +324,25 @@ export function MissionControlView({
   const [streamCheckpoints, setStreamCheckpoints] = useState<ClientBrainCheckpoint[]>([]);
   const [streamTelemetry, setStreamTelemetry] = useState<ClientSessionTelemetry | null>(null);
   const [streamSessionMeta, setStreamSessionMeta] = useState<ClientBrainSessionSummary[]>([]);
-  const [streaming, setStreaming] = useState(false);
-  const [liveThinking, setLiveThinking] = useState('');
-  const [liveTools, setLiveTools] = useState<ClientBrainToolTrace[]>([]);
-  const [liveDelta, setLiveDelta] = useState('');
-  const [liveArtifacts, setLiveArtifacts] = useState<ClientBrainArtifact[]>([]);
-  const [liveSwarmSubagents, setLiveSwarmSubagents] = useState<SwarmSubagentProgress[]>([]);
-  const [liveSwarmMessages, setLiveSwarmMessages] = useState<SwarmBoardMessage[]>([]);
-  const [liveDispatch, setLiveDispatch] = useState<StreamBrainDispatch | null>(null);
+  // Every conversation being answered keeps its own live state, so another project can be looked at meanwhile.
+  const liveTurns = useLiveTurns();
+  const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
+  const [agentPlaces, setAgentPlaces] = useState<AgentPlacesView | null>(null);
+  const loadPlaces = useCallback(() => { void api.getAgentPlaces().then(setAgentPlaces, () => undefined); }, []);
+  useEffect(loadPlaces, [loadPlaces]);
+  /** The failed answer whose reason the owner has read. */
+  const [dismissedTurn, setDismissedTurn] = useState<string | null>(null);
+  const live = liveTurns.of(activeStreamSessionId);
+  // After a reload the live view is gone while the server still writes: the thread says so.
+  const awaitingAnswer = !live.streaming && !live.error && isUnfinished(streamTurns.at(-1));
+  const streaming = live.streaming || awaitingAnswer;
+  const lastTurn = streamTurns.at(-1);
+  const streamError = live.error ?? (!streaming && lastTurn?.id !== dismissedTurn && lastTurn?.state === 'failed' ? (lastTurn.error ?? 'The answer failed.') : null);
+  const activeSessionRef = useRef(activeStreamSessionId);
+  activeSessionRef.current = activeStreamSessionId;
+  /** The conversation asked for last: a slower one that arrives after it is not shown. */
+  const wantedSessionRef = useRef<string | null>(null);
   const [sideQuestionTrigger, setSideQuestionTrigger] = useState<{ text: string; rev: number } | null>(null);
-  const [streamError, setStreamError] = useState<string | null>(null);
   // The thread follows a streaming answer while the owner is at the bottom, and lets go when they scroll up.
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
   const threadPinned = useRef(true);
@@ -337,21 +355,15 @@ export function MissionControlView({
   useLayoutEffect(() => {
     const box = threadScrollRef.current;
     if (box && followBottom(box, threadPinned.current)) setThreadAway(false);
-  }, [streamTurns, liveDelta, liveThinking, liveTools, liveArtifacts, liveDispatch, streamError, streaming]);
+  }, [streamTurns, live, streaming]);
   const [storageStats, setStorageStats] = useState<{
-    storage: { engine: 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
+    storage: { engine: 'postgres' | 'sqlite-wal' | 'json-fallback'; dbPath: string; auditRows: number; streamTurns: number };
     realtime: { connectedClients: number };
     llm: { geminiConfigured: boolean; configuredModelRoutes: number };
     vaultKeyMode?: 'persistent' | 'ephemeral';
     mcpStdioPool?: { activeConnections: number; maxConnections: number; entries: Array<{ serverId: string; command: string; toolCount: number; lastUsedAt: string }> };
     hostWorkspaceEnabled: boolean;
   } | null>(null);
-  const streamAbortRef = useRef<AbortController | null>(null);
-  const streamSessionRef = useRef<string | null>(null);
-  const streamingRef = useRef(false);
-  useEffect(() => {
-    streamingRef.current = streaming;
-  }, [streaming]);
 
   // Persistent Dual-Sidebar IDE Layout Preferences
   const [layoutPrefs, setLayoutPrefs] = useState<WorkspaceLayoutPrefs>(() => {
@@ -366,6 +378,10 @@ export function MissionControlView({
       return parseLayoutPrefs(null);
     }
   });
+  const { available: canSpeak, speaking, say, hush } = useReadAloud(onToast);
+  const readAloudRef = useRef(false);
+  readAloudRef.current = canSpeak && Boolean(layoutPrefs.readAloud);
+  useEffect(() => hush, [activeStreamSessionId, hush]);
   useEffect(() => {
     try {
       window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(layoutPrefs));
@@ -404,7 +420,7 @@ export function MissionControlView({
   const rightOpen = layoutPrefs.rightOpen;
   const inspectorWidth = layoutPrefs.rightWidth;
   const rightTab = layoutPrefs.rightTab;
-  const terminalOpen = layoutPrefs.terminalOpen;
+  const terminalOpen = isTerminalOpen(layoutPrefs);
   const terminalHeight = layoutPrefs.terminalHeight;
 
   const setSidebarOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
@@ -441,10 +457,7 @@ export function MissionControlView({
     setPanelViewRevision((v) => v + 1);
   }, []);
   const setTerminalOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    setLayoutPrefs((prev) => ({
-      ...prev,
-      terminalOpen: typeof next === 'function' ? next(prev.terminalOpen) : next,
-    }));
+    setLayoutPrefs((prev) => withTerminalOpen(prev, typeof next === 'function' ? next(isTerminalOpen(prev)) : next));
   }, []);
   const setTerminalHeight = useCallback((next: number | ((prev: number) => number)) => {
     setLayoutPrefs((prev) => ({
@@ -457,11 +470,16 @@ export function MissionControlView({
   }, []);
 
   const [traceOpen, setTraceOpen] = useState(true);
-  const [centerMode, setCenterMode] = useState<CenterMode>(requestedView === 'mission_control' ? 'agent_thread' : requestedView);
+  const [onBoard, setOnBoard] = useTabState('board', false, (value): value is boolean => typeof value === 'boolean');
+  const [centerMode, setCenterMode] = useState<CenterMode>(requestedView !== 'mission_control' ? requestedView : onBoard ? 'board' : 'agent_thread');
+  useEffect(() => {
+    setOnBoard(centerMode === 'board');
+    if (centerMode === 'board' || centerMode === 'agent_thread') showAddress(hashOf(centerMode, false));
+  }, [centerMode, setOnBoard]);
   const [workflowsOpened, setWorkflowsOpened] = useState(
     requestedView === 'workflows' || requestedView === 'automations',
   );
-  const boardRequestedRef = useRef(false);
+  const boardRequestedRef = useRef(centerMode === 'board');
   useEffect(() => {
     const board = boardRequestedRef.current && requestedView === 'mission_control';
     boardRequestedRef.current = false;
@@ -492,7 +510,8 @@ export function MissionControlView({
   const needsYouCount = agentStates.filter((row) => row.state === 'needs_you').length;
   const workingCount = agentStates.filter((row) => row.state === 'working').length;
   useOpenOnNewWork(needsYouCount + workingCount, !loading, () => {
-    if (!browserOpen && !rightIsOverlay()) showWhoIsWorking();
+    // The board already shows the work: the panel would only take half of it.
+    if (!browserOpen && !rightIsOverlay() && centerMode !== 'board') showWhoIsWorking();
   });
   const setInspectorOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setBrowserOpen(false);
@@ -520,8 +539,6 @@ export function MissionControlView({
     setBrowserOpen(true);
     setRightOpen(true);
   }, [setRightOpen, setSidebarOpen]);
-  const [workflowLibraryHost, setWorkflowLibraryHost] = useState<HTMLDivElement | null>(null);
-  const [workflowPropertiesHost, setWorkflowPropertiesHost] = useState<HTMLDivElement | null>(null);
   const [sidebarFilter, setSidebarFilter] = useState('');
 
   const [selectedVerticalId, setSelectedVerticalId] = useState<string>('');
@@ -649,12 +666,13 @@ export function MissionControlView({
 
   const loadData = useCallback(async () => {
     try {
-      const [autoRes, herdrRes, govRes, statsRes, sessionsRes, mcpRes, pluginsRes, reportsRes] = await Promise.all([
+      const [autoRes, herdrRes, govRes, statsRes, sessionsRes, pendingRes, mcpRes, pluginsRes, reportsRes] = await Promise.all([
         api.getAutonomousOverview(),
         api.getHerdrStatus(),
         api.getGovernorSummary().catch(() => null),
         api.getStorageStats().catch(() => null),
         api.listStreamSessions().catch(() => null),
+        api.listPendingActions().catch(() => null),
         api.getStoreMcpServers().catch(() => null),
         api.getStorePlugins().catch(() => null),
         api.getRepoStudyReports().catch(() => null),
@@ -683,6 +701,7 @@ export function MissionControlView({
       if (sessionsRes) {
         setStreamSessionMeta(sessionsRes.sessions);
       }
+      if (pendingRes) setPendingActions(pendingRes.actions);
       if (mcpRes) setStoreMcpServers(mcpRes.servers);
       if (pluginsRes) setStorePlugins(pluginsRes.plugins);
       if (reportsRes) setRepoStudyReports(reportsRes.reports);
@@ -701,10 +720,26 @@ export function MissionControlView({
 
   // Real-time Server-Sent Events subscription (auto-refreshes state on backend mutations)
   useEffect(() => {
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = refreshQueue((withTurns) => {
+      void Promise.all([
+        loadData(),
+        onRefresh(),
+        withTurns && activeStreamSessionId && !liveTurns.isStreaming(activeStreamSessionId)
+          ? api
+              .listStreamTurns(activeStreamSessionId)
+              .then((r) => {
+                if (activeSessionRef.current !== activeStreamSessionId) return;
+                setStreamTurns(r.turns);
+                if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
+                if (r.telemetry) setStreamTelemetry(r.telemetry);
+              })
+              .catch(() => undefined)
+          : Promise.resolve(),
+      ]);
+    });
     const disconnect = connectRealtimeStream((evt) => {
-      if (evt.type === 'connected') return;
-      if (streamingRef.current) return;
+      // A new connection may have missed some.
+      if (evt.type === 'connected' || evt.detail?.action === 'agents_changed') return loadPlaces();
       if (
         evt.type === 'workspace:updated' ||
         evt.type === 'agent:updated' ||
@@ -714,40 +749,31 @@ export function MissionControlView({
         evt.type === 'herdr:updated' ||
         evt.type === 'herdr:pty'
       ) {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          void Promise.all([
-            loadData(),
-            onRefresh(),
-            activeStreamSessionId && (evt.type === 'brain:updated' || evt.type === 'herdr:updated')
-              ? api
-                  .listStreamTurns(activeStreamSessionId)
-                  .then((r) => {
-                    setStreamTurns(r.turns);
-                    if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
-                    if (r.telemetry) setStreamTelemetry(r.telemetry);
-                  })
-                  .catch(() => undefined)
-              : Promise.resolve(),
-          ]);
-        }, evt.type === 'herdr:pty' ? 250 : 450);
+        // While an answer is being written the other projects still move, at a calmer pace.
+        const delay = liveTurns.isStreaming(activeStreamSessionId) ? 1500 : evt.type === 'herdr:pty' ? 250 : 450;
+        refresh.push(evt.type === 'brain:updated' || evt.type === 'herdr:updated' || Boolean(evt.detail?.action?.startsWith('chat_')), delay);
       }
     }, setRealtimeStatus);
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      refresh.clear();
       disconnect();
     };
-  }, [loadData, onRefresh, activeStreamSessionId]);
+  }, [loadData, loadPlaces, onRefresh, activeStreamSessionId, liveTurns.isStreaming]);
 
-  // A reply is aborted only when the owner leaves its conversation or the view. Aborting on every
-  // re-run of the effect above cut the first answer of each new conversation.
+  // An answer this page is not streaming (it was reloaded meanwhile) is read again until it is written.
   useEffect(() => {
-    if (streamSessionRef.current && streamSessionRef.current !== activeStreamSessionId) {
-      streamAbortRef.current?.abort();
-      streamSessionRef.current = null;
-    }
-  }, [activeStreamSessionId]);
-  useEffect(() => () => streamAbortRef.current?.abort(), []);
+    if (!awaitingAnswer || !activeStreamSessionId) return;
+    const sessionId = activeStreamSessionId;
+    const timer = setInterval(() => {
+      void api
+        .listStreamTurns(sessionId)
+        .then((r) => {
+          if (activeSessionRef.current === sessionId) setStreamTurns(r.turns);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [awaitingAnswer, activeStreamSessionId]);
 
   useEffect(() => {
     if (!mandateRepoId && repositories.length > 0) setMandateRepoId(repositories[0].id);
@@ -774,25 +800,15 @@ export function MissionControlView({
         setTerminalOpen((v) => !v);
       } else if (action === 'toggleThemes') {
         e.preventDefault();
-        setSettingsDialogTab('appearance');
-        setSettingsDialogOpen(true);
+        onNavigate('settings', 'appearance');
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === ',') {
         e.preventDefault();
-        setSettingsDialogOpen((v) => !v);
+        // The same keys that open the settings lead back to the work.
+        onNavigate(requestedView === 'settings' ? 'mission_control' : 'settings');
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        streamAbortRef.current?.abort();
-        setStreaming(false);
         setActiveStreamSessionId(null);
         setStreamTurns([]);
-        setLiveThinking('');
-        setLiveTools([]);
-        setLiveDelta('');
-        setLiveArtifacts([]);
-        setLiveSwarmSubagents([]);
-        setLiveSwarmMessages([]);
-        setLiveDispatch(null);
-        setStreamError(null);
         setSelectedWorkflowId(null);
         setSelectedPlanId(null);
         onNavigate('mission_control');
@@ -807,7 +823,7 @@ export function MissionControlView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setSidebarOpen, setRightOpen, setTerminalOpen, sidebarOpen, rightOpen, onNavigate]);
+  }, [setSidebarOpen, setRightOpen, setTerminalOpen, sidebarOpen, rightOpen, requestedView, onNavigate]);
 
   // Split Pane Drag Handlers
   const startLeftResize = (e: ReactMouseEvent) => {
@@ -893,14 +909,21 @@ export function MissionControlView({
     return m;
   }, [herdrCatalog]);
 
-  const inbox = useMemo(
-    () => computeInboxSummary(workflows, approvals, signals),
-    [workflows, approvals, signals],
+  // The number beside Inbox is the length of the list one finds there.
+  const attentionCount = useMemo(
+    () => needsYouEntries(approvals, projects, pendingActions).length,
+    [approvals, projects, pendingActions],
   );
 
   const pinnedSessionIds = useMemo(
     () => new Set(streamSessionMeta.filter((m) => m.pinned).map((m) => m.sessionId)),
     [streamSessionMeta],
+  );
+
+  // The sidebar tells which projects are at work: their agents, and the conversations being answered.
+  const projectRows = useMemo(
+    () => [...agentStates, ...chatRows(liveTurns.all, streamSessionMeta, agentPlaces)],
+    [agentStates, liveTurns.all, streamSessionMeta, agentPlaces],
   );
 
   const workspaceGroups = useMemo(() => {
@@ -999,19 +1022,10 @@ export function MissionControlView({
   };
 
   const resetStreamConversation = useCallback(() => {
-    streamAbortRef.current?.abort();
-    setStreaming(false);
+    wantedSessionRef.current = null;
     setActiveStreamSessionId(null);
     setStreamTurns([]);
     setStreamTelemetry(null);
-    setLiveThinking('');
-    setLiveTools([]);
-    setLiveDelta('');
-    setLiveArtifacts([]);
-    setLiveSwarmSubagents([]);
-    setLiveSwarmMessages([]);
-    setLiveDispatch(null);
-    setStreamError(null);
     setComposerAttachments([]);
   }, []);
 
@@ -1108,6 +1122,7 @@ export function MissionControlView({
     const effectiveAgentId = overrides && 'agentId' in overrides ? overrides.agentId : (selectedAgentId || undefined);
     const effectiveVerticalId = overrides?.verticalId ?? selectedVerticalId;
     setBusy(true);
+    let answering: string | null = null;
     try {
       const repo = activeRepo;
       const projectId = activeProjectId;
@@ -1120,8 +1135,11 @@ export function MissionControlView({
         const existing = existingSessionId
           ? brainSessions.find((session) => session.id === existingSessionId)
           : undefined;
+        // The lead's conversation is opened by the server with its first message.
+        const lead = existingSessionId && isLead(existingSessionId, projectId) ? { id: existingSessionId } : undefined;
         const session =
           existing ??
+          lead ??
           (
             await api.createBrainSession({
               title: isSwarmTurn
@@ -1138,15 +1156,12 @@ export function MissionControlView({
         setComposerAttachments([]);
         onNavigate('mission_control');
         setCenterMode('agent_thread');
-        setStreamError(null);
-        setLiveThinking('');
-        setLiveTools([]);
-        setLiveDelta('');
-        setLiveArtifacts([]);
-        setLiveSwarmSubagents([]);
-        setLiveSwarmMessages([]);
-        setLiveDispatch(null);
-        setStreaming(true);
+        const signal = liveTurns.start(session.id, projectId);
+        hush();
+        wantedSessionRef.current = session.id;
+        answering = session.id;
+        // Only this conversation is busy: the owner can go on in another project.
+        setBusy(false);
 
         const optimisticUserTurn: ClientRichBrainTurn = {
           id: `usr-${Date.now()}`,
@@ -1166,10 +1181,10 @@ export function MissionControlView({
         };
         setStreamTurns((prev) => [...prev, optimisticUserTurn]);
 
-        streamAbortRef.current?.abort();
-        const controller = new AbortController();
-        streamAbortRef.current = controller;
-        streamSessionRef.current = session.id;
+        // After Stop, late events of this answer are ignored. They never touch another conversation.
+        const write: typeof liveTurns.patch = (id, change) => {
+          if (!signal.aborted) liveTurns.patch(id, change);
+        };
 
         let lastSubagentRefresh = 0;
 
@@ -1184,7 +1199,7 @@ export function MissionControlView({
             cliId: dockCliId,
             // `execute` is what lets the engine start the valid orders without a click.
             mode: autonomy === 'turbo' ? 'execute' : 'plan',
-            modelId: directStructured && (!effectiveModelId || effectiveModelId === 'auto') ? 'claude:sonnet' : effectiveModelId,
+            modelId: directStructured ? answeringModelId(effectiveModelId, dockCliId, projectId) : effectiveModelId,
             routeId: effectiveRouteId,
             direct: directStructured || undefined,
             effort: layoutPrefs.effort ?? 'high',
@@ -1192,77 +1207,58 @@ export function MissionControlView({
             attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
           },
           {
-            onThinking: (text) => setLiveThinking(text),
-            onToolCall: (trace) => {
-              setLiveTools((prev) => {
-                const idx = prev.findIndex((t) => t.id === trace.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = trace;
-                  return next;
-                }
-                return [...prev, trace];
-              });
-            },
+            onThinking: (text) => write(session.id, () => ({ thinking: text })),
+            onToolCall: (trace) => write(session.id, (turn) => ({ tools: upsert(turn.tools, trace) })),
             onSwarmSubagent: (subagent) => {
-              setLiveSwarmSubagents((prev) => {
-                const idx = prev.findIndex((s) => s.id === subagent.id);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = subagent;
-                  return next;
-                }
-                return [...prev, subagent];
-              });
+              write(session.id, (turn) => ({ subagents: upsert(turn.subagents, subagent) }));
               const now = Date.now();
               if (now - lastSubagentRefresh > 750) {
                 lastSubagentRefresh = now;
                 void loadData();
               }
             },
-            onSwarmMessage: (message) => {
-              setLiveSwarmMessages((prev) =>
-                prev.some((m) => m.id === message.id) ? prev : [...prev, message],
-              );
-            },
-            onDelta: (text) => setLiveDelta((prev) => prev + text),
-            onArtifact: (artifact) => {
-              setLiveArtifacts((prev) => [...prev.filter((a) => a.id !== artifact.id), artifact]);
-            },
-            onDispatch: (dispatch) => setLiveDispatch(dispatch),
+            onSwarmMessage: (message) => write(session.id, (turn) => ({ messages: upsert(turn.messages, message) })),
+            onDelta: (text) => write(session.id, (turn) => ({ delta: turn.delta + text })),
+            onArtifact: (artifact) => write(session.id, (turn) => ({ artifacts: upsert(turn.artifacts, artifact) })),
+            onDispatch: (dispatch) => write(session.id, () => ({ dispatch })),
             onDone: (turn) => {
-              setStreamTurns((prev) => [...prev, turn]);
-              setLiveThinking('');
-              setLiveTools([]);
-              setLiveDelta('');
-              setLiveArtifacts([]);
-              setLiveDispatch(null);
-              if (!isSwarmTurn) {
-                setLiveSwarmSubagents([]);
-                setLiveSwarmMessages([]);
+              const onScreen = activeSessionRef.current === session.id;
+              if (onScreen) setStreamTurns((prev) => upsert(prev, turn));
+              if (onScreen && readAloudRef.current) say(turn.content);
+              else onToast(`${projects.find((project) => project.id === projectId)?.name ?? 'Kepler'}: the answer is ready.`);
+              if (isSwarmTurn) {
+                write(session.id, () => ({ streaming: false, thinking: '', tools: [], delta: '', artifacts: [], dispatch: null }));
+              } else {
+                liveTurns.forget(session.id);
               }
-              setStreaming(false);
               void Promise.all([
                 loadData(),
                 onRefresh(),
-                api
-                  .listStreamTurns(session.id)
-                  .then((r) => {
-                    if (r.telemetry) setStreamTelemetry(r.telemetry);
-                    if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
-                  })
-                  .catch(() => undefined),
+                onScreen
+                  ? api
+                      .listStreamTurns(session.id)
+                      .then((r) => {
+                        if (activeSessionRef.current !== session.id) return;
+                        if (r.telemetry) setStreamTelemetry(r.telemetry);
+                        if (r.checkpoints) setStreamCheckpoints(r.checkpoints);
+                      })
+                      .catch(() => undefined)
+                  : Promise.resolve(),
               ]);
             },
             onError: (errMsg) => {
-              setStreamError(errMsg);
-              setStreaming(false);
+              if (signal.aborted) return;
+              liveTurns.patch(session.id, () => ({ streaming: false, error: errMsg }));
               onToast(errMsg);
             },
           },
-          controller.signal,
+          signal,
         );
-        setStreaming(false);
+        // The connection can end before the answer does: read what the server has.
+        if (liveTurns.isStreaming(session.id)) {
+          liveTurns.forget(session.id);
+          if (activeSessionRef.current === session.id) void loadPersistedThreadTurns(session.id);
+        }
       } else {
         const res = await api.spawnHerdrSession({
           cliId: dockCliId,
@@ -1288,7 +1284,13 @@ export function MissionControlView({
         await loadData();
       }
     } catch (err) {
-      setStreaming(false);
+      const stopped = err instanceof Error && err.name === 'AbortError';
+      if (answering && !stopped) {
+        // A dropped connection is not a failed answer: the server goes on, and the thread says so.
+        liveTurns.forget(answering);
+        if (activeSessionRef.current === answering) void loadPersistedThreadTurns(answering);
+      }
+      if (stopped) return;
       const msg = err instanceof Error ? err.message : 'Mission dispatch failed';
       if (msg.toLowerCase().includes('local') || msg.toLowerCase().includes('checkout') || msg.includes('409')) {
         onToast(`${msg} — Use "Attach Local Workspace" at the top of the workspace.`);
@@ -1829,21 +1831,19 @@ export function MissionControlView({
   };
 
   const loadPersistedThreadTurns = useCallback(async (sessionId: string) => {
+    wantedSessionRef.current = sessionId;
     try {
       const [turnsRes, cpRes] = await Promise.all([
         api.listStreamTurns(sessionId),
         api.listSessionCheckpoints(sessionId).catch(() => ({ sessionId, checkpoints: [] })),
       ]);
+      // Another conversation was opened while this one was loading.
+      if (wantedSessionRef.current !== sessionId) return;
+      liveTurns.settle(sessionId);
       setActiveStreamSessionId(sessionId);
       setStreamTurns(turnsRes.turns);
       setStreamCheckpoints(cpRes.checkpoints ?? []);
       setStreamTelemetry(turnsRes.telemetry ?? null);
-      setStreamError(null);
-      setLiveThinking('');
-      setLiveTools([]);
-      setLiveDelta('');
-      setLiveArtifacts([]);
-      setLiveDispatch(null);
     } catch {
       // Session may not have rich turns yet
     }
@@ -1975,10 +1975,6 @@ export function MissionControlView({
     if (kind === 'chat') {
       setSelectedWorkflowId(null);
       setSelectedPlanId(null);
-      const session = brainSessions.find((s) => s.id === id);
-      if (session?.projectId) {
-        setDockProjectId(session.projectId);
-      }
       setActiveStreamSessionId(id);
       onNavigate('mission_control');
       void loadPersistedThreadTurns(id);
@@ -2077,6 +2073,7 @@ export function MissionControlView({
     .slice(0, 2)
     .toUpperCase();
 
+  const openConversation = brainSessions.find((session) => session.id === activeStreamSessionId);
   const topTitle =
     centerMode === 'module' ? workspaceTitle
       : centerMode === 'automations' || centerMode === 'workflows' ? 'Automations'
@@ -2088,7 +2085,8 @@ export function MissionControlView({
         ? activeWorkflow.title
         : activePlan
           ? activePlan.objective
-          : (brainSessions.find((session) => session.id === activeStreamSessionId)?.title ?? 'New conversation');
+          : (openConversation?.title
+            ?? (projects.some((project) => isLead(activeStreamSessionId, project.id)) ? 'Lead' : 'New conversation'));
 
   async function openFolder(localPath: string) {
     setBusy(true);
@@ -2187,19 +2185,26 @@ export function MissionControlView({
       onChangeAttachments={setComposerAttachments}
       onSelectRepoId={setDockRepoId}
       onSubmit={(p) => dispatchMission(p)}
+      readAloud={canSpeak ? { on: Boolean(layoutPrefs.readAloud), speaking, onHush: hush, onToggle: () => setLayoutPrefs((prev) => ({ ...prev, readAloud: !prev.readAloud })) } : undefined}
       onStopStream={() => {
-        streamAbortRef.current?.abort();
-        setStreaming(false);
+        const sessionId = activeStreamSessionId;
         setBusy(false);
-        onToast('Stopped response stream.');
+        if (!sessionId) return;
+        // The server ends the model and the commands it runs. Only then the view lets go.
+        void api.stopStreamSession(sessionId).then(
+          async () => {
+            liveTurns.stop(sessionId);
+            const thread = await api.listStreamTurns(sessionId).catch(() => null);
+            if (thread && activeSessionRef.current === sessionId) setStreamTurns(thread.turns);
+            onToast('Stopped. What was written stays in the chat.');
+          },
+          (error: unknown) => onToast(`Could not stop the answer: ${error instanceof Error ? error.message : 'the server did not reply'}`),
+        );
       }}
       onSpawnSquad={handleSpawnParallelSquad}
       onProbeCapabilities={handleProbeCapabilities}
       onOpenAgentStudio={openAgentStudio}
-      onOpenModelSettings={() => {
-        setSettingsDialogTab('models');
-        setSettingsDialogOpen(true);
-      }}
+      onOpenModelSettings={() => onNavigate('settings', 'models')}
       onOpenRepoStudy={() => onNavigate('plugins', 'skills_rules')}
       onOpenMandateForm={() => onNavigate('automations', 'mandates')}
       onOpenBrowser={(url) => openBrowserPanel(url)}
@@ -2232,6 +2237,7 @@ export function MissionControlView({
       readiness,
       signals,
       workflows,
+      pendingActions,
       selectedPlanIdForRoute,
       setSelectedPlanIdForRoute,
       planRoutingPreview,
@@ -2309,6 +2315,7 @@ export function MissionControlView({
       readiness,
       signals,
       workflows,
+      pendingActions,
       selectedPlanIdForRoute,
       planRoutingPreview,
       gridVerticalId,
@@ -2359,7 +2366,6 @@ export function MissionControlView({
     return activeProjects;
   }, [activeProjects, projects, effectiveFocusedProjectId]);
   // The node library and properties belong to the workflow canvas only; board and routines take the width.
-  const workflowCanvasUp = centerMode === 'workflows' || (centerMode === 'automations' && hubTabs.automations === 'workflows');
   const adaptiveContext = deriveRightContext({
     focusedProjectId: effectiveFocusedProjectId,
     activeView: centerMode === 'workflows' || centerMode === 'automations' ? 'workflows' : activeView,
@@ -2394,6 +2400,8 @@ export function MissionControlView({
     );
     setLayoutPrefs((prev) => ({ ...prev, focusedProjectId: projectId }));
   };
+  useConversationProject(activeStreamSessionId, brainSessions, handleSelectProjectContext);
+  useReopenedConversation(currentUser.id, activeStreamSessionId, (id) => void loadPersistedThreadTurns(id));
 
   // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
   useEffect(() => {
@@ -2497,6 +2505,7 @@ export function MissionControlView({
         activeView={activeView}
         centerMode={centerMode}
         settingsTab={hubTabs.settings}
+        inboxOpen={hubTabs.automations === 'approvals'}
         orchestratorOpen={
           activeView === 'agents' ||
           (activeView === 'plugins' &&
@@ -2522,9 +2531,11 @@ export function MissionControlView({
         tasks={tasks}
         runs={runs}
         skillsCount={totalStoreCount}
-        attentionCount={inbox.attentionCount}
+        attentionCount={attentionCount}
+        pages={pluginPages(storePlugins)}
         selectedVerticalId={selectedVerticalId}
-        agentRows={agentStates}
+        agentRows={projectRows}
+        agentPlaces={agentPlaces}
         activeWorkflowId={activeWorkflow?.id}
         activePlanId={activePlan?.id}
         activeStreamSessionId={activeStreamSessionId}
@@ -2532,12 +2543,10 @@ export function MissionControlView({
         busy={busy}
         canGovern={canGovern}
         canManage={canManage}
-        workflowsOpened={workflowsOpened && workflowCanvasUp}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
         onGoBack={onGoBack}
         onGoForward={onGoForward}
-        setWorkflowLibraryHost={setWorkflowLibraryHost}
         onCollapse={() => setSidebarOpen(false)}
         onExpand={() => setSidebarOpen(true)}
         onSelectProject={handleSelectProjectContext}
@@ -2590,7 +2599,14 @@ export function MissionControlView({
           setTerminalOpen(true);
         }}
         onOpenProjectSpace={(projectId) => {
-          onOpenProjectSpace(projectId);
+          onSelectProject(projectId);
+          onNavigate('settings', 'projects');
+          if (leftIsOverlay()) setSidebarOpen(false);
+        }}
+        onEditTeam={(projectId) => onOpenContext({ kind: 'team', projectId })}
+        onOpenLead={(projectId) => {
+          handleSelectProjectContext(projectId);
+          openMissionItem('chat', projectId);
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenProjectTasks={(projectId) => {
@@ -2612,11 +2628,6 @@ export function MissionControlView({
         onSpawnSquad={() => void handleSpawnParallelSquad()}
         onOpenAgentStudio={(mode) => {
           openAgentStudio(mode);
-          if (leftIsOverlay()) setSidebarOpen(false);
-        }}
-        onOpenSettingsDialog={(tab) => {
-          if (tab) setSettingsDialogTab(tab);
-          setSettingsDialogOpen(true);
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
         onOpenWorkspaceOnboarding={() => {
@@ -2686,12 +2697,17 @@ export function MissionControlView({
           canGoForward={canGoForward}
           onGoBack={onGoBack}
           onGoForward={onGoForward}
-          onNewConversation={() => {
-            resetStreamConversation();
-            setSelectedWorkflowId(null);
-            setSelectedPlanId(null);
-            onNavigate('mission_control');
-          }}
+          conversation={
+            openConversation
+              ? {
+                  title: openConversation.title,
+                  pinned: pinnedSessionIds.has(openConversation.id),
+                  onRename: (next) => void handleRenameConversation(openConversation.id, next),
+                  onPin: (pinned) => void handlePinConversation(openConversation.id, pinned),
+                  onDelete: () => void handleDeleteConversation(openConversation.id),
+                }
+              : undefined
+          }
           onOpenReview={
             activePlan || activeSession || activeWorkflow?.currentStage === 'awaiting_authorization'
               ? () => setInspectorOpen(true)
@@ -2732,18 +2748,6 @@ export function MissionControlView({
             });
           }}
           onOpenPalette={onOpenPalette}
-          onSetCenterMode={(mode) => {
-            if (mode === 'workflows' || mode === 'automations') {
-              setWorkflowsOpened(true);
-              // Only the canvas needs the panel, for its properties; routines leave it as the owner had it.
-              if (mode === 'workflows') setRightTab('inspector');
-              onNavigate('automations', mode === 'workflows' ? 'workflows' : 'routines');
-            } else if (mode === 'plugins') {
-              onNavigate('plugins', 'main');
-            } else {
-              onNavigate('mission_control');
-            }
-          }}
         />
 
         {/* SPLIT: CENTER ENGINEERING WORKSPACE + RIGHT AGENT INTELLIGENCE SIDEBAR */}
@@ -2763,8 +2767,6 @@ export function MissionControlView({
                   repositories={repositories}
                   focusedProjectId={effectiveFocusedProjectId ?? undefined}
                   missions={herdrSessions}
-                  libraryHost={workflowLibraryHost}
-                  propertiesHost={workflowPropertiesHost}
                   initialBrief={workflowBrief}
                   onBrain={onWorkflowBrain}
                   approvals={approvals}
@@ -2910,6 +2912,9 @@ export function MissionControlView({
                   currentUser={currentUser}
                   themeId={themeId}
                   onSelectTheme={onSelectTheme}
+                  focusedProjectId={focusedProjectId}
+                  tasks={tasks}
+                  onProjectAction={onProjectAction}
                   projects={projects}
                   repositories={repositories}
                   verticals={verticals}
@@ -2921,6 +2926,7 @@ export function MissionControlView({
                   policies={policies}
                   budgets={budgets}
                   auditLogs={auditLogs}
+                  onGovernanceOpen={onGovernanceOpen}
                   runtime={runtimeBridge}
                   onOpenHerdrClis={() => onNavigate('plugins', 'custom_agents')}
                   onLogout={onLogout}
@@ -2986,17 +2992,18 @@ export function MissionControlView({
                     {/* Live Streaming Central Brain Thread (Thinking, Tools, Plan & Diff Artifacts, Web Shell) */}
                     {hasStreamThread && (
                       <AntigravityThreadView
-                        turns={streamTurns}
+                        turns={settledTurns(streamTurns, streaming)}
                         checkpoints={streamCheckpoints}
                         sessionId={activeStreamSessionId ?? undefined}
                         streaming={streaming}
-                        liveThinking={liveThinking}
-                        liveTools={liveTools}
-                        liveDelta={liveDelta}
-                        liveArtifacts={liveArtifacts}
-                        liveSwarmSubagents={liveSwarmSubagents}
-                        liveSwarmMessages={liveSwarmMessages}
-                  liveDispatch={liveDispatch}
+                        inLine={agentPlaces?.waiting.findIndex((item) => item.reference === activeStreamSessionId)}
+                        liveThinking={live.thinking}
+                        liveTools={live.tools}
+                        liveDelta={live.delta}
+                        liveArtifacts={live.artifacts}
+                        liveSwarmSubagents={live.subagents}
+                        liveSwarmMessages={live.messages}
+                        liveDispatch={live.dispatch}
                         streamError={streamError}
                         projectId={chatProjectId || undefined}
                         agents={agents.length > 0 ? agents : herdrAgents}
@@ -3004,14 +3011,17 @@ export function MissionControlView({
                         modelRoutes={modelRoutes}
                         projects={projects}
                         onAppChanged={(projectId) => {
-                          handleSelectProjectContext(projectId);
-                          void Promise.all([loadData(), onRefresh()]);
+                          if (projectId) handleSelectProjectContext(projectId);
+                          void Promise.all([loadData(), onRefresh(), refreshStoreData()]);
                         }}
                         onRepromptTurn={handleRepromptTurn}
                         onOpenReview={() => {
                           setInspectorOpen(true);
                         }}
-                        onDismissError={() => setStreamError(null)}
+                        onDismissError={() => {
+                          if (activeStreamSessionId) liveTurns.forget(activeStreamSessionId);
+                          setDismissedTurn(lastTurn?.id ?? null);
+                        }}
                         onSteerWithComment={(steerPrompt) => {
                           setComposerMode('planning');
                           void dispatchMission(steerPrompt);
@@ -3068,7 +3078,7 @@ export function MissionControlView({
                       <div className="ag-dag-strip" aria-label="Parallel execution DAG lanes">
                         <div className="ag-dag-head">
                           <span style={{ fontWeight: 600 }}>Parallel DAG Swimlanes</span>
-                          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
                             {activePlanLanes.length} lanes · click node to run on Herdr CLI
                           </span>
                         </div>
@@ -3451,6 +3461,8 @@ export function MissionControlView({
                   style={{ height: terminalHeight }}
                   aria-label="Workspace Terminal & Herdr PTY Drawer"
                 >
+                  {/* With no agent at work there is one terminal, and its own head says all. */}
+                  {missionSessions.length > 0 && (
                   <div className="ag-terminal-bar">
                     <div className="ag-terminal-tabs" role="tablist" aria-label="Terminal views">
                       <button
@@ -3481,7 +3493,7 @@ export function MissionControlView({
 
                     {terminalTab === 'herdr' && activeSession && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)', marginRight: 4 }}>
+                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)', marginRight: 4 }}>
                           {activeSession.machineLabel ? `@${activeSession.machineLabel} · ` : ''}
                           {activeSession.branchName ? `${activeSession.branchName} · ` : ''}
                           ${(activeSession.costUsd ?? 0).toFixed(4)}
@@ -3547,10 +3559,12 @@ export function MissionControlView({
                       </div>
                     )}
                   </div>
+                  )}
 
                   {terminalTab === 'shell' || !activeSession ? (
                     <LiveWebTerminal
                       projectId={dockProjectId || adaptiveContext.currentProject?.id}
+                      projectNames={Object.fromEntries(projects.map((project) => [project.id, project.name]))}
                       onClose={() => setTerminalOpen(false)}
                     />
                   ) : (
@@ -3588,7 +3602,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 10.5, marginLeft: 'auto' }}
+                            style={{ padding: '1px 7px', fontSize: 11, marginLeft: 'auto' }}
                             onClick={() => setHerdrRenderMode((m) => (m === 'xterm' ? 'log' : 'xterm'))}
                           >
                             {herdrRenderMode === 'xterm' ? 'ANSI xterm' : 'Log View'}
@@ -3750,10 +3764,7 @@ export function MissionControlView({
           <KeplerRightSidebar
             open={rightOpen}
             width={inspectorWidth}
-            activeTab={rightTab}
-            centerMode={centerMode}
             browserOpen={browserOpen}
-            workflowsOpened={workflowsOpened && workflowCanvasUp}
             fullscreen={rightFullscreen}
             requestedPanelView={requestedPanelView}
             panelViewRevision={panelViewRevision}
@@ -3762,7 +3773,6 @@ export function MissionControlView({
             projects={projects}
             agentRows={agentStates}
             selectedVerticalId={selectedVerticalId}
-            setWorkflowPropertiesHost={setWorkflowPropertiesHost}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {
               setBrowserOpen(false);
@@ -3901,44 +3911,6 @@ export function MissionControlView({
         }}
         onToast={onToast}
       />
-
-      {/* CENTERED ANTIGRAVITY SETTINGS DIALOG (Cmd/Ctrl+,) */}
-      <SettingsDialog
-        open={settingsDialogOpen}
-        hideCloseButton
-        onClose={() => setSettingsDialogOpen(false)}
-      >
-        <SettingsHubView
-          variant="dialog"
-          onClose={() => setSettingsDialogOpen(false)}
-          activeTab={settingsDialogTab}
-          onTabChange={setSettingsDialogTab}
-          desktop={desktop}
-          organizationName={organizationName}
-          currentUser={currentUser}
-          themeId={themeId}
-          onSelectTheme={onSelectTheme}
-          projects={projects}
-          repositories={repositories}
-          verticals={verticals}
-          documents={documents}
-          memoryEntries={memoryEntries}
-          modelRoutes={appModelRoutes.length > 0 ? appModelRoutes : modelRoutes}
-          members={members}
-          integrations={integrations}
-          policies={policies}
-          budgets={budgets}
-          auditLogs={auditLogs}
-          runtime={runtimeBridge}
-          onOpenHerdrClis={() => {
-            setSettingsDialogOpen(false);
-            onNavigate('plugins', 'custom_agents');
-          }}
-          onLogout={onLogout}
-          onRefresh={onRefresh}
-          onToast={onToast}
-        />
-      </SettingsDialog>
 
       {newProjectOpen && (
         <TeamDialog

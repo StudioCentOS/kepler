@@ -1,12 +1,12 @@
 # kepler-mcp
 
-A stdio MCP server that drives Kepler through its own API. Every operation in
+An MCP server that drives Kepler through its own API. Every operation in
 `contracts/openapi.json` is one tool, named `kepler_<operationId>`, so the list follows the
 handlers (`make contract-check` keeps the contract true). Each call runs with the session of the
 account the server signed in as: the API's role checks and organization scoping apply unchanged.
 
-The server opens no port. It reads JSON-RPC from stdin and writes to stdout; logs on stderr carry
-the method, the path and the status, never a header, a body or a query string.
+By default the server opens no port: it reads JSON-RPC from stdin and writes to stdout. Logs on stderr
+carry the method, the path and the status, never a header, a body or a query string.
 
 ## Configuration
 
@@ -16,7 +16,8 @@ the method, the path and the status, never a header, a body or a query string.
 | `KEPLER_API_TOKEN` | A session token. |
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in with POST /api/v1/auth/login and keeps the session in memory; a 401 signs in again once. |
 | `KEPLER_DESKTOP_CREDENTIAL` | The desktop credential of a local instance, exchanged with POST /api/v1/desktop/session. |
-| `KEPLER_MCP_TIMEOUT_SECS` | Timeout of one call, default 30 (1 to 300). Connecting has its own 5 s limit. |
+| `KEPLER_MCP_TIMEOUT_SECS` | Timeout of one call, default 30 (1 to 300). A step of the Browser plugin waits up to 6 minutes, because a person may have to answer. Connecting has its own 5 s limit. |
+| `KEPLER_MCP_HTTP_TOKEN` | Required with `--http`: what each client sends as `Authorization: Bearer`. At least 32 characters. |
 | `KEPLER_MCP_TAGS` | Comma-separated contract tags to expose (for example `projects,agents`); unset exposes all. With tags set, `kepler_request` is not offered. |
 
 The first credential found wins, in the order of the table. Put the value in the environment from a
@@ -40,6 +41,21 @@ page and report the Chrome MCP status, they never grant an agent a browser.
 
 A response body is cut at 512 KiB, and string values under credential-shaped keys (`token`,
 `password`, `secret`, `apiKey`, ...) are replaced with `[redacted]`.
+
+## One process for every agent
+
+An agent host that starts one stdio server per open folder keeps them all in memory. With `--http` one
+process answers every client:
+
+```bash
+KEPLER_MCP_HTTP_TOKEN="$(your-secret-store get KEPLER_MCP_HTTP_TOKEN)" KEPLER_MCP_TAGS=doctrine \
+  kepler-mcp --http 127.0.0.1:18081
+```
+
+Clients use `http://127.0.0.1:18081/mcp` with the token in the `Authorization` header. Every client acts
+as the account the process signed in as, so set `KEPLER_MCP_TAGS` to what they all may do. The address
+must be a loopback one, a request with an `Origin` header (a web page) is refused, and there is no event
+stream: each POST gets its answer as JSON.
 
 ## Mount it with mcpfs
 

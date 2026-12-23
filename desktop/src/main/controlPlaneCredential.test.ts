@@ -84,6 +84,8 @@ describe('isDesktopToolsPath', () => {
     expect(isDesktopToolsPath('/desktop/tools/docker')).toBe(true);
     expect(isDesktopToolsPath('/desktop/tools/docker/abc/logs')).toBe(true);
     expect(isDesktopToolsPath('/desktop/tools-archive')).toBe(false);
+    expect(isDesktopToolsPath('/desktop/tools/mcp-registry?search=files')).toBe(false);
+    expect(isDesktopToolsPath('/desktop/tools/open-vsx?search=rust')).toBe(false);
     expect(isDesktopToolsPath('/desktop/session')).toBe(false);
     expect(isDesktopToolsPath('/projects')).toBe(false);
   });

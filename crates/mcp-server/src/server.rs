@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 over stdio, the MCP methods a tool server needs: initialize, ping, tools/list and
+//! JSON-RPC 2.0, the MCP methods a tool server needs: initialize, ping, tools/list and
 //! tools/call. Each call goes through the Kepler API with the session in `Client`.
 
 use std::time::Duration;
@@ -248,6 +248,22 @@ pub fn request_segments(method: &str, path: &str) -> anyhow::Result<Vec<String>>
     let guarded = matches!(segments[0].as_str(), "auth" | "desktop");
     if guarded && method != "GET" {
         anyhow::bail!("authentication and desktop routes are read-only through this tool");
+    }
+    if segments[0] == "account" && method != "GET" {
+        anyhow::bail!("only a person deletes their account, in Kepler");
+    }
+    if segments[0] == "cloud" && segments.get(2).is_some_and(|s| s == "machines") {
+        anyhow::bail!("a machine costs money: a person makes, starts or deletes it on the page");
+    }
+    if segments[0] == "cloud" && segments.get(1).is_some_and(|s| s == "servers") && method != "GET"
+    {
+        anyhow::bail!("an agent asks: a person restarts a service of a server, on the page");
+    }
+    let last = segments.last().map(String::as_str).unwrap_or_default();
+    let permission = (segments[0] == "approvals" && last == "decide")
+        || (path.starts_with("/api/v1/plugins/browser") && last != "step");
+    if permission && method != "GET" {
+        anyhow::bail!("an agent asks for a permission: a person gives it, in Kepler");
     }
     Ok(["api", "v1"]
         .into_iter()

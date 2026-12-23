@@ -1,6 +1,6 @@
 # 0025: Cloud section in the Kepler sidebar
 
-- **Status:** Accepted
+- **Status:** Accepted, changed by [0031](0031-kepler-plugins.md): Cloud is a plugin and has no fixed line in the sidebar
 - **Date:** 2026-12-18
 
 ## Context

@@ -1016,7 +1016,7 @@ pub struct CreateRepoStudyResponse {
     post,
     path = "/api/v1/brain/repo-study",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `repositoryId`, `githubUrl`, `autoIngestToBrain`, `deepAiAnalysis`."),
     responses(
         (status = 201, description = "Repo studied", body = CreateRepoStudyResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1436,7 +1436,7 @@ pub struct IngestRepoStudyResponse {
     path = "/api/v1/brain/repo-study/{report_id}/ingest",
     tag = "brain",
     params(("report_id" = String, Path, description = "Repo study report identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `insightIds`."),
     responses(
         (status = 200, description = "Insights ingested", body = IngestRepoStudyResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

@@ -1,62 +1,133 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
-import { api, connectWebPtySocket } from '../apiClient';
+import { Plus, Power, RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
+import { api, ApiError, connectWebPty, type WebPtySession } from '../apiClient';
+import { forgetTerminal, projectTerminal, rememberTerminal } from '../projectTerminals';
 
 export interface LiveWebTerminalProps {
   projectId?: string;
+  /** The projects by id, to say where an open terminal is. */
+  projectNames?: Record<string, string>;
   onClose: () => void;
 }
 
-export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): ReactElement {
+export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveWebTerminalProps): ReactElement {
   const [cwdLabel, setCwdLabel] = useState('workspace');
   const [mode, setMode] = useState('connecting');
-  const [transport, setTransport] = useState<'ws' | 'sse'>('ws');
   const [status, setStatus] = useState<'starting' | 'live' | 'closed' | 'error'>('starting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  /** The open terminals, shown when the server has no place for another one. */
+  const [taken, setTaken] = useState<WebPtySession[]>([]);
+  /** The terminals of this project, oldest first, and the one on screen. */
+  const [mine, setMine] = useState<WebPtySession[]>([]);
+  const [shown, setShown] = useState<string | null>(null);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const connRef = useRef<{ sendInput: (d: string) => void; resize: (c: number, r: number) => void; close: () => void } | null>(null);
   const sessionRef = useRef<string | null>(null);
+  /** Grows every time the view changes terminal, so a late answer is recognised. */
+  const viewRef = useRef(0);
 
-  function closeActiveConnection(): void {
-    connRef.current?.close();
-    connRef.current = null;
-    if (sessionRef.current) {
-      const sid = sessionRef.current;
-      sessionRef.current = null;
-      void api.closeWebPtySession(sid).catch(() => undefined);
-    }
+  const listMine = useCallback(async (): Promise<WebPtySession[]> => {
+    const { sessions } = await api.listWebPtySessions();
+    return sessions.filter((item) => (item.projectId ?? '') === (projectId ?? ''));
+  }, [projectId]);
+
+  // The programs in the terminals start and end on their own.
+  useEffect(() => {
+    let left = false;
+    const load = (): void => {
+      if (!document.hidden) void listMine().then((list) => { if (!left) setMine(list); }, () => undefined);
+    };
+    load();
+    const timer = setInterval(load, 4000);
+    return () => { left = true; clearInterval(timer); };
+  }, [listMine, shown]);
+
+  /** Shows another terminal of the project, or a new one. The one on screen goes on. */
+  async function show(id?: string): Promise<void> {
+    const current = sessionRef.current;
+    if (id) rememberTerminal(projectId, id);
+    else if (current) forgetTerminal(projectId, current);
+    await startSession(!id);
   }
 
-  async function startSession(): Promise<void> {
-    closeActiveConnection();
+  /** Stops looking at the terminal. The program in it goes on. */
+  function detach(): void {
+    viewRef.current += 1;
+    connRef.current?.close();
+    connRef.current = null;
+    sessionRef.current = null;
+  }
+
+  /** Ends the terminal and the program in it: only when the owner asks. */
+  async function endSession(): Promise<void> {
+    const sid = sessionRef.current;
+    detach();
+    if (!sid) return;
+    forgetTerminal(projectId, sid);
+    await api.closeWebPtySession(sid).catch(() => undefined);
+  }
+
+  /** The terminal this project already has, when it is still alive on the server, unless a new one is asked. */
+  async function openTerminal(cols: number, rows: number, fresh: boolean): Promise<{ id: string; label?: string; mode?: string }> {
+    const kept = projectTerminal(projectId);
+    if (kept) {
+      // Asked first: after a restart of the server the kept one is gone.
+      const listed = await listMine().then((list) => list.some((item) => item.id === kept), () => true);
+      const alive = listed && await api.resizeWebPtySession(kept, cols, rows).then(() => true, (error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return false;
+        throw error;
+      });
+      if (alive) return { id: kept };
+      forgetTerminal(projectId, kept);
+    }
+    // Another one it has open, from this page or from another device.
+    const other = fresh ? undefined : (await listMine().catch(() => [])).at(-1);
+    if (other) {
+      rememberTerminal(projectId, other.id);
+      return { id: other.id, label: other.cwdLabel };
+    }
+    const { session } = await api.createWebPtySession({ projectId, cols, rows });
+    rememberTerminal(projectId, session.id);
+    return { id: session.id, label: session.cwdLabel, mode: session.mode };
+  }
+
+  /** Ends the terminal the owner picked, then opens the one that had no place. */
+  async function endOther(id: string): Promise<void> {
+    await api.closeWebPtySession(id).catch(() => undefined);
+    await startSession();
+  }
+
+  async function startSession(fresh = false): Promise<void> {
+    detach();
+    const view = viewRef.current;
     setStatus('starting');
     setErrorMsg(null);
+    setTaken([]);
+    // The head says it is starting: a line written here would stay above the first prompt.
     const term = termRef.current;
-    if (term) {
-      term.clear();
-      term.writeln('\x1b[90mConnecting Kepler WebSocket PTY session…\x1b[0m');
-    }
+    term?.reset();
 
     try {
       const cols = term?.cols ?? 100;
       const rows = term?.rows ?? 22;
-      const created = await api.createWebPtySession({ projectId, cols, rows });
-      const sid = created.session.id;
+      const { id: sid, label, mode: kind } = await openTerminal(cols, rows, fresh);
+      // Another project was chosen meanwhile: its own view is up, this terminal waits.
+      if (viewRef.current !== view) return;
       sessionRef.current = sid;
-      setCwdLabel(created.session.cwdLabel);
-      setMode(created.session.mode);
+      setShown(sid);
+      if (label) setCwdLabel(label);
+      if (kind) setMode(kind);
 
-      const conn = connectWebPtySocket(sid, {
+      const conn = connectWebPty(sid, {
         onReady: (info) => {
-          setCwdLabel(info.cwdLabel || created.session.cwdLabel);
+          if (info.cwdLabel) setCwdLabel(info.cwdLabel);
           setMode(info.mode);
-          setTransport(info.transport);
           setStatus('live');
           termRef.current?.focus();
           try {
@@ -74,6 +145,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
         onExit: (code) => {
           termRef.current?.writeln(`\r\n\x1b[33m[process exited with code ${code}]\x1b[0m`);
           setStatus('closed');
+          forgetTerminal(projectId, sid);
         },
         onError: (err) => {
           setErrorMsg(err);
@@ -82,8 +154,12 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       });
       connRef.current = conn;
     } catch (err) {
+      if (viewRef.current !== view) return;
       setErrorMsg(err instanceof Error ? err.message : 'Unable to start live terminal session');
       setStatus('error');
+      if (!(err instanceof ApiError && err.status === 429)) return;
+      const open = await api.listWebPtySessions().catch(() => ({ sessions: [] }));
+      if (viewRef.current === view) setTaken(open.sessions);
     }
   }
 
@@ -142,7 +218,7 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       observer.disconnect();
       dataDisp.dispose();
       resizeDisp.dispose();
-      closeActiveConnection();
+      detach();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -167,12 +243,12 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
       <div className="kp-web-pty-head">
         <div className="kp-ag-row-left">
           <Terminal size={13} style={{ color: 'var(--cc-accent)' }} />
-          <span className="cc-mono" style={{ fontSize: 12, fontWeight: 500 }}>
+          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 12, fontWeight: 500 }}>
             Terminal · {cwdLabel}
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />
-          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
-            {status === 'live' ? `${mode} · ${transport.toUpperCase()}` : status}
+          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+            {status === 'live' ? (mode === 'pty' ? 'live' : mode) : status}
           </span>
         </div>
         <div className="kp-ag-row-left" style={{ gap: 4 }}>
@@ -191,40 +267,88 @@ export function LiveWebTerminal({ projectId, onClose }: LiveWebTerminalProps): R
             type="button"
             className="kp-ag-mini-btn"
             title="Send Ctrl+C"
+            aria-label="Send Ctrl+C"
             disabled={status !== 'live'}
             onClick={handleCtrlC}
           >
-            <Square size={10} />
+            <Square size={13} />
           </button>
           <button
             type="button"
             className="kp-ag-mini-btn"
             title="Clear terminal"
+            aria-label="Clear terminal"
             onClick={() => {
               termRef.current?.clear();
               termRef.current?.focus();
             }}
           >
-            <Trash2 size={10} />
+            <Trash2 size={13} />
           </button>
           <button
             type="button"
             className="kp-ag-mini-btn"
             title="Restart terminal"
-            onClick={() => void startSession()}
+            aria-label="Restart terminal"
+            onClick={() => void endSession().then(() => startSession(true))}
           >
-            <RotateCw size={10} />
+            <RotateCw size={13} />
           </button>
-          <button type="button" className="ag-icon-btn" aria-label="Close terminal" onClick={onClose}>
+          <button
+            type="button"
+            className="kp-ag-mini-btn"
+            title="End terminal: stops the program in it"
+            aria-label="End terminal"
+            disabled={status !== 'live'}
+            onClick={() =>
+              void endSession().then(() => {
+                termRef.current?.writeln('\r\n\x1b[33m[terminal ended]\x1b[0m');
+                setStatus('closed');
+              })
+            }
+          >
+            <Power size={13} />
+          </button>
+          <button type="button" className="ag-icon-btn" title="Hide terminal: the program keeps running" aria-label="Hide terminal" onClick={onClose}>
             <X size={13} />
           </button>
         </div>
+      </div>
+
+      <div className="kp-web-pty-tabs" role="group" aria-label="Terminals of this project">
+        {mine.map((item, index) => (
+          <button key={item.id} type="button" className="kp-ag-cli-chip cc-mono" aria-pressed={item.id === shown} onClick={() => void show(item.id)}>
+            {index + 1} {item.program ?? 'shell'}
+          </button>
+        ))}
+        <button type="button" className="kp-ag-mini-btn" title="New terminal in this project" aria-label="New terminal" disabled={status === 'starting'} onClick={() => void show()}>
+          <Plus size={12} />
+        </button>
       </div>
 
       {errorMsg && (
         <div className="kp-ag-banner error" style={{ margin: '6px 10px' }}>
           <span>{errorMsg}</span>
         </div>
+      )}
+      {taken.length > 0 && (
+        <ul className="kp-web-pty-taken" aria-label="Open terminals">
+          {taken.map((item) => {
+            const name = projectNames[item.projectId ?? ''] ?? item.cwdLabel;
+            return (
+              <li key={item.id}>
+                <span className={`kp-status-dot ${item.running ? 'warn' : ''}`} />
+                <span>{name}</span>
+                <span className="cc-mono">
+                  {item.running ? `${item.program ?? 'program'} running` : 'nothing running'} · opened {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <button type="button" className="kp-ag-cli-chip" aria-label={`End the terminal of ${name}`} onClick={() => void endOther(item.id)}>
+                  End
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <div ref={hostRef} className="kp-web-pty-xterm" />

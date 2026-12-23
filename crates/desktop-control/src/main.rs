@@ -1,4 +1,4 @@
-//! `kepler-desktop [--esegui] [--conferma] <sentence>`
+//! `kepler-desktop-control [--esegui] [--conferma] <sentence>`
 //!
 //! Without `--esegui` it only says what it would run. Exit codes: 0 done, 1 the command failed,
 //! 2 not a direct command (ask the planner), 3 confirmation needed.

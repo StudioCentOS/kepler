@@ -56,6 +56,11 @@ test('describeStepState maps all 5 mission step states with distinct text and sh
   assert.equal(describeStepState('awaiting_authorization').label, 'Blocked');
   assert.equal(describeStepState('awaiting_authorization').shape, 'shield');
   assert.equal(describeStepState('done').label, 'Completed');
+  assert.deepEqual(['unproven', 'running', 'stopped'].map((status) => describeStepState(status).label), ['Not proven', 'Running', 'Stopped']);
+  assert.equal(describeStepState('unproven').tone, 'warn');
+  // Each tone has its colour: names that differ left every label grey.
+  const css = fs.readFileSync(new URL('./commandCenter.css', import.meta.url), 'utf8');
+  for (const tone of ['accent', 'warn', 'danger', 'ok']) assert.ok(css.includes(`.kp-step-badge--${tone} {`), tone);
   assert.equal(describeStepState('done').shape, 'check');
 });
 

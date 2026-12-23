@@ -112,4 +112,37 @@ describe('runActivityLine', () => {
     const lines = runActivityLines(events);
     expect(lines.map((line) => line.title)).toEqual(['Worker started', 'Evidence failed']);
   });
+
+  it('says where the work of a run was saved, or why it was not', () => {
+    expect(runActivityLine({ id: 8, kind: 'work_saved', payload: { saved: true, safe: true, branch: 'dev' } })).toMatchObject({
+      tone: 'ok',
+      title: 'Saved on dev and pushed',
+    });
+    expect(runActivityLine({ id: 81, kind: 'work_saved', payload: { saved: true, safe: true, partial: true, branch: 'dev' } })?.title).toBe('The orders that passed are saved on dev and pushed');
+    expect(runActivityLine({ id: 9, kind: 'work_saved', payload: { saved: true, safe: false, branch: 'dev', reason: 'No remote.' } })).toMatchObject({
+      tone: 'fail',
+      title: 'Not safe, only on this machine: saved on dev, not pushed',
+      detail: 'No remote.',
+    });
+  });
+
+  it('never shows work as passed when nothing proves it', () => {
+    const lines = [
+      runActivityLine({ id: 11, kind: 'evidence', payload: { passed: true, unproven: 'the change has no test' } }),
+      runActivityLine({ id: 12, kind: 'task_dispatched', payload: { status: 'done', unproven: true } }),
+      runActivityLine({ id: 13, kind: 'run_finished', payload: { status: 'done', unproven: 1 } }),
+    ];
+    expect(lines.map((line) => line?.tone)).toEqual(['info', 'info', 'info']);
+    expect(lines.map((line) => line?.title)).toEqual(['Not proven', 'Worker finished, not proven', 'Run finished, not proven']);
+    expect(lines[0]?.detail).toContain('no test');
+  });
+
+  it('says in which folder work that was not accepted is kept', () => {
+    expect(runActivityLine({ id: 14, kind: 'work_kept', payload: { accepted: false, folders: ['/copies/task-a'] } })).toMatchObject({
+      tone: 'fail',
+      title: 'Work not accepted, only on this machine',
+      detail: '/copies/task-a',
+    });
+    expect(runActivityLine({ id: 15, kind: 'work_kept', payload: { accepted: false, cut_off: true, folders: [] } })?.title).toBe('Cut off by a restart, only on this machine');
+  });
 });

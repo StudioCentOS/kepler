@@ -197,3 +197,11 @@ export function strokeFrom(path: Array<{ x: number; y: number }>, id: string, co
   const points = path.flatMap((p) => [Math.round(p.x - x), Math.round(p.y - y)]);
   return { id, type: 'stroke', x, y, w: Math.max(8, Math.max(...path.map((p) => p.x)) - x), h: Math.max(8, Math.max(...path.map((p) => p.y)) - y), text: '', color, points };
 }
+
+/** The section furthest to the left with what lies inside it: what a small screen shows first. */
+export function firstSection(elements: readonly BoardElement[]): string[] {
+  const first = elements.filter((el) => el.type === 'section').sort((a, b) => a.x - b.x || a.y - b.y)[0];
+  if (!first) return [];
+  const inside = (el: BoardElement): boolean => el.x >= first.x && el.y >= first.y && el.x + el.w <= first.x + first.w && el.y + el.h <= first.y + first.h;
+  return elements.filter((el) => el.type !== 'arrow' && el.type !== 'page' && el.type !== 'reply' && inside(el)).map((el) => el.id);
+}

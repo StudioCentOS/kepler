@@ -38,6 +38,17 @@ async fn main() {
         .await
         .expect("failed to initialize application state");
 
+    match kepler_control_plane::orchestrator::cut_off::close(&state).await {
+        Ok(count) if count > 0 => tracing::warn!(count, "ended the runs cut off by a restart"),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "failed to look for runs cut off by a restart"),
+    }
+
+    match kepler_control_plane::browse::close_left_open(&state.db).await {
+        Ok(count) if count > 0 => tracing::info!(count, "closed the browser questions left open"),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "failed to look for browser questions left open"),
+    }
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {
@@ -158,4 +169,5 @@ async fn shutdown_signal() {
         let _ = tokio::signal::ctrl_c().await;
     }
     tracing::info!("shutdown signal received");
+    kepler_control_plane::orchestrator::cut_off::stop();
 }

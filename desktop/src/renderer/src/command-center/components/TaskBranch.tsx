@@ -180,6 +180,7 @@ function TaskRow({ node, ctx, depth }: { node: TreeNode; ctx: BranchCtx; depth: 
             {progress.done}/{progress.total}
           </span>
         )}
+        {tree && <span className="kp-tn-state">{BOARD_COLUMNS.find((column) => column.status === task.status)?.label}</span>}
         {agent && <AgentFace id={agent.id} name={agent.name} status="idle" size={18} paused />}
         <span className="kp-tn-actions">
           <button type="button" aria-label={`Add a sub-task to ${task.key}`} title="Add a sub-task" onClick={() => ctx.setAddingId(ctx.addingId === task.id ? null : task.id)}>

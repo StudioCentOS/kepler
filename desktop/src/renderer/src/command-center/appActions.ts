@@ -5,6 +5,9 @@
 import type { EngineeringVertical, Project, TaskStatus, TeamAssignableAgent } from '../../../shared/commandCenter';
 import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
+import { requestPage, requestTheme } from './appRequests';
+import { installFromMarket } from './marketInstall';
+import { placeOf } from './place';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
@@ -17,7 +20,15 @@ export type AppAction =
   | { do: 'delete_task'; project: string; title: string }
   | { do: 'add_goal'; project: string; title: string; text?: string }
   | { do: 'add_automation'; project: string; name: string; prompt: string; daily?: string; every_minutes?: number; human_first?: boolean }
-  | { do: 'draw'; project: string; shapes: BoardShape[] };
+  | { do: 'draw'; project: string; shapes: BoardShape[] }
+  | { do: 'edit_project'; project: string; name?: string; archived?: boolean; branch?: string }
+  | { do: 'edit_note'; project: string; title: string; text?: string; add?: string }
+  | { do: 'set_automation'; project: string; name: string; paused: boolean }
+  | { do: 'delete_automation'; project: string; name: string }
+  | { do: 'set_theme'; theme: 'dark' | 'light' }
+  | { do: 'install'; name: string }
+  | { do: 'equip_agent'; agent: string; give: string[]; take: string[] }
+  | { do: 'open_page'; page: string; search?: string };
 
 // A team set-up is one team change plus a note for the project and one per agent: a dozen or more.
 const MAX_ACTIONS = 40;
@@ -100,6 +111,40 @@ export function readAction(json: string): AppAction | null {
       const drawn = shapes(raw.shapes);
       return project && drawn.length > 0 ? { do: 'draw', project, shapes: drawn } : null;
     }
+    case 'edit_project': {
+      const name = text(raw.name, 100) || undefined;
+      const branch = text(raw.branch, 200) || undefined;
+      const archived = typeof raw.archived === 'boolean' ? raw.archived : undefined;
+      return project && (name || branch || archived !== undefined) ? { do: 'edit_project', project, name, branch, archived } : null;
+    }
+    case 'edit_note': {
+      const title = text(raw.title, 200);
+      const change = { text: text(raw.text) || undefined, add: text(raw.add) || undefined };
+      return project && title && (change.text || change.add) ? { do: 'edit_note', project, title, ...change } : null;
+    }
+    case 'set_automation': {
+      const name = text(raw.name, 80);
+      return project && name && typeof raw.paused === 'boolean' ? { do: 'set_automation', project, name, paused: raw.paused } : null;
+    }
+    case 'delete_automation': {
+      const name = text(raw.name, 80);
+      return project && name ? { do: 'delete_automation', project, name } : null;
+    }
+    case 'set_theme':
+      return raw.theme === 'dark' || raw.theme === 'light' ? { do: 'set_theme', theme: raw.theme } : null;
+    case 'install': {
+      const name = text(raw.name, 120);
+      return name ? { do: 'install', name } : null;
+    }
+    case 'equip_agent': {
+      const agent = text(raw.agent, 100);
+      const [give, take] = [names(raw.give), names(raw.take)];
+      return agent && give.length + take.length > 0 ? { do: 'equip_agent', agent, give, take } : null;
+    }
+    case 'open_page': {
+      const page = text(raw.page, 40).toLowerCase();
+      return placeOf(`#${page}`) ? { do: 'open_page', page, search: text(raw.search, 100) || undefined } : null;
+    }
     default:
       return null;
   }
@@ -112,6 +157,8 @@ export function readAction(json: string): AppAction | null {
  */
 const SERVER_KINDS: readonly string[] = [
   'stop_workers',
+  'tell_lead',
+  'ask_owner',
   'merge_branch',
   'discard_branch',
   'approve',
@@ -141,6 +188,8 @@ export function splitActions(answer: string): { body: string; actions: AppAction
     if (line.trimStart().startsWith('```')) fenced = !fenced;
     const match = fenced ? null : /^\s*(?:[-*]\s+)?`?ACTION:\s*(\{.*\})`?\s*$/.exec(line);
     if (match && isServerAction(match[1]!)) continue;
+    // Some models write the launch without its JSON. The plan has its own button, or started by itself.
+    if (!fenced && /^\s*`?ACTION:\s*launch`?\s*$/.test(line)) continue;
     const action = match ? readAction(match[1]!) : null;
     if (action && actions.length < MAX_ACTIONS) actions.push(action);
     // A valid action past the limit is counted, never left in the answer as raw JSON.
@@ -167,6 +216,8 @@ export function summarizeAction(action: AppAction): string {
       return `Card in ${action.project}: “${action.title}” deleted`;
     case 'add_goal':
       return `Goal in ${action.project}: “${action.title}”`;
+    case 'edit_note':
+      return `Note in ${action.project}: “${action.title}” ${action.text ? 'rewritten' : 'extended'}`;
     default:
       return describeAction(action);
   }
@@ -176,6 +227,7 @@ export function summarizeAction(action: AppAction): string {
 export function actionDetail(action: AppAction): string {
   if (action.do === 'add_note') return action.text;
   if ((action.do === 'add_task' || action.do === 'add_goal') && action.text) return action.text;
+  if (action.do === 'edit_note') return action.text ?? action.add ?? '';
   if (action.do === 'add_automation') return action.prompt;
   return '';
 }
@@ -210,6 +262,30 @@ export function describeAction(action: AppAction): string {
       return `Delete the card “${action.title}” from the Task board of ${action.project}`;
     case 'add_goal':
       return `Add the goal “${action.title}” to ${action.project}`;
+    case 'edit_project': {
+      const changes = [
+        action.name && `call it ${action.name}`,
+        action.branch && `work on the branch ${action.branch}`,
+        action.archived !== undefined && (action.archived ? 'move it to the archive' : 'take it out of the archive'),
+      ].filter(Boolean);
+      return `Project ${action.project}: ${changes.join(', ')}`;
+    }
+    case 'edit_note':
+      return `${action.text ? 'Rewrite' : 'Add to'} the note “${action.title}” of ${action.project}. ${action.text ?? action.add}`;
+    case 'set_automation':
+      return `${action.paused ? 'Pause' : 'Resume'} the automation ${action.name} of ${action.project}`;
+    case 'delete_automation':
+      return `Delete the automation ${action.name} of ${action.project}`;
+    case 'set_theme':
+      return `Use the ${action.theme} theme`;
+    case 'install':
+      return `Install ${action.name} from the Market`;
+    case 'equip_agent':
+      return [action.give.length > 0 && `Give ${action.give.join(', ')} to ${action.agent}`, action.take.length > 0 && `Take ${action.take.join(', ')} from ${action.agent}`]
+        .filter(Boolean)
+        .join('. ');
+    case 'open_page':
+      return `Open ${action.page[0]!.toUpperCase()}${action.page.slice(1)}${action.search ? `, searching “${action.search}”` : ''}`;
     case 'add_automation': {
       const when = action.daily ? `every day at ${action.daily}` : action.every_minutes ? `every ${action.every_minutes} minutes` : 'when you press Run';
       return `Add the automation ${action.name} to ${action.project}, ${when}${action.human_first ? ' (human-first, waits for your confirmation)' : ' (runs through the Orchestrator)'}: ${action.prompt}`;
@@ -219,9 +295,9 @@ export function describeAction(action: AppAction): string {
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A human-first automation and a deleted card wait for the owner's confirmation click; everything else runs directly. */
+/** A human-first automation and what is deleted wait for the owner's confirmation click; everything else runs directly. */
 export function needsConfirmation(action: AppAction): boolean {
-  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task';
+  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task' || action.do === 'delete_automation';
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
@@ -235,11 +311,34 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
   const choice = { leadId: id('Orchestrator'), workerIds: agents.map(id), reviewerId: reviewer ? id(reviewer) : '' };
   // An agent that stays in the team keeps its budget; a new one starts with the same default the first team got.
   const budgetOf = new Map(current.members.map((member) => [member.agent_id, member.budget_limit_cents]));
-  const members = teamMembers(choice, all, verticals).map((member) => ({
+  const members = teamMembers(choice, all, verticals, current.members).map((member) => ({
     ...member,
     budget_limit_cents: budgetOf.has(member.agent_id) ? (budgetOf.get(member.agent_id) ?? null) : member.role === 'coordinator' ? null : DEFAULT_BUDGET_CENTS,
   }));
   await api.updateProjectTeam(projectId, { members, note: 'Asked to the Orchestrator' });
+}
+
+/** Gives an agent skills, plugins and tool servers of the workspace by name, or takes them back. */
+async function equipAgent(name: string, give: string[], take: string[]): Promise<void> {
+  const [{ agents }, governor, store, tools] = await Promise.all([api.getOrganisationAgents(), api.getGovernorSummary(), api.getStorePlugins(), api.getStoreMcpServers()]);
+  const agent = agents.find((item) => same(item.name, name));
+  if (!agent) throw new Error(`There is no agent called ${name}.`);
+  const has = { skills: new Set(agent.assigned_skill_slugs), plugins: new Set(agent.assigned_plugin_ids), servers: new Set(agent.assigned_mcp_server_ids) };
+  const find = (wanted: string): { of: Set<string>; id: string } => {
+    const skill = governor.skills.find((item) => item.trustStatus === 'approved' && (same(item.name, wanted) || same(item.slug, wanted)));
+    if (skill) return { of: has.skills, id: skill.slug };
+    const plugin = store.plugins.find((item) => same(item.name, wanted));
+    if (plugin?.notConnected) throw new Error(`${plugin.name} is not connected yet. ${plugin.notConnected}`);
+    if (plugin) return { of: has.plugins, id: plugin.id };
+    const server = tools.servers.find((item) => same(item.name, wanted));
+    if (server) return { of: has.servers, id: server.id };
+    throw new Error(`${wanted} is not installed, or waits for your review.`);
+  };
+  // Every name is found before anything changes: half a change would be told as a whole one.
+  const [given, taken] = [give.map(find), take.map(find)];
+  given.forEach(({ of, id }) => of.add(id));
+  taken.forEach(({ of, id }) => of.delete(id));
+  await api.updateAgent(agent.id, { assignedSkillSlugs: [...has.skills], assignedPluginIds: [...has.plugins], assignedMcpServerIds: [...has.servers] });
 }
 
 /** Runs one owner-authorized action. Returns the project it touched. */
@@ -256,6 +355,26 @@ export async function runAction(action: AppAction, projects: Project[], vertical
 
   // Starting the workers belongs to the plan card, which has the orders; here there is nothing to do.
   if (action.do === 'launch') return '';
+  if (action.do === 'set_theme') {
+    requestTheme(action.theme);
+    return '';
+  }
+  if (action.do === 'install') {
+    // Only what ships with Kepler: a program somebody published is chosen by the owner on the page.
+    const { items } = await api.searchOfficialMarketplace({ q: action.name, live: false });
+    const found = items.filter((item) => same(item.name, action.name));
+    if (found.length !== 1) throw new Error(`${action.name} is not in Kepler's own catalogue. Choose it in the Market.`);
+    await installFromMarket(found[0]!);
+    return '';
+  }
+  if (action.do === 'equip_agent') {
+    await equipAgent(action.agent, action.give, action.take);
+    return '';
+  }
+  if (action.do === 'open_page') {
+    requestPage(placeOf(`#${action.page}`)!, action.search);
+    return '';
+  }
   // A project made by an earlier action of the same answer is not in the list yet.
   const project = find(action.project) ?? (await api.getProjects()).projects.find((item) => same(item.name, action.project));
   if (!project) throw new Error(`There is no project called ${action.project}.`);
@@ -289,6 +408,30 @@ export async function runAction(action: AppAction, projects: Project[], vertical
     if (cards.length > 1) throw new Error(`${cards.length} cards in ${project.name} are called ${action.title}. Use the board.`);
     if (action.do === 'move_task') await api.updateTask(cards[0]!.id, { status: action.status });
     else await api.deleteTask(cards[0]!.id);
+  } else if (action.do === 'edit_project') {
+    if (action.name && !same(action.name, project.name) && find(action.name)) throw new Error(`The project ${action.name} already exists.`);
+    await api.updateProject(project.id, {
+      ...(action.name ? { name: action.name } : {}),
+      ...(action.branch ? { workBranch: action.branch } : {}),
+      ...(action.archived === undefined ? {} : { status: action.archived ? 'archived' : 'active' }),
+    });
+    // An archived project is not the one to go on working in.
+    if (action.archived) return '';
+  } else if (action.do === 'edit_note') {
+    const notes = (await api.getBrainNotes(project.id)).notes.filter((note) => same(note.title, action.title));
+    if (notes.length === 0) throw new Error(`There is no note called ${action.title} in ${project.name}.`);
+    if (notes.length > 1) throw new Error(`${notes.length} notes in ${project.name} are called ${action.title}. Use the Brain.`);
+    const held = notes[0]!;
+    // The same answer opened twice must not add the same words twice.
+    if (action.text || !held.content.includes(action.add!)) {
+      await api.updateBrainNote(project.id, held.id, { content: action.text ?? `${held.content.trimEnd()}\n\n${action.add}` });
+    }
+  } else if (action.do === 'set_automation' || action.do === 'delete_automation') {
+    const routines = (await api.getRoutines()).routines.filter((routine) => routine.projectId === project.id && same(routine.name, action.name));
+    if (routines.length === 0) throw new Error(`There is no automation called ${action.name} in ${project.name}.`);
+    if (routines.length > 1) throw new Error(`${routines.length} automations in ${project.name} are called ${action.name}. Use the Automations page.`);
+    if (action.do === 'set_automation') await api.updateRoutine(routines[0]!.id, { paused: action.paused });
+    else await api.deleteRoutine(routines[0]!.id);
   } else if (action.do === 'add_note') {
     const scope = same(action.for, 'project') ? 'project' : same(action.for, 'team') ? 'team' : 'agent';
     const agent = scope === 'agent' ? (await api.getBrainNotes(project.id)).agents.find((item) => same(item.name, action.for)) : undefined;

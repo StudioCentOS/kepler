@@ -14,7 +14,7 @@
 .kp-files-row { display: flex; align-items: center; }
 .kp-files-row > button:first-child, .kp-files-note { display: flex; justify-content: flex-start; flex: 1; align-items: center; gap: 6px; min-width: 0; width: 100%; padding: 4px 6px; text-align: left; }
 .kp-files span, .kp-files strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kp-files small { margin-left: auto; color: var(--cc-text-3); }
+.kp-files small { margin-left: auto; font-size: 11px; color: var(--cc-text-3); }
 .kp-files-row b { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .kp-files li[aria-expanded='true'] > .kp-files-row .kp-files-arrow { transform: rotate(90deg); }
 .kp-files-new { flex: none; padding: 4px; opacity: 0; }
@@ -53,9 +53,16 @@
 .kp-graph { position: relative; flex: 1; min-height: 0; }
 .kp-graph.is-compact { flex: none; height: 200px; border: 1px solid var(--cc-border); border-radius: 10px; }
 .kp-graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+@media (max-width: 767px) {
+  .kp-vault-main > header button, .kp-vault .kp-graph-zoom button { min-width: 36px; height: 36px; }
+  .kp-vault-filters button { min-height: 36px; }
+}
 .kp-graph-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--cc-border); border-radius: 10px; background: var(--cc-surface); }
 .kp-vault .kp-graph-zoom button { display: grid; place-items: center; width: 28px; height: 28px; }
-.kp-vault-hint { position: absolute; inset: 45% 0 auto; text-align: center; color: var(--cc-text-3); pointer-events: none; }
+.kp-vault-hint { position: absolute; inset: 28% 0 auto; display: grid; justify-items: center; gap: var(--cc-space-2); padding: 0 var(--cc-space-4); text-align: center; }
+.kp-vault-hint h2 { margin: 0; font-size: var(--cc-fs-lg); font-weight: 600; color: var(--cc-text); }
+.kp-vault-hint p { margin: 0 0 var(--cc-space-2); max-width: 46ch; font-size: var(--cc-fs-sm); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+.kp-vault-hint > div { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--cc-space-2); }
 .kp-vault .kp-vault-btn, .kp-vault-state button { padding: 6px 12px; border: 1px solid var(--cc-border); border-radius: 8px; }
 .kp-vault-state { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; color: var(--cc-text-3); }
 .kp-switch { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 60px 16px; background: rgb(0 0 0 / 0.4); }
@@ -112,3 +119,14 @@
 .kp-vault-import label { display: grid; gap: 4px; font-size: 12px; color: var(--cc-text-3); }
 .kp-vault-import small { font-size: 11px; color: var(--cc-text-3); line-height: 1.35; }
 .kp-vault-import label.kp-vault-import-check { display: flex; align-items: center; gap: 6px; }
+
+.kp-vault .kp-vault-line { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 0; border: 0; background: none; font-size: 12px; text-align: left; color: var(--cc-text-2); }
+.kp-vault .kp-vault-line:hover { color: var(--cc-text); }
+.kp-care { display: grid; gap: var(--cc-space-4); }
+.kp-care summary { cursor: pointer; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-care p { margin: 4px 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-care ul { margin: 0; padding: 0; list-style: none; }
+.kp-care li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 0; border: 0; border-top: 1px solid var(--cc-border); background: none; font: inherit; font-size: var(--cc-fs-sm); text-align: left; color: var(--cc-text); cursor: pointer; }
+.kp-care li button span { overflow-wrap: anywhere; }
+.kp-care small { color: var(--cc-text-2); }
+@media (max-width: 767px) { .kp-vault .kp-vault-line, .kp-care li button { min-height: 40px; align-items: center; } }

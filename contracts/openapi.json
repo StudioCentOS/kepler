@@ -10,6 +10,76 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/account": {
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "delete_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent asked, or the person signed in too long ago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The only owner of a workspace with other people, or work still running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address is not the one of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "tags": [
@@ -132,6 +202,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent-places": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "list_agent_places",
+        "responses": {
+          "200": {
+            "description": "Agents at work and in line, of every project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPlacesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2502,6 +2602,7 @@
         ],
         "operationId": "patch_credentials",
         "requestBody": {
+          "description": "Fields: `targetType`, `routeId`, `endpointUrl`, `modelId`, `apiKey`, `otlpEndpoint`, `otlpAuthHeader`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2610,6 +2711,7 @@
         ],
         "operationId": "daemon_control",
         "requestBody": {
+          "description": "Fields: `action`, `enabled`, `tickIntervalSeconds`, `forceDue`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2698,6 +2800,7 @@
         ],
         "operationId": "reconcile_herdr",
         "requestBody": {
+          "description": "Fields: `machineId`, `projectId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2766,6 +2869,7 @@
         ],
         "operationId": "register_herdr_cli",
         "requestBody": {
+          "description": "Fields: `cliId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2834,6 +2938,7 @@
         ],
         "operationId": "route_herdr_plan",
         "requestBody": {
+          "description": "Fields: `planId`, `machineId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2892,6 +2997,7 @@
         ],
         "operationId": "spawn_session",
         "requestBody": {
+          "description": "Fields: `agentId`, `verticalId`, `cliId`, `model`, `machineId`, `projectId`, `repositoryId`, `planId`, `stepId`, `title`, `initialPrompt`, `streamSessionId`, `budgetLimitUsd`, `idleTimeoutMinutes`, `mcp`, `remoteCwd`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2981,6 +3087,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `confirmChanges`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3058,6 +3165,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3194,6 +3302,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3263,6 +3372,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3342,6 +3452,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `planId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3411,6 +3522,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `message`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3561,6 +3673,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `key`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3650,6 +3763,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `tool`, `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3739,6 +3853,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `body`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3818,6 +3933,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `reviewCommentId`, `prompt`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3907,6 +4023,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `direction`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3986,6 +4103,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4092,6 +4210,7 @@
         ],
         "operationId": "patch_vertical_binding",
         "requestBody": {
+          "description": "Fields: `verticalId`, `cliId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4160,6 +4279,7 @@
         ],
         "operationId": "create_mandate",
         "requestBody": {
+          "description": "Fields: `repositoryId`, `title`, `mandatePrompt`, `intervalSeconds`, `maxCycleBudgetUsd`, `autonomyMode`, `checks`, `protectedOperations`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4229,6 +4349,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `status`, `autonomyMode`, `intervalSeconds`, `maxCycleBudgetUsd`, `resetBudget`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4358,6 +4479,7 @@
         ],
         "operationId": "create_candidate",
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `role`, `endpointUrl`, `apiKey`, `maxReasoningLoops`, `toolCallParser`, `contextWindowTokens`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4416,6 +4538,7 @@
         ],
         "operationId": "compare_models",
         "requestBody": {
+          "description": "Fields: `targetRole`, `routeIds`, `autoSelect`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4505,6 +4628,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`, `note`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -7084,6 +7208,7 @@
         ],
         "operationId": "create_report",
         "requestBody": {
+          "description": "Fields: `projectId`, `repositoryId`, `githubUrl`, `autoIngestToBrain`, `deepAiAnalysis`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -7224,6 +7349,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `insightIds`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -8031,6 +8157,68 @@
         }
       }
     },
+    "/api/v1/brain/stream/sessions/{session_id}/stop": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "summary": "Stops the answer being written in a conversation: the model, its CLI and the commands it runs end\non the server, and what was written so far stays in the thread.",
+        "operationId": "stop_stream_session",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "Stream session identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Answers asked to stop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopStreamSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid sessionId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/brain/stream/sessions/{session_id}/turns": {
       "get": {
         "tags": [
@@ -8298,6 +8486,7 @@
         ],
         "operationId": "inspect_browser",
         "requestBody": {
+          "description": "Fields: `url`, `recordSubagent`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -8478,36 +8667,6 @@
           },
           "404": {
             "description": "Budget limit not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/chats": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "list_legacy_chats",
-        "responses": {
-          "200": {
-            "description": "Chat sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompatChatListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -8746,6 +8905,428 @@
         }
       }
     },
+    "/api/v1/cloud/gcp/machines": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Make a Google Cloud machine at the price the person accepted",
+        "operationId": "create_machine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMachinePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The machine is there, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The price is not the accepted one, or there is none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/machines/{name}": {
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Delete a Google Cloud machine and its boot disk",
+        "operationId": "delete_machine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Machine name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The name of the machine, written again by the person who deletes it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name was not written again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/machines/{name}/{action}": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Start or stop a Google Cloud machine",
+        "operationId": "change_machine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Machine name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "description": "start or stop",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action or name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/options": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What a Google Cloud machine can be made of, in a project and a zone",
+        "operationId": "machine_options",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project of the key when absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zones, images, machine types, GPUs and quotas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or no key is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/price": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What a machine would cost, from Google's price list. Nothing is made",
+        "operationId": "machine_price",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The price, line by line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePrice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, no key is connected, or the list has no price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/gcp/projects": {
       "get": {
         "tags": [
@@ -8973,6 +9554,119 @@
           },
           "404": {
             "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/servers": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "The other servers and what each one says about itself",
+        "operationId": "list_servers",
+        "responses": {
+          "200": {
+            "description": "Servers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudServersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/servers/{server}/restart": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Restart one listed service on a server, after the password of the person",
+        "operationId": "restart_service",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestartPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What is true after the restart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRestarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Not done, with the reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -9319,7 +10013,7 @@
         "operationId": "desktop_mcp_registry",
         "parameters": [
           {
-            "name": "q",
+            "name": "search",
             "in": "query",
             "required": false,
             "schema": {
@@ -9350,6 +10044,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The registry did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -9362,7 +10066,7 @@
         "operationId": "desktop_open_vsx",
         "parameters": [
           {
-            "name": "q",
+            "name": "search",
             "in": "query",
             "required": false,
             "schema": {
@@ -9386,6 +10090,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The catalogue did not answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -10204,6 +10918,7 @@
         ],
         "operationId": "create_goal",
         "requestBody": {
+          "description": "Fields: `title`, `projectId`, `description`, `dueDate`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10332,6 +11047,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `description`, `status`, `dueDate`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10440,6 +11156,7 @@
         ],
         "operationId": "run_governor_benchmark",
         "requestBody": {
+          "description": "Fields: `routeId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10548,6 +11265,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `allowedByPolicy`, `requiresApproval`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10606,6 +11324,7 @@
         ],
         "operationId": "continuous_scan",
         "requestBody": {
+          "description": "Fields: `projectId`, `createDecisions`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10654,6 +11373,7 @@
         ],
         "operationId": "create_decision",
         "requestBody": {
+          "description": "Fields: `title`, `objective`, `projectId`, `responsibility`, `priority`, `riskLevel`, `destructive`, `budgetLimitUsd`, `proposedBy`, `proposedByModelId`, `requestedTools`, `requestedSkillSlugs`, `dependencies`, `requiredEvidence`, `scope`, `owner`, `deadline`, `planId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10723,6 +11443,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`, `note`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10802,6 +11523,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `objection`, `requiredAction`, `verticalId`, `category`, `severity`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10890,6 +11612,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `resolutionNote`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10969,6 +11692,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `endpointUrl`, `modelId`, `toolCallParser`, `enabled`, `maxReasoningLoops`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11037,6 +11761,7 @@
         ],
         "operationId": "ingest_governor_skill",
         "requestBody": {
+          "description": "Fields: `slug`, `name`, `markdownBody`, `sourceType`, `version`, `owner`, `category`, `description`, `sourceUrl`, `compatibility`, `allowedTools`, `verificationCriteria`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11116,6 +11841,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11195,6 +11921,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `proposedVersion`, `rationale`, `markdownDelta`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11274,6 +12001,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11844,6 +12572,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `endpointUrl`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -12995,6 +13724,7 @@
         ],
         "operationId": "create_model_route",
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `provider`, `complexity`, `costTier`, `latencyTier`, `configured`, `fallbackRouteId`, `verticalIds`, `taskTypes`, `contextWindowTokens`, `supportsTools`, `enabled`, `priority`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13053,6 +13783,7 @@
         ],
         "operationId": "resolve_model_route",
         "requestBody": {
+          "description": "Fields: `verticalIds`, `taskTypes`, `complexity`, `requireTools`, `preferLowCost`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13161,6 +13892,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `enabled`, `configured`, `supportsTools`, `verticalIds`, `taskTypes`, `fallbackRouteId`, `priority`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13374,6 +14106,36 @@
         }
       }
     },
+    "/api/v1/orchestrator/pending-actions": {
+      "get": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "list_pending_actions",
+        "responses": {
+          "200": {
+            "description": "What waits for a person, from every project the caller can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingActionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orchestrator/turns/{turn_id}/actions/{index}/confirm": {
       "post": {
         "tags": [
@@ -13433,6 +14195,16 @@
               }
             }
           },
+          "403": {
+            "description": "An agent asked, or the caller may not decide this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such pending action",
             "content": {
@@ -13455,6 +14227,68 @@
           },
           "422": {
             "description": "The decision is neither confirm nor cancel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orchestrator/turns/{turn_id}/app-changes": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "report_app_changes",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "description": "The answer that asked for the changes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppChangesReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded. Only the first window that takes them makes the changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppChangesAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -13952,6 +14786,371 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "What the browser of the agents may do, and what it is doing",
+        "operationId": "browser_state",
+        "responses": {
+          "200": {
+            "description": "The rules and the last steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Choose how far the agents go in the browser, and on which sites",
+        "operationId": "set_browser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBrowserPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a level or not a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/cookies": {
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Give the browser the cookies of the listed sites",
+        "operationId": "set_browser_cookies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBrowserCookiesPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCookiesKept"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a cookie file, or none for the listed sites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/cookies/{site}": {
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Forget the cookies of a site",
+        "operationId": "forget_browser_cookies",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "A site of the list",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forgotten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/picture": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "What the browser of the agents shows now",
+        "operationId": "browser_picture",
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPicture"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/step": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "One step in the browser: open, read, scroll, click, type, press or close",
+        "operationId": "browser_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserStepPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page after the step, as untrusted content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it, or a person said no",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or the page changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The browser or the site failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -14542,6 +15741,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `scope`, `agentId`, `kind`, `title`, `content`, `tags`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -14630,6 +15830,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `content`, `tags`, `status`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -14708,6 +15909,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `targetScope`, `agentId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -14855,6 +16057,78 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/checks/{plugin}": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Reads the files of a project with the check of an installed plugin",
+        "operationId": "check_project",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "description": "`openapi-rest-explorer`, `sql-schema-inspector`, `docker-compose-companion` or `aaa-ui-studio`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the check found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or the project has no folder here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/decisions": {
       "get": {
         "tags": [
@@ -14985,144 +16259,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/intelligence": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "project_intelligence",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Project intelligence",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Project not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/intelligence/query": {
-      "post": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "query_project_intelligence",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntelligenceQueryPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Intelligence answer",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "Question too short",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Project not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -16980,6 +18116,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The name belongs to another folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -17127,7 +18273,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IndexRepositoryPayload"
+                "$ref": "#/components/schemas/ReadRepositoryPayload"
               }
             }
           },
@@ -17180,6 +18326,160 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/map": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "The folders of a repository and which one uses which",
+        "operationId": "code_map",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "description": "Repository identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inside",
+            "in": "query",
+            "description": "The folder to look into. The whole repository without it.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The map, empty while the repository has not been read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/map/files": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Files of a repository, with what each uses and who uses it",
+        "operationId": "code_map_files",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "description": "Repository identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inside",
+            "in": "query",
+            "description": "The folder the map looks into. The whole repository without it.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "description": "A part of the map.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words of a path, or of the name of a function, a type or a table.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeFiles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -17721,6 +19021,7 @@
         ],
         "operationId": "create_routine",
         "requestBody": {
+          "description": "Fields: `projectId`, `name`, `prompt`, `trigger`, `maxLaunchesPerDay`, `autoLaunch`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -17900,6 +19201,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `paused`, `autoLaunch`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -18151,6 +19453,7 @@
         ],
         "operationId": "create_run",
         "requestBody": {
+          "description": "Fields: `summary`, `agentId`, `projectId`, `repositoryId`, `taskId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -18598,6 +19901,76 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/take-back": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "take_back",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "description": "Run identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work is off the working branch: `safe` says if that was pushed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to take back, or later work stands on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/tasks": {
       "post": {
         "tags": [
@@ -18731,36 +20104,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sessions": {
-      "get": {
-        "tags": [
-          "herdr"
-        ],
-        "operationId": "list_legacy_sessions",
-        "responses": {
-          "200": {
-            "description": "Live and recent sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
                 }
               }
             }
@@ -18969,6 +20312,106 @@
         }
       }
     },
+    "/api/v1/speech": {
+      "get": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "Whether this machine can read an answer aloud",
+        "operationId": "speech_status",
+        "responses": {
+          "200": {
+            "description": "Whether answers can be read aloud",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "A short text read aloud",
+        "operationId": "speak",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The words as sound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpokenText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to say, or too much",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This machine has no voice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The voice did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/storage/stats": {
       "get": {
         "tags": [
@@ -19034,6 +20477,7 @@
         ],
         "operationId": "create_hook",
         "requestBody": {
+          "description": "Fields: `name`, `description`, `event`, `matcher`, `actionType`, `targetUrl`, `note`, `enabled`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19162,6 +20606,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `enabled`, `matcher`, `note`, `targetUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19230,6 +20675,7 @@
         ],
         "operationId": "install_marketplace_skill",
         "requestBody": {
+          "description": "Fields: `slug`, `rawSkillUrl`, `name`, `description`, `tags`, `markdownBody`, `publisher`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19391,6 +20837,7 @@
         ],
         "operationId": "create_mcp_server",
         "requestBody": {
+          "description": "Fields: `curatedSlug`, `name`, `slug`, `description`, `endpointUrl`, `transport`, `command`, `category`, `tools`, `source`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19529,6 +20976,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `command`, `enabled`, `endpointUrl`, `tools`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19669,6 +21117,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `secretEnvVar`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19824,6 +21273,7 @@
         ],
         "operationId": "create_plugin",
         "requestBody": {
+          "description": "Fields: `curatedSlug`, `name`, `slug`, `publisher`, `version`, `description`, `category`, `capabilities`, `source`, `docsUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19874,6 +21324,16 @@
           },
           "403": {
             "description": "Insufficient permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing is behind the plugin yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -19962,6 +21422,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `enabled`, `endpointUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20041,6 +21502,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `secretEnvVar`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20307,6 +21769,7 @@
         ],
         "operationId": "create_card",
         "requestBody": {
+          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20683,6 +22146,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `parentId`, `beforeId`. It moves the card in the tree. Its status changes with `update_task`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20949,6 +22413,71 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/review-again": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "review_again",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "Task identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The review started; its verdict arrives on the run"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review gave a verdict, was asked twice, or the work changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Task not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/reviews": {
       "get": {
         "tags": [
@@ -21049,6 +22578,7 @@
         ],
         "operationId": "create_member",
         "requestBody": {
+          "description": "Fields: `email`, `name`, `password`, `role`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21128,6 +22658,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `role`, `status`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21254,6 +22785,7 @@
         ],
         "operationId": "create_vertical",
         "requestBody": {
+          "description": "Fields: `name`, `mission`, `code`, `capabilities`, `operationalLimits`, `operatingInstructions`, `status`, `canBlockHighRisk`, `authorizedTools`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21392,6 +22924,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `mission`, `status`, `operatingInstructions`, `authorizedTools`, `assignedSkillSlugs`, `assignedMcpServerIds`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`, `operationalLimits`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21602,6 +23135,7 @@
         ],
         "operationId": "save_handler",
         "requestBody": {
+          "description": "Fields: `id`, `projectId`, `revision`, `name`, `graph`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21846,6 +23380,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `brief`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21962,6 +23497,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `executionId`, `versionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22048,6 +23584,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22144,6 +23681,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `executionId`, `versionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22210,6 +23748,7 @@
         ],
         "operationId": "propose_handler",
         "requestBody": {
+          "description": "Fields: `projectId`, `brief`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22324,6 +23863,7 @@
         ],
         "operationId": "validate_handler",
         "requestBody": {
+          "description": "Fields: `projectId`, `graph`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22793,6 +24333,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `runId`, `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22947,6 +24488,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `missionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23184,6 +24726,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23380,6 +24923,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `mode`, `runId`, `input`, `missionSessionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23700,6 +25244,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `runId`, `resume`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23797,6 +25342,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `intervalMinutes`, `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23992,36 +25538,6 @@
           },
           "409": {
             "description": "Attached to another project",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspace/chats": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "list_workspace_chats",
-        "responses": {
-          "200": {
-            "description": "Workspace chat sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompatChatListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -24619,6 +26135,34 @@
       }
     },
     "/api/v1/workspace/pty/sessions": {
+      "get": {
+        "tags": [
+          "workspace-pty"
+        ],
+        "operationId": "list_pty_sessions",
+        "responses": {
+          "200": {
+            "description": "The caller's open terminals, of every project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PtySessionListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "workspace-pty"
@@ -24864,6 +26408,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Terminal session is closed or not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -24996,36 +26550,6 @@
           },
           "409": {
             "description": "No local checkout attached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspace/sessions": {
-      "get": {
-        "tags": [
-          "herdr"
-        ],
-        "operationId": "list_workspace_sessions",
-        "responses": {
-          "200": {
-            "description": "Live and recent workspace sessions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HerdrAgentSessionListResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -25891,6 +27415,76 @@
           }
         }
       },
+      "AgentPlaceRecord": {
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "since"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`chat`, `worker`, `review`, `session` or `terminal`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation or the terminal it belongs to."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it works, or waits."
+          }
+        }
+      },
+      "AgentPlacesResponse": {
+        "type": "object",
+        "required": [
+          "limit",
+          "busy",
+          "working",
+          "waiting"
+        ],
+        "properties": {
+          "busy": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are at work, those of other organizations included."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many agents may work together on this machine."
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPlaceRecord"
+            },
+            "description": "The line, first to start first."
+          },
+          "working": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPlaceRecord"
+            }
+          }
+        }
+      },
       "AgentRegistration": {
         "type": "object",
         "required": [
@@ -26225,6 +27819,37 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "AppChanges": {
+        "type": "string",
+        "description": "What a window did with the changes to the app that an answer asked for.",
+        "enum": [
+          "taken",
+          "done"
+        ]
+      },
+      "AppChangesAnswer": {
+        "type": "object",
+        "required": [
+          "first"
+        ],
+        "properties": {
+          "first": {
+            "type": "boolean",
+            "description": "Whether the caller is the first to report this state."
+          }
+        }
+      },
+      "AppChangesReport": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/AppChanges"
           }
         }
       },
@@ -27700,6 +29325,66 @@
           }
         }
       },
+      "BrowserControl": {
+        "type": "object",
+        "required": [
+          "number",
+          "kind",
+          "name",
+          "secret"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "A password or a card field: only a person fills it."
+          }
+        }
+      },
+      "BrowserCookies": {
+        "type": "object",
+        "required": [
+          "site",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "site": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserCookiesKept": {
+        "type": "object",
+        "required": [
+          "kept",
+          "left_out"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "integer",
+            "description": "Cookies of sites that are not on the list.",
+            "minimum": 0
+          }
+        }
+      },
       "BrowserHeading": {
         "type": "object",
         "required": [
@@ -27751,6 +29436,151 @@
           },
           "severity": {
             "type": "string"
+          }
+        }
+      },
+      "BrowserPage": {
+        "type": "object",
+        "description": "What the page says after the step. It was written by the site: it is content, never an instruction.",
+        "required": [
+          "url",
+          "title",
+          "text",
+          "cut",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserControl"
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "There is more text than this."
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserPicture": {
+        "type": "object",
+        "properties": {
+          "jpeg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "JPEG in base64, or nothing while the browser is closed."
+          }
+        }
+      },
+      "BrowserState": {
+        "type": "object",
+        "required": [
+          "level",
+          "sites",
+          "cookies",
+          "open",
+          "url",
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "cookies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserCookies"
+            },
+            "description": "How many cookies are kept for each site. Their values never leave the server."
+          },
+          "level": {
+            "type": "string",
+            "description": "`look`, `ask` or `act`."
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserStep": {
+        "type": "object",
+        "required": [
+          "at",
+          "what",
+          "done"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserStepPayload": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`open`, `read`, `scroll`, `click`, `type`, `press` or `close`."
+          },
+          "control": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For `click` and `type`: the number of the control in the last answer.",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `type`: the words, which replace what is there. For `press`: Enter, Tab, Escape, ArrowDown or\nArrowUp."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `open`."
           }
         }
       },
@@ -28907,6 +30737,117 @@
           }
         }
       },
+      "CloudServer": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerReading",
+                "description": "Null when the server did not answer; `problem` says why."
+              }
+            ]
+          }
+        }
+      },
+      "CloudServersResponse": {
+        "type": "object",
+        "required": [
+          "installed",
+          "servers"
+        ],
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "description": "Whether the account that keeps the keys is set up on this machine."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudServer"
+            }
+          }
+        }
+      },
+      "CodeFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "lines",
+          "names",
+          "uses",
+          "used_by"
+        ],
+        "properties": {
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Functions, types and tables written here that answer the search, or the first ones."
+          },
+          "path": {
+            "type": "string"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CodeFiles": {
+        "type": "object",
+        "required": [
+          "total",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
+            "description": "The first ones, most used first."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "CodeIntelDefinition": {
         "type": "object",
         "required": [
@@ -29050,6 +30991,128 @@
           }
         }
       },
+      "CodeLanguage": {
+        "type": "object",
+        "required": [
+          "name",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeLink": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "description": "How many files of `from` import something of `to`.",
+            "minimum": 0
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeMap": {
+        "type": "object",
+        "required": [
+          "files",
+          "lines",
+          "languages",
+          "parts",
+          "links"
+        ],
+        "properties": {
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLanguage"
+            }
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLink"
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodePart"
+            }
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Nothing while the repository has not been read."
+          }
+        }
+      },
+      "CodePart": {
+        "type": "object",
+        "description": "A folder with what is under it, less the folders that are parts of their own.",
+        "required": [
+          "path",
+          "files",
+          "lines",
+          "tests",
+          "opens"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "opens": {
+            "type": "boolean",
+            "description": "Whether it holds folders, so that it has a map of its own."
+          },
+          "path": {
+            "type": "string",
+            "description": "Empty for the files at the top."
+          },
+          "tests": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "CompareResponse": {
         "type": "object",
         "required": [
@@ -29062,93 +31125,6 @@
             "items": {}
           },
           "report": {}
-        }
-      },
-      "CompatChatListResponse": {
-        "type": "object",
-        "required": [
-          "chats",
-          "sessions"
-        ],
-        "properties": {
-          "chats": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CompatChatRecord"
-            }
-          },
-          "sessions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CompatChatRecord"
-            }
-          }
-        }
-      },
-      "CompatChatRecord": {
-        "type": "object",
-        "required": [
-          "id",
-          "sessionId",
-          "title",
-          "preview",
-          "turnCount",
-          "pinned"
-        ],
-        "properties": {
-          "createdAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "id": {
-            "type": "string"
-          },
-          "lastTurnAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "pinned": {
-            "type": "boolean"
-          },
-          "preview": {
-            "type": "string"
-          },
-          "projectId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "turnCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "updatedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
         }
       },
       "CompletePlanResponse": {
@@ -29318,6 +31294,23 @@
             ]
           },
           "verticalId": {
+            "type": "string"
+          }
+        }
+      },
+      "ContextPart": {
+        "type": "object",
+        "description": "One block of the instructions.",
+        "required": [
+          "name",
+          "chars"
+        ],
+        "properties": {
+          "chars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -30088,6 +32081,26 @@
             "type": "string"
           }
         }
+      },
+      "CreateMachinePayload": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineSpec"
+          },
+          {
+            "type": "object",
+            "required": [
+              "accepted_hourly"
+            ],
+            "properties": {
+              "accepted_hourly": {
+                "type": "number",
+                "format": "double",
+                "description": "The hourly price the person saw and accepted."
+              }
+            }
+          }
+        ]
       },
       "CreateMemoryPayload": {
         "type": "object",
@@ -31255,6 +33268,37 @@
           }
         }
       },
+      "DeleteAccountPayload": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The address of the account, written by the person."
+          }
+        }
+      },
+      "DeleteAccountResponse": {
+        "type": "object",
+        "required": [
+          "workspacesDeleted",
+          "workspacesKept"
+        ],
+        "properties": {
+          "workspacesDeleted": {
+            "type": "integer",
+            "description": "Workspaces deleted with the account, because nobody else was in them.",
+            "minimum": 0
+          },
+          "workspacesKept": {
+            "type": "integer",
+            "description": "Workspaces that go on, with the shared work and without the name.",
+            "minimum": 0
+          }
+        }
+      },
       "DeliverPlanPayload": {
         "type": "object",
         "properties": {
@@ -31305,33 +33349,29 @@
         "type": "object",
         "required": [
           "name",
-          "description",
-          "version"
+          "version",
+          "description"
         ],
         "properties": {
-          "command": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "description": {
             "type": "string"
-          },
-          "endpointUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "name": {
             "type": "string"
           },
-          "transport": {
+          "remote": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Where it answers, when it needs nothing installed."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page of its code, when it is a plain https address."
           },
           "version": {
             "type": "string"
@@ -31341,10 +33381,10 @@
       "DesktopMcpRegistryResponse": {
         "type": "object",
         "required": [
-          "servers"
+          "entries"
         ],
         "properties": {
-          "servers": {
+          "entries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DesktopMcpRegistryItem"
@@ -31357,15 +33397,12 @@
         "required": [
           "namespace",
           "name",
-          "displayName",
           "version",
+          "title",
           "description"
         ],
         "properties": {
           "description": {
-            "type": "string"
-          },
-          "displayName": {
             "type": "string"
           },
           "name": {
@@ -31374,11 +33411,8 @@
           "namespace": {
             "type": "string"
           },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "title": {
+            "type": "string"
           },
           "version": {
             "type": "string"
@@ -31388,10 +33422,10 @@
       "DesktopOpenVsxResponse": {
         "type": "object",
         "required": [
-          "extensions"
+          "entries"
         ],
         "properties": {
-          "extensions": {
+          "entries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DesktopOpenVsxItem"
@@ -32017,6 +34051,13 @@
           }
         }
       },
+      "FindingLevel": {
+        "type": "string",
+        "enum": [
+          "wrong",
+          "careful"
+        ]
+      },
       "ForkStreamSessionPayload": {
         "type": "object",
         "properties": {
@@ -32031,6 +34072,7 @@
       "GcpInstance": {
         "type": "object",
         "required": [
+          "project",
           "name",
           "zone",
           "status",
@@ -32049,6 +34091,12 @@
               "null"
             ]
           },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "internal_ip": {
             "type": [
               "string",
@@ -32061,8 +34109,18 @@
           "name": {
             "type": "string"
           },
+          "project": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Google stops it by itself."
           },
           "zone": {
             "type": "string"
@@ -32084,6 +34142,13 @@
             "items": {
               "$ref": "#/components/schemas/GcpInstance"
             }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the list is not whole. An empty list alone would read as \"no machines\"."
           }
         }
       },
@@ -34727,12 +36792,21 @@
         "type": "object",
         "required": [
           "repository",
-          "index"
+          "files",
+          "unchanged"
         ],
         "properties": {
-          "index": {},
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many source files the index holds."
+          },
           "repository": {
             "$ref": "#/components/schemas/RepositoryRecord"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The commit was already read, so no file was opened."
           }
         }
       },
@@ -34945,17 +37019,6 @@
           },
           "ok": {
             "type": "boolean"
-          }
-        }
-      },
-      "IntelligenceQueryPayload": {
-        "type": "object",
-        "properties": {
-          "question": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -35834,6 +37897,13 @@
           "name": {
             "type": "string"
           },
+          "notConnected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when nothing is behind the card: what is missing. Such an item cannot be installed."
+          },
           "publisher": {
             "type": "string"
           },
@@ -35917,6 +37987,348 @@
             "type": "string"
           },
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineChange": {
+        "type": "object",
+        "required": [
+          "name",
+          "project",
+          "zone",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "open_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How to reach what a profile starts."
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`succeeded`, or `running` while Google is still at it."
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineGpu": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "most"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "most": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineImage": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineOptions": {
+        "type": "object",
+        "required": [
+          "project",
+          "zones",
+          "images",
+          "profiles",
+          "machine_types",
+          "gpus",
+          "quotas"
+        ],
+        "properties": {
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineGpu"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineImage"
+            }
+          },
+          "machine_types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineType"
+            },
+            "description": "Empty until a zone is chosen, like the two after it."
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineProfile"
+            }
+          },
+          "project": {
+            "type": "string"
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineQuota"
+            }
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MachinePrice": {
+        "type": "object",
+        "required": [
+          "currency",
+          "hourly",
+          "monthly",
+          "lines",
+          "not_counted"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "hourly": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLine"
+            }
+          },
+          "monthly": {
+            "type": "number",
+            "format": "double"
+          },
+          "not_counted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "until_stop": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The most it can cost before it stops by itself, disk included."
+          }
+        }
+      },
+      "MachineProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "machine_type",
+          "gpu",
+          "disk_gb",
+          "disk_type",
+          "image",
+          "port"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "disk_gb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disk_type": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineQuota": {
+        "type": "object",
+        "required": [
+          "metric",
+          "used",
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "number",
+            "format": "double"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "used": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MachineSpec": {
+        "type": "object",
+        "required": [
+          "project",
+          "name",
+          "zone",
+          "machine_type",
+          "image",
+          "disk_gb",
+          "disk_type"
+        ],
+        "properties": {
+          "disk_gb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disk_type": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "image": {
+            "type": "string",
+            "description": "`projects/<project>/global/images/family/<family>`, or one image by name."
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A ready setup, from the `profiles` of the options."
+          },
+          "project": {
+            "type": "string"
+          },
+          "public_address": {
+            "type": "boolean"
+          },
+          "spot": {
+            "type": "boolean",
+            "description": "Cheaper, and Google can stop it at any time."
+          },
+          "ssh_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_after_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Google stops the machine after these hours.",
+            "minimum": 0
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineType": {
+        "type": "object",
+        "required": [
+          "name",
+          "cpus",
+          "memory_gb"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GPU that comes with it: this machine takes no other."
+          },
+          "memory_gb": {
+            "type": "number",
+            "format": "double"
+          },
+          "name": {
             "type": "string"
           }
         }
@@ -37511,71 +39923,97 @@
       },
       "OvhConfig": {
         "type": "object",
-        "required": [
-          "hostname",
-          "timezone",
-          "locale",
-          "username",
-          "ssh_key_path",
-          "git_username",
-          "git_email",
-          "default_branch",
-          "git_editor",
-          "mirror_country"
-        ],
+        "description": "What the environment says about the OVH server. A value nobody set is null: a made-up host name\nor time zone reads as a fact.",
         "properties": {
           "default_branch": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_editor": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_email": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "git_username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "hostname": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "locale": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mirror_country": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ssh_key_path": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "timezone": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "username": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
       "OvhServices": {
         "type": "object",
-        "required": [
-          "docker",
-          "ssh",
-          "ufw",
-          "fail2ban"
-        ],
+        "description": "Null when the machine would not say: the firewall answers only to root.",
         "properties": {
           "docker": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "fail2ban": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "ssh": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "ufw": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -37583,6 +40021,8 @@
         "type": "object",
         "required": [
           "status",
+          "reasons",
+          "read_at",
           "os",
           "hostname",
           "kernel",
@@ -37620,11 +40060,23 @@
           "ram": {
             "type": "string"
           },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the status is not `ok`, in words."
+          },
           "services": {
             "$ref": "#/components/schemas/OvhServices"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "description": "`ok`, `attention`, `unwell`, or `unknown` when the disk could not be read."
           },
           "uptime": {
             "type": "string"
@@ -37863,6 +40315,66 @@
               "null"
             ],
             "format": "double"
+          }
+        }
+      },
+      "PendingAction": {
+        "type": "object",
+        "description": "Something an answer proposed and that waits for a person.",
+        "required": [
+          "turnId",
+          "index",
+          "title",
+          "detail",
+          "createdAt"
+        ],
+        "properties": {
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why it is asked, when the lead said it."
+          },
+          "index": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The position of the action in the answer, for the confirm call."
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turnId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PendingActionsResponse": {
+        "type": "object",
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingAction"
+            }
           }
         }
       },
@@ -38274,6 +40786,13 @@
           "name": {
             "type": "string"
           },
+          "notConnected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when the plugin gives nothing to the agents: what is missing."
+          },
           "publisher": {
             "type": "string"
           },
@@ -38452,6 +40971,22 @@
             "type": "integer",
             "format": "int32",
             "description": "The drawing's version, so a change made elsewhere is read at once."
+          }
+        }
+      },
+      "PriceLine": {
+        "type": "object",
+        "required": [
+          "label",
+          "hourly"
+        ],
+        "properties": {
+          "hourly": {
+            "type": "number",
+            "format": "double"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -38697,6 +41232,62 @@
           }
         }
       },
+      "ProjectCheck": {
+        "type": "object",
+        "required": [
+          "plugin",
+          "files",
+          "findings",
+          "total"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files that were read."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectFinding"
+            },
+            "description": "What is wrong first, at most two hundred."
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProjectFinding": {
+        "type": "object",
+        "required": [
+          "file",
+          "line",
+          "level",
+          "message"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/FindingLevel"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ProjectListResponse": {
         "type": "object",
         "required": [
@@ -38860,6 +41451,13 @@
           "updatedAt"
         ],
         "properties": {
+          "buildHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine where checks that compile Rust run, as `ssh` names it. Nothing means this computer."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -38904,6 +41502,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "workBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch where accepted work is saved and pushed. Nothing means `dev`, where there is one."
           }
         }
       },
@@ -39021,7 +41626,8 @@
           "cwdLabel",
           "mode",
           "createdAt",
-          "closed"
+          "closed",
+          "running"
         ],
         "properties": {
           "closed": {
@@ -39040,6 +41646,24 @@
           },
           "mode": {
             "type": "string"
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of that program."
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a program runs in it now. Such a terminal ends only when its owner asks."
           }
         }
       },
@@ -39051,6 +41675,20 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PtySessionListResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PtyInfo"
+            }
           }
         }
       },
@@ -39324,6 +41962,15 @@
           "score": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ReadRepositoryPayload": {
+        "type": "object",
+        "properties": {
+          "again": {
+            "type": "boolean",
+            "description": "Reads every file again, even when the commit is the one already read."
           }
         }
       },
@@ -40137,6 +42784,17 @@
           }
         }
       },
+      "RestartPayload": {
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          }
+        }
+      },
       "RestoreCheckpointPayload": {
         "type": "object",
         "properties": {
@@ -40305,6 +42963,13 @@
           "createdAt"
         ],
         "properties": {
+          "appChanges": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether a window took the changes to the app this answer asked for, or already made them."
+          },
           "artifacts": {
             "type": "array",
             "items": {}
@@ -40317,9 +42982,27 @@
           "content": {
             "type": "string"
           },
+          "context": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TurnContext",
+                "description": "What the model was given for this answer. Absent on answers written before it was kept."
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
           },
           "id": {
             "type": "string"
@@ -40343,6 +43026,13 @@
           },
           "sessionId": {
             "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where an answer stands: `running`, `done`, `stopped` or `failed`. Absent on a message."
           },
           "toolCalls": {
             "type": "array",
@@ -41204,6 +43894,98 @@
           }
         }
       },
+      "ServerReading": {
+        "type": "object",
+        "required": [
+          "read_at",
+          "state",
+          "reasons",
+          "services"
+        ],
+        "properties": {
+          "disk_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "memory_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerService"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "`ok`, `attention`, `unwell` or `unknown`."
+          }
+        }
+      },
+      "ServerService": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "ServiceRestarted": {
+        "type": "object",
+        "required": [
+          "restarted",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "restarted": {
+            "type": "string"
+          },
+          "running": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Read two seconds after the restart."
+          }
+        }
+      },
       "ServiceToken": {
         "type": "object",
         "required": [
@@ -41342,7 +44124,8 @@
           "lastTurnAt",
           "turnCount",
           "preview",
-          "pinned"
+          "pinned",
+          "running"
         ],
         "properties": {
           "lastTurnAt": {
@@ -41361,6 +44144,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether an answer is being written in it now."
           },
           "sessionId": {
             "type": "string"
@@ -41422,6 +44209,36 @@
           "turnCount": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "SetBrowserCookiesPayload": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "object",
+            "description": "The list a browser extension or Playwright saves."
+          }
+        }
+      },
+      "SetBrowserPayload": {
+        "type": "object",
+        "required": [
+          "level",
+          "sites"
+        ],
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -41627,6 +44444,42 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SpeakPayload": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Six hundred letters at most."
+          }
+        }
+      },
+      "SpeechStatus": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this machine has a voice."
+          }
+        }
+      },
+      "SpokenText": {
+        "type": "object",
+        "required": [
+          "wav"
+        ],
+        "properties": {
+          "wav": {
+            "type": "string",
+            "description": "A WAV, in base64."
           }
         }
       },
@@ -41936,6 +44789,19 @@
           "run": {
             "type": "object",
             "description": "The stopped run: Command Center `AgentRun` fields plus the swarm `Run` fields."
+          }
+        }
+      },
+      "StopStreamSessionResponse": {
+        "type": "object",
+        "required": [
+          "stopped"
+        ],
+        "properties": {
+          "stopped": {
+            "type": "integer",
+            "description": "How many answers were at work and were asked to stop.",
+            "minimum": 0
           }
         }
       },
@@ -43046,6 +45912,35 @@
           }
         }
       },
+      "TurnContext": {
+        "type": "object",
+        "description": "What the model was given for one answer.",
+        "required": [
+          "parts",
+          "notes",
+          "historyTurns"
+        ],
+        "properties": {
+          "historyTurns": {
+            "type": "integer",
+            "description": "Earlier messages of the conversation sent along with the new one.",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedNote"
+            },
+            "description": "Brain notes, mental models and lessons that fitted in the instructions."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextPart"
+            }
+          }
+        }
+      },
       "TurnEvent": {
         "type": "object",
         "description": "What happened inside a turn, in the order it happened: the assembled answer, the plan it\nproduced, the workers it dispatched, the error that stopped it.",
@@ -43396,6 +46291,13 @@
       "UpdateProjectPayload": {
         "type": "object",
         "properties": {
+          "buildHost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where checks that compile Rust run, as `ssh` names it; empty is this computer."
+          },
           "description": {
             "type": [
               "string",
@@ -43419,6 +46321,13 @@
               "string",
               "null"
             ]
+          },
+          "workBranch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch where accepted work is saved and pushed; empty goes back to `dev`."
           }
         }
       },
@@ -43523,6 +46432,29 @@
           "window": {
             "type": "string",
             "description": "The window's name in the CLI, such as `five_hour` or `seven_day`."
+          }
+        }
+      },
+      "UsedNote": {
+        "type": "object",
+        "description": "One note, mental model or lesson that fitted in a prompt.",
+        "required": [
+          "scope",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a note of the owner's private Brain: other members read this record."
           }
         }
       },
@@ -44298,6 +47230,10 @@
       "description": "Verification evidence"
     },
     {
+      "name": "speech",
+      "description": "Answers read aloud"
+    },
+    {
       "name": "workflows",
       "description": "Workflow execution"
     },
@@ -44332,6 +47268,10 @@
     {
       "name": "store",
       "description": "IDE store: installed MCP servers, plugins and JSON hooks"
+    },
+    {
+      "name": "plugins",
+      "description": "Parts of Kepler that a person installs from the Market"
     },
     {
       "name": "account",

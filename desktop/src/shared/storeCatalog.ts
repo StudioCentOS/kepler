@@ -53,6 +53,7 @@ export type PluginCategory =
   | 'docs';
 
 export type PluginEcosystem =
+  | 'kepler'
   | 'antigravity'
   | 'anthropic'
   | 'openai'
@@ -63,6 +64,7 @@ export type PluginEcosystem =
   | 'devtools';
 
 export type OfficialMarketSource =
+  | 'kepler'
   | 'all'
   | 'antigravity'
   | 'mcp_market'
@@ -87,6 +89,8 @@ export interface CuratedPluginCatalogItem {
   secretEnvVar?: string;
   setupHint?: string;
   docsUrl?: string;
+  /** What is missing, when nothing is behind the plugin. The server says it. */
+  notConnected?: string;
   capabilities: string[];
 }
 
@@ -109,6 +113,8 @@ export interface InstalledPlugin {
   configured?: boolean;
   hasSecret?: boolean;
   capabilities: string[];
+  /** Present when the plugin gives nothing to the agents: what is missing. */
+  notConnected?: string;
   enabled: boolean;
   source: 'curated' | 'open_vsx' | 'custom' | 'antigravity' | 'anthropic' | 'openai' | 'google' | 'mcp_market';
   installedAt: string;
@@ -152,6 +158,8 @@ export interface LiveMarketplaceItem {
   markdownBody?: string;
   docsUrl?: string;
   mcpAppSpec?: 'SEP-1865';
+  /** Present when nothing is behind the card: what is missing. It cannot be installed. */
+  notConnected?: string;
 }
 
 export type JsonHookEvent =
@@ -305,19 +313,19 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     name: 'Firebase Official MCP',
     description: 'Prototype, deploy, and inspect Firestore security rules, Auth users, Hosting, and Cloud Functions.',
     transport: 'stdio',
-    defaultCommand: 'npx -y firebase-tools@latest experimental:mcp',
+    defaultCommand: 'npx -y firebase-tools@latest mcp',
     category: 'ops',
-    tools: ['firestore_get_rules', 'firestore_query', 'auth_get_user', 'firebase_deploy_preview'],
+    tools: ['firebase_get_environment', 'firebase_get_security_rules', 'firebase_read_resources', 'firebase_deploy'],
     secretEnvVar: 'FIREBASE_TOKEN',
   },
   {
     slug: 'gcp-mcp',
     name: 'Google Cloud Developer MCP',
-    description: 'Cloud Run revisions, IAM posture checks, Cloud Logging queries, and GKE cluster diagnostics.',
+    description: 'Runs gcloud commands on your projects, with the sign-in of the gcloud on this machine.',
     transport: 'stdio',
-    defaultCommand: 'npx -y @google-cloud/mcp@latest',
+    defaultCommand: 'npx -y @google-cloud/gcloud-mcp',
     category: 'ops',
-    tools: ['cloud_run_list', 'cloud_logs_query', 'iam_policy_audit', 'cloudsql_instances'],
+    tools: ['run_gcloud_command'],
     secretEnvVar: 'GOOGLE_APPLICATION_CREDENTIALS',
   },
   {
@@ -373,11 +381,11 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
   {
     slug: 'aws-mcp',
     name: 'AWS Cloud Control & Docs MCP',
-    description: 'Query AWS resource posture, CloudWatch metrics, ECS/Lambda logs, and official IAM documentation.',
+    description: 'Asks AWS about its services and runs its commands, with the AWS sign-in of this machine.',
     transport: 'stdio',
-    defaultCommand: 'npx -y @aws/mcp-server',
+    defaultCommand: 'uvx awslabs.aws-api-mcp-server@latest',
     category: 'ops',
-    tools: ['aws_search_docs', 'aws_cloudwatch_logs', 'aws_resource_describe'],
+    tools: ['suggest_aws_commands', 'call_aws'],
     secretEnvVar: 'AWS_ACCESS_KEY_ID',
   },
   {
@@ -397,15 +405,15 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     transport: 'stdio',
     defaultCommand: 'npx -y n8n-mcp',
     category: 'ops',
-    tools: ['list_workflows', 'execute_workflow', 'validate_node_config'],
+    tools: ['search_nodes', 'get_node', 'validate_node', 'validate_workflow'],
     secretEnvVar: 'N8N_API_KEY',
   },
   {
     slug: 'github-mcp',
     name: 'GitHub MCP Server',
     description: 'Search code, inspect pull requests, review diffs, and manage issues across repositories.',
-    transport: 'stdio',
-    defaultCommand: 'npx -y @modelcontextprotocol/server-github',
+    transport: 'http',
+    defaultEndpointUrl: 'https://api.githubcopilot.com/mcp/',
     category: 'code',
     tools: ['search_repositories', 'get_file_contents', 'create_pull_request', 'list_issues'],
     secretEnvVar: 'GITHUB_TOKEN',
@@ -431,21 +439,21 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
   {
     slug: 'postgres-mcp',
     name: 'PostgreSQL Read/Inspect MCP',
-    description: 'Schema introspection, EXPLAIN ANALYZE plans, and read-only SQL verification queries.',
+    description: 'Reads the tables of a database and runs SQL on it. Give it a user that can only read.',
     transport: 'stdio',
-    defaultCommand: 'npx -y @modelcontextprotocol/server-postgres',
+    defaultCommand: 'npx -y @bytebase/dbhub@latest --transport stdio',
     category: 'data',
-    tools: ['query', 'list_tables', 'describe_table'],
-    secretEnvVar: 'DATABASE_URL',
+    tools: ['search_objects', 'execute_sql'],
+    secretEnvVar: 'DSN',
   },
   {
     slug: 'fetch-mcp',
     name: 'HTTP Fetch & Docs MCP',
-    description: 'Fetch external API documentation, OpenAPI specs, and release changelogs safely.',
+    description: 'Reads a web page or a document and gives it as text.',
     transport: 'stdio',
-    defaultCommand: 'npx -y @modelcontextprotocol/server-fetch',
+    defaultCommand: 'uvx mcp-server-fetch',
     category: 'docs',
-    tools: ['fetch_url', 'fetch_markdown'],
+    tools: ['fetch'],
   },
   {
     slug: 'memory-graph-mcp',
@@ -457,22 +465,13 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     tools: ['create_entities', 'create_relations', 'search_nodes'],
   },
   {
-    slug: 'docker-ops-mcp',
-    name: 'Docker & Compose Ops MCP',
-    description: 'Inspect running containers, tail service logs, and verify local service health.',
-    transport: 'stdio',
-    defaultCommand: 'npx -y docker-mcp',
-    category: 'ops',
-    tools: ['list_containers', 'container_logs', 'compose_ps'],
-  },
-  {
     slug: 'context7-docs-mcp',
     name: 'Context7 Library Docs MCP',
     description: 'Up-to-date framework and SDK reference docs directly injected into agent prompts.',
     transport: 'http',
     defaultEndpointUrl: 'https://mcp.context7.com/mcp',
     category: 'docs',
-    tools: ['resolve_library_id', 'get_library_docs'],
+    tools: ['resolve-library-id', 'query-docs'],
   },
   {
     slug: 'sequential-thinking-mcp',
@@ -493,6 +492,15 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     tools: ['list_issues', 'get_issue_events', 'get_release_health'],
     secretEnvVar: 'SENTRY_AUTH_TOKEN',
   },
+  {
+    slug: 'google-developer-knowledge',
+    name: 'Google Developer Knowledge MCP',
+    description: 'Search the official documentation of Google Search, Cloud, Android, Chrome and Firebase. No key.',
+    transport: 'http',
+    defaultEndpointUrl: 'https://developerknowledge.googleapis.com/mcp',
+    category: 'docs',
+    tools: ['search_documents', 'answer_query', 'get_documents'],
+  },
 ];
 
 export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
@@ -512,11 +520,11 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     name: 'AAA UI Studio',
     publisher: 'antigravity',
     version: '1.8.0',
-    description: 'Global AAA frontend craftsmanship constitution, WCAG contrast guards, responsive layouts, and motion discipline.',
+    description: 'Reads the style sheets of a project and says which text cannot be read, where the keyboard gets lost, what never stops moving and what is wider than a phone.',
     category: 'design',
     ecosystem: 'antigravity',
     builtIn: true,
-    capabilities: ['design_constitution', 'wcag_contrast_audit', 'layout_polish', 'browser_qa'],
+    capabilities: ['contrast_check', 'focus_check', 'motion_check', 'width_check'],
   },
   {
     slug: 'chrome-devtools',
@@ -615,6 +623,7 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     category: 'docs',
     ecosystem: 'google_cloud',
     builtIn: true,
+    companionMcpSlug: 'google-developer-knowledge',
     capabilities: ['official_docs_grounding', 'api_migration_check'],
   },
   {
@@ -803,30 +812,30 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     name: 'SQL & Drizzle Migration Inspector',
     publisher: 'kepler',
     version: '1.1.5',
-    description: 'Validate parameterized queries, index coverage, and zero-downtime schema changes.',
+    description: 'Reads the SQL migrations of a project and says what loses rows, what fails on a table that is not empty, and what stops the program still running.',
     category: 'database',
     ecosystem: 'devtools',
-    capabilities: ['sql_lint', 'schema_diff'],
+    capabilities: ['migration_check'],
   },
   {
     slug: 'openapi-rest-explorer',
     name: 'OpenAPI & REST Contract Explorer',
     publisher: 'kepler',
     version: '1.0.8',
-    description: 'Inspect Express/Fastify routes, Zod schemas, and API response contracts.',
+    description: 'Reads the OpenAPI documents of a project and says what a client would trip on: names used twice, path parameters nobody declares, links that lead nowhere.',
     category: 'api',
     ecosystem: 'devtools',
-    capabilities: ['endpoint_catalog', 'schema_validate'],
+    capabilities: ['contract_check'],
   },
   {
     slug: 'docker-compose-companion',
     name: 'Docker & Container Companion',
     publisher: 'kepler',
     version: '1.2.1',
-    description: 'Validate Dockerfiles, multi-stage builds, and local compose service health.',
+    description: 'Reads the Dockerfiles and compose files of a project and says what is open to others, which secrets are written down, and what changes by itself between two builds.',
     category: 'devops',
     ecosystem: 'devtools',
-    capabilities: ['dockerfile_lint', 'compose_status'],
+    capabilities: ['dockerfile_check', 'compose_check'],
   },
   {
     slug: 'rust-analyzer-bridge',
@@ -869,11 +878,11 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     name: 'Anthropic Official Skills Pack',
     publisher: 'anthropic',
     version: '1.2.0',
-    description: 'Curated SKILL.md pack from github.com/anthropics/skills for document processing, frontend design, and MCP building.',
+    description: 'Two skills by Anthropic, installed together: designing an interface, and writing a document with the person who needs it.',
     category: 'ai',
     ecosystem: 'anthropic',
     docsUrl: 'https://github.com/anthropics/skills',
-    capabilities: ['skill_md_loader', 'mcp_builder', 'frontend_design'],
+    capabilities: ['frontend_design', 'doc_coauthoring'],
   },
   {
     slug: 'claude-computer-use',
@@ -918,11 +927,11 @@ export const CURATED_PLUGIN_CATALOG: CuratedPluginCatalogItem[] = [
     name: 'OpenAI Official Skills Pack',
     publisher: 'openai',
     version: '1.0.4',
-    description: 'Official SKILL.md collection from github.com/openai/skills covering API security, eval harnesses, and release checklists.',
+    description: 'Two skills by OpenAI, installed together: defining a goal that can be measured, and working on PDF files.',
     category: 'docs',
     ecosystem: 'openai',
     docsUrl: 'https://github.com/openai/skills',
-    capabilities: ['skill_md_loader', 'eval_harness', 'release_audit'],
+    capabilities: ['define_goal', 'pdf'],
   },
   // Official MCP Market / SEP-1865 Apps
   {

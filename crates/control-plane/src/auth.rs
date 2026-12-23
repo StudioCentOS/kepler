@@ -427,21 +427,6 @@ impl AuthStore {
             .await?)
     }
 
-    /// The oldest organization that actually has members. The migration-seeded default
-    /// organization has none until a claim or a registration puts someone in it.
-    pub async fn first_organization_name(&self) -> anyhow::Result<Option<String>> {
-        Ok(sqlx::query_scalar::<_, String>(
-            r#"
-            SELECT o.name FROM organizations o
-            WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.organization_id = o.id)
-            ORDER BY o.created_at
-            LIMIT 1
-            "#,
-        )
-        .fetch_optional(&self.pool)
-        .await?)
-    }
-
     /// The public user shape the Command Center renders (its `UserPublic` type).
     pub async fn public_user(&self, user_id: Uuid) -> anyhow::Result<Option<PublicUser>> {
         sqlx::query_as::<_, PublicUserRow>(
@@ -841,6 +826,25 @@ impl AuthStore {
             },
             role: row.role,
         }))
+    }
+
+    /// Whether the person behind this session signed in within the last `minutes`.
+    pub async fn signed_in_within(
+        &self,
+        headers: &axum::http::HeaderMap,
+        minutes: i32,
+    ) -> anyhow::Result<bool> {
+        let Some(token) = crate::api::auth::bearer_token(headers) else {
+            return Ok(false);
+        };
+        let fresh: Option<bool> = sqlx::query_scalar(
+            "SELECT created_at > now() - make_interval(mins => $2) FROM sessions WHERE token_hash = $1",
+        )
+        .bind(hash_token(&token))
+        .bind(minutes)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(fresh == Some(true))
     }
 
     pub async fn authenticate(&self, token: &str) -> anyhow::Result<Option<AuthContext>> {

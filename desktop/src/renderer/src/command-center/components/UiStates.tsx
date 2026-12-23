@@ -205,7 +205,8 @@ export function SideSheet({
     const dialog = dialogRef.current;
     if (!open || !dialog || dialog.open) return;
     dialog.showModal();
-    closeBtnRef.current?.focus();
+    // A form opens on its first field, anything else on the button that closes it.
+    (dialog.querySelector<HTMLElement>('form :is(input, select, textarea):not([type="hidden"], :disabled)') ?? closeBtnRef.current)?.focus();
     // Unmounting a modal dialog (the parent switched a screen) must not leave the page inert.
     return () => {
       if (dialog.open) dialog.close();

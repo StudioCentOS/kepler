@@ -402,7 +402,7 @@ pub struct IntegrationResponse {
     path = "/api/v1/integrations/{integration_id}",
     tag = "brain",
     params(("integration_id" = String, Path, description = "Integration identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `endpointUrl`, `secret`."),
     responses(
         (status = 200, description = "Integration configured", body = IntegrationResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1024,10 +1024,11 @@ pub async fn export_backup(State(state): State<AppState>, headers: HeaderMap) ->
     .fetch_one(&state.db)
     .await
     .unwrap_or(json!([]));
-    let budgets: Value = sqlx::query_scalar::<_, Value>(
-        "SELECT COALESCE(jsonb_agg(to_jsonb(b.*)), '[]'::jsonb) FROM budget_limits b \
-         WHERE b.organization_id = $1",
-    )
+    let budgets: Value = sqlx::query_scalar::<_, Value>(&format!(
+        "SELECT COALESCE(jsonb_agg(to_jsonb(budget_limits.*)), '[]'::jsonb) FROM {} \
+         WHERE organization_id = $1",
+        crate::spending::BUDGETS
+    ))
     .bind(org.id)
     .fetch_one(&state.db)
     .await

@@ -31,6 +31,7 @@ pub struct AppState {
     pub swarm: SwarmStore,
     pub questions: crate::questions::QuestionStore,
     pub run_engines: crate::swarm::SwarmRunRegistry,
+    pub live_answers: crate::orchestrator::chat::live::LiveAnswers,
     pub workflows: WorkflowStore,
     pub brain: BrainStore,
     pub scoped_brain: ScopedBrainStore,
@@ -102,13 +103,17 @@ impl AppState {
 
         let terminals = kepler_terminal_engine::TerminalManager::new();
         let pty = crate::workspace::WebPtyRegistry::new(terminals.clone());
+        let places = crate::agent_places::from_env();
+        let realtime = crate::realtime::RealtimeBus::new();
+        crate::agent_places::announce(&places, realtime.clone());
+        pty.watch_agents(places.clone());
 
         Ok(Self {
             db: pool.clone(),
             terminals,
             pty,
             agents,
-            runtime: AgentRuntimeManager::new(),
+            runtime: AgentRuntimeManager::with_places(places),
             tool_outputs: ToolOutputStore::new(pool.clone()),
             knowledge: KnowledgeStore::new(pool.clone()),
             skills: SkillsStore::new(pool.clone()),
@@ -117,13 +122,14 @@ impl AppState {
             swarm: SwarmStore::new(pool.clone()),
             questions: crate::questions::QuestionStore::new(pool.clone()),
             run_engines: crate::swarm::SwarmRunRegistry::new(),
+            live_answers: Default::default(),
             workflows: WorkflowStore::new(pool.clone()),
             brain: BrainStore::new(pool.clone()),
             scoped_brain: ScopedBrainStore::new(pool.clone()),
             teams,
             cloud: crate::cloud::CloudStore::new(pool.clone()),
             auth: AuthStore::new(pool),
-            realtime: crate::realtime::RealtimeBus::new(),
+            realtime,
             github_app: crate::github_app::GithubApp::from_env()?,
             push: crate::push::PushService::new()?,
             google_auth: crate::google_auth::GoogleAuth::from_env()?,
@@ -285,10 +291,15 @@ impl AppState {
         description: Option<&str>,
         status: Option<&str>,
         environment: Option<&str>,
+        work_branch: Option<&str>,
+        build_host: Option<&str>,
     ) -> anyhow::Result<ProjectRecord> {
         sqlx::query(
             "UPDATE projects SET name = COALESCE($2, name), description = COALESCE($3, description), \
-             status = COALESCE($4, status), environment = COALESCE($5, environment), updated_at = now() \
+             status = COALESCE($4, status), environment = COALESCE($5, environment), \
+             work_branch = CASE WHEN $6::text IS NULL THEN work_branch ELSE NULLIF($6, '') END, \
+             build_host = CASE WHEN $7::text IS NULL THEN build_host ELSE NULLIF($7, '') END, \
+             updated_at = now() \
              WHERE id = $1",
         )
         .bind(project_id)
@@ -296,6 +307,8 @@ impl AppState {
         .bind(description)
         .bind(status)
         .bind(environment)
+        .bind(work_branch)
+        .bind(build_host)
         .execute(&self.db)
         .await?;
         self.get_project_record(project_id)
@@ -355,6 +368,7 @@ impl AppState {
 
 const PROJECT_RECORD_SELECT: &str = r#"
     SELECT p.id, p.organization_id, p.key, p.name, p.description, p.status, p.environment,
+           p.work_branch, p.build_host,
            p.owner_id, p.created_at, p.updated_at,
            COALESCE((SELECT array_agg(pm.user_id ORDER BY pm.created_at)
                      FROM project_members pm WHERE pm.project_id = p.id), '{}') AS member_ids
@@ -369,6 +383,8 @@ struct ProjectRecordRow {
     description: String,
     status: String,
     environment: String,
+    work_branch: Option<String>,
+    build_host: Option<String>,
     owner_id: Option<Uuid>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -385,6 +401,8 @@ impl From<ProjectRecordRow> for ProjectRecord {
             description: row.description,
             status: row.status,
             environment: row.environment,
+            work_branch: row.work_branch,
+            build_host: row.build_host,
             owner_id: row.owner_id,
             member_ids: row.member_ids,
             created_at: row.created_at,
