@@ -47,6 +47,7 @@ import type { AutCirThemeId } from '../themes';
 import { RepoStudyKnowledgeHub } from '../components/RepoStudyKnowledgeHub';
 import { SkillsMarketplaceView } from '../components/SkillsMarketplaceView';
 import { SideSheet } from '../components/UiStates';
+import { searchMarket } from '../marketSearch';
 import { MarketSections } from '../components/MarketSections';
 import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
 
@@ -200,21 +201,19 @@ export function CustomizationsView({
   useEffect(() => {
     if (subView !== 'main' || scope !== 'marketplace') return;
     let cancelled = false;
+    const q = search.trim();
     setMarketLoading(true);
     const timer = setTimeout(() => {
-      void api
-        .searchOfficialMarketplace({ source: 'all', q: search.trim(), live: true })
-        .then((res) => {
+      void searchMarket(
+        (live) => api.searchOfficialMarketplace({ source: 'all', q, live }),
+        (res) => {
           if (cancelled) return;
           setMarketItems(res.items);
           setLiveRegistryReachable(res.liveRegistryReachable);
-        })
-        .catch(() => {
-          if (!cancelled) setMarketItems([]);
-        })
-        .finally(() => {
-          if (!cancelled) setMarketLoading(false);
-        });
+        },
+      ).finally(() => {
+        if (!cancelled) setMarketLoading(false);
+      });
     }, 200);
     return () => {
       cancelled = true;
@@ -358,6 +357,8 @@ export function CustomizationsView({
               : undefined,
         iconKey: `${item.slug} ${item.source} ${item.category} ${item.kind}`,
         marketplaceItem: item,
+        // An installed one opens on what it can do, from this tab as from the other.
+        installedPlugin: item.kind === 'plugin' ? runtime.storePlugins.find((p) => p.slug.toLowerCase() === slugLower) : undefined,
         alreadyInstalled: isInstalled,
       });
     }
@@ -973,7 +974,7 @@ export function CustomizationsView({
               setConfigIntegration(card.integration);
               setEndpointDraft(card.integration.endpointUrl || '');
               setSecretDraft('');
-            } else if (card.kind === 'installed_plugin' && card.installedPlugin) {
+            } else if (card.installedPlugin) {
               setPluginError(null);
               setDetailPlugin(card.installedPlugin);
             } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
@@ -988,7 +989,7 @@ export function CustomizationsView({
           style={{
             cursor:
               card.kind === 'integration' ||
-              card.kind === 'installed_plugin' ||
+              Boolean(card.installedPlugin) ||
               (card.kind === 'marketplace_item' && !card.alreadyInstalled)
                 ? 'pointer'
                 : 'default',
@@ -1030,7 +1031,7 @@ export function CustomizationsView({
             >
               {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
             </button>
-          ) : card.kind === 'installed_plugin' && card.installedPlugin ? (
+          ) : card.installedPlugin ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1180,7 +1181,7 @@ export function CustomizationsView({
       </header>
 
       {/* Full-Width Rounded Search Bar */}
-      <div className="kp-ag-cust-search">
+      <div className="kp-ag-cust-search cc-ring-host">
         <Search size={15} aria-hidden="true" />
         <input
           type="search"
@@ -1190,6 +1191,11 @@ export function CustomizationsView({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
+      {scope === 'installed' && search.trim() && (
+        <button type="button" className="kp-market-create-btn kp-market-elsewhere" onClick={() => setScope('marketplace')}>
+          Look for “{search.trim()}” in the Marketplace
+        </button>
+      )}
 
       <MarketSections
         scope={scope}

@@ -5099,6 +5099,10 @@ button.kp-list-row:hover {
   border-color: var(--cc-border-strong);
 }
 
+.kp-market-elsewhere {
+  align-self: flex-start;
+}
+
 .kp-ag-cust-search input {
   flex: 1;
   min-width: 0;
