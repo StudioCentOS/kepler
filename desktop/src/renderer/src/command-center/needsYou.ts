@@ -11,13 +11,21 @@ export interface NeedsYouEntry {
   approval?: Approval;
 }
 
-/** The one list of what needs a person, over all the projects: releases, money, customers and deletions.
+/** An agent waits before it clicks or types in the Browser plugin. */
+const inBrowser = (approval: Approval): boolean => approval.requesterType === 'agent' && approval.requesterName === 'Browser';
+
+/** The one list of what needs a person, over all the projects: releases, money, customers, deletions and what an
+ * agent asks to do in the browser.
  * The rest is the agents' work: a blocked task stays on the board, a waiting session in its project, and
  * the other approval requests in the full list below this one. */
 export function needsYouEntries(approvals: Approval[], projects: Project[] = [], actions: PendingAction[] = []): NeedsYouEntry[] {
   const projectName = (id?: string | null): string => projects.find((project) => project.id === id)?.name ?? '';
   const line = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
+  const waiting = approvals.filter((item) => item.status === 'pending');
+  const entry = (approval: Approval, detail: string): NeedsYouEntry => ({ id: approval.id, title: approval.title, detail, at: approval.createdAt, approval });
   return [
+    // First, because these are the only ones that do not wait for long.
+    ...waiting.filter(inBrowser).map((item) => entry(item, line(item.resource, 'it waits five minutes for you'))),
     ...actions.map((action): NeedsYouEntry => ({
       id: `${action.turnId}:${action.index}`,
       title: action.title,
@@ -25,12 +33,8 @@ export function needsYouEntries(approvals: Approval[], projects: Project[] = [],
       at: action.createdAt,
       action,
     })),
-    ...approvals.filter((item) => item.status === 'pending' && item.type === 'deployment').map((approval): NeedsYouEntry => ({
-      id: approval.id,
-      title: approval.title,
-      detail: line(projectName(approval.projectId), 'Release', approval.resource, `requested by ${approval.requesterName}`),
-      at: approval.createdAt,
-      approval,
-    })),
+    ...waiting
+      .filter((item) => item.type === 'deployment')
+      .map((item) => entry(item, line(projectName(item.projectId), 'Release', item.resource, `requested by ${item.requesterName}`))),
   ];
 }

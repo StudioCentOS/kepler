@@ -159,7 +159,7 @@ export function InboxHubView({
                   Needs you (<span className="cc-num">{queue.length}</span>)
                 </h2>
                 <span className="cc-panel-sub">
-                  Releases, money, customers and deletions, from every project. One answer is for that request only.
+                  Releases, money, customers, deletions and what an agent asks to do in the browser. One answer is for that request only.
                 </span>
               </div>
             </div>

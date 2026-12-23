@@ -10,6 +10,8 @@ use tokio::sync::Mutex;
 /// Largest response body handed back to the agent.
 pub const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+/// A step in the browser may wait five minutes for the yes of a person, and then happens.
+const FOR_A_PERSON: Duration = Duration::from_secs(360);
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DEFAULT_URL: &str = "http://127.0.0.1:8080";
 
@@ -248,6 +250,7 @@ impl Client {
         let url = self.url(&call.segments, &call.query)?;
         let total = match call.stream_for {
             Some(window) => window + CONNECT_TIMEOUT + Duration::from_secs(5),
+            None if waits_for_a_person(&call.segments) => self.config.timeout.max(FOR_A_PERSON),
             None => self.config.timeout,
         };
         let mut request = self
@@ -328,4 +331,21 @@ pub fn clip(text: &str, max: usize) -> String {
         end -= 1;
     }
     format!("{}…", &text[..end])
+}
+fn waits_for_a_person<S: AsRef<str>>(segments: &[S]) -> bool {
+    let end: Vec<&str> = segments.iter().rev().take(2).map(AsRef::as_ref).collect();
+    end == ["step", "browser"]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::waits_for_a_person;
+
+    #[test]
+    fn only_a_step_in_the_browser_waits_for_a_person() {
+        let is = |path: &str| waits_for_a_person(&path.split('/').collect::<Vec<_>>());
+        assert!(is("api/v1/plugins/browser/step"));
+        assert!(!is("api/v1/plugins/browser"));
+        assert!(!is("api/v1/projects"));
+    }
 }

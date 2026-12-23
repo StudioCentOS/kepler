@@ -616,6 +616,34 @@ async fn target(open: &mut Open, step: &BrowserStepPayload) -> Result<Target, Ap
     })
 }
 
+/// A question nobody waits for any more: the agent went away, or five minutes passed. It leaves the
+/// Inbox, so a yes never falls on nothing.
+struct Question {
+    state: AppState,
+    organization: Uuid,
+    approval: Uuid,
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        let (state, organization, approval) =
+            (self.state.clone(), self.organization, self.approval);
+        tokio::spawn(async move {
+            let expired = sqlx::query(
+                "UPDATE approvals SET status = 'expired' WHERE id = $1 AND status = 'pending'",
+            )
+            .bind(approval)
+            .execute(&state.db)
+            .await;
+            if expired.is_ok_and(|done| done.rows_affected() > 0) {
+                state
+                    .realtime
+                    .changed(organization, None, "approval_expired");
+            }
+        });
+    }
+}
+
 /// Puts the action in the Inbox and waits for the answer of a person.
 async fn person_agrees(
     state: &AppState,
@@ -640,6 +668,11 @@ async fn person_agrees(
     .fetch_one(&state.db)
     .await
     .map_err(ApiError::internal)?;
+    let _question = Question {
+        state: state.clone(),
+        organization: context.organization.id,
+        approval,
+    };
     let _ = add_notification(
         state,
         context.organization.id,
@@ -675,12 +708,6 @@ async fn person_agrees(
             _ => return Err(ApiError::forbidden("A person said no.")),
         }
     }
-    // An answer given in this very moment still counts for the record, not for the action.
-    sqlx::query("UPDATE approvals SET status = 'expired' WHERE id = $1 AND status = 'pending'")
-        .bind(approval)
-        .execute(&state.db)
-        .await
-        .map_err(ApiError::internal)?;
     Err(ApiError::forbidden(
         "Nobody answered in five minutes, so nothing was done.",
     ))
@@ -798,7 +825,17 @@ async fn act(chrome: &mut Chrome, step: &BrowserStepPayload) -> Result<(), Strin
                     .await?;
             }
             if step.action == "type" {
-                chrome.run("document.execCommand('selectAll')").await?;
+                // A page can move the writing elsewhere when it is clicked.
+                let ready = chrome
+                    .run(&format!(
+                        "(() => {{ const e = document.activeElement; \
+                         if (e?.getAttribute('data-kepler') !== '{number}' || e.type === 'password') return false; \
+                         document.execCommand('selectAll'); return true; }})()"
+                    ))
+                    .await?;
+                if ready != true {
+                    return Err("The page moved the writing to another field.".to_string());
+                }
                 chrome
                     .call("Input.insertText", json!({ "text": text }))
                     .await?;

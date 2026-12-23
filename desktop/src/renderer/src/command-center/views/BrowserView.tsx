@@ -125,14 +125,16 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
                   const kept = state.cookies.find((cookies) => cookies.site === name)?.count ?? 0;
                   return (
                     <SurfaceRow key={name} title={name} note={kept > 0 ? `Opens signed in, with ${cookieCount(kept)}` : 'Opens signed out'}>
-                      {kept > 0 && (
-                        <button type="button" className="cc-btn cc-btn-sm" disabled={locked} onClick={() => void change(async () => { await api.forgetBrowserCookies(name); return `The cookies of ${name} are gone.`; })}>
-                          Forget cookies
+                      <div className="kp-sf-line">
+                        {kept > 0 && (
+                          <button type="button" className="cc-btn cc-btn-sm" disabled={locked} onClick={() => void change(async () => { await api.forgetBrowserCookies(name); return `The cookies of ${name} are gone.`; })}>
+                            Forget cookies
+                          </button>
+                        )}
+                        <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={locked} onClick={() => void save(state.level, state.sites.filter((other) => other !== name))}>
+                          <Trash2 size={13} aria-hidden="true" />
                         </button>
-                      )}
-                      <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={locked} onClick={() => void save(state.level, state.sites.filter((other) => other !== name))}>
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
+                      </div>
                     </SurfaceRow>
                   );
                 })}

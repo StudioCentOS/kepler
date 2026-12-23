@@ -112,6 +112,14 @@ describe('Needs you queue', () => {
     expect(entries.map((entry) => entry.id)).toEqual(['turn:0', 'a1']);
   });
 
+  it('holds what an agent asks to do in the browser, and says how long it waits', () => {
+    const click = { ...approval, id: 'b1', type: 'access_change', title: 'Browser: click "Order"', requesterType: 'agent', requesterName: 'Browser', resource: 'https://shop.example/' } as Approval;
+    const person = { ...click, id: 'b2', requesterType: 'user' } as Approval;
+    const entries = needsYouEntries([approval, click, person], projects);
+    expect(entries.map(({ id }) => id)).toEqual(['b1', 'a1']);
+    expect(entries[0].detail).toBe('https://shop.example/ · it waits five minutes for you');
+  });
+
   it('renders one Needs you tab, shows context and approves a pending approval', async () => {
     await render();
     const tabs = host.querySelector('[role="tablist"][aria-label="Inbox sections"]')!;
