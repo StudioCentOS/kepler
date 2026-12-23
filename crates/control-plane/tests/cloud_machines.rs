@@ -552,12 +552,56 @@ async fn costs_are_written_by_a_person_or_read_from_the_bill_and_never_guessed()
     let (_, costs) = connect("gcp_billing_export_v1_OTHER_CLOSED").await;
     assert_eq!(costs["google"]["spent"], json!([]));
 
+    // Four readings are the most of a day, also after the export was disconnected.
+    let asked = world.asked().len();
+    let path = "/cloud/costs/google";
+    let (_, costs) = world.call(Method::DELETE, path, Value::Null).await;
+    assert_eq!(costs["google"], Value::Null);
+    let (_, costs) = connect("gcp_billing_export_v1_01AB").await;
+    let problem = costs["google"]["problem"].as_str().expect("why");
+    assert!(problem.contains("four times"), "{problem}");
+    assert_eq!(world.asked().len(), asked, "a fifth reading was paid");
+
+    // An agent changes nothing, another organization sees nothing, and a member is refused.
+    let body = json!({ "monthly_cents": 1, "currency": "EUR" });
+    let (user, organization): (uuid::Uuid, uuid::Uuid) = sqlx::query_as(
+        "SELECT u.id, m.organization_id FROM users u JOIN memberships m ON m.user_id = u.id
+         WHERE u.email = $1",
+    )
+    .bind(&world.email)
+    .fetch_one(&world.pool)
+    .await
+    .expect("ids");
+    let now = chrono::Utc::now().timestamp();
+    let agent = kepler_control_plane::auth_delegated::mint(user, organization, now, 600);
+    for (method, path) in [
+        (Method::PUT, "/cloud/costs/servers/app-1"),
+        (Method::DELETE, "/cloud/costs/servers/app-1"),
+        (Method::DELETE, "/cloud/costs/google"),
+    ] {
+        let address = format!("{}/api/v1{path}", world.url);
+        let request = world.http.request(method, address).bearer_auth(&agent);
+        let answer = request.json(&body).send().await.expect("request");
+        assert_eq!(answer.status(), StatusCode::FORBIDDEN, "{path}");
+        let why = answer.text().await.expect("why");
+        assert!(why.contains("a person does it"), "{path}: {why}");
+    }
+    let other = self::world().await.expect("another organization");
+    other.install().await;
+    let (_, costs) = other.call(Method::GET, "/cloud/costs", Value::Null).await;
+    assert_eq!(costs, json!({ "servers": [], "google": null }));
+
     let path = "/cloud/costs/servers/app-1";
     let (status, costs) = world.call(Method::DELETE, path, Value::Null).await;
     assert_eq!((status, &costs["servers"]), (StatusCode::OK, &json!([])));
     let (status, _) = world.call(Method::DELETE, path, Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let path = "/cloud/costs/google";
-    let (_, costs) = world.call(Method::DELETE, path, Value::Null).await;
-    assert_eq!(costs["google"], Value::Null);
+    sqlx::query(
+        "UPDATE memberships SET role = 'member' WHERE user_id = (SELECT id FROM users WHERE email = $1)",
+    )
+    .bind(&world.email)
+    .execute(&world.pool)
+    .await
+    .expect("demote");
+    assert_eq!(get().await.0, StatusCode::FORBIDDEN);
 }

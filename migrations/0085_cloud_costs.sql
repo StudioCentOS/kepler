@@ -11,9 +11,12 @@ CREATE TABLE cloud_fixed_prices (
 -- The table Google writes the bill in, and the last thing read from it.
 CREATE TABLE cloud_billing_exports (
     organization_id UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
-    export_table TEXT NOT NULL,
+    -- Null once disconnected: the row stays, or connecting again would start the count of the day again.
+    export_table TEXT,
     reading JSONB,
     read_at TIMESTAMPTZ,
     tried_at TIMESTAMPTZ,
+    reads_on DATE,
+    reads INT NOT NULL DEFAULT 0,
     problem TEXT
 );

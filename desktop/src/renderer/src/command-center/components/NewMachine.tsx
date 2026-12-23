@@ -70,7 +70,7 @@ export function PriceCard({ price }: { price: CloudMachinePrice }): ReactElement
           <li key={line.label}><span>{line.label}</span><span>{say(line.hourly)}</span></li>
         ))}
       </ul>
-      <small>Not counted: {price.not_counted.join(', ')}.</small>
+      <small>An estimate, at Google’s list price. Not counted: {price.not_counted.join(', ')}.</small>
     </div>
   );
 }

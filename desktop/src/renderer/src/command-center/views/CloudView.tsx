@@ -46,7 +46,8 @@ export function buildServers(projects: readonly Project[]): Array<{ host: string
 interface CloudData {
   /** Nothing for a role that does not govern the servers. */
   servers: CloudServersResponse | null;
-  costs: Costs | null;
+  /** Comes after the rest: Google can take long to say what was spent. */
+  costs?: Costs | null;
   status: CloudOvhStatus;
   credentials: CloudCredentialSummary[];
   instances: CloudGcpInstancesResponse;
@@ -126,6 +127,7 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
 
 export function CloudView({ projects, canSpend, onRefresh }: { projects: Project[]; canSpend: boolean; onRefresh: () => Promise<void> }): ReactElement {
   const [data, setData] = useState<CloudData | null>(null);
+  const [costs, setCosts] = useState<Costs | null>(null);
   const [off, setOff] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -138,15 +140,17 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
       const on = isPluginOn(plugins, CLOUD_PLUGIN);
       setOff(!on);
       if (!on) return;
-      const [status, credentials, deploys, instances, servers, costs] = await Promise.all([
+      if (canSpend) {
+        void api.getCloudCosts().then(setCosts, (err: unknown) => setError(`Costs: ${err instanceof Error ? err.message : 'no answer'}`));
+      }
+      const [status, credentials, deploys, instances, servers] = await Promise.all([
         api.getCloudOvhStatus(),
         api.getCloudCredentials(),
         api.getCloudDeployJobs(),
         api.getCloudGcpInstances(),
         canSpend ? api.getCloudServers() : null,
-        canSpend ? api.getCloudCosts() : null,
       ]);
-      setData({ status, servers, costs, credentials, instances, jobs: deploys.jobs });
+      setData({ status, servers, credentials, instances, jobs: deploys.jobs });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the machines');
     } finally {
@@ -179,7 +183,7 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
             <div className="kp-sf-line"><button type="button" className="cc-btn cc-btn-sm cc-btn-primary" onClick={() => requestPage('plugins', 'cloud')}>Open the Market</button></div>
           </Surface>
         ) : (
-          data && <CloudContent data={data} projects={projects} canSpend={canSpend} onChanged={load} />
+          data && <CloudContent data={{ ...data, costs }} projects={projects} canSpend={canSpend} onChanged={load} />
         )}
       </div>
     </div>

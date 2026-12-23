@@ -134,7 +134,8 @@ fn question(table: &str) -> String {
     let month = "FORMAT_DATE('%Y%m', CURRENT_DATE('America/Los_Angeles'))";
     format!(
         "SELECT currency, {month}, \
-         CAST(ROUND(100 * SUM(IF(invoice.month = {month}, {net}, 0))) AS INT64), \
+         IF(COUNTIF(invoice.month = {month}) = 0, NULL, \
+         CAST(ROUND(100 * SUM(IF(invoice.month = {month}, {net}, 0))) AS INT64)), \
          UNIX_SECONDS(MAX(usage_end_time)), UNIX_SECONDS(MAX(export_time)) \
          FROM `{table}` GROUP BY currency ORDER BY currency"
     )
@@ -174,7 +175,7 @@ fn read_answer(answer: &Value) -> Result<Reading, String> {
         let cell = |at: usize| row["f"][at]["v"].as_str().ok_or_else(strange);
         let number = |at: usize| cell(at)?.parse::<i64>().map_err(|_| strange());
         let time = |at: usize| DateTime::from_timestamp(number(at)?, 0).ok_or_else(strange);
-        let (month, cents, covers_until, newest) = (cell(1)?, number(2)?, time(3)?, time(4)?);
+        let (month, covers_until, newest) = (cell(1)?, time(3)?, time(4)?);
         month_start(month).ok_or_else(strange)?;
         let reading = reading.get_or_insert_with(|| Reading {
             month: month.to_string(),
@@ -182,6 +183,11 @@ fn read_answer(answer: &Value) -> Result<Reading, String> {
             newest_row: newest,
         });
         reading.newest_row = reading.newest_row.max(newest);
+        // No row of this month yet: not known, which is not zero.
+        if row["f"][2].get("v") == Some(&Value::Null) {
+            continue;
+        }
+        let cents = number(2)?;
         reading.spent.push(GoogleSpent {
             currency: cell(0)?.to_string(),
             cents,
@@ -218,6 +224,7 @@ async fn read_export(
 #[derive(sqlx::FromRow)]
 struct Export {
     export_table: String,
+    used_up: bool,
     reading: Option<sqlx::types::Json<Reading>>,
     read_at: Option<DateTime<Utc>>,
     problem: Option<String>,
@@ -230,8 +237,11 @@ async fn google_costs(
     let organization = context.organization.id;
     // Whoever gets the row back asks Google: two pages open together ask once.
     let due: Option<String> = sqlx::query_scalar(
-        "UPDATE cloud_billing_exports SET tried_at = now()
-         WHERE organization_id = $1 AND (tried_at IS NULL OR tried_at < now() - interval '6 hours')
+        "UPDATE cloud_billing_exports SET tried_at = now(), reads_on = (now() AT TIME ZONE 'UTC')::date,
+             reads = CASE WHEN reads_on = (now() AT TIME ZONE 'UTC')::date THEN reads + 1 ELSE 1 END
+         WHERE organization_id = $1 AND export_table IS NOT NULL
+           AND (tried_at IS NULL OR tried_at < now() - interval '6 hours')
+           AND (reads < 4 OR reads_on IS DISTINCT FROM (now() AT TIME ZONE 'UTC')::date)
          RETURNING export_table",
     )
     .bind(organization)
@@ -256,8 +266,8 @@ async fn google_costs(
         .map_err(ApiError::internal)?;
     }
     let kept: Option<Export> = sqlx::query_as(
-        "SELECT export_table, reading, read_at, problem FROM cloud_billing_exports
-         WHERE organization_id = $1",
+        "SELECT export_table, reading, read_at, problem, tried_at IS NULL AS used_up
+         FROM cloud_billing_exports WHERE organization_id = $1 AND export_table IS NOT NULL",
     )
     .bind(organization)
     .fetch_optional(&state.db)
@@ -276,7 +286,14 @@ async fn google_costs(
             }),
             spent: reading.map(|reading| reading.spent).unwrap_or_default(),
             read_at: kept.read_at,
-            problem: kept.problem,
+            problem: if kept.used_up {
+                Some(
+                    "It was read four times today, which is the most. It is read again tomorrow."
+                        .to_string(),
+                )
+            } else {
+                kept.problem
+            },
         }
     }))
 }
@@ -485,11 +502,15 @@ pub async fn disconnect_export(
     headers: HeaderMap,
 ) -> Result<Json<CloudCosts>, ApiError> {
     let context = person(&state, &headers).await?;
-    sqlx::query("DELETE FROM cloud_billing_exports WHERE organization_id = $1")
-        .bind(context.organization.id)
-        .execute(&state.db)
-        .await
-        .map_err(ApiError::internal)?;
+    sqlx::query(
+        "UPDATE cloud_billing_exports
+         SET export_table = NULL, reading = NULL, read_at = NULL, tried_at = NULL, problem = NULL
+         WHERE organization_id = $1",
+    )
+    .bind(context.organization.id)
+    .execute(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
     write_down(&state, &context, "export_removed", "google", json!({})).await;
     costs(&state, &context).await
 }
@@ -538,12 +559,14 @@ mod tests {
         let reading = read_answer(&whole).expect("a reading");
         assert_eq!(reading.spent[0].cents, 1234);
         assert_eq!(reading.spent[0].estimate_cents, Some(2468));
+        let early = json!({ "jobComplete": true, "rows": [row(Value::Null)] });
+        let early = read_answer(&early).expect("a month that has just begun");
+        assert_eq!((early.month.as_str(), early.spent.len()), ("202606", 0));
         for broken in [
             json!({}),
             json!({ "jobComplete": false }),
             json!({ "jobComplete": true }),
             json!({ "jobComplete": true, "rows": [] }),
-            json!({ "jobComplete": true, "rows": [row(Value::Null)] }),
             json!({ "jobComplete": true, "rows": [{ "f": [] }] }),
         ] {
             assert!(read_answer(&broken).is_err(), "{broken}");
