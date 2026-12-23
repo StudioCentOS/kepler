@@ -216,5 +216,3 @@
     flex: 1 1 auto;
   }
 }
-
-.kp-team-instructions { max-height: 240px; margin: 6px 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }

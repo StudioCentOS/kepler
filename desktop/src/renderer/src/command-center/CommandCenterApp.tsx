@@ -40,6 +40,7 @@ import './calm.css';
 import { ApiError, api, loadInitialWorkspaceSession, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
+import { TeamDialog } from './components/TeamDialog';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
 import { BrainView } from './views/BrainView';
@@ -155,6 +156,7 @@ export function CommandCenterApp(): ReactElement {
   const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
+  const [teamOf, setTeamOf] = useState<Project | null>(null);
   const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
   const [taskFilter, setTaskFilter] = useState<TaskFilter>();
@@ -614,7 +616,7 @@ export function CommandCenterApp(): ReactElement {
         navigateTo('brain');
         return;
       case 'team':
-        navigateTo('agents', 'teams');
+        setTeamOf(projects.find((project) => project.id === target.projectId) ?? null);
         return;
       case 'agent':
         navigateTo('agents', 'agents');
@@ -776,6 +778,18 @@ export function CommandCenterApp(): ReactElement {
         onRefresh={refreshAll}
         onToast={showToast}
       />
+      {teamOf && (
+        <TeamDialog
+          project={teamOf}
+          verticals={verticals}
+          onClose={() => setTeamOf(null)}
+          onSaved={() => {
+            setTeamOf(null);
+            showToast(`The team of ${teamOf.name} is saved.`);
+            void refreshAll();
+          }}
+        />
+      )}
       <CommandPalette
         open={paletteOpen}
         navItems={NAV_ITEMS}

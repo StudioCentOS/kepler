@@ -2595,6 +2595,7 @@ export function MissionControlView({
           onNavigate('settings', 'projects');
           if (leftIsOverlay()) setSidebarOpen(false);
         }}
+        onEditTeam={(projectId) => onOpenContext({ kind: 'team', projectId })}
         onOpenLead={(projectId) => {
           handleSelectProjectContext(projectId);
           openMissionItem('chat', projectId);

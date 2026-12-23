@@ -9,7 +9,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
-- A team saves as one file and comes into another project from it: roles, limits and instructions, never commands or keys. The instructions of new agents are shown before they are added.
+- "Edit team" opens the simple window from the top bar and from the menu of a project, no longer the old table. With a large team the window scrolls and "Save team" stays in sight. The reviewer of a saved team is shown, no longer "None".
+- "Edit team" saves the team as one file and brings one in: roles, instructions and skills, never commands or keys. The instructions of new agents are shown before they are added.
 - "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
 - The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
 - "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.

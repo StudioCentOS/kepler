@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { BorderBeam } from 'border-beam';
 import { ThinkingOrb } from 'thinking-orbs';
-import { Download, Plus, Save, ServerOff, ShieldQuestion, Trash2, Upload, UserRound, Users, UsersRound, X } from 'lucide-react';
+import { Plus, Save, ServerOff, ShieldQuestion, Trash2, UserRound, Users, UsersRound, X } from 'lucide-react';
 import type { Agent, Project, TeamMemberRole, TeamView } from '../../../../shared/commandCenter';
 import { ApiError, api } from '../apiClient';
 import {
@@ -33,9 +33,6 @@ import {
   validateRosterDraft,
   type RoleFilter,
 } from '../teamsRoster';
-import { agentSlug } from '../loadout';
-import { arrivals, readTeam, settle, writeTeam, type Arrival } from '../teamFile';
-import { downloadTextArtifact, safeDownloadFilename } from '../uiPrimitives';
 import './teamsView.css';
 
 interface TeamsViewProps {
@@ -59,8 +56,6 @@ export function TeamsView({ projects, agents }: TeamsViewProps): ReactElement {
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [arriving, setArriving] = useState<Arrival[] | null>(null);
-  const filePicker = useRef<HTMLInputElement | null>(null);
 
   const availableAgents = teamView?.available_agents ?? [];
   const agentNames = useMemo(
@@ -80,8 +75,6 @@ export function TeamsView({ projects, agents }: TeamsViewProps): ReactElement {
 
   useEffect(() => {
     setRoleFilter('all');
-    setArriving(null);
-    setEditError(null);
   }, [selectedProjectId]);
 
   useEffect(() => {
@@ -136,48 +129,6 @@ export function TeamsView({ projects, agents }: TeamsViewProps): ReactElement {
     setEditError(null);
     setSavedNotice(null);
     setEditing(true);
-  }
-
-  function exportTeam(): void {
-    setEditError(null);
-    try {
-      const project = projects.find((candidate) => candidate.id === selectedProjectId);
-      downloadTextArtifact(safeDownloadFilename(`${project?.name ?? 'project'} team`, 'json'), writeTeam(teamView?.members ?? [], availableAgents), 'application/json');
-    } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'The team was not saved as a file.');
-    }
-  }
-
-  async function readFile(file: File | undefined): Promise<void> {
-    if (!file) return;
-    setEditError(null);
-    setSavedNotice(null);
-    try {
-      if (file.size > 5_000_000) throw new Error('This file is too big for a team.');
-      setArriving(arrivals(readTeam(await file.text()), availableAgents));
-    } catch (err) {
-      setArriving(null);
-      setEditError(err instanceof Error ? err.message : 'The file could not be read.');
-    }
-  }
-
-  async function bringIn(): Promise<void> {
-    if (!arriving) return;
-    setSaving(true);
-    setEditError(null);
-    try {
-      const members = await settle(arriving, (name, instructions) => api.installAgent({ name, slug: agentSlug(name), instructions }).then(({ id }) => id));
-      const view = await api.getProjectTeam(selectedProjectId);
-      setTeamView(view);
-      setDraftMembers(members);
-      setVersionNote('Team brought in from a file');
-      setArriving(null);
-      setEditing(true);
-    } catch (err) {
-      setEditError(err instanceof Error ? err.message : 'The team was not brought in.');
-    } finally {
-      setSaving(false);
-    }
   }
 
   function updateDraftMember(index: number, patch: Partial<TeamView['members'][number]>): void {
@@ -349,46 +300,11 @@ export function TeamsView({ projects, agents }: TeamsViewProps): ReactElement {
                     project {teamView.team.project_id}
                   </span>
                   {!editing && (
-                    <>
-                      <button type="button" className="cc-btn cc-btn-sm" onClick={startEditing}>
-                        <Users size={14} aria-hidden="true" /> Edit roster
-                      </button>
-                      <button type="button" className="cc-btn cc-btn-sm" disabled={roster.length === 0} onClick={exportTeam}>
-                        <Download size={14} aria-hidden="true" /> Save as a file
-                      </button>
-                      <button type="button" className="cc-btn cc-btn-sm" onClick={() => filePicker.current?.click()}>
-                        <Upload size={14} aria-hidden="true" /> Bring in a team
-                      </button>
-                      <input
-                        ref={filePicker}
-                        type="file"
-                        hidden
-                        accept="application/json,.json"
-                        aria-label="Team file"
-                        onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void readFile(file); }}
-                      />
-                    </>
+                    <button type="button" className="cc-btn cc-btn-sm" onClick={startEditing}>
+                      <Users size={14} aria-hidden="true" /> Edit roster
+                    </button>
                   )}
                 </div>
-                {editError && !editing && <p className="kp-team-error" role="alert">{editError}</p>}
-                {arriving && !editing && (
-                  <section className="kp-team-editor" aria-label="Team from the file">
-                    <h3 className="cc-panel-title">This file brings {arriving.length} {arriving.length === 1 ? 'member' : 'members'}</h3>
-                    <p className="kp-team-note">Read the instructions of the new ones: they will follow them. The roster changes only when you save it.</p>
-                    {arriving.map(({ member, here, name }, index) => (
-                      <details key={index}>
-                        <summary>{name} · {roleLabel(member.role)} · {here ? 'you have it' : 'new'}</summary>
-                        <pre className="kp-team-instructions">{member.instructions || 'No instructions.'}</pre>
-                      </details>
-                    ))}
-                    <div className="kp-team-editor-actions">
-                      <button type="button" className="cc-btn cc-btn-sm" disabled={saving} onClick={() => void bringIn()}>
-                        {saving ? 'Adding…' : 'Add them and check the roster'}
-                      </button>
-                      <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" disabled={saving} onClick={() => setArriving(null)}>Leave it</button>
-                    </div>
-                  </section>
-                )}
                 {savedNotice && <p className="kp-team-success" role="status">{savedNotice}</p>}
                 {editing && (
                   <section className="kp-team-editor" aria-label="Edit project team roster">

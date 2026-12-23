@@ -9,6 +9,7 @@ import { composeInstructions, copyName, copySlug, installedAgents, readCopy, typ
 import { teamMembers, type TeamChoice } from '../teamChoice';
 import { AgentFace } from './AgentFace';
 import { FolderPicker } from './FolderPicker';
+import { TeamFile } from './TeamFile';
 
 interface TeamDialogProps {
   /** Null to create a project together with its team. */
@@ -55,7 +56,8 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       const of = (role: string): string[] => team?.members.filter((m) => m.role === role).map((m) => base(m.agent_id)) ?? [];
       setChoice({
         leadId: of('coordinator')[0] ?? all.find((a) => a.name === LEAD)?.id ?? all[0]?.id ?? '',
-        workerIds: of('worker'),
+        // The reviewer is ticked too: the list of reviewers offers only the ones that are.
+        workerIds: [...of('worker'), ...of('reviewer')],
         reviewerId: of('reviewer')[0] ?? '',
       });
     };
@@ -215,9 +217,27 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
           </section>
         )}
 
-        {error && <p className="kp-team-error" role="alert">{error}</p>}
+        {agents && (
+          <TeamFile
+            title={project?.name ?? (name.trim() || 'new')}
+            agents={installed}
+            skills={skills}
+            members={[...workers, ...(choice.reviewerId ? [choice.reviewerId] : [])].flatMap((id) => {
+              const agent = installed.find((a) => a.id === id);
+              const role = id === choice.reviewerId ? ('reviewer' as const) : ('worker' as const);
+              return agent ? [{ name: agent.name, role, instructions: agent.system_prompt ?? '', skills: loadouts[id]?.skills ?? [] }] : [];
+            })}
+            onArrived={async (arrived) => {
+              setAgents((await api.getOrganisationAgents()).agents.filter((a) => a.enabled));
+              const team = arrived.filter((member) => member.here !== choice.leadId);
+              setChoice((c) => ({ ...c, workerIds: [...new Set(team.map((member) => member.here))], reviewerId: team.find((member) => member.role === 'reviewer')?.here ?? '' }));
+              setLoadouts(Object.fromEntries(team.map((member) => [member.here, { skills: member.skills.filter((slug) => skills.some((skill) => skill.slug === slug)), plugins: [] }])));
+            }}
+          />
+        )}
 
         <footer>
+          {error && <p className="kp-team-error" role="alert">{error}</p>}
           <label>
             Reviewer
             <select value={choice.reviewerId} onChange={(event) => setChoice((c) => ({ ...c, reviewerId: event.target.value }))}>
