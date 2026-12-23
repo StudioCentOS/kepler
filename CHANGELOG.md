@@ -6,6 +6,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-23
+
 ### Added
 
 - Backups of your other servers: encrypted before they leave, on another machine, and called proven only after they were restored and every row was counted. The Cloud page shows both dates and starts a new copy after your password ([decision 0037](docs/decisions/0037-server-backup.md)).
@@ -18,6 +20,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Landing page: the example address of the database is shown as written, not hidden as an email address.
 - The app in half a screen and on a phone: every page starts on the line of its title, buttons on a phone are at least 44 pixels, empty columns of the Task board make room for the ones with cards, and the last row of cards in Automations and Market is full. In Brain, the sentence above Plans no longer covers its fields on a phone.
 - Landing page: half a screen is laid out as one centred column. No card stands alone in a row, the flow shows its five steps, commands use the full width, and on a phone every button is at least 44 pixels.
+
+### Migrations
+
+- `0085` (additive): the prices of your servers and the last bill read.
 
 ## 0.7.0 - 2026-12-23
 
