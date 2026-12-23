@@ -6,7 +6,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
-## 0.7.1 - 2026-12-23
+## 0.8.0 - 2026-12-23
 
 ### Added
 
