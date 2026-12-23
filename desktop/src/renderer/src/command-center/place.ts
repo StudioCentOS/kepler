@@ -5,6 +5,7 @@ const PLACES = {
   '#inbox': 'inbox',
   '#brain': 'brain',
   '#cloud': 'cloud',
+  '#browser': 'browser',
   '#automations': 'automations',
   '#board': 'board',
   '#market': 'plugins',

@@ -33,6 +33,12 @@ use crate::{
         cloud::create_machine,
         cloud::change_machine,
         cloud::delete_machine,
+        crate::browse::browser_state,
+        crate::browse::set_browser,
+        crate::browse::set_browser_cookies,
+        crate::browse::forget_browser_cookies,
+        crate::browse::browser_step,
+        crate::browse::browser_picture,
         api::projects::list_projects,
         api::projects::create_project,
         api::projects::update_project,
@@ -933,6 +939,16 @@ use crate::{
         cloud::MachineImage,
         cloud::MachineOptions,
         cloud::MachineChange,
+        crate::browse::BrowserState,
+        crate::browse::BrowserStep,
+        crate::browse::BrowserCookies,
+        crate::browse::SetBrowserPayload,
+        crate::browse::SetBrowserCookiesPayload,
+        crate::browse::BrowserCookiesKept,
+        crate::browse::BrowserStepPayload,
+        crate::browse::BrowserControl,
+        crate::browse::BrowserPage,
+        crate::browse::BrowserPicture,
         error::ApiError
     )),
     tags(
@@ -957,6 +973,7 @@ use crate::{
         (name = "webhooks", description = "Signed inbound webhook receivers"),
         (name = "github", description = "GitHub inbound request connector"),
         (name = "store", description = "IDE store: installed MCP servers, plugins and JSON hooks"),
+        (name = "plugins", description = "Parts of Kepler that a person installs from the Market"),
         (name = "account", description = "The signed-in person's own data")
     )
 )]

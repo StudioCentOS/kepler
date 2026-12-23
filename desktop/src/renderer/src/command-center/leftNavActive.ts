@@ -11,7 +11,7 @@ export interface LeftNavState {
 const OWNING_CENTER_MODES = new Set(['board', 'automations', 'workflows']);
 
 // Views that replace the whole workspace: while one is open, no center mode may light another destination.
-const STANDALONE_VIEWS = new Set(['brain', 'cloud', 'settings', 'tasks']);
+const STANDALONE_VIEWS = new Set(['brain', 'browser', 'cloud', 'settings', 'tasks']);
 
 export function isLeftNavActive(id: string, { activeView, centerMode, orchestratorOpen, inboxOpen = false }: LeftNavState): boolean {
   if (STANDALONE_VIEWS.has(activeView)) return id === activeView;

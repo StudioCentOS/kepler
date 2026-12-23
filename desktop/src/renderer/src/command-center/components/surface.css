@@ -88,3 +88,11 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
   .kp-sf-row:has(.kp-cloud-acts) { flex-wrap: wrap; }
   .kp-sf-row:has(.kp-cloud-acts) .kp-sf-row-main { flex-basis: 100%; }
 }
+
+.kp-br-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--cc-space-3); margin: 0; padding: 0 var(--cc-space-4) var(--cc-space-4); border: 0; }
+.kp-br-levels label { display: flex; gap: var(--cc-space-2); padding: var(--cc-space-3); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); cursor: pointer; }
+.kp-br-levels label.is-on { border-color: var(--cc-accent); }
+.kp-br-levels input { flex: none; margin: 3px 0 0; accent-color: var(--cc-accent); }
+.kp-br-levels strong { display: block; font-size: var(--cc-fs-sm); font-weight: 500; color: var(--cc-text); }
+.kp-br-levels small { font-size: var(--cc-fs-xs); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+.kp-br-picture { display: block; width: 100%; border-block: 1px solid var(--cc-border); }

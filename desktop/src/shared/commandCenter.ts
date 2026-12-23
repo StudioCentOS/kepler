@@ -2318,3 +2318,16 @@ export interface CloudDeployJob {
   created_at: string;
   updated_at: string;
 }
+
+/** How far agents go in the browser Kepler opens for them. */
+export type BrowserLevel = 'look' | 'ask' | 'act';
+
+export interface BrowserPluginState {
+  level: BrowserLevel;
+  sites: string[];
+  cookies: Array<{ site: string; count: number }>;
+  open: boolean;
+  url: string;
+  title: string;
+  steps: Array<{ at: string; what: string; done: boolean }>;
+}

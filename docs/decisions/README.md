@@ -37,6 +37,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0030](0030-many-projects-at-once.md) | Accepted | Every project stays at work: the view is not the work, one limit of agents for the machine with a visible line |
 | [0031](0031-kepler-plugins.md) | Accepted | Parts of Kepler that are plugins; Cloud is the first and leaves the fixed sidebar |
 | [0032](0032-ten-rules-for-several-agents.md) | Accepted | Ten rules for several agents, and where Kepler holds each one |
+| [0033](0033-browser-plugin.md) | Accepted | The Browser plugin: listed sites, three levels, no password typed by an agent |
 
 
 Template:

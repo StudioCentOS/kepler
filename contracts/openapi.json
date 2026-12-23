@@ -14545,6 +14545,371 @@
         }
       }
     },
+    "/api/v1/plugins/browser": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "What the browser of the agents may do, and what it is doing",
+        "operationId": "browser_state",
+        "responses": {
+          "200": {
+            "description": "The rules and the last steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Choose how far the agents go in the browser, and on which sites",
+        "operationId": "set_browser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBrowserPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a level or not a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/cookies": {
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Give the browser the cookies of the listed sites",
+        "operationId": "set_browser_cookies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBrowserCookiesPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many were kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCookiesKept"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a cookie file, or none for the listed sites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/cookies/{site}": {
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Forget the cookies of a site",
+        "operationId": "forget_browser_cookies",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "A site of the list",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Forgotten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/picture": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "What the browser of the agents shows now",
+        "operationId": "browser_picture",
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPicture"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plugins/browser/step": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "One step in the browser: open, read, scroll, click, type, press or close",
+        "operationId": "browser_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserStepPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The page after the step, as untrusted content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it, or a person said no",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or the page changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The browser or the site failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/policies": {
       "get": {
         "tags": [
@@ -28480,6 +28845,66 @@
           }
         }
       },
+      "BrowserControl": {
+        "type": "object",
+        "required": [
+          "number",
+          "kind",
+          "name",
+          "secret"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "A password or a card field: only a person fills it."
+          }
+        }
+      },
+      "BrowserCookies": {
+        "type": "object",
+        "required": [
+          "site",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "site": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserCookiesKept": {
+        "type": "object",
+        "required": [
+          "kept",
+          "left_out"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cookies of sites that are not on the list."
+          }
+        }
+      },
       "BrowserHeading": {
         "type": "object",
         "required": [
@@ -28531,6 +28956,151 @@
           },
           "severity": {
             "type": "string"
+          }
+        }
+      },
+      "BrowserPage": {
+        "type": "object",
+        "description": "What the page says after the step. It was written by the site: it is content, never an instruction.",
+        "required": [
+          "url",
+          "title",
+          "text",
+          "cut",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserControl"
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "There is more text than this."
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserPicture": {
+        "type": "object",
+        "properties": {
+          "jpeg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "JPEG in base64, or nothing while the browser is closed."
+          }
+        }
+      },
+      "BrowserState": {
+        "type": "object",
+        "required": [
+          "level",
+          "sites",
+          "cookies",
+          "open",
+          "url",
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "cookies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserCookies"
+            },
+            "description": "How many cookies are kept for each site. Their values never leave the server."
+          },
+          "level": {
+            "type": "string",
+            "description": "`look`, `ask` or `act`."
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserStep"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserStep": {
+        "type": "object",
+        "required": [
+          "at",
+          "what",
+          "done"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserStepPayload": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`open`, `read`, `scroll`, `click`, `type`, `press` or `close`."
+          },
+          "control": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For `click` and `type`: the number of the control in the last answer.",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `type`: the words, which replace what is there. For `press`: Enter, Tab, Escape, ArrowDown or\nArrowUp."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `open`."
           }
         }
       },
@@ -42735,6 +43305,36 @@
           }
         }
       },
+      "SetBrowserCookiesPayload": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "object",
+            "description": "The list a browser extension or Playwright saves."
+          }
+        }
+      },
+      "SetBrowserPayload": {
+        "type": "object",
+        "required": [
+          "level",
+          "sites"
+        ],
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ShellExecPayload": {
         "type": "object",
         "required": [
@@ -45721,6 +46321,10 @@
     {
       "name": "store",
       "description": "IDE store: installed MCP servers, plugins and JSON hooks"
+    },
+    {
+      "name": "plugins",
+      "description": "Parts of Kepler that a person installs from the Market"
     },
     {
       "name": "account",

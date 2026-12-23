@@ -31,8 +31,13 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("create_machine", COSTS),
     ("change_machine", COSTS),
     ("delete_machine", COSTS),
+    ("decide_approval", DECIDES),
+    ("set_browser", DECIDES),
+    ("set_browser_cookies", DECIDES),
+    ("forget_browser_cookies", DECIDES),
 ];
 
+const DECIDES: &str = "gives the permission an agent asks for: only a person can";
 const COSTS: &str = "spends the owner's money or deletes a machine: a person does it on the page";
 
 pub const PROJECT_GET: &str = "kepler_project_get";

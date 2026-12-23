@@ -20,7 +20,13 @@ pub const CLOUD: OwnPlugin = OwnPlugin {
     name: "Cloud",
 };
 
-pub const OWN: &[&OwnPlugin] = &[&CLOUD];
+/// A hidden browser for the agents, on the sites a person listed.
+pub const BROWSER: OwnPlugin = OwnPlugin {
+    slug: "kepler-browser",
+    name: "Browser",
+};
+
+pub const OWN: &[&OwnPlugin] = &[&CLOUD, &BROWSER];
 
 pub fn is_own(slug: &str) -> bool {
     OWN.iter().any(|plugin| plugin.slug == slug)

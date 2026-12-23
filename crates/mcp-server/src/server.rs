@@ -252,6 +252,12 @@ pub fn request_segments(method: &str, path: &str) -> anyhow::Result<Vec<String>>
     if segments[0] == "cloud" && segments.get(2).is_some_and(|s| s == "machines") {
         anyhow::bail!("a machine costs money: a person makes, starts or deletes it on the page");
     }
+    let last = segments.last().map(String::as_str).unwrap_or_default();
+    let permission = (segments[0] == "approvals" && last == "decide")
+        || (path.starts_with("/api/v1/plugins/browser") && last != "step");
+    if permission && method != "GET" {
+        anyhow::bail!("an agent asks for a permission: a person gives it, in Kepler");
+    }
     Ok(["api", "v1"]
         .into_iter()
         .map(str::to_string)

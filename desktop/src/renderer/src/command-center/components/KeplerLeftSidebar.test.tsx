@@ -84,10 +84,10 @@ describe('left sidebar', () => {
     expect(places.map((word) => bottom.indexOf(word))).toEqual([...places.map((word) => bottom.indexOf(word))].sort((a, b) => a - b));
   });
 
-  it('gives Cloud a line only while its plugin is installed and on', () => {
-    const cloud = (enabled: boolean) => pluginPages([{ slug: 'kepler-cloud', enabled }]);
+  it.each([['Cloud', 'kepler-cloud'], ['Browser', 'kepler-browser']])('gives %s a line only while its plugin is installed and on', (label, slug) => {
+    const cloud = (enabled: boolean) => pluginPages([{ slug, enabled }]);
     for (const open of [true, false]) {
-      const line = open ? '>Cloud<' : 'aria-label="Cloud"';
+      const line = open ? `>${label}<` : `aria-label="${label}"`;
       expect(render({ open })).not.toContain(line);
       expect(render({ open, pages: cloud(false) })).not.toContain(line);
       expect(render({ open, pages: cloud(true) })).toContain(line);

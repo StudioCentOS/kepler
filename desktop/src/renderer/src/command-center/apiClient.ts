@@ -37,6 +37,8 @@ import type {
   AutonomousMandate,
   BrainResponsibility,
   BrainSession,
+  BrowserLevel,
+  BrowserPluginState,
   BudgetLimit,
   CapabilityActivationSnapshot,
   CapabilityRegistryEntry,
@@ -825,6 +827,15 @@ export const api = {
     request<{ budget: BudgetLimit }>('/budgets', { method: 'POST', body: JSON.stringify(body) }),
   deleteBudget: (id: string) =>
     request<{ ok: boolean }>(`/budgets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  getBrowser: () => request<BrowserPluginState>('/plugins/browser'),
+  getBrowserPicture: () => request<{ jpeg?: string | null }>('/plugins/browser/picture'),
+  setBrowser: (level: BrowserLevel, sites: string[]) =>
+    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites }) }),
+  setBrowserCookies: (file: unknown) =>
+    request<{ kept: number; left_out: number }>('/plugins/browser/cookies', { method: 'PUT', body: JSON.stringify({ file }) }),
+  forgetBrowserCookies: (site: string) =>
+    request<{ ok: boolean }>(`/plugins/browser/cookies/${encodeURIComponent(site)}`, { method: 'DELETE' }),
 
   getAuditLogs: () => request<{ auditLogs: AuditEvent[] }>('/audit-logs'),
   verifyAuditChain: () => request<AuditVerifyResult>('/audit-logs/verify'),

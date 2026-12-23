@@ -57,6 +57,7 @@ import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
 import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
+import { BrowserView } from './views/BrowserView';
 import { CloudView } from './views/CloudView';
 import {
   THEME_STORAGE_KEY,
@@ -78,7 +79,8 @@ export type NavView =
   | 'tasks'
   | 'workflows'
   | 'settings'
-  | 'cloud';
+  | 'cloud'
+  | 'browser';
 
 interface NavHistoryEntry {
   view: NavView;
@@ -338,7 +340,8 @@ export function CommandCenterApp(): ReactElement {
           return;
         }
         case 'swarm':
-          applyNavEntry({ ...cur, view: 'swarm' }, true);
+        case 'browser':
+          applyNavEntry({ ...cur, view: target }, true);
           return;
         case 'cloud':
         case 'cloud_overview':
@@ -685,6 +688,7 @@ export function CommandCenterApp(): ReactElement {
           onRefresh={refreshAll}
         />
       )}
+      {activeView === 'browser' && <BrowserView canChoose={user.role === 'owner' || user.role === 'admin'} />}
       {activeView === 'tasks' && (
         <TasksView
           treeFilter={taskFilter}

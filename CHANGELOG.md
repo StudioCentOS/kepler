@@ -9,6 +9,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
+- Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
+- An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
 - Spending limits work: the money the orders cost this month counts against the limit of everything or of a project, and once it is reached no other order starts. Before, a limit was saved and never read. The most an agent may cost per order reaches Claude Code.
 - "Open task board" in the menu of a project opens the Task board, no longer an older page.
 - "Bring in a list" on the Task board: the boxes of a Markdown roadmap become cards under their heading, with their state. Doing it again adds only what is new and leaves the cards on the board as they are.
