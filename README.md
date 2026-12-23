@@ -222,6 +222,7 @@ eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEP
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
 | [docs/decisions](docs/decisions/README.md) | Settled questions |
 | [docs/many-agents.md](docs/many-agents.md) | Ten rules for more than one agent, and what holds each of them |
+| [docs/teamswarm.md](docs/teamswarm.md) | Letting TeamSwarm choose the free model of an order |
 | [docs/provider-registry.md](docs/provider-registry.md) | External API provider manifest, commercial-use guard and periodic terms check |
 | [docs/osv-scanning.md](docs/osv-scanning.md) | The OSV vulnerability gate for Cargo.lock and pnpm-lock.yaml |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
