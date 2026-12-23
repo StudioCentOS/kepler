@@ -940,6 +940,46 @@ async fn spawn_rejects_ids_that_do_not_pair() {
 
 guarded_test! {
 #[tokio::test]
+async fn a_session_of_an_agent_does_not_wait_for_input() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let work = server.work(&owner).await;
+    // Reads its input to the end before it speaks, as OpenCode does when it finds a pipe.
+    let (status, started) = server
+        .post(
+            "/api/v1/agents/sessions",
+            &owner,
+            json!({
+                "runtime": "opencode",
+                "command": "sh",
+                "args": ["-c", "cat; echo input-was-closed", "sh"],
+                "prompt": "say something",
+                "project_id": work.project,
+                "timeout_secs": 30,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let path = format!("/api/v1/agents/sessions/{}", text(&started["id"]));
+    let mut seen = Value::Null;
+    for _ in 0..50 {
+        seen = server
+            .call(Method::GET, &path, Some(&owner.token), Value::Null)
+            .await
+            .1;
+        if text(&seen["output_history"]).contains("input-was-closed") {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the session still waits for input: {seen}");
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn idempotency_keys_are_scoped_to_the_run() {
     let Some(server) = server().await else {
         return;

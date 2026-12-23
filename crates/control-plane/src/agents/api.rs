@@ -951,6 +951,9 @@ pub async fn spawn_agent_session(
         )));
     };
     let working_directory = payload.working_directory.clone().map(PathBuf::from);
+    // A known agent CLI has its prompt in the arguments and answers once. With the pipe left open it
+    // waits there for more and never starts.
+    let close_stdin = !payload.use_pty && runtime_id != GENERIC_CLI_RUNTIME;
     let snap = state
         .runtime
         .spawn(SpawnAgentRequest {
@@ -975,7 +978,7 @@ pub async fn spawn_agent_session(
                 } else {
                     TerminalMode::Pipe
                 },
-                close_stdin: false,
+                close_stdin,
             },
         })
         .await
