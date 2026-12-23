@@ -29,6 +29,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
 - A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
+- The Cloud page said that the firewall was on wherever it was installed. It says on or off only when the firewall says so, and "not known" otherwise; the same holds for the other services.
+- The machine Kepler runs on needs a look when its disk is 85% full, and is unwell at 95% or when its firewall is off, with the reason. It was always "Running".
 
 ## 0.7.0 - 2026-12-22
 

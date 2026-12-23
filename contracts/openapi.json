@@ -38680,24 +38680,31 @@
       },
       "OvhServices": {
         "type": "object",
-        "required": [
-          "docker",
-          "ssh",
-          "ufw",
-          "fail2ban"
-        ],
+        "description": "Null when the machine would not say: the firewall answers only to root.",
         "properties": {
           "docker": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "fail2ban": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "ssh": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "ufw": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -38705,6 +38712,8 @@
         "type": "object",
         "required": [
           "status",
+          "reasons",
+          "read_at",
           "os",
           "hostname",
           "kernel",
@@ -38742,11 +38751,23 @@
           "ram": {
             "type": "string"
           },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the status is not `ok`, in words."
+          },
           "services": {
             "$ref": "#/components/schemas/OvhServices"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "description": "`ok`, `attention`, `unwell`, or `unknown` when the disk could not be read."
           },
           "uptime": {
             "type": "string"

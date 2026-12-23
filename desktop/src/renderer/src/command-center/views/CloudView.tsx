@@ -46,6 +46,13 @@ interface CloudData {
   jobs: CloudDeployJob[];
 }
 
+const HOST_STATE: Record<string, { state: 'ok' | 'warn' | 'bad' | 'off'; word: string }> = {
+  ok: { state: 'ok', word: 'Running' },
+  attention: { state: 'warn', word: 'Needs a look' },
+  unwell: { state: 'bad', word: 'Unwell' },
+};
+const UNKNOWN_HOST = { state: 'off', word: 'Not known' } as const;
+
 const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
   /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
 
@@ -54,19 +61,21 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
   const memory = usage(status.ram);
   const disk = usage(status.disk);
   const servers = buildServers(projects);
-  const services: Array<[string, boolean]> = [
+  const services: Array<[string, boolean | null]> = [
     ['Docker', status.services.docker],
     ['SSH', status.services.ssh],
     ['Firewall', status.services.ufw],
     ['fail2ban', status.services.fail2ban],
   ];
+  const host = HOST_STATE[status.status] ?? UNKNOWN_HOST;
   return (
     <>
       <Surface
         title={status.hostname}
-        note={`The machine Kepler runs on · ${status.os} · ${status.cpu} cores · ${status.uptime}`}
-        side={<StatePill state={status.status === 'ok' ? 'ok' : 'bad'}>{status.status === 'ok' ? 'Running' : status.status}</StatePill>}
+        note={`The machine Kepler runs on · ${status.os} · ${status.cpu} cores · ${status.uptime} · read ${formatRelativeTime(status.read_at)}`}
+        side={<StatePill state={host.state}>{host.word}</StatePill>}
       >
+        {status.reasons.length > 0 && <p className="kp-sf-none">{status.reasons.join(' ')}</p>}
         <div className="kp-sf-body">
           <div className="kp-sf-meters">
             {memory && <Meter label="Memory" {...memory} />}
@@ -74,7 +83,7 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
           </div>
           <div className="kp-sf-pills">
             {services.map(([name, on]) => (
-              <StatePill key={name} state={on ? 'ok' : 'off'}>{name} {on ? 'on' : 'off'}</StatePill>
+              <StatePill key={name} state={on ? 'ok' : on === null ? 'plain' : 'off'}>{name} {on === null ? 'not known' : on ? 'on' : 'off'}</StatePill>
             ))}
           </div>
         </div>

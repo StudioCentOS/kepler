@@ -9,7 +9,7 @@ import { buildServers, CloudContent, usage } from './CloudView';
 type Data = Parameters<typeof CloudContent>[0]['data'];
 const data = {
   status: {
-    status: 'ok', os: 'Debian', hostname: 'desk', kernel: 'k', uptime: 'up 2 hours', ip: '10.0.0.1', ram: '18Gi/31Gi', disk: '720G/952G', cpu: '4',
+    status: 'ok', reasons: [], read_at: '2026-01-01T00:00:00Z', os: 'Debian', hostname: 'desk', kernel: 'k', uptime: 'up 2 hours', ip: '10.0.0.1', ram: '18Gi/31Gi', disk: '720G/952G', cpu: '4',
     arch: false, services: { docker: true, ssh: false, ufw: true, fail2ban: false }, username: 'admin',
   },
   credentials: [], jobs: [],
@@ -29,6 +29,15 @@ describe('the cloud page', () => {
     expect(html).toContain('The machine Kepler runs on');
     expect(html).toContain('SSH off');
     for (const invented of ['OVH', 'archvps', 'nano', 'Italy', 'admin']) expect(html).not.toContain(invented);
+  });
+
+  it('says that it does not know, and why a machine is unwell', () => {
+    const status = { ...data.status, status: 'unwell', reasons: ['The disk is 97% full.'], services: { ...data.status.services, ufw: null } };
+    const html = renderToStaticMarkup(createElement(CloudContent, { data: { ...data, status }, projects }));
+    expect(html).toContain('Unwell');
+    expect(html).toContain('The disk is 97% full.');
+    expect(html).toContain('Firewall not known');
+    expect(html).not.toContain('Firewall on');
   });
 
   it('lists each build server once, with the live projects that use it', () => {

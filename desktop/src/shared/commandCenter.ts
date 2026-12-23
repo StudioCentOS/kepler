@@ -2156,15 +2156,19 @@ export interface ChatOptions {
 
 /** Read-only view of cloud infrastructure (GET /api/v1/cloud/ovh/*). */
 
+/** Null when the machine would not say. */
 export interface CloudOvhServices {
-  docker: boolean;
-  ssh: boolean;
-  ufw: boolean;
-  fail2ban: boolean;
+  docker: boolean | null;
+  ssh: boolean | null;
+  ufw: boolean | null;
+  fail2ban: boolean | null;
 }
 
 export interface CloudOvhStatus {
+  /** `ok`, `attention`, `unwell` or `unknown`. */
   status: string;
+  reasons: string[];
+  read_at: string;
   os: string;
   hostname: string;
   kernel: string;

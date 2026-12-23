@@ -909,17 +909,22 @@ pub async fn gcp_instances(
 // ---------------------------------------------------------------------------
 // Slice 1: read-only OVH host state (kept from the first delivery).
 
+/// Null when the machine would not say: the firewall answers only to root.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhServices {
-    pub docker: bool,
-    pub ssh: bool,
-    pub ufw: bool,
-    pub fail2ban: bool,
+    pub docker: Option<bool>,
+    pub ssh: Option<bool>,
+    pub ufw: Option<bool>,
+    pub fail2ban: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OvhStatus {
+    /// `ok`, `attention`, `unwell`, or `unknown` when the disk could not be read.
     pub status: String,
+    /// Why the status is not `ok`, in words.
+    pub reasons: Vec<String>,
+    pub read_at: DateTime<Utc>,
     pub os: String,
     pub hostname: String,
     pub kernel: String,
@@ -1009,24 +1014,87 @@ fn shell(command: &str) -> Option<String> {
         .map(|text| text.trim().to_string())
 }
 
-fn service_active(unit: &str) -> bool {
-    matches!(
-        Command::new("systemctl")
-            .arg("is-active")
-            .arg(unit)
-            .status()
-            .ok(),
-        Some(status) if status.success()
-    )
+/// What `systemctl is-active` printed; nothing when systemd could not be asked.
+fn unit_state(word: &str) -> Option<bool> {
+    match word {
+        "active" | "reloading" => Some(true),
+        "inactive" | "failed" | "activating" | "deactivating" => Some(false),
+        _ => None,
+    }
 }
 
-fn path_has(command: &str) -> bool {
-    Command::new("sh")
-        .arg("-c")
-        .arg(format!("command -v {command} >/dev/null 2>&1"))
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+/// Whether one of these units runs. The same service has another name on another distribution.
+fn service_active(units: &[&str]) -> Option<bool> {
+    any_active(units.iter().map(|unit| {
+        output("systemctl", &["is-active", unit])
+            .as_deref()
+            .and_then(unit_state)
+    }))
+}
+
+fn any_active(states: impl Iterator<Item = Option<bool>>) -> Option<bool> {
+    let states: Vec<_> = states.collect();
+    if states.contains(&Some(true)) {
+        Some(true)
+    } else if states.is_empty() || states.contains(&None) {
+        None
+    } else {
+        Some(false)
+    }
+}
+
+/// `ufw status` answers only to root. Its settings can prove that it is off, never that it is on.
+fn firewall_active(status: Option<&str>, settings: Option<&str>) -> Option<bool> {
+    let said = status.and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix("Status:"))
+            .map(str::trim)
+    });
+    match said {
+        Some("active") => Some(true),
+        Some("inactive") => Some(false),
+        _ => settings?
+            .lines()
+            .any(|line| line.trim() == "ENABLED=no")
+            .then_some(false),
+    }
+}
+
+/// The share of the root disk in use, from `df -P /`.
+fn disk_percent(text: &str) -> Option<u8> {
+    text.lines()
+        .nth(1)?
+        .split_whitespace()
+        .nth(4)?
+        .strip_suffix('%')?
+        .parse()
+        .ok()
+}
+
+/// The worst thing that is true, and every reason for it.
+fn host_state(disk: Option<u8>, firewall: Option<bool>) -> (&'static str, Vec<String>) {
+    let mut reasons = Vec::new();
+    let mut state = "ok";
+    match disk {
+        None => {
+            state = "unknown";
+            reasons.push("The disk could not be read.".to_string());
+        }
+        Some(used) if used >= DISK_ATTENTION => {
+            state = if used >= DISK_UNWELL {
+                "unwell"
+            } else {
+                "attention"
+            };
+            reasons.push(format!("The disk is {used}% full."));
+        }
+        Some(_) => {}
+    }
+    if firewall == Some(false) {
+        state = "unwell";
+        reasons.push("The firewall is off.".to_string());
+    }
+    (state, reasons)
 }
 
 fn host_ip() -> String {
@@ -1035,14 +1103,25 @@ fn host_ip() -> String {
         .unwrap_or_else(|| "N/A".to_string())
 }
 
+const DISK_ATTENTION: u8 = 85;
+const DISK_UNWELL: u8 = 95;
+
 /// Used/total memory and root disk, as `used/total`. The quotes inside the awk program are plain
 /// `"`: a doubled backslash here once made awk fail and the panel showed empty RAM and Disk.
 const RAM_COMMAND: &str = r#"free -h | awk '/^Mem:/ {print $3 "/" $2}'"#;
 const DISK_COMMAND: &str = r#"df -h / | awk 'NR==2 {print $3 "/" $2}'"#;
 
 fn collect_status() -> OvhStatus {
+    let firewall = firewall_active(
+        shell("LC_ALL=C ufw status 2>/dev/null").as_deref(),
+        read_file("/etc/ufw/ufw.conf").as_deref(),
+    );
+    let disk = output("df", &["-P", "/"]).as_deref().and_then(disk_percent);
+    let (status, reasons) = host_state(disk, firewall);
     OvhStatus {
-        status: "ok".to_string(),
+        status: status.to_string(),
+        reasons,
+        read_at: Utc::now(),
         os: parse_os_release(&read_file("/etc/os-release"))
             .unwrap_or_else(|| "Unknown".to_string()),
         hostname: output("hostname", &[]).unwrap_or_else(|| "N/A".to_string()),
@@ -1054,10 +1133,10 @@ fn collect_status() -> OvhStatus {
         cpu: output("nproc", &[]).unwrap_or_else(|| "N/A".to_string()),
         arch: fs::metadata("/etc/arch-release").is_ok(),
         services: OvhServices {
-            docker: service_active("docker"),
-            ssh: service_active("sshd"),
-            ufw: path_has("ufw") && shell("ufw status | grep -q Status:").is_some(),
-            fail2ban: service_active("fail2ban"),
+            docker: service_active(&["docker"]),
+            ssh: service_active(&["sshd", "ssh", "ssh.socket"]),
+            ufw: firewall,
+            fail2ban: service_active(&["fail2ban"]),
         },
         username: env_or("OVH_USERNAME", "admin"),
     }
@@ -1480,6 +1559,44 @@ mod tests {
     }
 
     #[test]
+    fn a_firewall_is_on_only_when_it_says_so() {
+        let on = "Status: active\n\nTo  Action  From\n";
+        assert_eq!(firewall_active(Some(on), None), Some(true));
+        assert_eq!(firewall_active(Some("Status: inactive"), None), Some(false));
+        // Without root ufw prints nothing, and settings that enable it do not prove that it runs.
+        assert_eq!(firewall_active(Some(""), Some("ENABLED=yes")), None);
+        assert_eq!(
+            firewall_active(Some(""), Some("# x\nENABLED=no\n")),
+            Some(false)
+        );
+        assert_eq!(firewall_active(None, None), None);
+    }
+
+    #[test]
+    fn a_service_nobody_could_ask_about_is_not_off() {
+        assert_eq!(unit_state("active"), Some(true));
+        assert_eq!(unit_state("failed"), Some(false));
+        assert_eq!(unit_state(""), None);
+        let any = |states: &[Option<bool>]| any_active(states.iter().copied());
+        assert_eq!(any(&[Some(false), Some(true)]), Some(true));
+        assert_eq!(any(&[Some(false), Some(false)]), Some(false));
+        assert_eq!(any(&[Some(false), None]), None);
+    }
+
+    #[test]
+    fn the_state_of_the_host_is_the_worst_thing_that_is_true() {
+        let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 88 12 88% /\n";
+        assert_eq!(disk_percent(df), Some(88));
+        assert_eq!(disk_percent("df: error"), None);
+        assert_eq!(host_state(Some(84), None), ("ok", vec![]));
+        assert_eq!(host_state(Some(88), Some(true)).0, "attention");
+        assert_eq!(host_state(Some(95), Some(true)).0, "unwell");
+        assert_eq!(host_state(None, Some(true)).0, "unknown");
+        let (state, reasons) = host_state(Some(88), Some(false));
+        assert_eq!((state, reasons.len()), ("unwell", 2));
+    }
+
+    #[test]
     fn os_release_pretty_name_is_parsed() {
         let contents =
             Some("NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n".to_string());
@@ -1545,7 +1662,7 @@ mod tests {
     #[test]
     fn status_collects_host_fields() {
         let status = collect_status();
-        assert_eq!(status.status, "ok");
+        assert_eq!(status.status == "ok", status.reasons.is_empty());
         assert!(!status.hostname.is_empty());
         assert!(!status.kernel.is_empty());
         assert!(matches!(status.arch, true | false));
