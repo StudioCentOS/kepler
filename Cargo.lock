@@ -1166,6 +1166,7 @@ dependencies = [
  "kepler-agent-discovery",
  "kepler-agent-runtime",
  "kepler-creative-engine",
+ "kepler-host",
  "kepler-knowledge-engine",
  "kepler-research-engine",
  "kepler-runner",
@@ -1203,6 +1204,15 @@ dependencies = [
 [[package]]
 name = "kepler-desktop-control"
 version = "0.7.0"
+
+[[package]]
+name = "kepler-host"
+version = "0.7.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "kepler-knowledge-engine"

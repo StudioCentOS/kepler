@@ -49,6 +49,7 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Control plane | `crates/control-plane` | Axum + SQLx on PostgreSQL 16: auth, projects, orchestration, dispatch, review, automations, OpenAPI |
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
+| On a server | `crates/host` | `kepler-host`: what a server says about itself, and the few orders an SSH key of Kepler may give it |
 | Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
 | CLI | `apps/cli` | `kepler agents discover`, `kepler agents run`, and a client for a running control plane ([docs/agent-cli.md](docs/agent-cli.md)) |
 

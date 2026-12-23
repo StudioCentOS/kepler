@@ -28900,8 +28900,8 @@
           },
           "left_out": {
             "type": "integer",
-            "minimum": 0,
-            "description": "Cookies of sites that are not on the list."
+            "description": "Cookies of sites that are not on the list.",
+            "minimum": 0
           }
         }
       },

@@ -44,6 +44,7 @@ kepler-creative-engine = { path = "../creative-engine" }
 kepler-knowledge-engine = { path = "../knowledge-engine" }
 kepler-research-engine = { path = "../research-engine" }
 kepler-runner = { path = "../runner" }
+kepler-host = { path = "../host" }
 kepler-skills-engine = { path = "../skills-engine" }
 kepler-swarm-engine = { path = "../swarm-engine" }
 kepler-terminal-engine = { path = "../terminal-engine" }
