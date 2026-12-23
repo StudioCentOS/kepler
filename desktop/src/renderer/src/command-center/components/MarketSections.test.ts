@@ -68,10 +68,12 @@ describe('Market sections', () => {
   it('shows the first cards of a group, and all of them on demand', () => {
     const many = Array.from({ length: 6 }, (_, i) => ({ key: `p${i}`, kind: 'installed_plugin' as const }));
     render('', many);
-    expect(host.querySelectorAll('[data-card]')).toHaveLength(3);
+    // Three show, and a fourth only where two stand side by side: the sheet decides by the width.
+    expect(host.querySelectorAll('.is-short [data-card]')).toHaveLength(4);
     const all = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all 6');
     act(() => all?.click());
     expect(host.querySelectorAll('[data-card]')).toHaveLength(6);
+    expect(host.querySelector('.is-short')).toBeNull();
     expect(host.textContent).toContain('Plugins');
     expect(host.textContent).toContain('Agents');
   });

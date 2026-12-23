@@ -13,7 +13,7 @@
 
 .kp-hb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kp-hb-bar .cc-input { width: auto; min-height: var(--cc-control-md); }
-.kp-hb-bar .kp-hb-search { flex: 1 1 120px; min-width: 100px; max-width: 220px; margin-left: auto; }
+.kp-hb-bar .kp-hb-search { flex: 1 1 170px; min-width: 100px; max-width: 220px; margin-left: auto; }
 .kp-hb-add { display: flex; gap: 6px; flex: 0 1 210px; }
 .kp-tn-explorer .kp-hb-add { flex: 0 0 auto; max-width: 420px; margin-bottom: 8px; }
 .kp-tn-explorer .kp-hb-add input { flex: 1; min-width: 0; }
@@ -59,7 +59,7 @@
 .kp-hb-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 @container (max-width: 940px) {
   .kp-hb-head,
-  .kp-hb-cells { grid-template-columns: repeat(6, 260px); }
+  .kp-hb-cells { grid-template-columns: var(--kp-hb-cols, repeat(6, 260px)); }
 }
 .kp-hb-head {
   position: sticky;
@@ -205,16 +205,17 @@
 
 /* A phone shows one column at a time, each cell labelled. */
 @media (max-width: 767px) {
-  .kp-hb { padding: var(--cc-space-2); }
+  .kp-hb .cc-input { min-height: var(--cc-touch-min); }
+  .kp-hb { padding: var(--cc-space-3); }
   /* The column names stay as a strip: each one carries the + that adds a card, the only way to add one on a phone. */
   .kp-hb-head { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; position: static; border-bottom: 0; }
   .kp-hb-head > span { display: block; }
   .kp-hb-head b { display: inline; }
   .kp-hb-cells { grid-template-columns: 1fr; }
   .kp-tn-list.is-tree .kp-tn-row { flex-wrap: wrap; }
-  .kp-tn-list.is-tree .kp-tn-title { flex: 1 1 40%; }
+  .kp-tn-list.is-tree .kp-tn-title { flex: 1 1 28%; }
   .kp-tn-list.is-tree .kp-tn-state { order: 1; flex: 1 0 100%; width: auto; margin-top: -6px; padding: 0 0 8px 104px; text-align: left; }
-  .kp-tn-list.is-tree .kp-tn-title { white-space: normal; padding-block: 6px; }
+  .kp-tn-list.is-tree .kp-tn-title { min-height: var(--cc-touch-min); white-space: normal; padding-block: 6px; }
   .kp-hb-fields { grid-template-columns: 1fr; }
   .kp-hb-row .kp-hb-row-meta { overflow: visible; white-space: normal; }
   .kp-hb-cell:empty { display: none; }
@@ -388,14 +389,19 @@
 /* From the fourth level down the card stops indenting. Focus opens the branch on a board of its own. */
 .kp-tn-list.is-card .kp-tn-list.is-deep { margin-left: 0; padding-left: 0; border-left: 0; }
 
+/* Half a screen: the search opens the second row and fills it. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .kp-hb-bar .kp-hb-search { max-width: none; margin-left: 0; }
+}
+
 /* The project chip only repeats the sidebar, so it gives way when the bar is tight. */
 /* Narrow: the search takes what is left of the row, never a fixed width. */
 @media (max-width: 700px) {
   .kp-hb-bar .kp-hb-search { flex-basis: 100%; max-width: none; margin-left: 0; }
   .kp-hb-seg { flex: 1 1 100%; }
-  .kp-hb-seg button { flex: 1; justify-content: center; height: 36px; }
-  .kp-hb .kp-hb-btn, .kp-hb .kp-goals button { min-height: 36px; }
-  .kp-hb-colname button { min-width: 36px; min-height: 36px; }
+  .kp-hb-seg button { flex: 1; justify-content: center; height: var(--cc-touch-min); }
+  .kp-hb .kp-hb-btn, .kp-hb .kp-goals button { min-height: var(--cc-touch-min); }
+  .kp-hb-colname button { min-width: var(--cc-touch-min); min-height: var(--cc-touch-min); }
 }
 
 .kp-hb-colname { white-space: nowrap; }

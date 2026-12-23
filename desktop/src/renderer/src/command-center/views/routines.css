@@ -11,7 +11,9 @@
 .kp-rt-away ul { margin: 0; padding: 0; list-style: none; }
 .kp-rt-away li { padding: 3px 0; overflow-wrap: anywhere; }
 
-.kp-rt-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--cc-space-3); }
+/* The last row fills the width too. */
+.kp-rt-recipes { display: flex; flex-wrap: wrap; gap: var(--cc-space-3); }
+.kp-rt-recipes > button { flex: 1 1 280px; }
 .kp-rt-recipes button {
   display: flex;
   flex-direction: column;

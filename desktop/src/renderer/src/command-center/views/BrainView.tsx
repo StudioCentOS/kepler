@@ -563,7 +563,7 @@ export function BrainView({
 
   return (
     <div className="kp-view-page">
-      <header className="kp-view-header">
+      <header className="kp-view-header kp-plans-head">
         <div>
           <p className="kp-view-subtitle">Plans of the project, step by step, with their reviews.</p>
         </div>

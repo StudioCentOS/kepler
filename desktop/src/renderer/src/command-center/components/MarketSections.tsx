@@ -95,8 +95,8 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
     children.length === 0 ? (
       <p className="kp-market-none">{loading && !installed ? 'Reading the registries…' : query ? (installed ? 'Nothing installed matches.' : 'Nothing matches.') : 'None yet.'}</p>
     ) : (
-      <div className="kp-ag-cust-grid" role="list" aria-label={label}>
-        {open(id) ? children : children.slice(0, FIRST)}
+      <div className={`kp-ag-cust-grid${open(id) || children.length <= FIRST ? '' : ' is-short'}`} role="list" aria-label={label}>
+        {open(id) ? children : children.slice(0, FIRST + 1)}
       </div>
     );
   const more = (id: string, total: number): ReactNode =>

@@ -1,6 +1,6 @@
 import { BorderBeam } from 'border-beam';
 import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, ListPlus, Plus } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useTabState } from '../tabMemory';
 import type { Agent, Goal, HerdrSession, Project, Repository, Task, TaskStatus, UserPublic } from '../../../../shared/commandCenter';
@@ -11,7 +11,7 @@ import { AnchoredMenu } from '../components/AnchoredMenu';
 import { ListImport } from '../components/ListImport';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
-import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
+import { BOARD_COLUMNS, boardColumnWidths, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
 import {
   ancestorsOf, buildForest, canMoveUnder, deleteTaskPrompt, descendants, isFiltering, matchesTreeFilter, placementFor, progressOf, visibleIds,
   type DropZone, type Placement, type TreeFilter, type TreeNode,
@@ -571,7 +571,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           )}
         </div>
       ) : (
-        <div className="kp-hb-scroll">
+        <div className="kp-hb-scroll" style={{ '--kp-hb-cols': boardColumnWidths(scope.map((n) => n.task.status), adding) } as CSSProperties}>
           {crumbs}
           {scope.length === 0 && (
             <p className="kp-hb-hint" role="status">

@@ -5135,7 +5135,7 @@ button.kp-list-row:hover {
 
 @media (max-width: 767px) {
   .kp-ag-cust-page {
-    padding: 12px 18px 36px;
+    padding: 12px var(--cc-space-3) 36px;
   }
 
   .kp-ag-cust-grid {
@@ -5418,12 +5418,15 @@ button.kp-list-row:hover {
 
 /* The notes and the canvas use the whole width, so their title starts where they start. */
 .kp-ag-auto-page:has(> .kp-ag-auto-canvas:not([hidden])) > .kp-ag-auto-top,
-.kp-brain-shell:has(.kp-vault) > .kp-ag-auto-top { padding-inline: var(--cc-space-5); }
+.kp-brain-shell:has(.kp-vault) > .kp-ag-auto-top { padding-inline: var(--cc-space-6); }
 
 @media (max-width: 767px) {
   .kp-ag-auto-top {
     padding: var(--cc-space-4) var(--cc-space-3) var(--cc-space-3);
   }
+
+  .kp-ag-auto-page:has(> .kp-ag-auto-canvas:not([hidden])) > .kp-ag-auto-top,
+  .kp-brain-shell:has(.kp-vault) > .kp-ag-auto-top { padding-inline: var(--cc-space-3); }
 }
 
 .kp-ag-auto-canvas {

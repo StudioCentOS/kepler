@@ -1048,7 +1048,7 @@
 /* A finger cannot hover: there the actions sit beside the dot, always in view. */
 @media (pointer: coarse) {
   .cc-root .kp-ag-ws-actions { position: static; background: none; opacity: 1; }
-  .cc-root .kp-ag-ws-actions .kp-ag-ws-plus { width: 36px; }
+  .cc-root .kp-ag-ws-actions .kp-ag-ws-plus { width: var(--cc-touch-min); }
   .cc-root .kp-ag-left .kp-ag-tree button,
   .cc-root .kp-ag-left .kp-ag-nav-row { min-height: var(--cc-touch-min); }
 }
@@ -1109,17 +1109,39 @@
 }
 .cc-root [open] > summary:not(:has(svg))::before { transform: rotate(45deg); }
 
-/* Under a thumb nothing is lower than 36px. The dots of a drawing keep their size: they stand far apart. */
+/* Under a thumb nothing is lower than 44px. The dots of a drawing keep their size: they stand far apart. */
 @media (max-width: 767px) {
-  .cc-root :is(.ag-icon-btn, .kp-ag-seg-btn, .kp-context-crumb, .cc-btn, .kp-rt-btn, .kp-ag-nav-row, .kp-ag-subtle-btn) { min-height: 36px; }
-  .cc-root .ag-icon-btn { min-width: 36px; }
-  .kp-topbar-search { min-width: 36px; height: 36px; }
+  .cc-root :is(.ag-icon-btn, .kp-ag-seg-btn, .kp-context-crumb, .cc-btn, .kp-rt-btn, .kp-ag-nav-row, .kp-ag-subtle-btn, .kp-agents-more, input.cc-input, .cc-select, .kp-market-create-btn, .kp-working-now) { min-height: var(--cc-touch-min); }
+  .cc-root :is(.ag-icon-btn, .kp-context-crumb, .cc-btn) { min-width: var(--cc-touch-min); }
+  .cc-root .kp-wb-pages button { min-width: var(--cc-touch-min); }
+  .kp-topbar-search { min-width: var(--cc-touch-min); height: var(--cc-touch-min); }
   /* This menu hangs from the body, outside the page. */
-  button.kp-cm-item, .kp-cm-effort button, .kp-cm-item[role] { min-height: 36px; }
-  .cc-root :is(.kp-recent-chip, .kp-pill, .cc-tab, .kp-hub-tab, .kp-first-run-open, .kp-wb-pages button, .kp-wb-bar button, .kp-graph-zoom button) { min-height: 36px; }
-  .cc-root :is(.kp-ag-ws-trigger, .kp-ag-conv-row, .kp-ag-section-toggle, .kp-ag-cli-chip, .ag-terminal-tab, .kp-cascade-search, .kp-search-field input, .kp-ag-cust-search input) { min-height: 36px; }
-  .cc-root :is(.kp-ag-ws-plus, .kp-hb-tools button, .kp-hb-moves button, .kp-tn-actions button, .kp-web-pty .kp-ag-mini-btn) { width: 36px; min-width: 36px; height: 36px; }
-  .cc-root :is(.kp-ag-cust-more, .kp-pill.is-icon, .kp-ag-send-round, .kp-first-run-dismiss) { width: 36px; min-width: 36px; height: 36px; }
+  button.kp-cm-item, .kp-cm-effort button, .kp-cm-item[role] { min-height: var(--cc-touch-min); }
+  .cc-root :is(.kp-recent-chip, .kp-pill, .cc-tab, .kp-hub-tab, .kp-filter-chip, .kp-first-run-open, .kp-wb-pages button, .kp-wb-bar button, .kp-graph-zoom button, .kp-market-rows button, .kp-market-open, .kp-ag-cust-drill-row, main summary) { min-height: var(--cc-touch-min); }
+  .cc-root :is(.kp-ag-ws-trigger, .kp-ag-conv-row, .kp-ag-section-toggle, .kp-ag-cli-chip, .ag-terminal-tab, .kp-cascade-search, .kp-search-field input, .kp-ag-cust-search, .kp-ag-cust-search input) { min-height: var(--cc-touch-min); }
+  .cc-root :is(.kp-ag-ws-plus, .kp-hb-tools button, .kp-hb-moves button, .kp-tn-actions button, .kp-web-pty .kp-ag-mini-btn, .kp-ag-cust-more, .kp-pill.is-icon, .kp-ag-send-round, .kp-first-run-dismiss, .react-flow__controls-button) { width: var(--cc-touch-min); min-width: var(--cc-touch-min); height: var(--cc-touch-min); }
+  .cc-root main summary { display: flex; align-items: center; }
+  /* The tabs of a page stay on one line; what does not fit slides. */
+  .cc-root .kp-ag-segmented { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cc-root .kp-ag-segmented > .kp-ag-seg-btn { flex: 1 0 auto; padding-inline: 7px; }
+  .cc-root .kp-ag-segmented:has(> :nth-child(5)) > .kp-ag-seg-btn { padding-inline: 4px; font-size: 12px; }
+}
+
+/* Half a screen: every page starts on the same line as its title. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cc-root .kp-center .kp-view-page:not(.kp-settings-projects *) { padding-inline: var(--cc-space-6); }
+}
+
+/* Two or three words never end up alone on the last line. A chat that is being written keeps its breaks. */
+.cc-root { text-wrap: pretty; }
+.cc-root :is(h1, h2, h3) { text-wrap: balance; }
+.cc-root .kp-ag-thread-stream { text-wrap: wrap; }
+
+/* A short list shows whole rows: three cards, or four where two stand side by side. */
+.kp-market-sections { container: kp-market / inline-size; }
+.kp-ag-cust-grid.is-short > :nth-child(4) { display: none; }
+@container kp-market (min-width: 580px) and (max-width: 870px) {
+  .kp-ag-cust-grid.is-short > :nth-child(4) { display: flex; }
 }
 
 /* Search, state and project on one line; the block under it keeps its distance. */

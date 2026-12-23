@@ -16,6 +16,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Brain graph: a note's name no longer covers a dot or runs off the screen. Long names take two lines and keep their end, so notes that start alike can be told apart.
 - Leads and direct chats on Claude no longer read the personal `~/.claude/CLAUDE.md` of whoever runs the server: only the instructions of the project apply.
 - Landing page: the example address of the database is shown as written, not hidden as an email address.
+- The app in half a screen and on a phone: every page starts on the line of its title, buttons on a phone are at least 44 pixels, empty columns of the Task board make room for the ones with cards, and the last row of cards in Automations and Market is full. In Brain, the sentence above Plans no longer covers its fields on a phone.
 - Landing page: half a screen is laid out as one centred column. No card stands alone in a row, the flow shows its five steps, commands use the full width, and on a phone every button is at least 44 pixels.
 
 ## 0.7.0 - 2026-12-23

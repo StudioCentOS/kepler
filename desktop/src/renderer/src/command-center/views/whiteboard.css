@@ -85,4 +85,12 @@
 [data-cc-theme='catppuccin-latte'] .kp-wb polyline { stroke: color-mix(in srgb, var(--wb, var(--cc-text)) 55%, #3c3f58); }
 [data-cc-theme='catppuccin-latte'] .kp-wb-el.is-text:not(.is-gray) { color: color-mix(in srgb, var(--wb) 45%, #3c3f58); }
 [data-cc-theme='catppuccin-latte'] .kp-wb-el:not(.is-note, .is-image, .is-comment, .is-stroke, .is-text, .is-diamond) { border-color: color-mix(in srgb, var(--wb) 65%, #3c3f58); }
-@media (max-width: 520px) { .kp-wb-colors { margin: 0; } .kp-wb-colors button { width: 32px; height: 36px; } }
+@media (max-width: 767px) {
+  .kp-wb-colors { margin: 0; }
+  /* One row of full size tools, slid with the thumb: four rows of them would cover the drawing. */
+  .kp-wb-bar { flex-wrap: nowrap; justify-content: flex-start; width: auto; right: 12px; left: 12px; max-width: none; overflow-x: auto; transform: none; scrollbar-width: none; }
+  .kp-wb-bar > *, .kp-wb-bar button { flex: none; }
+  .kp-wb-bar button { min-width: var(--cc-touch-min); }
+  .kp-wb-align { bottom: 72px; }
+  .kp-wb-colors button { width: var(--cc-touch-min); height: var(--cc-touch-min); }
+}

@@ -1,7 +1,7 @@
 .kw-workspace {
   color: var(--kw-text);
   background: var(--kw-space);
-  margin: 0 var(--cc-space-5) var(--cc-space-5);
+  margin: 0 var(--cc-space-6) var(--cc-space-5);
   border: 1px solid var(--kw-border);
   border-radius: var(--cc-radius-lg);
   overflow: hidden;
@@ -38,6 +38,11 @@
 .kw-workspace button:disabled { opacity: 0.48; cursor: default; }
 .kw-command > div:not(.kw-name) { flex: 1 1 115px; min-width: 100px; }
 .kw-name { flex: 1 1 140px; min-width: 110px; }
+/* Tight: the fields fill one line, the draft and its buttons the next. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .kw-command > div:not(.kw-name), .kw-name { flex-basis: 30%; }
+  .kw-version { margin-right: auto; }
+}
 .kw-version { min-height: var(--cc-control-md); display: inline-flex; align-items: center; color: var(--kw-muted); font-size: 12px; }
 .kw-tools { align-items: center; justify-content: space-between; padding-block: 8px; }
 .kw-tabs, .kw-tools-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -115,12 +120,16 @@
   .kw-library > h2 { display: none; }
   .kw-library .kw-category { display: grid; grid-auto-flow: column; justify-content: start; flex: none; }
   .kw-library .kw-category h3 { grid-row: 1; margin-top: 0; white-space: nowrap; }
-  .kw-library .kw-library-node { grid-row: 2; width: auto; white-space: nowrap; min-height: 36px; }
+  .kw-library .kw-library-node { grid-row: 2; width: auto; white-space: nowrap; min-height: var(--cc-touch-min); }
   /* A height of its own: in a column the drawing would measure zero. */
   .kw-canvas { flex: none; height: 380px; }
   .kw-tile { width: 100%; max-width: 240px; }
 }
 @media (max-width: 767px) {
+  .kw-workspace { margin-inline: var(--cc-space-3); }
+  .kw-name { flex-basis: calc(100% - 90px); }
+  .kw-tabs button { min-height: var(--cc-touch-min); }
+  .kw-tools-actions .cc-btn { min-width: var(--cc-touch-min); }
   .kw-canvas .react-flow__minimap { display: none; }
   .kw-operation-panels { grid-template-columns: 1fr; }
   .kw-console { border-left: 0; border-top: 1px solid var(--kw-border); }

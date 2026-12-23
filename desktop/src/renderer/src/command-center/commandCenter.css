@@ -6094,6 +6094,8 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
 
   .kp-view-header { flex-wrap: nowrap; }
   .kp-view-header > :first-child { flex: 1; min-width: 0; }
+  /* Its fields need the whole width: the sentence stands above them. */
+  .kp-view-header.kp-plans-head { flex-direction: column; align-items: stretch; }
 
   .cc-kpi-grid,
   .kp-market-grid {
