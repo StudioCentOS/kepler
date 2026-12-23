@@ -3,6 +3,7 @@
 #
 #   Red-first: <package> <test target> <test name> [<commit>]
 #
+# More than one line is tried one after the other, and one that proves nothing fails them all.
 # With a commit at the end, the change on trial is the one of that commit, for a proof that CI could not give then.
 # The test has to pass, then fail by itself with the sources of the commit before. A test that does not
 # compile there, or that never ran, proves nothing and is refused. A commit without the line passes.
@@ -11,10 +12,21 @@ cd "$(dirname "$0")/.."
 
 names=$(git log -1 --format=%B | sed -n 's/^Red-first: *//p')
 [ -n "$names" ] || { echo "This commit names no test to try."; exit 0; }
-printf '%s\n' "$names" | grep -Eqx '[a-z0-9-]+ [a-z0-9_]+ [a-z0-9_]+( [0-9a-f]{7,40})?' || { echo "Not a package, a target and a test: $names"; exit 1; }
-# shellcheck disable=SC2086 # three or four plain words, checked above
-set -- $names
-[ $# -le 4 ] || { echo "One Red-first line for each commit."; exit 1; }
+if printf '%s\n' "$names" | grep -Eqvx '[a-z0-9-]+ [a-z0-9_]+ [a-z0-9_]+( [0-9a-f]{7,40})?'; then
+  echo "Not a package, a target and a test: $names"
+  exit 1
+fi
+if [ $# -eq 0 ]; then
+  # Each line in a process of its own, which puts the sources back before the next one.
+  failed=0
+  while read -r line; do
+    # shellcheck disable=SC2086 # three or four plain words, checked above
+    "./scripts/$(basename "$0")" $line </dev/null || failed=1
+  done <<LINES
+$names
+LINES
+  exit $failed
+fi
 change=${4:-HEAD}
 # The routes that touch a folder of the machine answer only on a local server, and some tests call them.
 export KEPLER_ALLOW_HOST_WORKSPACE=1

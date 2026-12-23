@@ -243,9 +243,11 @@ jobs:
       - run:
           name: A deleted account leaves nothing behind
           command: cargo test -p kepler-control-plane --test account_erase --test account_export -- --nocapture
-      # A commit that names its test with a Red-first line is also tried with the sources of the commit before.
+      # A commit that names its test with a Red-first line is also tried with the sources of the commit before,
+      # after a red step too: a failure elsewhere says nothing about this proof.
       - run:
           name: The test of this commit is red without its change
+          when: always
           command: ./scripts/red-first.sh
       - cargo_cache_save
 
