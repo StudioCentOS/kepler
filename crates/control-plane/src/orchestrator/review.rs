@@ -86,7 +86,7 @@ fn gives_a_reason(note: &str) -> bool {
         .any(|word| word.chars().any(char::is_alphanumeric))
 }
 
-/// The reviewer receives the goal, the perimeter, the files the worker changed and the diff.
+/// The reviewer receives the goal, the steps, when the work is done, the perimeter, the files the worker changed and the diff.
 /// `unproven` is why the check says nothing about the work, when Kepler found that out by itself.
 pub fn review_prompt(
     order: &Order,
@@ -99,6 +99,19 @@ pub fn review_prompt(
          Do not edit, create or delete a single file.\n\n",
     );
     out.push_str(&format!("WORKER GOAL: {}\n", order.goal));
+    // Without these a reviewer asks for what nobody ordered, as more tests than the one that was agreed.
+    if !order.steps.is_empty() {
+        out.push_str("THE STEPS IT WAS GIVEN:\n");
+        for (index, step) in order.steps.iter().enumerate() {
+            out.push_str(&format!("{}. {step}\n", index + 1));
+        }
+    }
+    if !order.check.is_empty() {
+        out.push_str("DONE WHEN:\n");
+        for line in &order.check {
+            out.push_str(&format!("- {line}\n"));
+        }
+    }
     out.push_str(&format!(
         "FILES THE WORKER WAS ALLOWED TO TOUCH: {}\n",
         order.files.join(", ")
@@ -119,7 +132,9 @@ pub fn review_prompt(
     out.push_str(
         "Answer with `SCORE: <1-10>` and one summary line: `OK` when the change is ready, or one \
          `FAIL <file>:<line> <why>` line for every defect you can prove. A score below 9 is a \
-         failure and needs its `FAIL` line with the reason: without it the review does not count. Judge only what the diff shows.\n",
+         failure and needs its `FAIL` line with the reason: without it the review does not count. Judge only what the diff shows.\n\
+         The order is the measure. Something it asked for and the diff lacks is a defect. A test, a case \
+         or a file it did not ask for is not one, however useful: leave it out of the score.\n",
     );
     out.push_str(&match unproven {
         // The owner sees the mark, so the weak check is not a second reason to refuse the work.
@@ -209,6 +224,14 @@ mod tests {
             role: None,
             vertical: None,
         }
+    }
+
+    #[test]
+    fn the_reviewer_knows_what_was_ordered_and_asks_for_nothing_more() {
+        let prompt = review_prompt(&order(), &["src/a.rs".to_string()], "+ hello", None);
+        assert!(prompt.contains("THE STEPS IT WAS GIVEN:\n1. Write the greeting.\n"));
+        assert!(prompt.contains("DONE WHEN:\n- It compiles.\n"));
+        assert!(prompt.contains("did not ask for is not one"));
     }
 
     #[test]
