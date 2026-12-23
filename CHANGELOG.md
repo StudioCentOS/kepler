@@ -11,6 +11,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Backups of your other servers: encrypted before they leave, on another machine, and called proven only after they were restored and every row was counted. The Cloud page shows both dates and starts a new copy after your password ([decision 0037](docs/decisions/0037-server-backup.md)).
 - Costs on the Cloud page: the monthly price of your own servers, and what Google Cloud says was spent, with an estimate of the month that is always called an estimate ([decision 0038](docs/decisions/0038-cloud-costs.md)).
 
+### Fixed
+
+- Brain graph: a note's name no longer covers a dot or runs off the screen. Long names take two lines and keep their end, so notes that start alike can be told apart.
+
 ## 0.7.0 - 2026-12-23
 
 Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one

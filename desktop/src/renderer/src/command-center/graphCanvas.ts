@@ -17,6 +17,7 @@ import {
   type Simulation,
   type View,
 } from "./forceGraph";
+import { labelLines, placeLabel, type Box } from "./graphLabels";
 
 // The drawing and the gestures of the knowledge graph on a 2D canvas. React owns the controls
 // around it; this class owns the frame loop, so a pointer move never re-renders a component.
@@ -62,7 +63,9 @@ const FADE_MS = 140;
 const APPEAR_MS = 450;
 const MAX_LABELS = 48;
 const LABEL_PX = 12;
-const SHORT_LABEL = 24;
+const LINE_PX = 15;
+/** The longest line of the note in focus, in characters: it shows its whole title. */
+const FOCUS_LINE = 44;
 const LABEL_PAD_X = 6;
 const LABEL_PAD_Y = 4;
 const DIM_ALPHA = 0.14;
@@ -514,7 +517,10 @@ export class GraphCanvas {
     if (active) for (const i of this.ranked) if (active.has(i) && i !== this.focus) order.push(i);
     for (const i of this.ranked) if (!(active?.has(i) ?? false)) order.push(i);
 
-    const boxes: number[] = [];
+    const seen = Array.from({ length: sim.n }, (_, i) => i).filter(inView);
+    const slot = new Map(seen.map((i, at) => [i, at]));
+    const dots = seen.map((i) => ({ x: sim.x[i] * k + ox, y: sim.y[i] * k + oy, r: sim.radius[i] * k }));
+    const boxes: Box[] = [];
     const labelLimit = active && fade > 0.2 ? Math.max(this.maxLabels, 36) : this.maxLabels;
     const topHubs = this.alwaysLabelTopHubs > 0 ? new Set(this.ranked.slice(0, this.alwaysLabelTopHubs)) : null;
     let drawn = 0;
@@ -528,27 +534,20 @@ export class GraphCanvas {
       if (alpha < 0.06) continue;
       // A resting name is kept short so many fit; the note in focus shows its whole title.
       const full = graph.nodes[i]?.label ?? "";
-      const label = i === this.focus || full.length <= SHORT_LABEL ? full : `${full.slice(0, SHORT_LABEL - 1).trimEnd()}…`;
-      const w = this.measure(label);
-      const cx = sim.x[i] * k + ox;
-      const top = sim.y[i] * k + oy + sim.radius[i] * k + 4;
-      const x0 = cx - w / 2 - LABEL_PAD_X;
-      const x1 = cx + w / 2 + LABEL_PAD_X;
-      const y1 = top + LABEL_PX + LABEL_PAD_Y;
-      let overlaps = false;
-      for (let b = 0; b < boxes.length; b += 4) {
-        if (x0 < boxes[b + 2] && x1 > boxes[b] && top < boxes[b + 3] && y1 > boxes[b + 1]) {
-          overlaps = true;
-          break;
-        }
-      }
-      if (overlaps) continue;
-      boxes.push(x0, top, x1, y1);
+      const lines = i === this.focus ? labelLines(full, FOCUS_LINE) : labelLines(full);
+      const w = Math.max(...lines.map((line) => this.measure(line))) + 2 * LABEL_PAD_X;
+      const h = lines.length * LINE_PX + LABEL_PAD_Y;
+      const own = slot.get(i)!;
+      // The note in focus is always named, even on top of a dot.
+      const box = placeLabel(own, dots, boxes, w, h, this.width) ?? (i === this.focus ? placeLabel(0, [dots[own]!], [], w, h, this.width) : null);
+      if (!box) continue;
+      boxes.push(box);
       drawn += 1;
       ctx.globalAlpha = alpha;
-      ctx.strokeText(label, cx, top);
       ctx.fillStyle = lit || fade === 0 ? palette.text : palette.muted;
-      ctx.fillText(label, cx, top);
+      const cx = (box.x0 + box.x1) / 2;
+      lines.forEach((line, row) => ctx.strokeText(line, cx, box.y0 + row * LINE_PX));
+      lines.forEach((line, row) => ctx.fillText(line, cx, box.y0 + row * LINE_PX));
     }
   }
 
