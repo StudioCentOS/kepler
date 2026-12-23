@@ -74,6 +74,7 @@ code { font-family: var(--mono); font-size: 0.88em; }
   font-weight: 700;
 }
 .skip:focus { left: 12px; }
+p, li, figcaption { text-wrap: pretty; }
 .wrap { width: min(100% - (2 * var(--gutter)), var(--wrap)); margin-inline: auto; }
 
 /* Header ------------------------------------------------------------------ */
@@ -423,9 +424,6 @@ h3 { font-size: 1rem; font-weight: 700; letter-spacing: -0.015em; }
 }
 .more-link { margin-top: 1.5rem; }
 .more-link a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
   color: #bae6fd;
   font-weight: 600;
   font-size: 0.92rem;
@@ -433,7 +431,7 @@ h3 { font-size: 1rem; font-weight: 700; letter-spacing: -0.015em; }
   text-underline-offset: 3px;
 }
 .more-link a:hover { text-decoration-color: var(--cyan); }
-.more-link .icon { width: 15px; height: 15px; }
+.more-link .icon { display: inline-block; width: 15px; height: 15px; margin-left: 0.4rem; vertical-align: -0.15em; }
 
 /* How it works ------------------------------------------------------------ */
 .how-grid {
@@ -831,29 +829,55 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
 /* Responsive -------------------------------------------------------------- */
 @media (max-width: 1040px) {
   .hero-grid { grid-template-columns: 1fr; gap: 2.5rem; padding-block: clamp(2rem, 5vh, 3.5rem) 5rem; }
-  .hero h1 { max-width: 16ch; }
-  .hero-visual { max-width: 760px; }
   .scroll-cue { display: none; }
+  .run-grid { grid-template-columns: 1fr; }
+}
+/* One column: everything stands on the same middle line, as the footer does. */
+@media (min-width: 641px) and (max-width: 1040px) {
+  .hero-copy, .section-head, .closing-inner, .how-grid + .note, .stats .note, #run .wrap > .note, .more-link { text-align: center; }
+  .hero h1, .lede, .proof, .section-head, .section-lead, .note { margin-inline: auto; }
+  .hero h1 { max-width: 18ch; font-size: clamp(3.4rem, 7.4vw, 4.6rem); }
+  .hero .actions, .proof, .closing-inner { justify-content: center; }
+  .proof { gap: 2.5rem; }
+  .closing-inner { flex-direction: column; }
+  .run-install .note { text-align: start; margin-inline: 0; }
+  .footer-family { text-align: center; }
+  .footer-family .family .family-sites { display: flex; flex-wrap: wrap; justify-content: center; }
+  .footer-family .family .family-sites > li { flex: 0 1 12.5rem; }
+  .footer-family .family .family-channels { justify-content: center; }
 }
 @media (max-width: 960px) {
   .how-grid { grid-template-columns: 1fr; }
   .duo { grid-template-columns: 1fr; }
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bento .card:last-child:nth-child(even) { grid-column: 1 / -1; min-height: 0; }
+  .pipe-node { min-width: 0; padding: 0.85rem 0.7rem; }
+  .pipe-row { gap: 0.4rem; }
+  .pipe-arrow { width: 16px; }
+}
+@media (max-width: 860px) {
   .pipe-base { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pipe-row { flex-direction: column; overflow: visible; }
+  .pipe-node { padding: 1rem; }
+  .pipe-arrow { width: 24px; height: 18px; align-self: center; transform: rotate(90deg); }
+}
+@media (max-width: 760px) {
   .docs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .docs-grid li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
   .section { padding: 4rem 0; }
-  .run-grid { grid-template-columns: 1fr; }
-  .pipe-row { flex-direction: column; overflow: visible; }
-  .pipe-node { min-width: 0; }
-  .pipe-arrow { width: 24px; height: 18px; align-self: center; transform: rotate(90deg); }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .copy-button { width: 44px; height: 44px; }
+  .brand, .footer-inner .footer-brand { min-height: 44px; }
+  .more-link a { display: inline-block; padding-block: 0.7rem; }
 }
 @media (max-width: 640px) {
   :root { --header: 64px; }
   .bento { grid-template-columns: minmax(0, 1fr); }
-  .card-wide { grid-column: auto; }
+  .card-wide, .bento .card:last-child:nth-child(even) { grid-column: auto; }
   .docs-grid { grid-template-columns: 1fr; }
   .proof { gap: 1rem 1.25rem; }
   .hero .actions .btn { flex: 1 1 auto; }
@@ -862,7 +886,7 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
   .closing .actions .btn { flex: 1 1 auto; }
   .card { padding: 1.25rem; }
   .run-card { padding: 1rem; }
-  .run-card pre { padding: 3.3rem 0.9rem 0.9rem; }
+  .run-card pre { padding: 3.9rem 0.9rem 0.9rem; }
   .copyable { top: 0.6rem; right: 0.6rem; }
 }
 @media (prefers-reduced-motion: reduce) {
