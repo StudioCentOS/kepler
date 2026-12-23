@@ -9943,7 +9943,7 @@
         "operationId": "desktop_mcp_registry",
         "parameters": [
           {
-            "name": "q",
+            "name": "search",
             "in": "query",
             "required": false,
             "schema": {
@@ -9974,6 +9974,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The registry did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -9986,7 +9996,7 @@
         "operationId": "desktop_open_vsx",
         "parameters": [
           {
-            "name": "q",
+            "name": "search",
             "in": "query",
             "required": false,
             "schema": {
@@ -10010,6 +10020,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The catalogue did not answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -33218,33 +33238,29 @@
         "type": "object",
         "required": [
           "name",
-          "description",
-          "version"
+          "version",
+          "description"
         ],
         "properties": {
-          "command": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "description": {
             "type": "string"
-          },
-          "endpointUrl": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "name": {
             "type": "string"
           },
-          "transport": {
+          "remote": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Where it answers, when it needs nothing installed."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page of its code, when it is a plain https address."
           },
           "version": {
             "type": "string"
@@ -33254,10 +33270,10 @@
       "DesktopMcpRegistryResponse": {
         "type": "object",
         "required": [
-          "servers"
+          "entries"
         ],
         "properties": {
-          "servers": {
+          "entries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DesktopMcpRegistryItem"
@@ -33270,15 +33286,12 @@
         "required": [
           "namespace",
           "name",
-          "displayName",
           "version",
+          "title",
           "description"
         ],
         "properties": {
           "description": {
-            "type": "string"
-          },
-          "displayName": {
             "type": "string"
           },
           "name": {
@@ -33287,11 +33300,8 @@
           "namespace": {
             "type": "string"
           },
-          "url": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "title": {
+            "type": "string"
           },
           "version": {
             "type": "string"
@@ -33301,10 +33311,10 @@
       "DesktopOpenVsxResponse": {
         "type": "object",
         "required": [
-          "extensions"
+          "entries"
         ],
         "properties": {
-          "extensions": {
+          "entries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DesktopOpenVsxItem"

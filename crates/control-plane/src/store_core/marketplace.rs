@@ -153,35 +153,33 @@ pub struct MarketplaceInstallResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopMcpRegistryItem {
     pub name: String,
-    pub description: String,
     pub version: String,
+    pub description: String,
+    /// The page of its code, when it is a plain https address.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub transport: Option<String>,
+    pub source: Option<String>,
+    /// Where it answers, when it needs nothing installed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
-    #[serde(rename = "endpointUrl", skip_serializing_if = "Option::is_none")]
-    pub endpoint_url: Option<String>,
+    pub remote: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopMcpRegistryResponse {
-    pub servers: Vec<DesktopMcpRegistryItem>,
+    pub entries: Vec<DesktopMcpRegistryItem>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopOpenVsxItem {
     pub namespace: String,
     pub name: String,
-    #[serde(rename = "displayName")]
-    pub display_name: String,
     pub version: String,
+    pub title: String,
     pub description: String,
-    pub url: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DesktopOpenVsxResponse {
-    pub extensions: Vec<DesktopOpenVsxItem>,
+    pub entries: Vec<DesktopOpenVsxItem>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1269,7 +1267,74 @@ pub async fn install_marketplace_skill(
 
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct DesktopToolsParams {
-    pub q: Option<String>,
+    pub search: Option<String>,
+}
+
+/// A plain https address: no password inside, no `{placeholder}` to fill.
+fn plain_https(value: Option<&str>) -> Option<String> {
+    let text = value.filter(|text| text.len() <= 2048 && !text.contains('{'))?;
+    let url = Url::parse(text).ok()?;
+    let plain = url.scheme() == "https" && url.username().is_empty() && url.password().is_none();
+    plain.then(|| url.to_string())
+}
+
+fn cut(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
+/// The active servers of the official registry, under the name the registry gives them.
+fn registry_entries(payload: &Value) -> Vec<DesktopMcpRegistryItem> {
+    let rows = payload["servers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    rows.iter()
+        .filter(|row| {
+            row["_meta"]["io.modelcontextprotocol.registry/official"]["status"] == "active"
+        })
+        .filter_map(|row| {
+            let server = &row["server"];
+            let remote = server["remotes"].as_array().and_then(|remotes| {
+                remotes
+                    .iter()
+                    .filter(|remote| remote["type"] == "streamable-http")
+                    .find_map(|remote| plain_https(remote["url"].as_str()))
+            });
+            Some(DesktopMcpRegistryItem {
+                name: cut(server["name"].as_str()?, 256),
+                version: cut(server["version"].as_str()?, 80),
+                description: cut(server["description"].as_str()?, 600),
+                source: plain_https(server["repository"]["url"].as_str()),
+                remote,
+            })
+        })
+        .collect()
+}
+
+/// The extensions under their own name: it is what installing one asks for.
+fn extension_entries(payload: &Value) -> Vec<DesktopOpenVsxItem> {
+    let plain = |text: &str| {
+        text.len() <= 100
+            && text.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    let rows = payload["extensions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    rows.iter()
+        .filter_map(|row| {
+            let (namespace, name) = (row["namespace"].as_str()?, row["name"].as_str()?);
+            let version = row["version"].as_str().filter(|text| text.len() <= 80)?;
+            (plain(namespace) && plain(name)).then(|| DesktopOpenVsxItem {
+                namespace: namespace.to_string(),
+                name: name.to_string(),
+                version: version.to_string(),
+                title: cut(row["displayName"].as_str().unwrap_or(name), 160),
+                description: cut(row["description"].as_str().unwrap_or_default(), 500),
+            })
+        })
+        .collect()
 }
 
 #[utoipa::path(
@@ -1279,7 +1344,8 @@ pub struct DesktopToolsParams {
     params(DesktopToolsParams),
     responses(
         (status = 200, description = "Official MCP registry servers for the desktop tools view", body = DesktopMcpRegistryResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 502, description = "The registry did not answer", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn desktop_mcp_registry(
@@ -1290,21 +1356,20 @@ pub async fn desktop_mcp_registry(
     if let Err(response) = auth_or_node_error(&state, &headers).await {
         return response;
     }
-    let q = query_str(params.q, 120);
+    let mut url = Url::parse(&mcp_registry_url(&query_str(params.search, 120), 20))
+        .expect("static registry URL parses");
+    url.query_pairs_mut().append_pair("version", "latest");
     let client = http_client();
-    let items = fetch_official_mcp_registry(client.as_ref(), &q, 24).await;
-    let servers = items
-        .into_iter()
-        .map(|item| DesktopMcpRegistryItem {
-            name: format!("{}/{}", item.publisher, item.name),
-            description: item.description,
-            version: item.version,
-            transport: item.transport,
-            command: item.command,
-            endpoint_url: item.endpoint_url,
+    match fetch_json(client.as_ref(), url.as_str(), JSON_TIMEOUT_MS).await {
+        Some(payload) => Json(DesktopMcpRegistryResponse {
+            entries: registry_entries(&payload),
         })
-        .collect();
-    Json(DesktopMcpRegistryResponse { servers }).into_response()
+        .into_response(),
+        None => node_error(
+            StatusCode::BAD_GATEWAY,
+            "The MCP Registry did not answer. Try again in a moment.",
+        ),
+    }
 }
 
 #[utoipa::path(
@@ -1314,7 +1379,8 @@ pub async fn desktop_mcp_registry(
     params(DesktopToolsParams),
     responses(
         (status = 200, description = "Open VSX extensions for the desktop tools view", body = DesktopOpenVsxResponse),
-        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 502, description = "The catalogue did not answer", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn desktop_open_vsx(
@@ -1325,26 +1391,18 @@ pub async fn desktop_open_vsx(
     if let Err(response) = auth_or_node_error(&state, &headers).await {
         return response;
     }
-    let q_input = query_str(params.q, 120);
-    let q = if q_input.is_empty() {
-        "typescript".to_string()
-    } else {
-        q_input
-    };
+    let url = open_vsx_url(&query_str(params.search, 100), 20);
     let client = http_client();
-    let items = fetch_open_vsx_registry(client.as_ref(), &q, 18).await;
-    let extensions = items
-        .into_iter()
-        .map(|item| DesktopOpenVsxItem {
-            namespace: item.publisher,
-            name: item.slug,
-            display_name: item.name,
-            version: item.version,
-            description: item.description,
-            url: item.docs_url,
+    match fetch_json(client.as_ref(), &url, JSON_TIMEOUT_MS).await {
+        Some(payload) => Json(DesktopOpenVsxResponse {
+            entries: extension_entries(&payload),
         })
-        .collect();
-    Json(DesktopOpenVsxResponse { extensions }).into_response()
+        .into_response(),
+        None => node_error(
+            StatusCode::BAD_GATEWAY,
+            "Open VSX did not answer. Try again in a moment.",
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -1417,6 +1475,35 @@ mod tests {
             waiting.count(),
             12,
             "eleven of the catalogue and the extension"
+        );
+    }
+
+    #[test]
+    fn the_registries_answer_with_the_names_the_page_reads() {
+        let active = serde_json::json!({ "io.modelcontextprotocol.registry/official": { "status": "active" } });
+        let servers = registry_entries(&serde_json::json!({ "servers": [
+            { "server": { "name": "io.acme/files", "version": "1.2.0", "description": "Files.",
+                "repository": { "url": "https://github.com/acme/files" },
+                "remotes": [{ "type": "sse", "url": "https://acme.test/sse" },
+                    { "type": "streamable-http", "url": "https://{tenant}.acme.test/mcp" },
+                    { "type": "streamable-http", "url": "https://acme.test/mcp" }] }, "_meta": active },
+            { "server": { "name": "io.acme/old", "version": "1.0.0", "description": "Gone." },
+                "_meta": { "io.modelcontextprotocol.registry/official": { "status": "deleted" } } },
+        ] }));
+        assert_eq!(
+            serde_json::to_value(servers).unwrap(),
+            serde_json::json!([{ "name": "io.acme/files", "version": "1.2.0", "description": "Files.",
+                "source": "https://github.com/acme/files", "remote": "https://acme.test/mcp" }])
+        );
+
+        let extensions = extension_entries(&serde_json::json!({ "extensions": [
+            { "namespace": "Acme", "name": "Colours", "version": "2.0.1", "displayName": "All the colours" },
+            { "namespace": "../etc", "name": "x", "version": "1.0.0" },
+        ] }));
+        assert_eq!(
+            serde_json::to_value(extensions).unwrap(),
+            serde_json::json!([{ "namespace": "Acme", "name": "Colours", "version": "2.0.1",
+                "title": "All the colours", "description": "" }])
         );
     }
 

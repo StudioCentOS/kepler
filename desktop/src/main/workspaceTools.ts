@@ -2,7 +2,6 @@ import { compareReleaseVersions, releaseVersion, workspaceAppImageNames } from '
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Router } from 'express';
-import type { McpRegistryEntry } from '../shared/workspaceTools';
 import { redactSecrets } from './securityHelpers';
 
 const execute = promisify(execFile);
@@ -12,16 +11,6 @@ class InvalidInput extends Error {}
 function validate(value: unknown, pattern: RegExp): string {
   if (typeof value !== 'string' || !pattern.test(value)) throw new InvalidInput();
   return value;
-}
-
-function httpsUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length > 2048 || value.includes('{')) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 async function gh(args: string[]) {
@@ -93,58 +82,6 @@ export function workspaceToolsRouter(currentVersion = '', autoInstallSupported =
       gh(['run', 'list', '-R', slug, '--limit', '15', '--json', 'displayTitle,status,conclusion,url']),
     ]);
     res.json({ repository: repo, pulls, issues, runs });
-  });
-
-  router.get('/desktop/tools/open-vsx', async (req, res) => {
-    const query = typeof req.query.search === 'string' ? req.query.search.trim() : '';
-    if (query.length < 2 || query.length > 100 || /[\r\n\0]/.test(query)) throw new InvalidInput();
-    const url = new URL('https://open-vsx.org/api/-/search');
-    url.search = new URLSearchParams({ query, size: '20' }).toString();
-    const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'error' });
-    if (!response.ok) throw new Error(`Open VSX returned HTTP ${response.status}.`);
-    const value = await response.json() as { extensions?: unknown[] };
-    if (!Array.isArray(value.extensions)) throw new Error('Open VSX returned unexpected data.');
-    const entries = value.extensions.slice(0, 20).flatMap((record) => {
-      if (!record || typeof record !== 'object') return [];
-      const { namespace, name, version, displayName, description } = record as Record<string, unknown>;
-      if (typeof namespace !== 'string' || typeof name !== 'string' ||
-        !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,99}$/.test(namespace) || !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,99}$/.test(name) ||
-        typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version) || version.length > 80) return [];
-      return [{ namespace, name, version, title: typeof displayName === 'string' ? displayName.slice(0, 160) : name,
-        description: typeof description === 'string' ? description.slice(0, 500) : '' }];
-    });
-    res.json({ entries });
-  });
-
-  router.get('/desktop/tools/mcp-registry', async (req, res) => {
-    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
-    if (Array.from(search).length < 3 || search.length > 120 || /[\r\n\0]/.test(search)) throw new InvalidInput();
-    const url = new URL('https://registry.modelcontextprotocol.io/v0.1/servers');
-    url.search = new URLSearchParams({ search, version: 'latest', limit: '20' }).toString();
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error(`The MCP Registry returned HTTP ${response.status}.`);
-    const value = await response.json() as { servers?: unknown[] };
-    if (!Array.isArray(value.servers)) throw new Error('The MCP Registry returned an unexpected response.');
-    const entries: McpRegistryEntry[] = [];
-    for (const item of value.servers.slice(0, 20)) {
-      if (!item || typeof item !== 'object') continue;
-      const { server, _meta } = item as {
-        server?: { name?: unknown; version?: unknown; description?: unknown; repository?: { url?: unknown }; remotes?: unknown };
-        _meta?: Record<string, { status?: unknown }>;
-      };
-      if (_meta?.['io.modelcontextprotocol.registry/official']?.status !== 'active' ||
-        typeof server?.name !== 'string' || typeof server.version !== 'string' || typeof server.description !== 'string') continue;
-      const source = httpsUrl(server.repository?.url);
-      const remote = Array.isArray(server.remotes)
-        ? server.remotes.find((transport: { type?: unknown; url?: unknown } | null) =>
-            transport?.type === 'streamable-http' && httpsUrl(transport.url))?.url
-        : undefined;
-      entries.push({
-        name: server.name.slice(0, 256), version: server.version.slice(0, 80),
-        description: server.description.slice(0, 600), source, remote: httpsUrl(remote),
-      });
-    }
-    res.json({ entries });
   });
 
   router.get('/desktop/tools/docker', async (_req, res) => {

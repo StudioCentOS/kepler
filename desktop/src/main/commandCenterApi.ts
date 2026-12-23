@@ -34,7 +34,7 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
   let toolsBackend: Promise<{ origin: string; credential: string }> | undefined;
 
   /**
-   * The Electron-local tools surface (updates, Docker, registry probes) as a
+   * The Electron-local tools surface (updates, GitHub CLI, Docker) as a
    * tiny loopback server in the main process. It stays local even when a
    * control plane is configured (R8.0): these routes inspect this machine,
    * not the server's.

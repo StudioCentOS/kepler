@@ -71,12 +71,15 @@ export function controlPlaneAuthOrigin(env: NodeJS.ProcessEnv = process.env): st
 }
 
 
+/** The two registries of the web: the control plane reads them, for the browser and for this app alike. */
+const REGISTRIES = ['/desktop/tools/mcp-registry', '/desktop/tools/open-vsx'];
+
 /**
- * True for the Electron-local desktop tools surface (updates, Docker, registry
- * probes). Those run in the main process and never go to the control plane,
- * even when one is configured (R8.0 bridge flip).
+ * True for the tools that look at this machine (updates, GitHub CLI, Docker). Those run in the
+ * main process and never go to the control plane, even when one is configured (R8.0 bridge flip).
  */
 export function isDesktopToolsPath(path: string): boolean {
+  if (REGISTRIES.includes(path.split('?')[0]!)) return false;
   return path === '/desktop/tools' || path.startsWith('/desktop/tools/');
 }
 

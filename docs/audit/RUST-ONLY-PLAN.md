@@ -9,16 +9,15 @@ The decision is [0022](../decisions/0022-rust-only.md). This file says where the
   interface. The OpenAPI contract lists 350 paths and 427 operations.
 - What still runs in TypeScript: the Command Center (`desktop/src/renderer`, one client for the web
   and the desktop app) and the Electron shell. One small local server stays in the desktop app
-  (`desktop/src/main/commandCenterApi.ts`, `workspaceTools.ts`): seven loopback routes under
-  `/desktop/tools/*` that need the user's machine (updates, GitHub, Open VSX, the MCP registry and
-  three Docker calls).
+  (`desktop/src/main/commandCenterApi.ts`, `workspaceTools.ts`): five loopback routes under
+  `/desktop/tools/*` that need the user's machine (updates, GitHub and three Docker calls).
 - Rust: 13 crates and `apps/cli`.
 
 ## Backlog
 
 | ID | Work | Done when | Status |
 |---|---|---|---|
-| R9 | Move the three Docker routes and the four registry routes of the desktop tools server to Rust, then delete `workspaceTools.ts` | no express in the desktop app | ready |
+| R9 | Move the three Docker routes, GitHub and the update check of the desktop tools server to Rust. They read the user's machine: a control plane on a server must never offer its own Docker instead, then delete `workspaceTools.ts` | no express in the desktop app | ready |
 | U1 | Spike: one real screen in Dioxus, web and desktop, measured | numbers for memory, load time, size | needs owner (new dependency) |
 | U2 | Move screens one by one | no React | blocked by U1 |
 | E1 | Replace the Electron shell | the desktop app is a Rust binary | blocked by U1 |

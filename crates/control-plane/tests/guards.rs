@@ -9353,18 +9353,21 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&install["resourceType"]), "agent_skill");
     assert!(text(&install["details"]).contains("(liveFetch=false)"));
 
-    // Desktop registry proxies answer with their Node array shapes and
-    // tolerate unreachable upstreams with empty arrays.
+    // The registries answer with entries, or say that they did not answer: never an empty list instead.
+    let told = |status: StatusCode, body: &Value| match status {
+        StatusCode::OK => body["entries"].is_array(),
+        StatusCode::BAD_GATEWAY => text(&body["error"]).contains("did not answer"),
+        _ => false,
+    };
     let (status, body) = server
         .call(
             Method::GET,
-            "/api/v1/desktop/tools/mcp-registry?q=files",
+            "/api/v1/desktop/tools/mcp-registry?search=files",
             Some(&owner.token),
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["servers"].is_array(), "{body}");
+    assert!(told(status, &body), "{status} {body}");
 
     let (status, body) = server
         .call(
@@ -9374,8 +9377,7 @@ async fn marketplace_search_install_and_desktop_registries() {
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["extensions"].is_array(), "{body}");
+    assert!(told(status, &body), "{status} {body}");
 }
 }
 
