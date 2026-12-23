@@ -9606,6 +9606,68 @@
         }
       }
     },
+    "/api/v1/cloud/servers/{server}/backup": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Start a new copy of a server, after the password of the person",
+        "operationId": "backup_server",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the copy started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Not done, with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/servers/{server}/restart": {
       "post": {
         "tags": [
@@ -28441,6 +28503,18 @@
           }
         }
       },
+      "BackupStarted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "The copy goes on by itself: the reading of the server says when it is made."
+          }
+        }
+      },
       "BenchBoardRecord": {
         "type": "object",
         "required": [
@@ -43894,6 +43968,39 @@
           }
         }
       },
+      "ServerBackup": {
+        "type": "object",
+        "required": [
+          "newest_is_proven"
+        ],
+        "properties": {
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`make` or `prove`, when that step failed last."
+          },
+          "made_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "newest_is_proven": {
+            "type": "boolean"
+          },
+          "proven_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a copy was last restored and checked. It can be an older one than the newest."
+          }
+        }
+      },
       "ServerReading": {
         "type": "object",
         "required": [
@@ -43903,6 +44010,17 @@
           "services"
         ],
         "properties": {
+          "backup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerBackup",
+                "description": "Null when that server has no backup set up, or an older `kepler-host`."
+              }
+            ]
+          },
           "disk_percent": {
             "type": [
               "integer",

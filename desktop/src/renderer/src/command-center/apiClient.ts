@@ -556,6 +556,7 @@ export const api = {
   getCloudServers: () => request<CloudServersResponse>('/cloud/servers'),
   restartServerService: (server: string, service: string) =>
     request<{ running: boolean | null; accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/restart`, { method: 'POST', body: JSON.stringify({ service }) }),
+  backupServer: (server: string) => request<{ accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/backup`, { method: 'POST' }),
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),

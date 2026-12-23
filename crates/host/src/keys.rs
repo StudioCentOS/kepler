@@ -1,7 +1,7 @@
 //! The keys of the other servers, kept by an account that is not the one of Kepler and its agents.
 //!
 //! `pkexec` starts this program as that account. The rules in `system/dev.kepler.keys.policy` let
-//! anybody read, ask the person for their password before a restart, and an administrator before a
+//! anybody read, ask the person for their password before a restart or a backup, and an administrator before a
 //! new server. Kepler and its agents share one account, so nothing Kepler holds could tell them apart.
 
 use std::fs;
@@ -20,6 +20,7 @@ pub enum Ask {
     List,
     Status { server: String },
     Restart { server: String, service: String },
+    Backup { server: String },
     Add { server: String, address: Address },
 }
 
@@ -52,6 +53,9 @@ impl Ask {
         match args[..] {
             ["list"] => Some(Self::List),
             ["status", server] if plain(server) => Some(Self::Status {
+                server: server.to_string(),
+            }),
+            ["backup", server] if plain(server) => Some(Self::Backup {
                 server: server.to_string(),
             }),
             ["restart", server, service] if plain(server) && plain(service) => {
@@ -153,6 +157,7 @@ impl Keys {
         let line = match order {
             Order::Status => "status".to_string(),
             Order::Restart(service) => format!("restart {service}"),
+            Order::Backup => "backup".to_string(),
         };
         let output = Command::new("ssh")
             .args(["-F", "none", "-T", "-o", "BatchMode=yes"])
@@ -212,6 +217,7 @@ mod tests {
     fn only_plain_names_and_addresses_are_read() {
         assert_eq!(read("list"), Some(Ask::List));
         assert!(read("restart app-1 shop").is_some());
+        assert!(read("backup app-1").is_some());
         assert!(read("add app-1 kepler@app.example.com:2222").is_some());
         for line in [
             "",
@@ -220,6 +226,8 @@ mod tests {
             "status .",
             "status -oProxyCommand=x",
             "restart app-1",
+            "backup",
+            "backup app-1 shop",
             "restart app-1 a;b",
             "add app-1 host",
             "add app-1 -l@host",

@@ -6,6 +6,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- Backups of your other servers: encrypted before they leave, on another machine, and called proven only after they were restored and every row was counted. The Cloud page shows both dates and starts a new copy after your password ([decision 0037](docs/decisions/0037-server-backup.md)).
+
 ## 0.7.0 - 2026-12-23
 
 Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one

@@ -2076,6 +2076,8 @@ export interface CloudServerReading {
   memory_percent: number | null;
   firewall: boolean | null;
   services: Array<{ name: string; running: boolean | null }>;
+  /** Null when no backup is set up there. "Made" and "proven" are two facts. */
+  backup: { made_at: string | null; proven_at: string | null; newest_is_proven: boolean; failed: string | null } | null;
 }
 
 export interface CloudServer {

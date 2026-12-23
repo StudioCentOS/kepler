@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../../../shared/commandCenter';
-import { CloudServers } from '../components/CloudServers';
+import { backupState, CloudServers } from '../components/CloudServers';
 import { isMoving, keyName } from '../components/CloudMachines';
 import { PriceCard, specOf, withProfile, type MachineDraft } from '../components/NewMachine';
 import { buildServers, CloudContent, usage } from './CloudView';
@@ -41,13 +41,24 @@ describe('the cloud page', () => {
     expect(html).not.toContain('Firewall on');
   });
 
+  it('calls a copy proven only when that very copy was restored', () => {
+    const day = '2026-01-01T00:00:00Z';
+    const copy = { made_at: day, proven_at: day, newest_is_proven: true, failed: null };
+    expect(backupState(copy).word).toBe('Proven');
+    expect(backupState({ ...copy, newest_is_proven: false }).word).toBe('Made');
+    expect(backupState({ ...copy, failed: 'prove' }).state).toBe('bad');
+    expect(backupState({ made_at: null, proven_at: null, newest_is_proven: false, failed: null }).word).toBe('Never made');
+  });
+
   it('shows a server that does not answer as not known, with the reason and no button', () => {
-    const reading = { read_at: '2026-01-01T00:00:00Z', state: 'unwell', reasons: ['mailer is stopped.'], disk_percent: 71, memory_percent: null, firewall: null, services: [{ name: 'mailer', running: false }] };
+    const reading = { read_at: '2026-01-01T00:00:00Z', state: 'unwell', reasons: ['mailer is stopped.'], disk_percent: 71, memory_percent: null, firewall: null, services: [{ name: 'mailer', running: false }], backup: { made_at: '2026-01-01T00:00:00Z', proven_at: null, newest_is_proven: false, failed: null } };
     const servers = [{ name: 'app-1', reading, problem: null }, { name: 'web-1', reading: null, problem: 'Connection timed out' }];
     const html = renderToStaticMarkup(createElement(CloudServers, { answer: { installed: true, problem: null, servers }, onChanged: async () => undefined }));
     const [first, second] = html.split('aria-label="web-1"');
     expect(first).toContain('Restart mailer on app-1');
     expect(first).toContain('mailer is stopped.');
+    expect(first).toContain('Back up app-1 now');
+    expect(first).not.toContain('Proven');
     expect(second).toContain('Not known');
     expect(second).toContain('Connection timed out');
     expect(second).not.toContain('<button');

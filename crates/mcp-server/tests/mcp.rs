@@ -190,6 +190,7 @@ fn free_requests_stay_inside_the_api() {
     assert!(request_segments("POST", "/api/v1/desktop/session").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/gcp/machines").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/servers/app-1/restart").is_err());
+    assert!(request_segments("POST", "/api/v1/cloud/servers/app-1/backup").is_err());
     assert!(request_segments("DELETE", "/api/v1/cloud/gcp/machines/one").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/gcp/price").is_ok());
     assert!(request_segments("POST", "/api/v1/approvals/one/decide").is_err());

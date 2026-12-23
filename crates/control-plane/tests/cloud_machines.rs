@@ -380,7 +380,9 @@ async fn a_machine_is_deleted_by_name_and_only_by_who_governs() {
 const KEEPER: &str = r#"
 case "$*" in
   list) printf 'app-1\nweb-1\n' ;;
-  "status app-1") echo '{"read_at":"2026-01-01T00:00:00Z","state":"unwell","reasons":["mailer is stopped."],"disk_percent":71,"memory_percent":35,"firewall":null,"services":[{"name":"mailer","running":false}]}' ;;
+  "status app-1") echo '{"read_at":"2026-01-01T00:00:00Z","state":"unwell","reasons":["mailer is stopped."],"disk_percent":71,"memory_percent":35,"firewall":null,"services":[{"name":"mailer","running":false}],"backup":{"made_at":"2026-01-01T00:00:00Z","proven_at":null,"newest_is_proven":false,"failed":null}}' ;;
+  "backup app-1") echo '{"accepted":true}' ;;
+  "backup web-1") echo '{"refused":"no_backup"}'; exit 3 ;;
   "restart app-1 mailer") echo '{"restarted":"mailer","running":true,"accepted":true}' ;;
   "restart app-1 sshd") echo '{"refused":"unknown_service"}'; exit 3 ;;
   "restart app-1 closed") exit 126 ;;
@@ -400,6 +402,8 @@ async fn a_server_says_its_state_and_a_restart_says_how_it_ended() {
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["installed"], true);
     assert_eq!(value["servers"][0]["reading"]["state"], "unwell");
+    let backup = &value["servers"][0]["reading"]["backup"];
+    assert_eq!(backup["newest_is_proven"], false, "made is not proven");
     assert_eq!(value["servers"][1]["reading"], Value::Null);
     let problem = value["servers"][1]["problem"].as_str().expect("why");
     assert!(problem.contains("timed out"), "{problem}");
@@ -433,4 +437,30 @@ async fn a_server_says_its_state_and_a_restart_says_how_it_ended() {
     .expect("audit");
     let written: Vec<_> = written.iter().map(|(end,)| end.as_str()).collect();
     assert_eq!(written, ["error", "error", "error", "success"]);
+}
+
+#[tokio::test]
+async fn a_backup_starts_where_it_is_set_up_and_is_written_down() {
+    let Some(world) = world().await else { return };
+    world.install().await;
+    let (status, value) = world
+        .call(Method::POST, "/cloud/servers/app-1/backup", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["accepted"], true);
+    let (status, value) = world
+        .call(Method::POST, "/cloud/servers/web-1/backup", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{value}");
+    assert!(value.to_string().contains("no backup is set up"), "{value}");
+    let written: Vec<(String,)> = sqlx::query_as(
+        "SELECT outcome FROM audit_events WHERE action = 'cloud:server:backup' \
+         AND actor_email = $1 ORDER BY outcome",
+    )
+    .bind(&world.email)
+    .fetch_all(&world.pool)
+    .await
+    .expect("audit");
+    let written: Vec<_> = written.iter().map(|(end,)| end.as_str()).collect();
+    assert_eq!(written, ["error", "success"]);
 }

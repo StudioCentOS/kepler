@@ -1,4 +1,4 @@
-// The other servers on the Cloud page: what each one says, and a restart that asks for a password.
+// The other servers on the Cloud page: what each one says, and a restart or a new copy that asks for a password.
 import { useState, type ReactElement } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { CloudServer, CloudServersResponse } from '../../../../shared/commandCenter';
@@ -14,11 +14,25 @@ const HOST_STATE: Record<string, HostState> = {
 };
 export const hostState = (state?: string): HostState => HOST_STATE[state ?? ''] ?? { state: 'off', word: 'Not known' };
 
+/** No service has this name: a name starts with a letter or a number. */
+const BACKUP = '/backup';
+
 const percent = (value: number): { value: string; share: number } => ({ value: `${value}%`, share: value / 100 });
+
+type Backup = NonNullable<NonNullable<CloudServer['reading']>['backup']>;
+/** A copy nobody restored is "made", never "proven". */
+export const backupState = ({ made_at, proven_at, newest_is_proven, failed }: Backup): HostState & { note: string } => {
+  const made = made_at ? `Last copy ${formatRelativeTime(made_at)}` : 'No copy yet';
+  const note = `${made} · ${proven_at ? `last one restored and checked ${formatRelativeTime(proven_at)}` : 'none restored to prove it'}`;
+  if (failed) return { state: 'bad', word: failed === 'prove' ? 'Not restorable' : 'Failed', note };
+  if (!made_at) return { state: 'bad', word: 'Never made', note };
+  return newest_is_proven ? { state: 'ok', word: 'Proven', note } : { state: 'warn', word: 'Made', note };
+};
 
 function Server({ server, onChanged }: { server: CloudServer; onChanged: () => Promise<void> }): ReactElement {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [said, setSaid] = useState('');
   const { name, reading, problem } = server;
   const host = hostState(reading?.state);
 
@@ -34,9 +48,24 @@ function Server({ server, onChanged }: { server: CloudServer; onChanged: () => P
       .finally(() => setBusy(''));
   };
 
+  const backUp = (): void => {
+    if (!window.confirm(`Make a new copy of ${name} now? It adds one and deletes none. Your computer then asks for your password.`)) return;
+    setBusy(BACKUP);
+    setError('');
+    setSaid('');
+    api
+      .backupServer(name)
+      .then(({ accepted }) => (accepted ? setSaid('The copy has started. Its date changes here when it is made.') : setError('The server could not start the copy.')))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'The server did not answer'))
+      .then(onChanged)
+      .finally(() => setBusy(''));
+  };
+  const backup = reading?.backup ? backupState(reading.backup) : null;
+
   return (
     <Surface title={name} note={reading ? `Read ${formatRelativeTime(reading.read_at)}` : undefined} side={<StatePill state={host.state}>{host.word}</StatePill>}>
       {error && <div className="cc-alert kp-cloud-alert" role="alert">{error}</div>}
+      {said && <p className="kp-sf-none" role="status">{said}</p>}
       {problem && <p className="kp-sf-none">{problem}</p>}
       {reading && (
         <>
@@ -57,6 +86,15 @@ function Server({ server, onChanged }: { server: CloudServer; onChanged: () => P
                 </button>
               </SurfaceRow>
             ))}
+            {backup && (
+              <SurfaceRow title="Backup" note={backup.note} wrap>
+                <StatePill state={backup.state}>{backup.word}</StatePill>
+                <button type="button" className="cc-btn cc-btn-sm" disabled={busy !== ''} aria-label={`Back up ${name} now`} onClick={backUp}>
+                  {busy === BACKUP && <Loader2 size={14} className="kp-spin" aria-hidden="true" />}
+                  {busy === BACKUP ? 'Waiting for you…' : 'Back up now'}
+                </button>
+              </SurfaceRow>
+            )}
           </ul>
         </>
       )}
