@@ -203,6 +203,29 @@ pub async fn chosen(
     Ok(out)
 }
 
+/// The first of these servers and plugins that the workspace does not have. An agent given one of them
+/// would start without it and nobody would know.
+pub async fn missing(
+    pool: &PgPool,
+    organization: Uuid,
+    servers: &[String],
+    plugins: &[String],
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT id FROM unnest($2::text[]) AS asked(id) WHERE NOT EXISTS \
+           (SELECT 1 FROM store_mcp_servers s WHERE s.organization_id = $1 AND s.id = asked.id) \
+         UNION ALL \
+         SELECT id FROM unnest($3::text[]) AS asked(id) WHERE NOT EXISTS \
+           (SELECT 1 FROM store_plugins p WHERE p.organization_id = $1 AND p.id = asked.id) \
+         LIMIT 1",
+    )
+    .bind(organization)
+    .bind(servers)
+    .bind(plugins)
+    .fetch_optional(pool)
+    .await
+}
+
 /// The servers as Claude Code reads them. `secret` says how a secret is written there.
 fn claude(servers: &[AgentServer], secret: impl Fn(usize, &str) -> String) -> Map<String, Value> {
     let entry = |(at, server): (usize, &AgentServer)| {

@@ -12985,6 +12985,53 @@ async fn agents_have_one_canonical_dto_and_team_agents_route_is_gone() {
 
 guarded_test! {
 #[tokio::test]
+async fn an_agent_is_not_given_a_tool_the_workspace_does_not_have() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let (status, created) = server
+        .post(
+            "/api/v1/agents",
+            &owner,
+            json!({
+                "name": "Tool Bot",
+                "runtime": "opencode",
+                "command": "opencode",
+                "assigned_mcp_server_ids": ["mcp-removed-later"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let path = format!("/api/v1/agents/{}", text(&created["id"]));
+
+    for added in [
+        json!({ "assigned_mcp_server_ids": ["mcp-nobody-installed"] }),
+        json!({ "assigned_plugin_ids": ["plg-nobody-installed"] }),
+    ] {
+        let (status, refused) = server
+            .call(Method::PATCH, &path, Some(&owner.token), added)
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+        assert!(refused.to_string().contains("nobody-installed"), "{refused}");
+    }
+
+    let kept = json!(["mcp-removed-later", "mcp-context7-docs-mcp"]);
+    let (status, saved) = server
+        .call(
+            Method::PATCH,
+            &path,
+            Some(&owner.token),
+            json!({ "assigned_mcp_server_ids": kept }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["assigned_mcp_server_ids"], kept);
+}
+}
+
+guarded_test! {
+#[tokio::test]
 async fn agent_profile_fields_round_trip_and_caps() {
     let Some(server) = server().await else {
         return;
@@ -13068,8 +13115,8 @@ async fn agent_profile_fields_round_trip_and_caps() {
                 "allowed_tools": ["git", "tests"],
                 "assigned_vertical_ids": ["v03-frontend"],
                 "assigned_skill_slugs": ["skill-c", "skill-d"],
-                "assigned_mcp_server_ids": ["mcp-b"],
-                "assigned_plugin_ids": ["plugin-b", "plugin-c"],
+                "assigned_mcp_server_ids": ["mcp-context7-docs-mcp"],
+                "assigned_plugin_ids": ["plg-firebase", "plg-chrome-devtools"],
                 "preferred_cli_id": "claude-code",
                 "max_concurrent_runs": 99,
                 "max_cost_per_run_usd": 999,
@@ -13083,8 +13130,8 @@ async fn agent_profile_fields_round_trip_and_caps() {
     assert_eq!(agent["system_prompt"], "Updated profile");
     assert_eq!(agent["assigned_vertical_ids"], json!(["v03-frontend"]));
     assert_eq!(agent["assigned_skill_slugs"], json!(["skill-c", "skill-d"]));
-    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
-    assert_eq!(agent["assigned_plugin_ids"], json!(["plugin-b", "plugin-c"]));
+    assert_eq!(agent["assigned_mcp_server_ids"], json!(["mcp-context7-docs-mcp"]));
+    assert_eq!(agent["assigned_plugin_ids"], json!(["plg-firebase", "plg-chrome-devtools"]));
     assert_eq!(agent["preferred_cli_id"], "claude-code");
     assert_eq!(agent["max_concurrent_runs"], 10);
     assert_eq!(agent["max_cost_per_run_usd"].as_f64(), Some(500.0));
@@ -13108,10 +13155,10 @@ async fn agent_profile_fields_round_trip_and_caps() {
         fetched_agent["assigned_skill_slugs"],
         json!(["skill-c", "skill-d"])
     );
-    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-b"]));
+    assert_eq!(fetched_agent["assigned_mcp_server_ids"], json!(["mcp-context7-docs-mcp"]));
     assert_eq!(
         fetched_agent["assigned_plugin_ids"],
-        json!(["plugin-b", "plugin-c"])
+        json!(["plg-firebase", "plg-chrome-devtools"])
     );
     assert_eq!(fetched_agent["preferred_cli_id"], "claude-code");
     assert_eq!(fetched_agent["max_concurrent_runs"], 10);

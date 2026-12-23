@@ -512,6 +512,42 @@ pub async fn update_agent(
     }
 }
 
+/// A server or plugin added to an agent has to be in the workspace. The ones already on the profile
+/// pass: an agent whose server was removed later can still be saved.
+async fn ensure_tools_installed(
+    state: &AppState,
+    context: &crate::auth::AuthContext,
+    current: &AgentRegistration,
+    payload: &UpdateAgentPayload,
+) -> Result<(), ApiError> {
+    let added = |asked: &Option<Vec<String>>, had: &[String]| -> Vec<String> {
+        let asked = asked.iter().flatten();
+        asked.filter(|id| !had.contains(id)).cloned().collect()
+    };
+    let servers = added(
+        &payload.assigned_mcp_server_ids,
+        &current.assigned_mcp_server_ids,
+    );
+    let plugins = added(&payload.assigned_plugin_ids, &current.assigned_plugin_ids);
+    if servers.is_empty() && plugins.is_empty() {
+        return Ok(());
+    }
+    let organization = context.organization.id;
+    crate::store_core::ensure_store_seeded(state, organization)
+        .await
+        .map_err(ApiError::internal)?;
+    let missing =
+        crate::store_core::for_agents::missing(&state.db, organization, &servers, &plugins)
+            .await
+            .map_err(ApiError::internal)?;
+    match missing {
+        Some(id) => Err(ApiError::validation(format!(
+            "`{id}` is not installed in this workspace: install it from the Market first"
+        ))),
+        None => Ok(()),
+    }
+}
+
 async fn update_agent_rust(
     state: &AppState,
     headers: &HeaderMap,
@@ -541,6 +577,8 @@ async fn update_agent_rust(
     if let Some(permissions) = payload.project_permissions.as_deref() {
         validate_project_permissions(state, &context, permissions).await?;
     }
+
+    ensure_tools_installed(state, &context, &current, &payload).await?;
 
     let project_patch = match payload.project_id {
         Some(value) => {
