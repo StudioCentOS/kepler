@@ -27,7 +27,7 @@ describe('browser session after a reload', () => {
         expect(new Headers(init.headers).get('X-Kepler-Client')).toBe('1');
         return answer(200, { token: 'restored-token', user: { id: 'u1', email: 'a@example.test', role: 'owner' } });
       }
-      if (url === '/api/v1/auth/status') return answer(200, { claimed: true, organizationName: 'Org' });
+      if (url === '/api/v1/auth/status') return answer(200, { claimed: true });
       return answer(404, { error: 'unexpected' });
     });
     const { loadInitialWorkspaceSession, getSessionToken } = await import('./apiClient');
@@ -39,7 +39,7 @@ describe('browser session after a reload', () => {
   it('shows the login screen when there is no session cookie', async () => {
     fetchMock.mockImplementation(async (url: string) => {
       if (url === '/api/v1/auth/session') return answer(401, { error: 'Missing bearer token' });
-      if (url === '/api/v1/auth/status') return answer(200, { claimed: true, organizationName: 'Org' });
+      if (url === '/api/v1/auth/status') return answer(200, { claimed: true });
       return answer(404, { error: 'unexpected' });
     });
     const { loadInitialWorkspaceSession, getSessionToken } = await import('./apiClient');

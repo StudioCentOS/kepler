@@ -10,7 +10,7 @@ describe('sign-in screen styles', () => {
     const css = readFileSync(new URL('./commandCenter.css', import.meta.url), 'utf8');
     const html = renderToStaticMarkup(
       createElement(AuthScreen, {
-        authStatus: { claimed: true, signupOpen: true, organizationName: 'Acme', erosConfigured: false },
+        authStatus: { claimed: true, signupOpen: true, erosConfigured: false },
         inviteToken: '',
         onAuthenticated: () => undefined,
       }),

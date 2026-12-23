@@ -1269,7 +1269,8 @@ async fn claim_initializes_the_workspace_once() {
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
     assert_eq!(value["claimed"], true);
-    assert_eq!(text(&value["organizationName"]), "Claimed WS");
+    // Anyone can read this answer, so it names no workspace: a name is often an address.
+    assert!(!value.to_string().contains("Claimed WS"), "{value}");
 
     let (status, value) = server
         .call(

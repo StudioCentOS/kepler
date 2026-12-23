@@ -759,7 +759,7 @@ export function CommandCenterApp(): ReactElement {
           }
         }}
         currentUser={user}
-        organizationName={org?.name ?? authStatus.organizationName}
+        organizationName={org?.name ?? 'Kepler'}
         erosConfigured={authStatus.erosConfigured}
         themeId={themeId}
         onSelectTheme={handleSelectTheme}

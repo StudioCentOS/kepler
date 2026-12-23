@@ -191,8 +191,6 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
         ? 'Enter the invitation token you were sent and choose your password.'
         : mode === 'register'
           ? 'This server is open to new accounts. Yours starts as the owner of its own workspace.'
-          : authStatus.claimed && authStatus.organizationName
-          ? `Welcome back to ${authStatus.organizationName}.`
           : 'Welcome back to Kepler.';
 
   const tabs: ReactNode[] = [];

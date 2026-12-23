@@ -7,7 +7,7 @@ import type { AuthStatus } from '../../../shared/commandCenter';
 function renderAuth(status: Partial<AuthStatus> = {}): string {
   return renderToStaticMarkup(
     createElement(AuthScreen, {
-      authStatus: { claimed: true, organizationName: 'Acme', erosConfigured: false, ...status },
+      authStatus: { claimed: true, erosConfigured: false, ...status },
       inviteToken: '',
       onAuthenticated: () => undefined,
     }),

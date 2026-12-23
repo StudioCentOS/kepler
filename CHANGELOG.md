@@ -64,6 +64,7 @@ Inbox holds what waits for a person.
 
 ### Fixed
 
+- The sign-in page and `GET /api/v1/auth/status`, which anyone can read, no longer name a workspace.
 - A program that ignores the end of its terminal is ended after three seconds. It kept running, unseen, and the server could wait for it for ever when it stopped.
 - Choosing another project no longer stops the first one: its terminal keeps running and is found again with what it printed, and its answer in chat keeps being written. A terminal ends only with "End terminal".
 - In a project with no folder on this machine the Orchestrator answers, without tools, instead of refusing the message.

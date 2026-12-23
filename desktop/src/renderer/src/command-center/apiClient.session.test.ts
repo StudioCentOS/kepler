@@ -27,13 +27,12 @@ describe('desktop initial session', () => {
   it('falls through to the login screen when a remote control plane has no sidecar session route', async () => {
     responses['/auth/status'] = {
       status: 200,
-      text: JSON.stringify({ claimed: true, organizationName: 'Remote org', oidcProviders: [], signupOpen: false }),
+      text: JSON.stringify({ claimed: true, oidcProviders: [], signupOpen: false }),
     };
     const result = await loadInitialWorkspaceSession(true);
     expect(calls.map((call) => call.path)).toEqual(['/desktop/session', '/auth/status']);
     expect(result.user).toBeNull();
     expect(result.authStatus.claimed).toBe(true);
-    expect(result.authStatus.organizationName).toBe('Remote org');
   });
 
   it('keeps the sidecar session when the desktop control plane is loopback', async () => {

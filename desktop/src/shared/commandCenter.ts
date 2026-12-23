@@ -117,7 +117,6 @@ export interface OidcProviderPublic {
 
 export interface AuthStatus {
   claimed: boolean;
-  organizationName: string;
   authenticated?: boolean;
   user?: UserPublic;
   oidcProviders?: OidcProviderPublic[];
