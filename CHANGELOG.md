@@ -6,7 +6,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
-## 0.7.0 - not released yet
+## 0.7.0 - 2026-12-23
 
 Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one
 Inbox holds what waits for a person.
@@ -17,6 +17,11 @@ Inbox holds what waits for a person.
 - If you used the Cloud page, install the Cloud plugin from the Market: the page is off until then. Keys and history stay.
 - Kepler now starts three agents at a time over all the projects. Another number is `KEPLER_MAX_AGENTS`.
 - Accepted work is saved and pushed on the working branch of its project, `dev` until you write another. A project without that branch on its remote does not start, and says why.
+
+### Known limits
+
+- Restarting a service on another server was proven with a real SSH server in the tests and with the password window's rules on a clean Arch system, not yet on a server in use. Begin with a service you can afford to stop.
+- There is no backup, no release and no cost of your own servers on the Cloud page yet ([the plan](https://github.com/autcir/kepler/issues/390)).
 
 ### Added
 
