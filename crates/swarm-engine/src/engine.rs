@@ -1505,7 +1505,7 @@ impl SwarmEngine {
                 .env
                 .insert("RUSTC".to_string(), stand_in.display().to_string());
         }
-        let snapshot = spawn_agent(&self.manager, &launch, prompt, directory).await?;
+        let (snapshot, signs) = spawn_agent(&self.manager, &launch, prompt, directory).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
         }
@@ -1517,7 +1517,7 @@ impl SwarmEngine {
             .silence_secs
             .filter(|_| !far)
             .map(Duration::from_secs);
-        Ok(wait_for(&self.manager, snapshot.id, limit, silence).await?)
+        Ok(wait_for(&self.manager, snapshot.id, limit, silence, signs.as_ref()).await?)
     }
 
     fn is_cancelled(&self) -> bool {
@@ -2592,6 +2592,48 @@ mod tests {
         // The shell under the worker is the open command: quiet for longer than the limit.
         let (report, repo, root) = silent_run("sh -c 'sleep 3; true'; echo done > a.txt").await;
         assert!(report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+    }
+
+    /// Runs `script` as the OpenCode of a worker that is given up after a second of silence.
+    async fn opencode_run(script: &str) -> (TaskReport, PathBuf, PathBuf) {
+        let mut config = config(None, 0);
+        config.silence_secs = Some(1);
+        config.task_timeout_secs = Some(30);
+        let (engine, repo, root) = setup(config);
+        let mut task = task("a", "true", &[], &["a.txt"]);
+        task.launch = Some(AgentLaunch {
+            runtime: kepler_agent_adapters::OPENCODE_RUNTIME.to_string(),
+            command: "sh".to_string(),
+            base_args: vec!["-c".to_string(), script.to_string()],
+            model: None,
+            fallbacks: Vec::new(),
+            timeout_secs: Some(30),
+            // A folder chosen by hand: the test does not read the settings of who runs it.
+            env: BTreeMap::from([(
+                "OPENCODE_CONFIG_DIR".to_string(),
+                "/nonexistent".to_string(),
+            )]),
+        });
+        let plan = SwarmPlan {
+            goal: "writing".to_string(),
+            tasks: vec![task],
+        };
+        let mut report = engine.run(plan).await.expect("swarm runs");
+        (report.tasks.remove(0), repo, root)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_model_that_writes_one_long_part_is_not_silent_and_one_that_stopped_is() {
+        // OpenCode prints nothing until the part is complete: here it takes three times the limit.
+        let writes = "for i in 1 2 3 4 5 6; do echo $i > \"$KEPLER_SIGNS_FILE\"; sleep 0.5; done; echo done > a.txt";
+        let (report, repo, root) = opencode_run(writes).await;
+        assert!(report.succeeded(), "{report:?}");
+        teardown(&repo, &root);
+
+        let stopped = "echo 1 > \"$KEPLER_SIGNS_FILE\"; sleep 5; echo done > a.txt";
+        let (report, repo, root) = opencode_run(stopped).await;
+        assert!(!report.succeeded(), "{report:?}");
         teardown(&repo, &root);
     }
 

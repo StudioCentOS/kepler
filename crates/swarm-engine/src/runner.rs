@@ -10,6 +10,8 @@ use kepler_agent_runtime::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::signs::{is_silent, Signs};
+
 /// How to start one agent: which adapter, which binary, which fixed arguments.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentLaunch {
@@ -35,7 +37,8 @@ pub struct AgentLaunch {
 pub enum StopReason {
     /// The worker ended by itself.
     Finished,
-    /// It wrote nothing for longer than the silence budget and was terminated.
+    /// It wrote nothing for longer than the silence budget, or never completed what it was writing, and
+    /// was terminated.
     Silence,
     /// It hit the total time cap and was terminated.
     Deadline,
@@ -63,16 +66,19 @@ pub(crate) async fn spawn_agent(
     launch: &AgentLaunch,
     prompt: &str,
     directory: &Path,
-) -> Result<AgentSessionSnapshot, RuntimeError> {
+) -> Result<(AgentSessionSnapshot, Option<Signs>), RuntimeError> {
     let mut env = launch.env.clone();
+    let mut signs = None;
     if launch.runtime == OPENCODE_RUNTIME {
         crate::owner::keep_out(&mut env).map_err(|error| {
             RuntimeError::PolicyViolation(format!(
                 "the owner's rules could not be kept out of the worker: {error}"
             ))
         })?;
+        // Without them the worker is still watched, by what it prints.
+        signs = Signs::listen(&mut env).unwrap_or_default();
     }
-    manager
+    let snapshot = manager
         .spawn(SpawnAgentRequest {
             runtime: launch.runtime.clone(),
             invocation: InvocationRequest {
@@ -92,7 +98,8 @@ pub(crate) async fn spawn_agent(
                 ..ExecutionPolicy::default()
             },
         })
-        .await
+        .await?;
+    Ok((snapshot, signs))
 }
 
 /// How long an agent may print nothing while a command it started is open: a compiler can be quiet for
@@ -175,14 +182,15 @@ async fn end(
 }
 
 /// Polls a session until it leaves `Running`. It is terminated after `limit`, or after `silence`
-/// without a single output chunk. Silence is measured from the last chunk, not from the start, so
-/// a worker that keeps talking is never killed for being slow. A worker with a command open is not
-/// silent: it waits for that command, up to `OPEN_COMMAND_LIMIT`.
+/// without an output chunk or a sign that the model is writing. Silence is measured from the last
+/// one, not from the start, so a worker that keeps talking is never killed for being slow. A worker
+/// with a command open is not silent: it waits for that command, up to `OPEN_COMMAND_LIMIT`.
 pub(crate) async fn wait_for(
     manager: &AgentRuntimeManager,
     session_id: Uuid,
     limit: Duration,
     silence: Option<Duration>,
+    signs: Option<&Signs>,
 ) -> Result<Execution, RuntimeError> {
     let started = tokio::time::Instant::now();
     let mut last_output = tokio::time::Instant::now();
@@ -207,8 +215,11 @@ pub(crate) async fn wait_for(
                 stop: StopReason::Finished,
             });
         }
-        let silent = silence.is_some_and(|budget| last_output.elapsed() >= budget)
-            && tokio::time::Instant::now() >= next_look
+        let silent = silence.is_some_and(|budget| {
+            let printed = last_output.elapsed();
+            // The file is looked at only when nothing was printed for that long.
+            printed >= budget && is_silent(printed, signs.and_then(Signs::since_last), budget)
+        }) && tokio::time::Instant::now() >= next_look
             && match snapshot.pid {
                 Some(pid) if last_output.elapsed() < OPEN_COMMAND_LIMIT => {
                     next_look = tokio::time::Instant::now() + Duration::from_secs(1);
