@@ -258,7 +258,7 @@ pub async fn restart_service(
             action: "cloud:server:restart".to_string(),
             resource_type: "cloud_server".to_string(),
             resource_id: Some(server),
-            outcome: if done.is_ok() { "success" } else { "failure" },
+            outcome: if done.is_ok() { "success" } else { "error" },
             details: json!({
                 "service": payload.service,
                 "running": done.as_ref().ok().and_then(|done| done.running),

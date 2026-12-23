@@ -727,7 +727,7 @@ impl Change<'_> {
                 action: format!("cloud:machine:{}", self.action),
                 resource_type: "cloud_machine".to_string(),
                 resource_id: Some(self.name.to_string()),
-                outcome: if end.is_ok() { "success" } else { "failure" },
+                outcome: if end.is_ok() { "success" } else { "error" },
                 details: details.to_string(),
             },
         )

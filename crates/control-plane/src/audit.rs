@@ -158,6 +158,12 @@ pub(crate) async fn append_audit(
     organization_id: Uuid,
     entry: NewAudit,
 ) -> anyhow::Result<()> {
+    // The table refuses any other word, and a best-effort write would lose the entry without a sound.
+    debug_assert!(
+        ["success", "denied", "error"].contains(&entry.outcome),
+        "{} is not an outcome",
+        entry.outcome
+    );
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
         .bind(format!("audit:{organization_id}"))

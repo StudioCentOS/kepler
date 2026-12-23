@@ -39,6 +39,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- A change to a Google Cloud machine that failed is in the audit log. Only the ones that went well were.
 - The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.
 - "Architecture and files" of a project showed the same drawing for every repository, with no links, no routes and no tables, whatever the code said. The code map takes its place, and `/projects/{id}/intelligence` is gone.
 - What an agent asks to do in the browser is first in the Inbox and counted beside it, and leaves when nobody waits for the answer any more.

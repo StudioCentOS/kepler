@@ -432,5 +432,5 @@ async fn a_server_says_its_state_and_a_restart_says_how_it_ended() {
     .await
     .expect("audit");
     let written: Vec<_> = written.iter().map(|(end,)| end.as_str()).collect();
-    assert_eq!(written, ["failure", "failure", "failure", "success"]);
+    assert_eq!(written, ["error", "error", "error", "success"]);
 }
