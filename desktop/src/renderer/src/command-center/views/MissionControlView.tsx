@@ -93,6 +93,7 @@ import { AgentVerticalizerModal, type AgentStudioMode } from '../components/Agen
 import { AntigravityThreadView } from '../components/AntigravityThreadView';
 import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
+import { pluginPages } from '../ownPlugins';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
 import { needsYouEntries } from '../needsYou';
@@ -2523,6 +2524,7 @@ export function MissionControlView({
         runs={runs}
         skillsCount={totalStoreCount}
         attentionCount={attentionCount}
+        pages={pluginPages(storePlugins)}
         selectedVerticalId={selectedVerticalId}
         agentRows={projectRows}
         agentPlaces={agentPlaces}

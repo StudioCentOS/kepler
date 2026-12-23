@@ -12,7 +12,8 @@ import { SideSheet } from './UiStates';
 interface Card {
   key: string;
   kind: 'integration' | 'installed_plugin' | 'marketplace_item';
-  marketplaceItem?: { kind: string };
+  marketplaceItem?: { kind: string; source?: string };
+  installedPlugin?: { ecosystem?: string };
   notConnected?: string;
 }
 
@@ -164,12 +165,22 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
 
   // A card with nothing behind it stays in view, away from the ones that work.
   const waiting = cards.filter((card) => card.notConnected);
-  const plugins = (installed ? cards : ofKind('plugin')).filter((card) => !card.notConnected);
+  const works = (installed ? cards : ofKind('plugin')).filter((card) => !card.notConnected);
+  const isOurs = (card: C): boolean => card.marketplaceItem?.source === 'kepler' || card.installedPlugin?.ecosystem === 'kepler';
+  const ours = works.filter(isOurs);
+  const plugins = works.filter((card) => !isOurs(card));
   const marketSkills = ofKind('skill');
   const marketMcp = ofKind('mcp');
 
   return (
     <div className="kp-market-sections">
+      {ours.length > 0 && (
+        <MarketSection title="Made by Kepler" count={ours.length} open={open('ours')} onToggle={toggle('ours')}>
+          {grid('ours', 'Made by Kepler', ours.map(renderCard))}
+          {more('ours', ours.length)}
+        </MarketSection>
+      )}
+
       <MarketSection title="Plugins" count={plugins.length} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
         {grid('plugins', 'Plugins', plugins.map(renderCard))}
         {more('plugins', plugins.length)}

@@ -126,6 +126,12 @@ export function runActivityLine(event: RunStreamEvent): RunActivityLine | null {
     };
   }
 
+  if (kind === 'work_taken_back') {
+    const branch = text(payload.branch) || 'the working branch';
+    const safe = payload.safe === true;
+    return { key, tone: safe ? 'info' : 'fail', title: safe ? `Taken back from ${branch} and pushed` : `Taken back from ${branch}, only on this machine`, detail: text(payload.reason) || undefined };
+  }
+
   if (kind === 'work_kept') {
     const accepted = payload.accepted === true;
     return {

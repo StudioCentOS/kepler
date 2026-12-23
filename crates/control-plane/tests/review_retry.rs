@@ -22,12 +22,15 @@ case "$*" in
   case "$*" in
   *'-m r/edits'*) echo mine > stray.txt; echo OK;;
   *'-m r/chats'*) echo 'It looks fine to me.';;
+  *'-m r/yes'*) echo OK;;
+  *'total(prices, discount)'*) echo 'FAIL calc.py:6 the discount is ignored';;
   *'-m r/refuses'*) echo 'FAIL again.txt:1 the text is wrong';;
   *) echo OK;;
   esac;;
 *'done bad.txt'*) echo wrong > bad.txt;;
 *'done taught.txt'*) case "$*" in *'RULE-FORTY-TWO'*) echo done > taught.txt;; esac;;
 *'done again.txt'*) echo done > again.txt;;
+*'done trial.txt'*) echo done > trial.txt;;
 *'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
@@ -358,6 +361,24 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     .await
     .expect("attempts");
     assert_eq!(attempts, 1);
+
+    // A reserve that says yes to a wrong work it was tried on does not vote: the one behind it does.
+    std::env::set_var(
+        "KEPLER_REVIEW_MODEL",
+        "opencode/r/chats,opencode/r/yes,opencode/r/clear",
+    );
+    let events = kepler.run(project, "trial.txt").await;
+    let review = events.iter().find(|event| event["verdict"].is_string());
+    assert_eq!(
+        review.expect("review")["reviewer"],
+        "opencode/r/clear",
+        "{events:?}"
+    );
+    let left = events
+        .iter()
+        .find(|event| event["type"] == "model_downgraded" && event["from"] == "r/yes");
+    let reason = left.expect("the reserve is left out")["reason"].to_string();
+    assert!(reason.contains("known works"), "{reason}");
 
     // A computer that must not compile starts no order that compiles, until the project has a build machine.
     std::env::set_var("KEPLER_COMPILE_HERE", "off");

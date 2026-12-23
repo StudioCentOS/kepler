@@ -53,6 +53,7 @@ export type PluginCategory =
   | 'docs';
 
 export type PluginEcosystem =
+  | 'kepler'
   | 'antigravity'
   | 'anthropic'
   | 'openai'
@@ -63,6 +64,7 @@ export type PluginEcosystem =
   | 'devtools';
 
 export type OfficialMarketSource =
+  | 'kepler'
   | 'all'
   | 'antigravity'
   | 'mcp_market'

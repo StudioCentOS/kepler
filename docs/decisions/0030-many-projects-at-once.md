@@ -82,6 +82,9 @@ it.
 | 26 | pnpm does not install the packages again in a copy, where they are a link to those of the project | `pnpm_never_installs_again_in_a_copy` |
 | 27 | What an agent installs stays in its own copy: the shared folders of a project are copied without taking room, where the disk can do that, and linked elsewhere | `copies_only_listed_gitignored_files_and_links_shared_directories` |
 | 28 | Work that changes TypeScript also passes the type check of its project, whatever check the order names; when that check was red before or cannot run, the work is not proven | `work_that_the_type_check_refuses_is_refused_whatever_check_the_order_names` |
+| 29 | A no of the reviewer without a reason is no verdict: the next model is asked | `a_no_without_a_reason_is_no_verdict` |
+| 30 | An order that changes code and whose check only reads the code does not start | `a_check_that_only_reads_the_code_is_refused` |
+| 31 | A reserve reviewer votes only after it judged a right and a wrong work as they are | `only_who_tells_right_from_wrong_judges_both_well`, `the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here` |
 
 ## Consequences
 

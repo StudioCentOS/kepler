@@ -119,3 +119,14 @@
 .kp-vault-import label { display: grid; gap: 4px; font-size: 12px; color: var(--cc-text-3); }
 .kp-vault-import small { font-size: 11px; color: var(--cc-text-3); line-height: 1.35; }
 .kp-vault-import label.kp-vault-import-check { display: flex; align-items: center; gap: 6px; }
+
+.kp-vault .kp-vault-line { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 0; border: 0; background: none; font-size: 12px; text-align: left; color: var(--cc-text-2); }
+.kp-vault .kp-vault-line:hover { color: var(--cc-text); }
+.kp-care { display: grid; gap: var(--cc-space-4); }
+.kp-care summary { cursor: pointer; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-care p { margin: 4px 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-care ul { margin: 0; padding: 0; list-style: none; }
+.kp-care li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 0; border: 0; border-top: 1px solid var(--cc-border); background: none; font: inherit; font-size: var(--cc-fs-sm); text-align: left; color: var(--cc-text); cursor: pointer; }
+.kp-care li button span { overflow-wrap: anywhere; }
+.kp-care small { color: var(--cc-text-2); }
+@media (max-width: 767px) { .kp-vault .kp-vault-line, .kp-care li button { min-height: 40px; align-items: center; } }

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::calibration;
 use super::orders::{changes_rust, Order};
 use super::review::{
     parse_verdict, read_only, review_prompt, reviewer_launch, reviewer_name, ReviewVerdict,
@@ -1155,6 +1156,9 @@ const UNCOMPILED: &str =
     "It changes Rust code and its check never ran the compiler. Give the order a \
     `verify:` with `cargo check` or `cargo test`, or compile it and merge it by hand.";
 
+/// One at a time: two runs of a project share its folder.
+pub(super) static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Puts the accepted work on the project's working branch, pushes it, and says in the run's thread
 /// where it is. Work that is still only on this machine is shown as not safe, there and in the alerts.
 /// `uncompiled` work does not even reach the branch, because the next push would take it along.
@@ -1169,8 +1173,6 @@ pub(super) async fn save_work(
     uncompiled: bool,
     partial: bool,
 ) {
-    // One at a time: two runs of a project share its folder.
-    static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _saving = SAVING.lock().await;
     let saved = match crate::work_branch::chosen(&state.db, project_id).await {
         Ok(_) if uncompiled => Err(UNCOMPILED.to_string()),
@@ -1178,6 +1180,14 @@ pub(super) async fn save_work(
             .await
             .map(|branch| (branch, chosen)),
         Err(reason) => Err(reason),
+    };
+    // The merge that holds the work: with its name the work can be taken back.
+    let commit = match &saved {
+        Ok(_) => crate::workspace::git_output(root, &["rev-parse", "HEAD"], 5)
+            .await
+            .ok()
+            .map(|commit| commit.trim().to_string()),
+        Err(_) => None,
     };
     let (branch, reason) = match saved {
         Ok((branch, chosen)) => {
@@ -1197,6 +1207,7 @@ pub(super) async fn save_work(
                 "saved": branch.is_some(),
                 "partial": partial,
                 "branch": branch,
+                "commit": commit,
                 "safe": reason.is_none(),
                 "reason": reason,
             }),
@@ -1617,21 +1628,40 @@ pub(super) async fn run_review(
             0 => format!("review-{}", task_name(order)),
             before => format!("review-{}-{}", task_name(order), before + 1),
         };
-        let asked = ask_reviewer(
-            state,
-            run_id,
-            organization,
-            project_id,
-            task_id,
-            order,
-            repo,
-            worktrees,
-            branch,
-            &id,
-            &prompt,
-            launch,
-        )
-        .await;
+        let ask = |id: String, prompt: String| async move {
+            ask_reviewer(
+                state,
+                run_id,
+                organization,
+                project_id,
+                task_id,
+                order,
+                repo,
+                worktrees,
+                branch,
+                &id,
+                &prompt,
+                launch,
+            )
+            .await
+        };
+        // A reserve that nobody has seen judge is tried on known works before it votes.
+        let is_reserve = launch.model != reviewers[0].model;
+        let mut spent = None;
+        let trusted = !is_reserve || {
+            let (votes, cost) = votes_well(&reviewer_name(launch), &id, ask).await;
+            spent = cost;
+            votes
+        };
+        let asked = if trusted {
+            ask(id.clone(), prompt.clone()).await
+        } else {
+            Err(failed_review(
+                &reviewer_name(launch),
+                "this reviewer did not judge two known works as they are, so it does not vote",
+            ))
+        };
+        cost_usd = add_money(cost_usd, spent);
         let (mut review, answered) = match asked {
             Ok(review) => (review, true),
             Err(review) => (review, false),
@@ -1647,6 +1677,36 @@ pub(super) async fn run_review(
         last = review;
     }
     last
+}
+
+/// Whether a reserve reviewer judges the known works as they are, and what the trial cost. One that did
+/// not answer is not remembered: it can be tried again at the next review.
+async fn votes_well<F>(
+    reviewer: &str,
+    id: &str,
+    ask: impl Fn(String, String) -> F,
+) -> (bool, Option<f64>)
+where
+    F: std::future::Future<Output = Result<ReviewOutcome, ReviewOutcome>>,
+{
+    if let Some(votes) = calibration::known(reviewer) {
+        return (votes, None);
+    }
+    let mut cost = None;
+    for work in calibration::known_works() {
+        match ask(format!("{id}-{}", work.name), work.prompt.clone()).await {
+            Ok(review) => {
+                cost = add_money(cost, review.cost_usd);
+                if !work.is_judged_well(&review.verdict) {
+                    calibration::remember(reviewer, false);
+                    return (false, cost);
+                }
+            }
+            Err(review) => return (false, add_money(cost, review.cost_usd)),
+        }
+    }
+    calibration::remember(reviewer, true);
+    (true, cost)
 }
 
 /// Says in the thread that another model takes the review, and why.
@@ -1779,7 +1839,7 @@ async fn ask_reviewer(
                         cost_usd: review.cost_usd,
                         ..failed_review(
                             &name,
-                            "the reviewer did not answer OK or FAIL, so the review cannot pass",
+                            "the reviewer did not answer OK, or FAIL with a reason, so there is no verdict",
                         )
                     }),
                 }

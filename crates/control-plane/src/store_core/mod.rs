@@ -1612,6 +1612,7 @@ pub async fn create_plugin(
         return node_error(StatusCode::CONFLICT, &refusal);
     }
     let source: &str = match raw_source.as_str() {
+        _ if crate::plugins::is_own(&slug) => "curated",
         "open_vsx" | "antigravity" | "anthropic" | "openai" | "google" | "mcp_market" => {
             match raw_source.as_str() {
                 "open_vsx" => "open_vsx",
@@ -2864,7 +2865,7 @@ mod tests {
     #[test]
     fn catalog_integrity_counts_and_companions() {
         assert_eq!(CURATED_MCP_CATALOG.len(), 21);
-        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 37);
+        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 38);
         let mut mcp_slugs: Vec<&str> = CURATED_MCP_CATALOG.iter().map(|item| item.slug).collect();
         let total = mcp_slugs.len();
         mcp_slugs.sort_unstable();

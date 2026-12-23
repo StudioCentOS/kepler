@@ -1,5 +1,5 @@
 //! Which plugins do something. A plugin works when it brings a tool server the agents can call, or
-//! when Kepler runs its check on a file; anything else is a card with a promise on it. Those stay in
+//! when Kepler runs its check on a file, or when it is a part of Kepler (`plugins.rs`); anything else is a card with a promise on it. Those stay in
 //! the Market, in a group of their own, and cannot be installed until something is behind them.
 
 use super::catalog::{
@@ -100,7 +100,7 @@ pub fn what_is_missing(slug: &str, companion: Option<&str>, source: &str) -> Opt
     if source == "open_vsx" {
         return Some(OPEN_VSX.to_string());
     }
-    if has_server || WORKSPACE_GATE_PLUGIN_SLUGS.contains(&slug) {
+    if has_server || WORKSPACE_GATE_PLUGIN_SLUGS.contains(&slug) || crate::plugins::is_own(slug) {
         return None;
     }
     let known = MISSING.iter().find(|(name, _)| *name == slug);

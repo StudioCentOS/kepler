@@ -35,6 +35,8 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0028](0028-one-working-branch.md) | Accepted | One working branch, `dev`; each agent works in its own copy of it |
 | [0029](0029-doctrine-in-the-brain.md) | Accepted | One doctrine in the organization Brain, served to every agent as `kepler_read_doctrine`; the vault importer |
 | [0030](0030-many-projects-at-once.md) | Accepted | Every project stays at work: the view is not the work, one limit of agents for the machine with a visible line |
+| [0031](0031-kepler-plugins.md) | Accepted | Parts of Kepler that are plugins; Cloud is the first and leaves the fixed sidebar |
+| [0032](0032-ten-rules-for-several-agents.md) | Accepted | Ten rules for several agents, and where Kepler holds each one |
 
 
 Template:

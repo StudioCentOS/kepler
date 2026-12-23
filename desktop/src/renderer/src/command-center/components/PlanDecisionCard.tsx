@@ -6,6 +6,7 @@ import { jobTitle, readOrder } from '../planOrders';
 import { MarkdownView } from '../MarkdownView';
 import { ResultActions } from './ResultActions';
 import { ReviewAgain } from './ReviewAgain';
+import { TakeBack } from './TakeBack';
 import { useRunEvents } from '../useRunEvents';
 
 export interface PlanProgress {
@@ -175,6 +176,7 @@ export function PlanDecisionCard({ orders, verticals, progress, action, onAskCha
           {story.place.tone === 'fail' && story.place.detail && <span>{story.place.detail}</span>}
         </p>
       )}
+      {story.undo && runId && !replaced && !busy && <TakeBack runId={runId} branch={story.undo} />}
 
       {!launched && (
         <footer className="kp-decision-foot">

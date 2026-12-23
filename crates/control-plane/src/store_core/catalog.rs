@@ -308,6 +308,23 @@ pub const CURATED_MCP_CATALOG: &[CuratedMcpCatalogItem] = &[
 
 pub const CURATED_PLUGIN_CATALOG: &[CuratedPluginCatalogItem] = &[
     CuratedPluginCatalogItem {
+        slug: "kepler-cloud",
+        name: "Cloud",
+        publisher: "Kepler",
+        version: "1.0.0",
+        description: "Machines on Google Cloud, with or without a GPU: the price first, then make, start, stop and delete them. Also the state of the machine Kepler runs on.",
+        category: "cloud",
+        ecosystem: Some("kepler"),
+        built_in: None,
+        setup_required: None,
+        default_disabled: None,
+        companion_mcp_slug: None,
+        secret_env_var: None,
+        setup_hint: None,
+        docs_url: None,
+        capabilities: &["machines", "gpu", "prices", "build_servers"],
+    },
+    CuratedPluginCatalogItem {
         slug: "swarm",
         name: "Swarm",
         publisher: "antigravity",

@@ -32,7 +32,6 @@ import {
   Trash2,
   X,
   Columns3,
-  Cloud,
   Users,
 } from 'lucide-react';
 import type {
@@ -64,6 +63,7 @@ import { AttentionGlyph } from './AttentionBadge';
 import { attentionLabel, projectState, type AgentRow } from '../agentStatus';
 import { projectColor } from '../projectColor';
 import { isLead } from '../liveTurns';
+import type { PluginPage } from '../ownPlugins';
 
 export interface KeplerLeftSidebarProps {
   open: boolean;
@@ -97,6 +97,8 @@ export interface KeplerLeftSidebarProps {
   agentRows: AgentRow[];
   agentPlaces: AgentPlacesView | null;
   attentionCount: number;
+  /** The pages of Kepler's own plugins that are on. */
+  pages: readonly PluginPage[];
   selectedVerticalId: string;
   activeWorkflowId?: string | null;
   activePlanId?: string | null;
@@ -162,6 +164,7 @@ export function KeplerLeftSidebar({
   workspaceGroups,
   herdrSessions,
   attentionCount,
+  pages,
   activeWorkflowId,
   activePlanId,
   activeStreamSessionId,
@@ -488,15 +491,6 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
-            className={`kp-nav-item ${isNavActive('cloud') ? 'active' : ''}`}
-            onClick={() => onNavigateView('cloud', 'overview')}
-            aria-label="Cloud"
-            title="Cloud"
-          >
-            <Cloud size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
             className={`kp-nav-item ${isNavActive('automations') ? 'active' : ''}`}
             onClick={() => onSetCenterMode('automations')}
             aria-label="Automations"
@@ -522,6 +516,18 @@ export function KeplerLeftSidebar({
           >
             <LayoutGrid size={16} aria-hidden="true" />
           </button>
+          {pages.map(({ view, label, icon: Icon }) => (
+            <button
+              key={view}
+              type="button"
+              className={`kp-nav-item ${isNavActive(view) ? 'active' : ''}`}
+              onClick={() => onNavigateView(view)}
+              aria-label={label}
+              title={label}
+            >
+              <Icon size={16} aria-hidden="true" />
+            </button>
+          ))}
         </nav>
 
         <div className="kp-left-footer" style={{ marginTop: 'auto' }}>
@@ -1008,17 +1014,6 @@ export function KeplerLeftSidebar({
         </button>
         <button
           type="button"
-          className={`kp-ag-nav-row ${isNavActive('cloud') ? 'active' : ''}`}
-          onClick={() => onNavigateView('cloud', 'overview')}
-          title="Cloud: servers and deploys in one place"
-        >
-          <span className="kp-ag-nav-row-left">
-            <Cloud size={15} aria-hidden="true" />
-            <span className="kp-ag-nav-row-label">Cloud</span>
-          </span>
-        </button>
-        <button
-          type="button"
           className={`kp-ag-nav-row ${isNavActive('automations') ? 'active' : ''}`}
           onClick={() => onSetCenterMode('automations')}
           title="Automations: work that starts on its own"
@@ -1050,6 +1045,20 @@ export function KeplerLeftSidebar({
             <span className="kp-ag-nav-row-label">Market</span>
           </span>
         </button>
+        {pages.map(({ view, label, title, icon: Icon }) => (
+          <button
+            key={view}
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive(view) ? 'active' : ''}`}
+            onClick={() => onNavigateView(view)}
+            title={title}
+          >
+            <span className="kp-ag-nav-row-left">
+              <Icon size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">{label}</span>
+            </span>
+          </button>
+        ))}
         <button
           type="button"
           className={`kp-ag-nav-row ${isNavActive('settings') ? 'active' : ''}`}

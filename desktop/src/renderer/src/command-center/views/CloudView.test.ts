@@ -2,6 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../../../shared/commandCenter';
+import { isMoving, keyName } from '../components/CloudMachines';
+import { PriceCard, specOf, withProfile, type MachineDraft } from '../components/NewMachine';
 import { buildServers, CloudContent, usage } from './CloudView';
 
 type Data = Parameters<typeof CloudContent>[0]['data'];
@@ -10,9 +12,8 @@ const data = {
     status: 'ok', os: 'Debian', hostname: 'desk', kernel: 'k', uptime: 'up 2 hours', ip: '10.0.0.1', ram: '18Gi/31Gi', disk: '720G/952G', cpu: '4',
     arch: false, services: { docker: true, ssh: false, ufw: true, fail2ban: false }, username: 'admin',
   },
-  resources: [], credentials: [], jobs: [],
-  gcp: { configured: false, projects: [] },
-  instances: { configured: false, instances: [] },
+  credentials: [], jobs: [],
+  instances: { configured: false, problem: null, instances: [] },
 } as unknown as Data;
 const projects = [
   { id: 'a', name: 'Shop', status: 'active', buildHost: 'build@host' },
@@ -23,7 +24,7 @@ const projects = [
 
 describe('the cloud page', () => {
   it('names the machine it read, and claims no provider and no value nobody set', () => {
-    const html = renderToStaticMarkup(createElement(CloudContent, { data, projects }));
+    const html = renderToStaticMarkup(createElement(CloudContent, { data, projects, canSpend: true, onChanged: async () => undefined }));
     expect(html).toContain('desk');
     expect(html).toContain('The machine Kepler runs on');
     expect(html).toContain('SSH off');
@@ -38,5 +39,56 @@ describe('the cloud page', () => {
     expect(usage('18Gi/31Gi')).toMatchObject({ value: '18 GB of 31 GB' });
     expect(usage('512M/1G')?.share).toBe(0.5);
     expect(usage('N/A')).toBeNull();
+  });
+
+  const machine = { project: 'p-one', name: 'render-one', zone: 'europe-west4-a', status: 'RUNNING', machine_type: 'n1-standard-8', internal_ip: null, external_ip: null, creation_timestamp: null, gpu: 'nvidia-tesla-t4', stops_at: null };
+  const page = (canSpend: boolean): string =>
+    renderToStaticMarkup(createElement(CloudContent, {
+      data: { ...data, credentials: [{ id: 'k', provider: 'gcp', name: 'p-one' }] as Data['credentials'], instances: { configured: true, problem: 'Google did not list p-two', instances: [machine] } },
+      projects, canSpend, onChanged: async () => undefined,
+    }));
+
+  it('lets only who governs make, stop or delete a machine, and says why a list is not whole', () => {
+    for (const word of ['New machine', 'Stop render-one', 'Delete render-one', 'Disconnect']) {
+      expect(page(true)).toContain(word);
+      expect(page(false)).not.toContain(word);
+    }
+    expect(page(false)).toContain('n1-standard-8 · T4 · europe-west4-a');
+    expect(page(false)).toContain('Google did not list p-two');
+  });
+
+  it('looks again while a machine is on its way, and stops when it is there', () => {
+    const made = { name: 'render-one', project: 'p-one', zone: 'z', status: 'running' as const, open_with: null };
+    expect(isMoving([], made)).toBe(true);
+    expect(isMoving([machine], made)).toBe(false);
+    expect(isMoving([{ ...machine, status: 'STOPPING' }], null)).toBe(true);
+    expect(isMoving([], null)).toBe(false);
+  });
+
+  it('takes only the key of a service account', () => {
+    expect(keyName(JSON.stringify({ type: 'service_account', project_id: 'p-one', private_key: 'x' }))).toBe('p-one');
+    for (const other of ['', 'words', '[]', 'null', JSON.stringify({ type: 'authorized_user', project_id: 'p-one' })]) expect(keyName(other)).toBe('');
+  });
+});
+
+describe('a new machine', () => {
+  const draft: MachineDraft = { name: '', zone: 'europe-west4-a', machineType: 'e2-medium', image: 'i', diskGb: '50', diskType: 'pd-balanced', gpu: '', gpuCount: '1', spot: false, hours: '4', publicAddress: true, sshKey: '', profile: '' };
+
+  it('has a price only when it is whole, and stops by itself unless the field is emptied', () => {
+    expect(specOf(draft, 'p-one')).toMatchObject({ stop_after_hours: 4, public_address: true });
+    expect(specOf({ ...draft, hours: '' }, 'p-one')).not.toHaveProperty('stop_after_hours');
+    for (const part of [{ zone: '' }, { machineType: '' }, { image: '' }, { diskGb: '5' }, { hours: '0' }]) expect(specOf({ ...draft, ...part }, 'p-one')).toBeNull();
+  });
+
+  it('takes machine, GPU, disk and system from a ready setup', () => {
+    const setup = { id: 'c', name: 'C', description: '', machine_type: 'n1-standard-8', gpu: 'nvidia-tesla-t4', disk_gb: 150, disk_type: 'pd-balanced', image: 'arch', port: 8188 };
+    expect(specOf(withProfile(draft, setup), 'p-one')).toMatchObject({ machine_type: 'n1-standard-8', gpu: 'nvidia-tesla-t4', disk_gb: 150, image: 'arch', profile: 'c' });
+  });
+
+  it('shows the most it can cost before it stops', () => {
+    const price = { currency: 'EUR', hourly: 0.73, monthly: 532.9, until_stop: 2.92, lines: [{ label: 'Machine', hourly: 0.73 }], not_counted: ['taxes'] };
+    const html = renderToStaticMarkup(createElement(PriceCard, { price }));
+    expect(html).toContain('2.92');
+    expect(html).toContain('Not counted: taxes');
   });
 });

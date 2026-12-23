@@ -308,6 +308,7 @@ fn trimmed_or(value: Option<&str>, fallback: &str) -> String {
 
 fn map_plugin_ecosystem_to_source(ecosystem: Option<&str>) -> &'static str {
     match ecosystem {
+        Some("kepler") => "kepler",
         Some("anthropic") => "anthropic",
         Some("openai") => "openai",
         Some("google_cloud") => "google",
@@ -1402,7 +1403,12 @@ mod tests {
                     .any(|other| other.kind == "mcp" && other.slug == slug)
             });
             let check = WORKSPACE_GATE_PLUGIN_SLUGS.contains(&item.slug.as_str());
-            assert!(server || check, "{} is offered and does nothing", item.slug);
+            let ours = crate::plugins::is_own(&item.slug);
+            assert!(
+                server || check || ours,
+                "{} is offered and does nothing",
+                item.slug
+            );
         }
         let waiting = items.iter().filter(|item| item.not_connected.is_some());
         assert_eq!(
@@ -1689,7 +1695,7 @@ mod tests {
     #[test]
     fn curated_items_match_node_shape() {
         let items = build_curated_marketplace_items();
-        assert_eq!(items.len(), 37 + 21 + 10);
+        assert_eq!(items.len(), 38 + 21 + 10);
 
         let firebase_plugin = items
             .iter()
@@ -1748,7 +1754,7 @@ mod tests {
         let result = search_unified_official_marketplace(None, "all", "", false).await;
         assert_eq!(result.source, "all");
         assert!(!result.live_registry_reachable);
-        assert_eq!(result.items.len(), 68);
+        assert_eq!(result.items.len(), 69);
         assert!(result.items.iter().all(|item| !item.live_from_registry));
 
         // The words count, not the phrase.

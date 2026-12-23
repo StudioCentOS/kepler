@@ -65,3 +65,26 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
   .kp-sf-row-main small { white-space: normal; overflow-wrap: anywhere; }
 }
 .kp-sf .kp-sf-pick { flex: none; width: auto; }
+
+/* Cloud */
+.kp-cloud-form { display: grid; gap: var(--cc-space-3); }
+.kp-cloud-form > *, .kp-cloud-form .cc-field { margin: 0; min-width: 0; }
+.kp-cloud-form p, .kp-cloud-form small { font-size: var(--cc-fs-sm); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
+.kp-cloud-form small { font-size: var(--cc-fs-xs); }
+.kp-cloud-form .kp-cloud-warn { color: var(--cc-warn); }
+.kp-cloud-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cc-space-3); align-items: end; }
+.kp-cloud-check { display: flex; align-items: center; gap: var(--cc-space-2); min-height: 32px; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-cloud-price { display: grid; gap: var(--cc-space-1); padding: var(--cc-space-4); border: 1px solid var(--cc-border-strong); border-radius: var(--cc-radius-lg); font-variant-numeric: tabular-nums; }
+.kp-cloud-price p { margin: 0; }
+.kp-cloud-price strong { font-size: 22px; font-weight: 600; color: var(--cc-text); }
+.kp-cloud-price ul { margin: var(--cc-space-2) 0; padding: 0; list-style: none; }
+.kp-cloud-price li { display: flex; justify-content: space-between; gap: var(--cc-space-3); padding-block: 3px; font-size: var(--cc-fs-sm); color: var(--cc-text); }
+.kp-cloud-acts { display: inline-flex; flex: none; gap: var(--cc-space-2); }
+.kp-cloud-alert { margin: 0 var(--cc-space-4) var(--cc-space-3); }
+.kp-cloud-made { padding: 0 var(--cc-space-4) var(--cc-space-3); font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-cloud-made p { margin: 0 0 var(--cc-space-1); }
+.kp-cloud-made code { display: block; margin-top: var(--cc-space-1); overflow-wrap: anywhere; color: var(--cc-text); }
+@container (max-width: 480px) {
+  .kp-sf-row:has(.kp-cloud-acts) { flex-wrap: wrap; }
+  .kp-sf-row:has(.kp-cloud-acts) .kp-sf-row-main { flex-basis: 100%; }
+}

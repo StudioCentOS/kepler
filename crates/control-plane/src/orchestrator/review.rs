@@ -21,9 +21,11 @@ pub struct ReviewVerdict {
 }
 
 /// Reads the reviewer's answer. `OK` alone on a line passes; any `FAIL <file>:<line> <why>` fails.
-/// An answer with neither is unrecognised, and an unrecognised answer must never pass a task.
+/// An answer with neither is unrecognised, and an unrecognised answer must never pass a task. A no
+/// without a reason is unrecognised too: nobody can check it or act on it, so the next model is asked.
 pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
     let mut saw_ok = false;
+    let mut bare_no = false;
     let mut score: Option<i64> = None;
     let mut notes = Vec::new();
     for line in output.lines() {
@@ -34,7 +36,11 @@ pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
             .strip_prefix("FAIL ")
             .or_else(|| line.strip_prefix("FAIL: "))
         {
-            notes.push(rest.trim().to_string());
+            if gives_a_reason(rest) {
+                notes.push(rest.trim().to_string());
+            } else {
+                bare_no = true;
+            }
         } else if let Some(rest) = line
             .strip_prefix("SCORE:")
             .or_else(|| line.strip_prefix("Score:"))
@@ -51,10 +57,8 @@ pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
             }
         }
     }
-    if let Some(value) = score {
-        if value < 9 && notes.is_empty() {
-            notes.push(format!("score {value}/10 is below the required 9"));
-        }
+    if notes.is_empty() && (bare_no || score.is_some_and(|value| value < 9)) {
+        return None;
     }
     if !notes.is_empty() {
         return Some(ReviewVerdict {
@@ -72,6 +76,14 @@ pub fn parse_verdict(output: &str) -> Option<ReviewVerdict> {
     } else {
         None
     }
+}
+
+/// Whether a `FAIL` says more than where: `src/a.rs:12` alone does not.
+fn gives_a_reason(note: &str) -> bool {
+    let is_place = |word: &&str| word.contains(['/', ':', '.']) && !word.ends_with(['.', ':']);
+    note.split_whitespace()
+        .skip_while(is_place)
+        .any(|word| word.chars().any(char::is_alphanumeric))
 }
 
 /// The reviewer receives the goal, the perimeter, the files the worker changed and the diff.
@@ -107,7 +119,7 @@ pub fn review_prompt(
     out.push_str(
         "Answer with `SCORE: <1-10>` and one summary line: `OK` when the change is ready, or one \
          `FAIL <file>:<line> <why>` line for every defect you can prove. A score below 9 is a \
-         failure; judge only what the diff shows.\n",
+         failure and needs its `FAIL` line with the reason: without it the review does not count. Judge only what the diff shows.\n",
     );
     out.push_str(&match unproven {
         // The owner sees the mark, so the weak check is not a second reason to refuse the work.
@@ -307,13 +319,28 @@ mod tests {
     }
 
     #[test]
+    fn a_no_without_a_reason_is_no_verdict() {
+        for silent in [
+            "SCORE: 8",
+            "SCORE: 3\nOK",
+            "FAIL src/a.rs:12",
+            "FAIL src/a.rs:12 -",
+            "SCORE: 4\nFAIL: src/a.rs",
+        ] {
+            assert_eq!(parse_verdict(silent), None, "{silent}");
+        }
+        let short = parse_verdict("SCORE: 4\nFAIL src/a.rs:12 wrong").expect("verdict");
+        assert_eq!(short.notes, ["src/a.rs:12 wrong"]);
+        let mixed = parse_verdict("FAIL src/a.rs:1\nFAIL src/a.rs:12 wrong").expect("verdict");
+        assert_eq!(mixed.notes, ["src/a.rs:12 wrong"]);
+        assert!(parse_verdict("FAIL the total ignores the discount").is_some());
+    }
+
+    #[test]
     fn score_eight_fails_and_score_nine_passes() {
         let eight = parse_verdict("SCORE: 8\nFAIL src/a.rs:1 missing bound\n").expect("verdict");
         assert!(!eight.ok);
         assert_eq!(eight.score, Some(8));
-        let simple = parse_verdict("SCORE: 8\n").expect("verdict");
-        assert!(!simple.ok);
-        assert!(simple.notes.iter().any(|note| note.contains("below")));
         let nine = parse_verdict("SCORE: 9\nOK\n").expect("verdict");
         assert!(nine.ok);
         assert_eq!(nine.score, Some(9));

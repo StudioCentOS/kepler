@@ -2226,6 +2226,7 @@ export interface GcpProjectsResponse {
 }
 
 export interface CloudGcpInstance {
+  project: string;
   name: string;
   zone: string;
   status: string;
@@ -2233,10 +2234,72 @@ export interface CloudGcpInstance {
   internal_ip: string | null;
   external_ip: string | null;
   creation_timestamp: string | null;
+  gpu: string | null;
+  /** When Google stops it by itself. */
+  stops_at: string | null;
+}
+
+/** A Google Cloud machine as a person asks for it. */
+export interface CloudMachineSpec {
+  project: string;
+  name: string;
+  zone: string;
+  machine_type: string;
+  image: string;
+  disk_gb: number;
+  disk_type: string;
+  gpu?: string;
+  gpu_count?: number;
+  spot: boolean;
+  stop_after_hours?: number;
+  public_address: boolean;
+  ssh_key?: string;
+  profile?: string;
+}
+
+export interface CloudMachinePrice {
+  currency: string;
+  hourly: number;
+  monthly: number;
+  until_stop: number | null;
+  lines: Array<{ label: string; hourly: number }>;
+  not_counted: string[];
+}
+
+export interface CloudMachineProfile {
+  id: string;
+  name: string;
+  description: string;
+  machine_type: string;
+  gpu: string;
+  disk_gb: number;
+  disk_type: string;
+  image: string;
+  port: number;
+}
+
+export interface CloudMachineOptions {
+  project: string;
+  zones: string[];
+  images: Array<{ id: string; name: string }>;
+  profiles: CloudMachineProfile[];
+  machine_types: Array<{ name: string; cpus: number; memory_gb: number; gpu: string | null }>;
+  gpus: Array<{ name: string; label: string; most: number }>;
+  quotas: Array<{ metric: string; used: number; limit: number }>;
+}
+
+export interface CloudMachineChange {
+  name: string;
+  project: string;
+  zone: string;
+  status: 'succeeded' | 'running';
+  open_with: string | null;
 }
 
 export interface CloudGcpInstancesResponse {
   configured: boolean;
+  /** Why the list is not whole. */
+  problem: string | null;
   instances: CloudGcpInstance[];
 }
 

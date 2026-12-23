@@ -135,6 +135,34 @@ pub(crate) fn without_colours(text: &str) -> String {
     out
 }
 
+/// Whether a command can only say that the code can be read: it stays green whatever the code does.
+pub fn only_parses(command: &str) -> bool {
+    let mut parts = command
+        .split(['&', '|', ';', '\n'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty() && !part.starts_with("cd "))
+        .peekable();
+    parts.peek().is_some()
+        && parts.all(|part| {
+            let mut words = part.split_whitespace();
+            let program = words.next().unwrap_or_default();
+            let program = program.rsplit('/').next().unwrap_or_default();
+            let words: Vec<&str> = words.collect();
+            let has = |flags: &[&str]| words.first().is_some_and(|word| flags.contains(word));
+            match program {
+                "true" | ":" | "echo" => true,
+                "node" => has(&["--check", "-c"]),
+                "bash" | "sh" => has(&["-n"]),
+                "php" => has(&["-l"]),
+                "ruby" => has(&["-c"]),
+                _ if program.starts_with("python") => words
+                    .windows(2)
+                    .any(|pair| pair[0] == "-m" && matches!(pair[1], "py_compile" | "compileall")),
+                _ => false,
+            }
+        })
+}
+
 /// Files altered for one run of the check. `restore` puts them back.
 pub struct Broken {
     files: Vec<(PathBuf, Vec<u8>)>,
@@ -215,7 +243,7 @@ fn write_at(path: &Path, content: &[u8], ahead: u64) -> std::io::Result<()> {
         .set_modified(SystemTime::now() + Duration::from_secs(ahead))
 }
 
-fn is_code(file: &str) -> bool {
+pub fn is_code(file: &str) -> bool {
     Path::new(file)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -368,6 +396,26 @@ mod tests {
             "ModuleNotFoundError: No module named 'x'\n1 failed",
         ] {
             assert!(!shows_a_failed_test(output), "{output}");
+        }
+    }
+
+    #[test]
+    fn a_command_that_only_reads_the_code_is_told_from_a_check() {
+        for command in [
+            "python3 -m py_compile calc.py",
+            "cd app && node --check src/a.js && echo ok",
+            "true",
+        ] {
+            assert!(only_parses(command), "{command}");
+        }
+        for command in [
+            "",
+            "python3 -m py_compile calc.py && python3 test_calc.py",
+            "python3 -c 'import calc; assert calc.quarter(8) == 2'",
+            "node --test",
+            "bash check.sh",
+        ] {
+            assert!(!only_parses(command), "{command}");
         }
     }
 

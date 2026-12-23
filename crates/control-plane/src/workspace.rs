@@ -791,6 +791,20 @@ pub async fn git_merge_no_ff(
     message: &str,
     timeout_secs: u64,
 ) -> Result<String, String> {
+    git_as_someone(
+        root,
+        &["merge", "--no-ff", branch, "-m", message],
+        timeout_secs,
+    )
+    .await
+}
+
+/// A git command that writes a commit: as the person of the folder, else as Kepler.
+pub async fn git_as_someone(
+    root: &Path,
+    command: &[&str],
+    timeout_secs: u64,
+) -> Result<String, String> {
     let mut args: Vec<String> = Vec::new();
     for (key, fallback) in [("user.name", "Kepler"), ("user.email", "kepler@localhost")] {
         let configured = git_output(root, &["config", "--get", key], 3)
@@ -802,7 +816,7 @@ pub async fn git_merge_no_ff(
             args.push(format!("{key}={fallback}"));
         }
     }
-    args.extend(["merge", "--no-ff", branch, "-m", message].map(String::from));
+    args.extend(command.iter().map(|part| part.to_string()));
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     git_output(root, &refs, timeout_secs).await
 }

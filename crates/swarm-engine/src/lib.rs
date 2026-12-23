@@ -17,6 +17,7 @@ pub mod worktree;
 
 pub use build_host::{compiles_rust, is_destination, BuildHost};
 pub use cost::{parse_usage, ModelPrice, PriceTable, Usage};
+pub use countercheck::{is_code, only_parses};
 pub use engine::{
     SwarmConfig, SwarmEngine, SwarmError, SwarmEvent, SwarmReport, TaskOutcome, TaskReport,
 };

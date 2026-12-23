@@ -4,6 +4,9 @@ import { Code2, FilePlus, Network, PanelLeft, PanelRight, Search, Trash2, X } fr
 import type { Project } from '../../../../shared/commandCenter';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../../shared/brainNotes';
 import { api } from '../apiClient';
+import { brainCare } from '../brainCare';
+import { saveVault } from '../vaultExport';
+import { SideSheet } from '../components/UiStates';
 import { brainHealth, brainLinks, noteName, wikiLinks } from '../brainGraph';
 import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
 import { backlinks, findNote, headings, noteGraph, renameLinks, vaultOf, vaultsOf, type Vault } from '../vaultModel';
@@ -64,6 +67,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   }, [projectId]);
 
   const [importing, setImporting] = useState(false);
+  const [checking, setChecking] = useState(false);
   // The project whose first note has been opened: done once, so closing it later stays closed.
   const greeted = useRef<string | undefined>(undefined);
 
@@ -84,6 +88,8 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   const whole = useMemo(() => noteGraph(notes.filter((n) => !hidden.includes(n.scope))), [notes, hidden]);
   const near = useMemo(() => (note ? noteGraph(notes, note.id) : null), [notes, note]);
   const health = useMemo(() => brainHealth(notes, links), [notes, links]);
+  const care = useMemo(() => brainCare(notes), [notes]);
+  const toCheck = care.reduce((sum, group) => sum + group.items.length, 0);
 
   const open = useCallback((id: string): void => {
     setTabs((all) => (all.includes(id) ? all : [...all, id]));
@@ -136,6 +142,11 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     let title = `${folder}Untitled`;
     for (let i = 2; notes.some((n) => vaultOf(n) === vault.id && n.title === title); i += 1) title = `${folder}Untitled ${i}`;
     void create(vault, title);
+  };
+  const save = (): void => {
+    saveVault(project!.name, notes, vaults)
+      .then((folder) => folder && onToast(`Saved ${notes.length} notes in "${folder}".`))
+      .catch((cause: unknown) => onToast(reason(cause, 'The folder was not saved.')));
   };
   const here = vaults.find((v) => note && v.id === vaultOf(note)) ?? vaults[0];
 
@@ -223,6 +234,16 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                   </Suspense>
                 )}
               </details>
+            )}
+            {notes.length > 0 && (
+              <button type="button" className="kp-vault-line" onClick={save}>
+                Save as a folder for Obsidian
+              </button>
+            )}
+            {notes.length > 0 && (
+              <button type="button" className="kp-vault-line" onClick={() => setChecking(true)}>
+                Check the notes <small>{toCheck === 0 ? 'all good' : toCheck}</small>
+              </button>
             )}
             {needle ? (
               <ul className="kp-vault-results">
@@ -438,6 +459,33 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
         {switching && (
           <Switcher notes={notes} vaultLabel={vaultLabel} onOpen={open} onCreate={(title) => here && void create(here, title)} onClose={() => setSwitching(false)} />
         )}
+        <SideSheet open={checking} title="Check the notes" subtitle={toCheck === 0 ? 'Nothing needs a hand.' : 'What the agents would read wrong, or not at all.'} onClose={() => setChecking(false)}>
+          <div className="kp-care">
+            {care.map((group) => (
+              <details key={group.title} open={group.items.length <= 12}>
+                <summary>
+                  <b>{group.title}</b> <small>{group.items.length}</small>
+                </summary>
+                <p>{group.why}</p>
+                <ul>
+                  {group.items.slice(0, 200).map(({ id, detail }) => {
+                    const item = notes.find((n) => n.id === id);
+                    return (
+                      item && (
+                        <li key={`${id}-${detail ?? ''}`}>
+                          <button type="button" onClick={() => { setChecking(false); open(id); }}>
+                            <span>{noteName(item.title)}</span>
+                            <small>{detail ? `to ${detail}` : vaultLabel(item)}</small>
+                          </button>
+                        </li>
+                      )
+                    );
+                  })}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </SideSheet>
       </div>
     </WikiContext.Provider>
   );

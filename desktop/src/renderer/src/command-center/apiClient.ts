@@ -43,7 +43,12 @@ import type {
   ClosedLoopWorkflow,
   CloudCredentialSummary,
   CloudDeployJob,
+  CloudGcpInstance,
   CloudGcpInstancesResponse,
+  CloudMachineChange,
+  CloudMachineOptions,
+  CloudMachinePrice,
+  CloudMachineSpec,
   CloudOvhConfig,
   CloudOvhStatus,
   CloudResource,
@@ -551,6 +556,18 @@ export const api = {
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),
   getCloudGcpInstances: () => request<CloudGcpInstancesResponse>('/cloud/gcp/instances'),
   getCloudDeployJobs: () => request<{ jobs: CloudDeployJob[] }>('/cloud/deploys/jobs'),
+  addCloudCredential: (body: { provider: 'gcp'; name: string; secret: string }) =>
+    request<CloudCredentialSummary>('/cloud/credentials', { method: 'POST', body: JSON.stringify(body) }),
+  removeCloudCredential: (id: string) => request<unknown>(`/cloud/credentials/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getMachineOptions: (place: { project?: string; zone?: string }) =>
+    request<CloudMachineOptions>(`/cloud/gcp/options?${new URLSearchParams(Object.entries(place).filter(([, value]) => value))}`),
+  priceMachine: (spec: CloudMachineSpec) => request<CloudMachinePrice>('/cloud/gcp/price', { method: 'POST', body: JSON.stringify(spec) }),
+  createMachine: (spec: CloudMachineSpec, acceptedHourly: number) =>
+    request<CloudMachineChange>('/cloud/gcp/machines', { method: 'POST', body: JSON.stringify({ ...spec, accepted_hourly: acceptedHourly }) }),
+  changeMachine: ({ name, project, zone }: CloudGcpInstance, action: 'start' | 'stop') =>
+    request<CloudMachineChange>(`/cloud/gcp/machines/${encodeURIComponent(name)}/${action}?${new URLSearchParams({ project, zone })}`, { method: 'POST' }),
+  deleteMachine: ({ name, project, zone }: CloudGcpInstance, confirm: string) =>
+    request<CloudMachineChange>(`/cloud/gcp/machines/${encodeURIComponent(name)}?${new URLSearchParams({ project, zone, confirm })}`, { method: 'DELETE' }),
   getGoogleConfig: () => request<GoogleSignInConfig>('/auth/google/config'),
   googleSignIn: (idToken: string) =>
     request<{ token: string; user: UserPublic }>('/auth/google', {
@@ -1688,6 +1705,8 @@ export const api = {
     request<{ ok: boolean }>(`/store/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   /** Asks a reviewer about delivered work once more; the work itself is not done again. */
+  takeBack: (runId: string) =>
+    request<{ safe: boolean; reason: string | null; branch: string }>(`/runs/${encodeURIComponent(runId)}/take-back`, { method: 'POST' }),
   reviewAgain: (taskId: string) =>
     request<{ ok: boolean }>(`/tasks/${encodeURIComponent(taskId)}/review-again`, { method: 'POST' }),
 

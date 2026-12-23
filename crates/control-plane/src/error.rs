@@ -48,6 +48,22 @@ impl ApiError {
         }
     }
 
+    /// The part of Kepler that was asked is a plugin nobody turned on.
+    pub fn plugin_off(name: &str) -> Self {
+        Self {
+            code: "plugin_off".to_string(),
+            message: format!("The {name} plugin is off. Install it from the Market."),
+        }
+    }
+
+    /// An outside service refused or did not answer. Its reason is what the person needs.
+    pub fn provider(message: impl Into<String>) -> Self {
+        Self {
+            code: "provider_error".to_string(),
+            message: message.into(),
+        }
+    }
+
     /// The detail goes to the server log. The caller never sees SQL or driver text.
     pub fn internal(error: impl std::fmt::Display) -> Self {
         tracing::error!(%error, "internal error");
@@ -95,7 +111,8 @@ impl IntoResponse for ApiError {
             "forbidden" => StatusCode::FORBIDDEN,
             "validation_error" => StatusCode::UNPROCESSABLE_ENTITY,
             "not_found" => StatusCode::NOT_FOUND,
-            "conflict" => StatusCode::CONFLICT,
+            "conflict" | "plugin_off" => StatusCode::CONFLICT,
+            "provider_error" => StatusCode::BAD_GATEWAY,
             "not_configured" => StatusCode::NOT_IMPLEMENTED,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };

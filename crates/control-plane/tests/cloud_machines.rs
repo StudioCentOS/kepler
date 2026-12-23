@@ -1,0 +1,373 @@
+//! The Cloud plugin against a real PostgreSQL and a Google Cloud of our own, which counts what it is
+//! asked to make. Runs only with `KEPLER_TEST_DATABASE_URL`; skipped otherwise.
+
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::{
+    extract::{Request, State},
+    http::StatusCode as AxumStatus,
+    response::IntoResponse,
+    Json, Router,
+};
+use kepler_control_plane::{api, state::AppState};
+use reqwest::{Method, StatusCode};
+use serde_json::{json, Value};
+use sqlx::PgPool;
+
+/// The changes Google was asked for: method, path and body.
+type Asked = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+async fn google(State(asked): State<Asked>, request: Request) -> impl IntoResponse {
+    let (parts, body) = request.into_parts();
+    let body = axum::body::to_bytes(body, 1 << 20)
+        .await
+        .unwrap_or_default();
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let (path, method) = (parts.uri.path().to_string(), parts.method.to_string());
+    let sku = |description: &str, usage: &str, unit: &str, nanos: i64| {
+        json!({
+            "description": description, "category": { "usageType": usage },
+            "serviceRegions": ["europe-west4"],
+            "pricingInfo": [{ "pricingExpression": { "usageUnit": unit,
+                "tieredRates": [{ "unitPrice": { "units": "0", "nanos": nanos } }] } }]
+        })
+    };
+    let answer = match path.as_str() {
+        "/token" => json!({ "access_token": "for-the-test", "expires_in": 3600 }),
+        "/billing/services/6F81-5844-456A/skus" => json!({ "skus": [
+            sku("N1 Predefined Instance Core running in EMEA", "OnDemand", "h", 30_000_000),
+            sku("N1 Predefined Instance Ram running in EMEA", "OnDemand", "GiBy.h", 4_000_000),
+            sku("Nvidia Tesla T4 GPU running in EMEA", "OnDemand", "h", 350_000_000),
+            sku("Balanced PD Capacity in Netherlands", "OnDemand", "GiBy.mo", 100_000_000),
+        ] }),
+        p if p.ends_with("/zones") => json!({ "items": [{ "name": "europe-west4-a" }] }),
+        p if p.ends_with("/global/images") => json!({ "items": [{ "name": "ours-arch" }] }),
+        p if p.ends_with("/machineTypes") => json!({ "items": [
+            { "name": "n1-standard-8", "guestCpus": 8, "memoryMb": 30720, "isSharedCpu": false },
+            { "name": "x9-unheard-of", "guestCpus": 8, "memoryMb": 30720, "isSharedCpu": false },
+        ] }),
+        p if p.contains("/machineTypes/") => {
+            json!({ "guestCpus": 8, "memoryMb": 30720, "isSharedCpu": false })
+        }
+        p if p.ends_with("/acceleratorTypes") => json!({ "items": [
+            { "name": "nvidia-tesla-t4", "description": "NVIDIA T4", "maximumCardsPerInstance": 4 },
+        ] }),
+        p if p.ends_with("/regions/europe-west4") => json!({ "quotas": [
+            { "metric": "NVIDIA_T4_GPUS", "limit": 1, "usage": 0 },
+            { "metric": "NETWORKS", "limit": 5, "usage": 1 },
+        ] }),
+        p if p.ends_with("/operations/full") => json!({ "status": "DONE",
+            "error": { "errors": [{ "message": "Quota NVIDIA_T4_GPUS exceeded" }] } }),
+        p if p.contains("/operations/") => json!({ "status": "DONE" }),
+        p if p.contains("/instances") && method != "GET" => {
+            let operation = if body["name"] == "over-quota" {
+                "full"
+            } else {
+                "fine"
+            };
+            asked.lock().unwrap().push((method, path, body));
+            json!({ "name": operation })
+        }
+        p if p.ends_with("/projects/closed-project/zones") => json!({}),
+        _ => {
+            let refusal = json!({ "error": { "message": "nothing here" } });
+            return (AxumStatus::NOT_FOUND, Json(refusal));
+        }
+    };
+    (AxumStatus::OK, Json(answer))
+}
+
+/// A key made for this run: none is written in the repository.
+fn new_key() -> String {
+    let made = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .stderr(Stdio::null())
+        .output()
+        .expect("openssl genpkey");
+    assert!(made.status.success());
+    String::from_utf8(made.stdout).expect("a PEM key")
+}
+
+struct World {
+    url: String,
+    http: reqwest::Client,
+    token: String,
+    email: String,
+    asked: Asked,
+    pool: PgPool,
+}
+
+impl World {
+    async fn call(&self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+        let request = self
+            .http
+            .request(method, format!("{}/api/v1{path}", self.url))
+            .bearer_auth(&self.token)
+            .json(&body);
+        let response = request.send().await.expect("request");
+        let status = response.status();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+
+    async fn install(&self) -> String {
+        let card = json!({ "curatedSlug": "kepler-cloud" });
+        let (status, value) = self.call(Method::POST, "/store/plugins", card).await;
+        assert!(status.is_success(), "{value}");
+        value["plugin"]["id"].as_str().expect("id").to_string()
+    }
+
+    async fn connect_key(&self) {
+        let account = json!({
+            "project_id": "kepler-proj-1", "client_email": self.email, "private_key": new_key(),
+        });
+        let key = json!({ "provider": "gcp", "name": "main", "secret": account.to_string() });
+        let (status, value) = self.call(Method::POST, "/cloud/credentials", key).await;
+        assert_eq!(status, StatusCode::CREATED, "{value}");
+    }
+
+    fn asked(&self) -> Vec<(String, String, Value)> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    async fn jobs(&self) -> Vec<(String, String)> {
+        let (_, value) = self
+            .call(Method::GET, "/cloud/deploys/jobs", Value::Null)
+            .await;
+        let text = |job: &Value, key: &str| job[key].as_str().unwrap_or_default().to_string();
+        let jobs = value["jobs"].as_array().expect("jobs");
+        jobs.iter()
+            .map(|job| (text(job, "action"), text(job, "status")))
+            .collect()
+    }
+}
+
+async fn world() -> Option<World> {
+    let database = std::env::var("KEPLER_TEST_DATABASE_URL").ok()?;
+    let asked = Asked::default();
+    let far = Router::new().fallback(google).with_state(asked.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let far_url = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, far).await.expect("serve") });
+
+    let mut state = AppState::new(&database).await.expect("database");
+    state.cloud.google.token = format!("{far_url}/token");
+    state.cloud.google.compute = format!("{far_url}/compute");
+    state.cloud.google.billing = format!("{far_url}/billing");
+    let router = api::router(state.clone()).with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .expect("client");
+    let email = format!("machines-{}@example.com", uuid::Uuid::new_v4());
+    let person = json!({ "email": email, "password": "kepler-test-pass" });
+    let register = http
+        .post(format!("{url}/api/v1/auth/register"))
+        .json(&person);
+    let value: Value = register
+        .send()
+        .await
+        .expect("register")
+        .json()
+        .await
+        .expect("json");
+    Some(World {
+        token: value["token"].as_str().expect("token").to_string(),
+        url,
+        http,
+        email,
+        asked,
+        pool: PgPool::connect(&database).await.expect("database"),
+    })
+}
+
+fn machine(name: &str) -> Value {
+    json!({
+        "project": "kepler-proj-1", "name": name, "zone": "europe-west4-a",
+        "machine_type": "n1-standard-8", "disk_gb": 146, "disk_type": "pd-balanced",
+        "image": "projects/debian-cloud/global/images/family/debian-12",
+        "gpu": "nvidia-tesla-t4", "stop_after_hours": 4
+    })
+}
+
+/// 8 vCPU, 30 GB, one T4 and 146 GB of disk, from the list above.
+const HOURLY: f64 = 0.24 + 0.12 + 0.35 + 0.02;
+
+#[tokio::test]
+async fn the_cloud_answers_only_while_its_plugin_is_on() {
+    let Some(world) = world().await else { return };
+    for path in [
+        "/cloud/ovh/status",
+        "/cloud/credentials",
+        "/cloud/gcp/options",
+    ] {
+        let (status, value) = world.call(Method::GET, path, Value::Null).await;
+        assert_eq!(
+            (status, &value["code"]),
+            (StatusCode::CONFLICT, &json!("plugin_off")),
+            "{path}"
+        );
+    }
+    let id = world.install().await;
+    let (status, _) = world
+        .call(Method::GET, "/cloud/credentials", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let plugin = format!("/store/plugins/{id}");
+    world
+        .call(Method::PATCH, &plugin, json!({ "enabled": false }))
+        .await;
+    let (status, _) = world
+        .call(Method::GET, "/cloud/credentials", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    world
+        .call(Method::PATCH, &plugin, json!({ "enabled": true }))
+        .await;
+    let (status, _) = world.call(Method::DELETE, &plugin, Value::Null).await;
+    assert!(status.is_success());
+    let (status, _) = world
+        .call(Method::GET, "/cloud/credentials", Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_machine_is_made_only_at_the_price_that_was_accepted() {
+    let Some(world) = world().await else { return };
+    world.install().await;
+    let (status, _) = world
+        .call(Method::POST, "/cloud/gcp/price", machine("gpu-one"))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "no key is connected yet");
+    world.connect_key().await;
+
+    let address = "/cloud/gcp/options?zone=europe-west4-a";
+    let (status, options) = world.call(Method::GET, address, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{options}");
+    let kinds = options["machine_types"].as_array().expect("machine types");
+    assert_eq!(
+        kinds.len(),
+        1,
+        "a machine without a price is not offered: {kinds:?}"
+    );
+    assert_eq!(options["gpus"][0]["most"], 4);
+    assert_eq!(options["quotas"].as_array().map(Vec::len), Some(1));
+
+    let (status, price) = world
+        .call(Method::POST, "/cloud/gcp/price", machine("gpu-one"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{price}");
+    let hourly = price["hourly"].as_f64().expect("hourly");
+    assert!((hourly - HOURLY).abs() < 1e-6, "{price}");
+    assert!((price["until_stop"].as_f64().expect("total") - 4.0 * HOURLY).abs() < 1e-6);
+
+    let make = |name: &str, accepted: f64| {
+        let mut body = machine(name);
+        body["accepted_hourly"] = json!(accepted);
+        body
+    };
+    let path = "/cloud/gcp/machines";
+    let (status, _) = world.call(Method::POST, path, machine("gpu-one")).await;
+    assert!(status.is_client_error(), "nobody accepted a price");
+    let (status, _) = world.call(Method::POST, path, make("gpu-one", 0.10)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let mut unpriced = make("gpu-one", 99.0);
+    unpriced["machine_type"] = json!("e2-standard-4");
+    unpriced["gpu"] = Value::Null;
+    let (status, _) = world.call(Method::POST, path, unpriced).await;
+    assert_eq!(status, StatusCode::CONFLICT, "the list has no E2 here");
+    assert!(world.asked().is_empty(), "Google was asked for a machine");
+
+    let (status, made) = world
+        .call(Method::POST, path, make("gpu-one", hourly))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["status"], "succeeded");
+    let asked = world.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].1,
+        "/compute/projects/kepler-proj-1/zones/europe-west4-a/instances"
+    );
+    assert_eq!(
+        asked[0].2["scheduling"]["maxRunDuration"]["seconds"],
+        "14400"
+    );
+
+    // Google takes the request and refuses it a moment later: the person reads why.
+    let (status, refused) = world
+        .call(Method::POST, path, make("over-quota", hourly))
+        .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert!(refused["message"]
+        .as_str()
+        .expect("why")
+        .contains("NVIDIA_T4_GPUS exceeded"));
+    let expected = [("create", "failed"), ("create", "succeeded")];
+    assert_eq!(
+        world.jobs().await,
+        expected.map(|(a, s)| (a.to_string(), s.to_string()))
+    );
+}
+
+#[tokio::test]
+async fn a_machine_is_deleted_by_name_and_only_by_who_governs() {
+    let Some(world) = world().await else { return };
+    world.install().await;
+    world.connect_key().await;
+    let place = "project=kepler-proj-1&zone=europe-west4-a";
+    let stop = format!("/cloud/gcp/machines/gpu-one/stop?{place}");
+    let (status, _) = world.call(Method::POST, &stop, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let reset = format!("/cloud/gcp/machines/gpu-one/reset?{place}");
+    let (status, _) = world.call(Method::POST, &reset, Value::Null).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let delete = |confirm: &str| format!("/cloud/gcp/machines/gpu-one?{place}&confirm={confirm}");
+    let (status, _) = world
+        .call(Method::DELETE, &delete("gpu-two"), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(world.asked().len(), 1, "only the stop went out");
+    let (status, _) = world
+        .call(Method::DELETE, &delete("gpu-one"), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let asked = world.asked();
+    assert_eq!(asked[1].0, "DELETE");
+    assert!(asked[1].1.ends_with("/instances/gpu-one"));
+
+    sqlx::query(
+        "UPDATE memberships SET role = 'member' WHERE user_id = (SELECT id FROM users WHERE email = $1)",
+    )
+    .bind(&world.email)
+    .execute(&world.pool)
+    .await
+    .expect("demote");
+    for (method, path) in [(Method::POST, stop), (Method::DELETE, delete("gpu-one"))] {
+        let (status, _) = world.call(method, &path, Value::Null).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let mut body = machine("gpu-one");
+    body["accepted_hourly"] = json!(9.0);
+    let (status, _) = world.call(Method::POST, "/cloud/gcp/machines", body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(world.asked().len(), 2);
+}

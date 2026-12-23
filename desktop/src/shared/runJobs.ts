@@ -18,6 +18,8 @@ export interface RunStory {
   jobs: RunJob[];
   /** Where the work of the whole run ended up: pushed, or only on this machine. */
   place?: RunActivityLine;
+  /** The branch the saved work can be taken back from. */
+  undo?: string;
 }
 
 /** The name the engine gives to an order: its first file without folders and extension. */
@@ -29,11 +31,13 @@ export function runStory(events: RunStreamEvent[], orders: Array<{ files: string
   const jobs: RunJob[] = orders.map(() => ({ attempts: 0, ms: 0, steps: [] }));
   const names = orders.map((order) => engineName(order.files));
   let place: RunActivityLine | undefined;
+  let undo: string | undefined;
   for (const event of events) {
     const line = runActivityLine(event);
     if (!line) continue;
-    if (event.kind === 'work_saved' || event.kind === 'work_kept') place = line;
     const payload = (event.payload ?? {}) as Record<string, unknown>;
+    if (event.kind === 'work_saved' || event.kind === 'work_kept' || event.kind === 'work_taken_back') place = line;
+    if (event.kind === 'work_saved' || event.kind === 'work_taken_back') undo = event.kind === 'work_saved' && payload.commit ? String(payload.branch) : undefined;
     const task = typeof payload.task_id === 'string' ? payload.task_id : '';
     if (!task) continue;
     const name = task.replace(/^review-/, '');
@@ -48,7 +52,7 @@ export function runStory(events: RunStreamEvent[], orders: Array<{ files: string
     const times = job.steps.map((step) => step.at).filter(Number.isFinite);
     job.ms = times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
   }
-  return { jobs, place };
+  return { jobs, place, undo };
 }
 
 /** `45s`, `11m`, `1h 5m`. */

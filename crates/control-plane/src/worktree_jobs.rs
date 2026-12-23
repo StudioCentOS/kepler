@@ -173,6 +173,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/tasks/{task_id}/review-again",
             post(crate::orchestrator::review_again::review_again),
         )
+        .route(
+            "/api/v1/runs/{run_id}/take-back",
+            post(crate::orchestrator::take_back::take_back),
+        )
 }
 
 #[derive(Debug, Deserialize, Default, ToSchema)]

@@ -33,6 +33,7 @@ pub mod integrations;
 pub mod knowledge;
 pub mod openapi;
 pub mod orchestrator;
+pub mod plugins;
 mod processes;
 pub mod production;
 pub mod project_cards;

@@ -23,4 +23,4 @@ Kepler is licensed under the **Apache License 2.0** (`LICENSE`). The following o
    - Usage: Deep Research evidence ledger and Creative Engine (`gemini-frontend-design`, `nano-banana-parallax`) skill definitions.
 
 6. **Glaude cloud platform (internal upstream)** — *Apache-2.0*
-   - Usage: Patterns ported into `crates/control-plane/src/cloud.rs`: read-only OVH host status and configuration, GCP service account JWT bearer token flow, Compute Engine aggregated instance listing and redacted provider credential handling, reimplemented natively with `ring`, `reqwest` and `sqlx`.
+   - Usage: Patterns ported into `crates/control-plane/src/cloud.rs`: read-only OVH host status and configuration, Compute Engine machine creation and the ComfyUI startup script (`crates/control-plane/src/cloud/`), GCP service account JWT bearer token flow, Compute Engine aggregated instance listing and redacted provider credential handling, reimplemented natively with `ring`, `reqwest` and `sqlx`.

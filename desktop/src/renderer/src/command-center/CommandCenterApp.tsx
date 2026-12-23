@@ -674,6 +674,7 @@ export function CommandCenterApp(): ReactElement {
       {activeView === 'cloud' && (
         <CloudView
           projects={projects}
+          canSpend={user.role === 'owner' || user.role === 'admin'}
           onRefresh={refreshAll}
         />
       )}

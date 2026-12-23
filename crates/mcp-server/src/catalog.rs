@@ -8,8 +8,8 @@ use serde_json::{json, Map, Value};
 /// The contract the server is compiled against.
 pub const CONTRACT: &str = include_str!("../../../contracts/openapi.json");
 
-/// Operations that are not exposed, with the reason. Each one exchanges or returns a credential:
-/// through a tool it would land in the agent transcript, or end the session the server uses.
+/// Operations that are not exposed, with the reason. Most exchange or return a credential: through a
+/// tool it would land in the agent transcript, or end the session the server uses.
 pub const EXCLUDED: &[(&str, &str)] = &[
     (
         "login",
@@ -28,7 +28,12 @@ pub const EXCLUDED: &[(&str, &str)] = &[
         "create_service_token",
         "returns a raw credential once, which would be written into the transcript",
     ),
+    ("create_machine", COSTS),
+    ("change_machine", COSTS),
+    ("delete_machine", COSTS),
 ];
+
+const COSTS: &str = "spends the owner's money or deletes a machine: a person does it on the page";
 
 pub const PROJECT_GET: &str = "kepler_project_get";
 pub const PROJECT_ARCHIVE: &str = "kepler_project_archive";

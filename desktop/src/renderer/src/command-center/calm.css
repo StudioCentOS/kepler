@@ -293,6 +293,7 @@
 .kp-job-body .kp-decision-outcome { margin: 0; }
 .kp-job-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 0 12px 24px; }
 @media (max-width: 640px) { .kp-job-again { padding-left: 0; } }
+.kp-job-again.is-run { padding-left: 0; }
 .kp-job-again > p { flex: 1 1 220px; margin: 0; font-size: 13px; color: var(--cc-text-2); }
 .kp-job-steps { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 13px; color: var(--cc-text-2); list-style: none; }
 .kp-job-steps > li { position: relative; padding-left: 16px; overflow-wrap: anywhere; }

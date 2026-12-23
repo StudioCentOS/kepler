@@ -5,11 +5,12 @@ import type {
   CloudDeployJob,
   CloudGcpInstancesResponse,
   CloudOvhStatus,
-  CloudResource,
-  GcpProjectsResponse,
   Project,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { requestPage } from '../appRequests';
+import { CLOUD_PLUGIN, isPluginOn } from '../ownPlugins';
+import { CloudMachines } from '../components/CloudMachines';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { Meter, StatePill, Surface, SurfaceRow } from '../components/Surface';
 
@@ -40,9 +41,7 @@ export function buildServers(projects: readonly Project[]): Array<{ host: string
 
 interface CloudData {
   status: CloudOvhStatus;
-  resources: CloudResource[];
   credentials: CloudCredentialSummary[];
-  gcp: GcpProjectsResponse;
   instances: CloudGcpInstancesResponse;
   jobs: CloudDeployJob[];
 }
@@ -50,8 +49,8 @@ interface CloudData {
 const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
   /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
 
-export function CloudContent({ data, projects }: { data: CloudData; projects: readonly Project[] }): ReactElement {
-  const { status, resources, credentials, gcp, instances, jobs } = data;
+export function CloudContent({ data, projects, canSpend, onChanged }: { data: CloudData; projects: readonly Project[]; canSpend: boolean; onChanged: () => Promise<void> }): ReactElement {
+  const { status, credentials, instances, jobs } = data;
   const memory = usage(status.ram);
   const disk = usage(status.disk);
   const servers = buildServers(projects);
@@ -61,7 +60,6 @@ export function CloudContent({ data, projects }: { data: CloudData; projects: re
     ['Firewall', status.services.ufw],
     ['fail2ban', status.services.fail2ban],
   ];
-  const google = gcp.configured || instances.configured || resources.length > 0 || credentials.length > 0;
   return (
     <>
       <Surface
@@ -94,50 +92,28 @@ export function CloudContent({ data, projects }: { data: CloudData; projects: re
         )}
       </Surface>
 
-      <Surface title="Google Cloud" side={!google && <StatePill state="off">Not connected</StatePill>}>
-        {google ? (
-          <ul className="kp-sf-rows">
-            {gcp.projects.map((project) => (
-              <SurfaceRow key={project.project_id} title={project.project_id} note="Project" />
-            ))}
-            {instances.instances.map((vm) => (
-              <SurfaceRow key={`${vm.zone}/${vm.name}`} title={vm.name} note={[vm.machine_type, vm.zone, vm.external_ip].filter(Boolean).join(' · ')}>
-                <StatePill state={vm.status === 'RUNNING' ? 'ok' : 'off'}>{vm.status.toLowerCase()}</StatePill>
-              </SurfaceRow>
-            ))}
-            {resources.map((resource) => (
-              <SurfaceRow key={resource.id} title={resource.name} note={[resource.provider.toUpperCase(), resource.resource_type, resource.region].filter(Boolean).join(' · ')}>
-                <StatePill state="plain">{resource.status}</StatePill>
-              </SurfaceRow>
-            ))}
-            {credentials.map((credential) => (
-              <SurfaceRow key={credential.id} title={credential.name} note={`${credential.provider.toUpperCase()} key, sealed in the vault`} />
-            ))}
-          </ul>
-        ) : (
-          <p className="kp-sf-none">Nothing here until a Google Cloud service account is connected. Its projects and machines then show up on their own.</p>
-        )}
-      </Surface>
+      <CloudMachines instances={instances} credentials={credentials} canSpend={canSpend} onChanged={onChanged} />
 
-      <Surface title="Releases" note="What was put online from Kepler.">
+      <Surface title="History" note="Machines made, stopped or deleted from Kepler, and what was put online.">
         {jobs.length > 0 ? (
           <ul className="kp-sf-rows">
             {jobs.map((job) => (
-              <SurfaceRow key={job.id} title={`${job.resource_name} · ${job.action}`} note={`${job.provider.toUpperCase()} · ${formatRelativeTime(job.created_at)}`}>
+              <SurfaceRow key={job.id} title={`${job.resource_name}, ${job.action}`} note={`${job.provider.toUpperCase()} · ${formatRelativeTime(job.created_at)}`}>
                 <StatePill state={jobState(job.status)}>{job.status}</StatePill>
               </SurfaceRow>
             ))}
           </ul>
         ) : (
-          <p className="kp-sf-none">No release yet.</p>
+          <p className="kp-sf-none">Nothing yet.</p>
         )}
       </Surface>
     </>
   );
 }
 
-export function CloudView({ projects, onRefresh }: { projects: Project[]; onRefresh: () => Promise<void> }): ReactElement {
+export function CloudView({ projects, canSpend, onRefresh }: { projects: Project[]; canSpend: boolean; onRefresh: () => Promise<void> }): ReactElement {
   const [data, setData] = useState<CloudData | null>(null);
+  const [off, setOff] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -145,15 +121,17 @@ export function CloudView({ projects, onRefresh }: { projects: Project[]; onRefr
     setLoading(true);
     setError('');
     try {
-      const [status, resources, credentials, gcp, deploys, instances] = await Promise.all([
+      const { plugins } = await api.getStorePlugins();
+      const on = isPluginOn(plugins, CLOUD_PLUGIN);
+      setOff(!on);
+      if (!on) return;
+      const [status, credentials, deploys, instances] = await Promise.all([
         api.getCloudOvhStatus(),
-        api.getCloudResources(),
         api.getCloudCredentials(),
-        api.getCloudGcpProjects(),
         api.getCloudDeployJobs(),
         api.getCloudGcpInstances(),
       ]);
-      setData({ status, resources: resources.resources, credentials, gcp, instances, jobs: deploys.jobs });
+      setData({ status, credentials, instances, jobs: deploys.jobs });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the machines');
     } finally {
@@ -171,7 +149,7 @@ export function CloudView({ projects, onRefresh }: { projects: Project[]; onRefr
         <header className="kp-view-header">
           <div>
             <h1 className="kp-view-title">Cloud</h1>
-            <p className="kp-view-subtitle">The machines your projects run and compile on.</p>
+            <p className="kp-view-subtitle">The machines your projects run and compile on, and the ones you rent.</p>
           </div>
           <div className="kp-view-actions">
             <button type="button" className="cc-btn cc-btn-sm" disabled={loading} onClick={() => void Promise.all([onRefresh(), load()])}>
@@ -180,7 +158,14 @@ export function CloudView({ projects, onRefresh }: { projects: Project[]; onRefr
           </div>
         </header>
         {error && <div className="cc-alert" role="alert">{error}</div>}
-        {data && <CloudContent data={data} projects={projects} />}
+        {off ? (
+          <Surface title="The Cloud plugin is off">
+            <p className="kp-sf-none">It makes machines on Google Cloud, with or without a GPU, and shows what they cost. Install it to have this page in the sidebar.</p>
+            <div className="kp-sf-line"><button type="button" className="cc-btn cc-btn-sm cc-btn-primary" onClick={() => requestPage('plugins', 'cloud')}>Open the Market</button></div>
+          </Surface>
+        ) : (
+          data && <CloudContent data={data} projects={projects} canSpend={canSpend} onChanged={load} />
+        )}
       </div>
     </div>
   );

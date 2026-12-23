@@ -48,4 +48,12 @@ describe('a run told as jobs', () => {
     expect([engineName(['a/b/greet.test.ts']), engineName([])]).toEqual(['greet', 'order']);
     expect([shortTime(45_000), shortTime(3_900_000)]).toEqual(['45s', '1h 5m']);
   });
+
+  it('can take back only work that was saved with its commit, and once', () => {
+    const saved = { id: 1, kind: 'work_saved', payload: { saved: true, safe: true, branch: 'dev', commit: 'abc' } };
+    const back = { id: 2, kind: 'work_taken_back', payload: { safe: true, branch: 'dev' } };
+    expect(runStory([saved], []).undo).toBe('dev');
+    expect(runStory([{ ...saved, payload: { ...saved.payload, commit: undefined } }], []).undo).toBeUndefined();
+    expect(runStory([saved, back], [])).toMatchObject({ undo: undefined, place: { title: 'Taken back from dev and pushed' } });
+  });
 });

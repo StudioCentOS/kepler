@@ -5,7 +5,7 @@
 //! [`validate_order`] refuses an order that leaves a decision to the worker or that breaks the
 //! shape, so a weak worker never receives an ambiguous mandate.
 
-use kepler_swarm_engine::compiles_rust;
+use kepler_swarm_engine::{compiles_rust, is_code, only_parses};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -417,6 +417,15 @@ pub fn validate_order(text: &str) -> Result<Order, Vec<OrderViolation>> {
         violations.push(OrderViolation::new(
             "compile",
             "The order changes Rust code and its `verify:` never runs the compiler: add `cargo check`, `cargo test` or `cargo clippy` to it.",
+        ));
+    }
+    if order.kind.trim() != "report"
+        && order.files.iter().any(|file| is_code(file))
+        && only_parses(order.verify.as_deref().unwrap_or_default())
+    {
+        violations.push(OrderViolation::new(
+            "weak_verify",
+            "The `verify:` command only reads the code and stays green when the code is wrong: run a test that looks at the result.",
         ));
     }
     for phrase in CHECK_PHRASES {
@@ -835,6 +844,17 @@ CHECK:
         validate_order(report).expect("a report may name what it reads");
         let file = report.replace("kind: report", "kind: file\nfiles:\n- out.txt");
         assert!(rules(&validate_order(&file).expect_err("undeclared")).contains(&"undeclared_path"));
+    }
+
+    #[test]
+    fn a_check_that_only_reads_the_code_is_refused() {
+        let order = |file: &str, verify: &str| {
+            format!("---\nmodel: auto\nkind: file\nfiles:\n- {file}\nverify: {verify}\n---\nGOAL: quarter returns a fourth.\n1. In `{file}`, write it.\nCHECK:\n- `quarter(8)` is 2.")
+        };
+        let weak = validate_order(&order("calc.py", "python3 -m py_compile calc.py"));
+        assert!(rules(&weak.expect_err("weak")).contains(&"weak_verify"));
+        validate_order(&order("calc.py", "python3 test_calc.py")).expect("a test");
+        validate_order(&order("NOTES.md", "echo done")).expect("no code to prove");
     }
 
     #[test]

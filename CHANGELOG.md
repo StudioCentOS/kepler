@@ -6,6 +6,27 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
+- A team saves as one file and comes into another project from it: roles, limits and instructions, never commands or keys. The instructions of new agents are shown before they are added.
+- "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
+- The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
+- "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.
+
+### Changed
+
+- A reviewer that says no without a reason has given no verdict: the next model is asked. It used to refuse the work, and nobody could tell why.
+- An order that changes code does not start when its check only reads the code, as `py_compile` and `node --check` do.
+- A reviewer that stands behind the first is tried on two works whose verdict is known, one right and one wrong, before its first vote. One that gets either wrong does not vote.
+- The Orchestrator and the leads are told how to divide work: one order unless a part stands alone, by piece of the product, one owner for each file ([decision 0032](docs/decisions/0032-ten-rules-for-several-agents.md)).
+- Cloud is a plugin. Its line is in the sidebar only while the plugin is installed and on; before that its routes answer that it is off. Keys and history stay. If you used the Cloud page, install Cloud from the Market.
+
+### Fixed
+
+- A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
+- A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
+
 ## 0.7.0 - 2026-12-22
 
 ### Added

@@ -88,7 +88,16 @@ impl Server {
         let status = response.status();
         let value: Value = response.json().await.expect("json");
         assert_eq!(status, StatusCode::CREATED, "{value}");
-        (value["token"].as_str().expect("token").to_string(), email)
+        let token = value["token"].as_str().expect("token").to_string();
+        let (status, value) = self
+            .post(
+                "/api/v1/store/plugins",
+                Some(&token),
+                json!({ "curatedSlug": "kepler-cloud" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{value}");
+        (token, email)
     }
 }
 

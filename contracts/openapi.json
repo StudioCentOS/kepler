@@ -8808,6 +8808,428 @@
         }
       }
     },
+    "/api/v1/cloud/gcp/machines": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Make a Google Cloud machine at the price the person accepted",
+        "operationId": "create_machine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMachinePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The machine is there, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The price is not the accepted one, or there is none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/machines/{name}": {
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Delete a Google Cloud machine and its boot disk",
+        "operationId": "delete_machine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Machine name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "description": "The name of the machine, written again by the person who deletes it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name was not written again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/machines/{name}/{action}": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Start or stop a Google Cloud machine",
+        "operationId": "change_machine",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Machine name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "description": "start or stop",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done, or on its way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action or name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/options": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What a Google Cloud machine can be made of, in a project and a zone",
+        "operationId": "machine_options",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project of the key when absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zones, images, machine types, GPUs and quotas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or no key is connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/gcp/price": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What a machine would cost, from Google's price list. Nothing is made",
+        "operationId": "machine_price",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The price, line by line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinePrice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, no key is connected, or the list has no price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google Cloud refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/gcp/projects": {
       "get": {
         "tags": [
@@ -18755,6 +19177,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/take-back": {
+      "post": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "take_back",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "description": "Run identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work is off the working branch: `safe` says if that was pushed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to take back, or later work stands on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Run not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -30307,6 +30799,26 @@
           }
         }
       },
+      "CreateMachinePayload": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MachineSpec"
+          },
+          {
+            "type": "object",
+            "required": [
+              "accepted_hourly"
+            ],
+            "properties": {
+              "accepted_hourly": {
+                "type": "number",
+                "format": "double",
+                "description": "The hourly price the person saw and accepted."
+              }
+            }
+          }
+        ]
+      },
       "CreateMemoryPayload": {
         "type": "object",
         "properties": {
@@ -32249,6 +32761,7 @@
       "GcpInstance": {
         "type": "object",
         "required": [
+          "project",
           "name",
           "zone",
           "status",
@@ -32267,6 +32780,12 @@
               "null"
             ]
           },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "internal_ip": {
             "type": [
               "string",
@@ -32279,8 +32798,18 @@
           "name": {
             "type": "string"
           },
+          "project": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
+          },
+          "stops_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Google stops it by itself."
           },
           "zone": {
             "type": "string"
@@ -32302,6 +32831,13 @@
             "items": {
               "$ref": "#/components/schemas/GcpInstance"
             }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the list is not whole. An empty list alone would read as \"no machines\"."
           }
         }
       },
@@ -36146,6 +36682,348 @@
           }
         }
       },
+      "MachineChange": {
+        "type": "object",
+        "required": [
+          "name",
+          "project",
+          "zone",
+          "status"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "open_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How to reach what a profile starts."
+          },
+          "project": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`succeeded`, or `running` while Google is still at it."
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineGpu": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "most"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "most": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineImage": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineOptions": {
+        "type": "object",
+        "required": [
+          "project",
+          "zones",
+          "images",
+          "profiles",
+          "machine_types",
+          "gpus",
+          "quotas"
+        ],
+        "properties": {
+          "gpus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineGpu"
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineImage"
+            }
+          },
+          "machine_types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineType"
+            },
+            "description": "Empty until a zone is chosen, like the two after it."
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineProfile"
+            }
+          },
+          "project": {
+            "type": "string"
+          },
+          "quotas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineQuota"
+            }
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MachinePrice": {
+        "type": "object",
+        "required": [
+          "currency",
+          "hourly",
+          "monthly",
+          "lines",
+          "not_counted"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "hourly": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLine"
+            }
+          },
+          "monthly": {
+            "type": "number",
+            "format": "double"
+          },
+          "not_counted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "until_stop": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The most it can cost before it stops by itself, disk included."
+          }
+        }
+      },
+      "MachineProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "machine_type",
+          "gpu",
+          "disk_gb",
+          "disk_type",
+          "image",
+          "port"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "disk_gb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disk_type": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "MachineQuota": {
+        "type": "object",
+        "required": [
+          "metric",
+          "used",
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "number",
+            "format": "double"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "used": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MachineSpec": {
+        "type": "object",
+        "required": [
+          "project",
+          "name",
+          "zone",
+          "machine_type",
+          "image",
+          "disk_gb",
+          "disk_type"
+        ],
+        "properties": {
+          "disk_gb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "disk_type": {
+            "type": "string"
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpu_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "image": {
+            "type": "string",
+            "description": "`projects/<project>/global/images/family/<family>`, or one image by name."
+          },
+          "machine_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A ready setup, from the `profiles` of the options."
+          },
+          "project": {
+            "type": "string"
+          },
+          "public_address": {
+            "type": "boolean"
+          },
+          "spot": {
+            "type": "boolean",
+            "description": "Cheaper, and Google can stop it at any time."
+          },
+          "ssh_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop_after_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Google stops the machine after these hours.",
+            "minimum": 0
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      },
+      "MachineType": {
+        "type": "object",
+        "required": [
+          "name",
+          "cpus",
+          "memory_gb"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GPU that comes with it: this machine takes no other."
+          },
+          "memory_gb": {
+            "type": "number",
+            "format": "double"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "MandateResponse": {
         "type": "object",
         "required": [
@@ -38763,6 +39641,22 @@
             "type": "integer",
             "format": "int32",
             "description": "The drawing's version, so a change made elsewhere is read at once."
+          }
+        }
+      },
+      "PriceLine": {
+        "type": "object",
+        "required": [
+          "label",
+          "hourly"
+        ],
+        "properties": {
+          "hourly": {
+            "type": "number",
+            "format": "double"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
