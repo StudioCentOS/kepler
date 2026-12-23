@@ -165,7 +165,10 @@ pub struct BackupStarted {
 }
 
 /// The servers belong to the computer, not to one organization.
-async fn governor(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
+pub(super) async fn governor(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, ApiError> {
     let context = signed_in(state, headers).await?;
     if context.role.can_manage_members() {
         Ok(context)

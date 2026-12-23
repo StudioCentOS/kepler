@@ -9,6 +9,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - Backups of your other servers: encrypted before they leave, on another machine, and called proven only after they were restored and every row was counted. The Cloud page shows both dates and starts a new copy after your password ([decision 0037](docs/decisions/0037-server-backup.md)).
+- Costs on the Cloud page: the monthly price of your own servers, and what Google Cloud says was spent, with an estimate of the month that is always called an estimate ([decision 0038](docs/decisions/0038-cloud-costs.md)).
 
 ## 0.7.0 - 2026-12-23
 

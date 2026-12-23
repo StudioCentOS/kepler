@@ -42,6 +42,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0035](0035-kepler-keys.md) | Accepted | The keys of the servers belong to another account, and a restart asks for a password |
 | [0036](0036-deleting-an-account.md) | Accepted | A deleted account leaves the work and no trace of the person |
 | [0037](0037-server-backup.md) | Accepted | A backup counts only after it was restored |
+| [0038](0038-cloud-costs.md) | Accepted | A cost is written by a person or read from the bill, and an estimate says so |
 
 
 Template:

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../../../shared/commandCenter';
 import { backupState, CloudServers } from '../components/CloudServers';
+import { centsOf, CloudCosts, money } from '../components/CloudCosts';
 import { isMoving, keyName } from '../components/CloudMachines';
 import { PriceCard, specOf, withProfile, type MachineDraft } from '../components/NewMachine';
 import { buildServers, CloudContent, usage } from './CloudView';
@@ -13,7 +14,7 @@ const data = {
     status: 'ok', reasons: [], read_at: '2026-01-01T00:00:00Z', os: 'Debian', hostname: 'desk', kernel: 'k', uptime: 'up 2 hours', ip: '10.0.0.1', ram: '18Gi/31Gi', disk: '720G/952G', cpu: '4',
     arch: false, services: { docker: true, ssh: false, ufw: true, fail2ban: false }, username: 'admin',
   },
-  servers: null, credentials: [], jobs: [],
+  servers: null, costs: null, credentials: [], jobs: [],
   instances: { configured: false, problem: null, instances: [] },
 } as unknown as Data;
 const projects = [
@@ -62,6 +63,27 @@ describe('the cloud page', () => {
     expect(second).toContain('Not known');
     expect(second).toContain('Connection timed out');
     expect(second).not.toContain('<button');
+  });
+
+  it('keeps a written price, a read figure and an estimate apart, and never says zero for not known', () => {
+    const costs = (google: Parameters<typeof CloudCosts>[0]['costs']['google']): string =>
+      renderToStaticMarkup(createElement(CloudCosts, { servers: [], costs: { servers: [{ name: 'app-1', monthly_cents: 1299, currency: 'EUR', entered_at: '2026-01-01T00:00:00Z' }], google } }));
+    const export_table = 'p.d.gcp_billing_export_v1_X';
+    const read = { export_table, month: '2026-01', spent: [{ currency: 'EUR', cents: 500, covers_until: '2026-01-10T12:00:00Z', estimate_cents: 1500 }], read_at: '2026-01-10T00:00:00Z', old: true, problem: null };
+    expect(costs(read)).toContain('€12.99 a month');
+    expect(costs(read)).toContain('Our estimate for the whole month: €15.00');
+    expect(costs(read)).toContain('Old figure');
+    expect(costs(null)).toContain('is not connected');
+    const failed = costs({ ...read, month: null, spent: [], read_at: null, old: false, problem: 'Access Denied' });
+    expect(failed).toContain('Access Denied');
+    expect(failed).toContain('Not known');
+    for (const html of [costs(null), failed]) expect(html).not.toContain('€0');
+  });
+
+  it('reads a price with a comma or a point, and nothing else', () => {
+    expect([centsOf('12'), centsOf('12,5'), centsOf(' 12.99 ')]).toEqual([1200, 1250, 1299]);
+    for (const text of ['', '-1', '1.234', '1e3', 'free', '1,000.00']) expect(centsOf(text)).toBeNull();
+    expect(money(5, 'EUR')).toBe('€0.05');
   });
 
   it('lists each build server once, with the live projects that use it', () => {

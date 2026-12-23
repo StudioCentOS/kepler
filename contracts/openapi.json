@@ -8678,6 +8678,279 @@
         }
       }
     },
+    "/api/v1/cloud/costs": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What the servers cost: prices written by a person, and what Google says was spent",
+        "operationId": "cloud_costs",
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/costs/google": {
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Connect the billing export of Google Cloud, and read it now",
+        "operationId": "connect_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingExportPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Costs, with the reason when the export could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a table of the billing export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Forget the billing export. Nothing changes at Google",
+        "operationId": "disconnect_export",
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/costs/servers/{name}": {
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Write the fixed monthly price of a server",
+        "operationId": "set_price",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedPricePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a name, a price or a currency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Remove the fixed monthly price of a server",
+        "operationId": "remove_price",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No price with this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/credentials": {
       "get": {
         "tags": [
@@ -28719,6 +28992,18 @@
           "benchmarkRun": {}
         }
       },
+      "BillingExportPayload": {
+        "type": "object",
+        "required": [
+          "export_table"
+        ],
+        "properties": {
+          "export_table": {
+            "type": "string",
+            "description": "`project.dataset.gcp_billing_export_v1_...`"
+          }
+        }
+      },
       "BillingInvoice": {
         "type": "object",
         "required": [
@@ -30608,6 +30893,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "CloudCosts": {
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "properties": {
+          "google": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCosts",
+                "description": "Null when no export is connected: that is not zero."
+              }
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixedPrice"
+            }
           }
         }
       },
@@ -34132,6 +34442,49 @@
           "careful"
         ]
       },
+      "FixedPrice": {
+        "type": "object",
+        "required": [
+          "name",
+          "monthly_cents",
+          "currency",
+          "entered_at"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "entered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a person wrote it."
+          },
+          "monthly_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FixedPricePayload": {
+        "type": "object",
+        "required": [
+          "monthly_cents",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Three capital letters, such as `EUR`."
+          },
+          "monthly_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ForkStreamSessionPayload": {
         "type": "object",
         "properties": {
@@ -34684,6 +35037,51 @@
           }
         }
       },
+      "GoogleCosts": {
+        "type": "object",
+        "required": [
+          "export_table",
+          "spent",
+          "old"
+        ],
+        "properties": {
+          "export_table": {
+            "type": "string"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The month of the figures, `YYYY-MM`."
+          },
+          "old": {
+            "type": "boolean",
+            "description": "No new row for three days."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last reading failed. Older figures stay, with their dates."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the export was last read well."
+          },
+          "spent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleSpent"
+            }
+          }
+        }
+      },
       "GoogleSignInPayload": {
         "type": "object",
         "required": [
@@ -34692,6 +35090,37 @@
         "properties": {
           "idToken": {
             "type": "string"
+          }
+        }
+      },
+      "GoogleSpent": {
+        "type": "object",
+        "required": [
+          "currency",
+          "cents",
+          "covers_until"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What Google charged this month, credits taken off. Read, not estimated."
+          },
+          "covers_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last use that the figure covers."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimate_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Our own estimate of the whole month. Null while there are too few days."
           }
         }
       },

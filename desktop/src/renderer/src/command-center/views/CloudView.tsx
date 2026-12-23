@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type {
+  CloudCosts as Costs,
   CloudCredentialSummary,
   CloudDeployJob,
   CloudGcpInstancesResponse,
@@ -11,6 +12,7 @@ import type {
 import { api } from '../apiClient';
 import { requestPage } from '../appRequests';
 import { CLOUD_PLUGIN, isPluginOn } from '../ownPlugins';
+import { CloudCosts } from '../components/CloudCosts';
 import { CloudMachines } from '../components/CloudMachines';
 import { CloudServers, hostState } from '../components/CloudServers';
 import { formatRelativeTime } from '../agentManagerHelpers';
@@ -44,6 +46,7 @@ export function buildServers(projects: readonly Project[]): Array<{ host: string
 interface CloudData {
   /** Nothing for a role that does not govern the servers. */
   servers: CloudServersResponse | null;
+  costs: Costs | null;
   status: CloudOvhStatus;
   credentials: CloudCredentialSummary[];
   instances: CloudGcpInstancesResponse;
@@ -54,7 +57,7 @@ const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
   /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
 
 export function CloudContent({ data, projects, canSpend, onChanged }: { data: CloudData; projects: readonly Project[]; canSpend: boolean; onChanged: () => Promise<void> }): ReactElement {
-  const { status, servers: others, credentials, instances, jobs } = data;
+  const { status, servers: others, costs, credentials, instances, jobs } = data;
   const memory = usage(status.ram);
   const disk = usage(status.disk);
   const servers = buildServers(projects);
@@ -102,6 +105,8 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
 
       <CloudMachines instances={instances} credentials={credentials} canSpend={canSpend} onChanged={onChanged} />
 
+      {costs && <CloudCosts costs={costs} servers={[status.hostname, ...(others?.servers ?? []).map(({ name }) => name)]} />}
+
       <Surface title="History" note="Machines made, stopped or deleted from Kepler, and what was put online.">
         {jobs.length > 0 ? (
           <ul className="kp-sf-rows">
@@ -133,14 +138,15 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
       const on = isPluginOn(plugins, CLOUD_PLUGIN);
       setOff(!on);
       if (!on) return;
-      const [status, credentials, deploys, instances, servers] = await Promise.all([
+      const [status, credentials, deploys, instances, servers, costs] = await Promise.all([
         api.getCloudOvhStatus(),
         api.getCloudCredentials(),
         api.getCloudDeployJobs(),
         api.getCloudGcpInstances(),
         canSpend ? api.getCloudServers() : null,
+        canSpend ? api.getCloudCosts() : null,
       ]);
-      setData({ status, servers, credentials, instances, jobs: deploys.jobs });
+      setData({ status, servers, costs, credentials, instances, jobs: deploys.jobs });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the machines');
     } finally {

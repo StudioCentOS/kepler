@@ -2092,6 +2092,20 @@ export interface CloudServersResponse {
   servers: CloudServer[];
 }
 
+/** Money in cents. A price a person wrote, what Google says was spent and an estimate never mix. */
+export interface CloudCosts {
+  servers: Array<{ name: string; monthly_cents: number; currency: string; entered_at: string }>;
+  /** Null when no billing export is connected. */
+  google: {
+    export_table: string;
+    month: string | null;
+    spent: Array<{ currency: string; cents: number; covers_until: string; estimate_cents: number | null }>;
+    read_at: string | null;
+    old: boolean;
+    problem: string | null;
+  } | null;
+}
+
 export interface CloudOvhConfig {
   hostname: string | null;
   timezone: string | null;

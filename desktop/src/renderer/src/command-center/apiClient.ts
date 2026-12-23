@@ -45,6 +45,7 @@ import type {
   ClosedLoopWorkflow,
   CodeFile,
   CodeMap,
+  CloudCosts,
   CloudCredentialSummary,
   CloudDeployJob,
   CloudGcpInstance,
@@ -557,6 +558,12 @@ export const api = {
   restartServerService: (server: string, service: string) =>
     request<{ running: boolean | null; accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/restart`, { method: 'POST', body: JSON.stringify({ service }) }),
   backupServer: (server: string) => request<{ accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/backup`, { method: 'POST' }),
+  getCloudCosts: () => request<CloudCosts>('/cloud/costs'),
+  setServerPrice: (name: string, monthlyCents: number, currency: string) =>
+    request<CloudCosts>(`/cloud/costs/servers/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ monthly_cents: monthlyCents, currency }) }),
+  removeServerPrice: (name: string) => request<CloudCosts>(`/cloud/costs/servers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  connectBillingExport: (exportTable: string) => request<CloudCosts>('/cloud/costs/google', { method: 'PUT', body: JSON.stringify({ export_table: exportTable }) }),
+  disconnectBillingExport: () => request<CloudCosts>('/cloud/costs/google', { method: 'DELETE' }),
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),

@@ -34,6 +34,18 @@ async fn google(State(asked): State<Asked>, request: Request) -> impl IntoRespon
                 "tieredRates": [{ "unitPrice": { "units": "0", "nanos": nanos } }] } }]
         })
     };
+    if path.ends_with("/queries") {
+        let table = body["query"].as_str().unwrap_or_default().to_string();
+        asked.lock().unwrap().push((method, path, body));
+        if table.contains("_CLOSED`") {
+            let refusal = json!({ "error": { "message": "Access Denied: the table" } });
+            return (AxumStatus::FORBIDDEN, Json(refusal));
+        }
+        let row = ["EUR", "202606", "1234", "1781568000", "1781571600"];
+        let cells: Vec<Value> = row.iter().map(|cell| json!({ "v": cell })).collect();
+        let answer = json!({ "jobComplete": true, "rows": [{ "f": cells }] });
+        return (AxumStatus::OK, Json(answer));
+    }
     let answer = match path.as_str() {
         "/token" => json!({ "access_token": "for-the-test", "expires_in": 3600 }),
         "/billing/services/6F81-5844-456A/skus" => json!({ "skus": [
@@ -162,6 +174,7 @@ async fn world() -> Option<World> {
     let mut state = AppState::new(&database).await.expect("database");
     state.cloud.google.token = format!("{far_url}/token");
     state.cloud.google.compute = format!("{far_url}/compute");
+    state.cloud.google.bigquery = format!("{far_url}/bigquery");
     state.cloud.google.billing = format!("{far_url}/billing");
     let keeper = std::env::temp_dir().join(format!("kepler-keeper-{}.sh", uuid::Uuid::new_v4()));
     std::fs::write(&keeper, KEEPER).expect("keeper");
@@ -463,4 +476,88 @@ async fn a_backup_starts_where_it_is_set_up_and_is_written_down() {
     .expect("audit");
     let written: Vec<_> = written.iter().map(|(end,)| end.as_str()).collect();
     assert_eq!(written, ["error", "success"]);
+}
+
+#[tokio::test]
+async fn costs_are_written_by_a_person_or_read_from_the_bill_and_never_guessed() {
+    let Some(world) = world().await else { return };
+    world.install().await;
+    let get = || world.call(Method::GET, "/cloud/costs", Value::Null);
+    let (status, costs) = get().await;
+    assert_eq!(status, StatusCode::OK, "{costs}");
+    assert_eq!(costs, json!({ "servers": [], "google": null }));
+
+    let price = |cents: i64, currency: &'static str| {
+        let body = json!({ "monthly_cents": cents, "currency": currency });
+        world.call(Method::PUT, "/cloud/costs/servers/app-1", body)
+    };
+    for (cents, currency) in [(-1, "EUR"), (100, "eur"), (100, "EURO")] {
+        assert_eq!(
+            price(cents, currency).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    price(1500, "EUR").await;
+    let (_, costs) = price(1299, "EUR").await;
+    assert_eq!(costs["servers"].as_array().map(Vec::len), Some(1));
+    assert_eq!(costs["servers"][0]["monthly_cents"], 1299);
+
+    let connect = |name: &'static str| {
+        let table = format!("kepler-proj-1.bills.{name}");
+        let body = json!({ "export_table": table });
+        world.call(Method::PUT, "/cloud/costs/google", body)
+    };
+    let (status, _) = connect("customers").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, costs) = connect("gcp_billing_export_v1_01AB").await;
+    let google = &costs["google"];
+    assert!(google["problem"]
+        .as_str()
+        .is_some_and(|why| why.contains("Connect the key")));
+    assert_eq!(google["spent"], json!([]), "unknown is not zero");
+
+    world.connect_key().await;
+    let (_, costs) = connect("gcp_billing_export_v1_01AB").await;
+    let google = &costs["google"];
+    assert_eq!(google["problem"], Value::Null, "{costs}");
+    assert_eq!(google["month"], "2026-06");
+    assert_eq!(google["spent"][0]["cents"], 1234);
+    assert_eq!(google["spent"][0]["estimate_cents"], 2468);
+    assert_eq!(google["old"], true, "its last row is from June");
+    let asked = world.asked();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1, "/bigquery/projects/kepler-proj-1/queries");
+    assert_eq!(asked[0].2["useLegacySql"], false);
+    assert_eq!(asked[0].2["maximumBytesBilled"], "1000000000");
+    get().await;
+    get().await;
+    assert_eq!(world.asked().len(), 1, "the bill was read again too soon");
+
+    // A reading that fails keeps the older figure and says why.
+    sqlx::query(
+        "UPDATE cloud_billing_exports SET tried_at = NULL,
+             export_table = 'kepler-proj-1.bills.gcp_billing_export_v1_CLOSED'
+         WHERE organization_id = (SELECT m.organization_id FROM memberships m
+             JOIN users u ON u.id = m.user_id WHERE u.email = $1)",
+    )
+    .bind(&world.email)
+    .execute(&world.pool)
+    .await
+    .expect("another table");
+    let (_, costs) = get().await;
+    assert_eq!(costs["google"]["spent"][0]["cents"], 1234);
+    let problem = costs["google"]["problem"].as_str().expect("why");
+    assert!(problem.contains("Access Denied"), "{problem}");
+    // A table that a person changes does not inherit it.
+    let (_, costs) = connect("gcp_billing_export_v1_OTHER_CLOSED").await;
+    assert_eq!(costs["google"]["spent"], json!([]));
+
+    let path = "/cloud/costs/servers/app-1";
+    let (status, costs) = world.call(Method::DELETE, path, Value::Null).await;
+    assert_eq!((status, &costs["servers"]), (StatusCode::OK, &json!([])));
+    let (status, _) = world.call(Method::DELETE, path, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let path = "/cloud/costs/google";
+    let (_, costs) = world.call(Method::DELETE, path, Value::Null).await;
+    assert_eq!(costs["google"], Value::Null);
 }
