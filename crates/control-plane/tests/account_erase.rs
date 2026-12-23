@@ -240,11 +240,11 @@ async fn a_deleted_account_leaves_the_work_and_no_trace_of_the_person() {
     // The work is there, the other person still sees it, and the log verifies and says what happened.
     let cards = "SELECT count(*) FROM project_task_cards WHERE project_id = $1";
     assert_eq!(server.count(cards, project).await, 1);
-    let path = format!("/api/v1/projects/{project}");
     let (status, value) = server
-        .call(Method::GET, &path, &stays.token, Value::Null)
+        .call(Method::GET, "/api/v1/projects", &stays.token, Value::Null)
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
+    assert!(value.to_string().contains(&project.to_string()), "{value}");
     let (status, value) = server
         .call(
             Method::GET,
