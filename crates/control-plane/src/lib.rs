@@ -46,6 +46,7 @@ pub mod repositories;
 pub mod research;
 pub mod routines;
 pub mod skills;
+pub mod spending;
 pub mod state;
 pub mod store_core;
 pub mod swarm;

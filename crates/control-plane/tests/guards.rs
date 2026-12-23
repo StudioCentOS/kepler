@@ -2998,6 +2998,15 @@ async fn approvals_budgets_and_policies_flow() {
         .post(
             "/api/v1/budgets",
             &owner,
+            json!({ "scope": "project", "scopeName": "No project", "monthlyLimitUsd": 5 }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+
+    let (status, value) = server
+        .post(
+            "/api/v1/budgets",
+            &owner,
             json!({ "scopeName": "Zero", "monthlyLimitUsd": 0 }),
         )
         .await;
@@ -4605,12 +4614,33 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
 
     sqlx::query(
         "INSERT INTO budget_limits (organization_id, scope, scope_name, monthly_limit_cents, spent_cents, status) \
-         VALUES ($1, 'organization', 'org', 100, 100, 'exceeded')",
+         VALUES ($1, 'organization', 'org', 100, 0, 'healthy')",
     )
     .bind(org)
     .execute(&server.state.db)
     .await
     .expect("budget row");
+    // The money comes from the work of this month: an older run does not count.
+    let project_uuid: Uuid = project_id.parse().expect("project id");
+    for (age, cost, left) in [("40 days", 9.0, 1.0), ("0 days", 0.4, 0.6), ("0 days", 0.8, 0.0)] {
+        sqlx::query(
+            "WITH run AS (INSERT INTO runs (id, project_id, goal, status) \
+                 VALUES (gen_random_uuid(), $1, 'spend', 'done') RETURNING id) \
+             INSERT INTO events (run_id, agent, kind, payload, created_at) \
+             SELECT id, 'orchestrator', 'run_finished', jsonb_build_object('cost_usd', $2::float8), \
+                 now() - $3::interval FROM run",
+        )
+        .bind(project_uuid)
+        .bind(cost)
+        .bind(age)
+        .execute(&server.state.db)
+        .await
+        .expect("finished run");
+        let limit = kepler_control_plane::spending::left(&server.state.db, org, project_uuid)
+            .await
+            .expect("limit");
+        assert_eq!(limit, Some(("org".to_string(), left)), "after {cost} USD");
+    }
     let (status, value) = server
         .post(
             "/api/v1/brain/launch",

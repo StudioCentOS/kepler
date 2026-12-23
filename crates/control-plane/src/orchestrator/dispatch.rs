@@ -233,13 +233,30 @@ fn led_by(mut launch: AgentLaunch, lead: Option<&str>) -> AgentLaunch {
     launch
 }
 
+/// The most one order of an agent may cost, given to the tool that runs it. Claude Code is the only
+/// one that takes a limit; one written by hand in the arguments stays.
+fn with_cost_limit(runtime: &str, mut args: Vec<String>, most_usd: f64) -> Vec<String> {
+    let flag = "--max-budget-usd";
+    if runtime == kepler_agent_adapters::CLAUDE_CODE_RUNTIME
+        && most_usd > 0.0
+        && !args.iter().any(|arg| arg.starts_with(flag))
+    {
+        args.extend([flag.to_string(), most_usd.to_string()]);
+    }
+    args
+}
+
 /// The launch of a registered agent: runtime, command, args, env and model come from the pool row,
 /// not from the order's `model:` string. That is what makes the registry drive the work.
 pub fn launch_for_registration(registration: &AgentRegistration) -> AgentLaunch {
     AgentLaunch {
         runtime: registration.runtime.clone(),
         command: registration.command.clone(),
-        base_args: registration.args.clone(),
+        base_args: with_cost_limit(
+            &registration.runtime,
+            registration.args.clone(),
+            registration.max_cost_per_run_usd,
+        ),
         model: registration.model.clone(),
         fallbacks: Vec::new(),
         timeout_secs: Some(900),
@@ -923,6 +940,14 @@ async fn run_workers(
         .iter()
         .map(|assignment| (assignment.plan_id.clone(), assignment.dispatched.task_id))
         .collect();
+    // A limit that cannot be read stops the work: it is there for money.
+    let spend_limit = match crate::spending::left(&state.db, organization, project_id).await {
+        Ok(limit) => limit,
+        Err(error) => {
+            tracing::warn!(%error, %run_id, "failed to read the spending limits");
+            Some(("unreadable, try again".to_string(), 0.0))
+        }
+    };
     let output_sink = Arc::new(ControlPlaneOutputSink::new(
         state.tool_outputs.clone(),
         organization,
@@ -955,6 +980,7 @@ async fn run_workers(
             cost_floor_usd: std::env::var("KEPLER_COST_FLOOR_USD")
                 .ok()
                 .and_then(|value| value.parse().ok()),
+            spend_limit,
         },
     )
     .with_owner(organization, project_id)
@@ -1798,6 +1824,7 @@ async fn ask_reviewer(
             cost_floor_usd: std::env::var("KEPLER_COST_FLOOR_USD")
                 .ok()
                 .and_then(|value| value.parse().ok()),
+            spend_limit: None,
         },
     )
     .with_owner(organization, project_id)
@@ -2198,6 +2225,17 @@ pub(super) async fn finish_run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cost_limit_of_an_agent_reaches_the_tool_that_takes_one() {
+        let own = vec!["--max-budget-usd=3".to_string()];
+        assert_eq!(
+            with_cost_limit("claude_code", vec![], 2.5),
+            ["--max-budget-usd", "2.5"]
+        );
+        assert_eq!(with_cost_limit("claude_code", own.clone(), 2.5), own);
+        assert!(with_cost_limit("opencode", vec![], 2.5).is_empty());
+    }
+
     #[test]
     fn accepted_work_built_on_refused_work_is_not_saved() {
         let names = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();

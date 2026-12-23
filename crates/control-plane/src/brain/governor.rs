@@ -592,23 +592,31 @@ pub(crate) async fn load_policy_context(
         .into_iter()
         .map(|(name, _, enforcement)| (name, enforcement))
         .collect();
-    let budgets: Vec<BudgetInfo> = sqlx::query_as::<_, (String, Option<String>, String, i64, i64, f64)>(
+    let budgets: Vec<BudgetInfo> = sqlx::query_as::<
+        _,
+        (String, Option<String>, String, i64, i64, f64),
+    >(&format!(
         "SELECT scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct \
-         FROM budget_limits WHERE organization_id = $1",
-    )
+         FROM {} WHERE organization_id = $1",
+        crate::spending::BUDGETS
+    ))
     .bind(organization_id)
     .fetch_all(&state.db)
     .await
     .unwrap_or_default()
     .into_iter()
-    .map(|(scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct)| BudgetInfo {
-        scope,
-        scope_id,
-        scope_name,
-        spent_usd: spent_cents as f64 / 100.0,
-        monthly_limit_usd: monthly_limit_cents as f64 / 100.0,
-        alert_threshold_pct,
-    })
+    .map(
+        |(scope, scope_id, scope_name, spent_cents, monthly_limit_cents, alert_threshold_pct)| {
+            BudgetInfo {
+                scope,
+                scope_id,
+                scope_name,
+                spent_usd: spent_cents as f64 / 100.0,
+                monthly_limit_usd: monthly_limit_cents as f64 / 100.0,
+                alert_threshold_pct,
+            }
+        },
+    )
     .collect();
     let capabilities = load_capabilities(state, organization_id).await;
     // Skill trust for policy evaluation, in precedence order:

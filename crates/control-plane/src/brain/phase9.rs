@@ -2411,10 +2411,11 @@ pub async fn schedule_plan(
     };
 
     let budgets: Vec<BudgetRow> =
-        sqlx::query_as::<_, (String, Option<String>, String, String, i64, i64)>(
+        sqlx::query_as::<_, (String, Option<String>, String, String, i64, i64)>(&format!(
             "SELECT scope, scope_id, scope_name, status, spent_cents, monthly_limit_cents \
-             FROM budget_limits WHERE organization_id = $1",
-        )
+             FROM {} WHERE organization_id = $1",
+            crate::spending::BUDGETS
+        ))
         .bind(org)
         .fetch_all(&state.db)
         .await

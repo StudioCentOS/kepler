@@ -83,6 +83,10 @@ pub struct SwarmConfig {
     /// Refuse to start a worker with a known price once the run has spent this much.
     #[serde(default)]
     pub cost_floor_usd: Option<f64>,
+    /// A limit somebody set, by name, and the dollars left under it. Once the run has spent them no
+    /// other worker starts, whatever its model costs.
+    #[serde(default)]
+    pub spend_limit: Option<(String, f64)>,
 }
 
 fn sandboxed() -> bool {
@@ -236,6 +240,7 @@ impl SwarmConfig {
             prices_path: None,
             cost_warn_usd: None,
             cost_floor_usd: None,
+            spend_limit: None,
         }
     }
 }
@@ -587,6 +592,18 @@ impl SwarmEngine {
                     }
                     if !task.depends_on.iter().all(|dep| done.contains_key(dep)) {
                         continue;
+                    }
+                    if let Some((name, left)) = &self.config.spend_limit {
+                        let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
+                        if spent >= *left {
+                            let mut report = TaskReport::new(&task.id);
+                            report.outcome = TaskOutcome::Skipped(format!(
+                                "the monthly spending limit \"{name}\" is reached: raise it in Settings, or wait for the next month"
+                            ));
+                            done.insert(task.id.clone(), report);
+                            changed = true;
+                            continue;
+                        }
                     }
                     if let Some(floor) = self.config.cost_floor_usd {
                         let spent: f64 = done.values().filter_map(|report| report.cost_usd).sum();
@@ -2080,6 +2097,36 @@ mod tests {
         assert_eq!(report.total_cost_usd, Some(0.6));
         teardown(&repo, &root);
         let _ = std::fs::remove_dir_all(prices.parent().expect("prices dir"));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_spending_limit_stops_the_next_worker_and_a_used_up_one_stops_them_all() {
+        for (left, starts) in [(0.5, true), (0.0, false)] {
+            let mut config = config(None, 0);
+            config.spend_limit = Some(("Everything".to_string(), left));
+            let (engine, repo, root) = setup(config);
+            let report = engine
+                .run(SwarmPlan {
+                    goal: "limit".to_string(),
+                    tasks: vec![
+                        task(
+                            "a",
+                            "echo alpha > a.txt; echo 'KEPLER_USAGE {\"cost_usd\":0.6}'",
+                            &[],
+                            &["a.txt"],
+                        ),
+                        task("b", "echo beta > b.txt", &["a"], &["b.txt"]),
+                    ],
+                })
+                .await
+                .expect("swarm runs");
+            assert_eq!(report.tasks[0].succeeded(), starts, "with {left} left");
+            match &report.tasks[1].outcome {
+                TaskOutcome::Skipped(reason) => assert!(reason.contains("\"Everything\"")),
+                other => panic!("the second worker must not start, got {other:?}"),
+            }
+            teardown(&repo, &root);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -2316,10 +2316,11 @@ fn check_budget_allowance(budgets: &[BudgetRowLite], project_id: Option<Uuid>) -
 }
 
 async fn load_budgets(state: &AppState, organization_id: Uuid) -> Vec<BudgetRowLite> {
-    sqlx::query_as::<_, (String, Option<String>, String, i64, i64, String)>(
+    sqlx::query_as::<_, (String, Option<String>, String, i64, i64, String)>(&format!(
         "SELECT scope, scope_id, scope_name, spent_cents, monthly_limit_cents, status \
-         FROM budget_limits WHERE organization_id = $1",
-    )
+         FROM {} WHERE organization_id = $1",
+        crate::spending::BUDGETS
+    ))
     .bind(organization_id)
     .fetch_all(&state.db)
     .await

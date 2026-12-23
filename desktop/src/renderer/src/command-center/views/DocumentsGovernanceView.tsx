@@ -171,8 +171,7 @@ export function DocumentsGovernanceView({
   const [createdInviteToken, setCreatedInviteToken] = useState<string | null>(null);
 
   // Add Budget
-  const [bdgScope, setBdgScope] = useState<'organization' | 'project' | 'agent'>('organization');
-  const [bdgName, setBdgName] = useState('');
+  const [bdgScope, setBdgScope] = useState('');
   const [bdgLimit, setBdgLimit] = useState('500');
   const [busy, setBusy] = useState(false);
   const [auditVerify, setAuditVerify] = useState<AuditVerifyResult | null>(null);
@@ -936,11 +935,14 @@ export function DocumentsGovernanceView({
   async function handleCreateBudget(e: FormEvent): Promise<void> {
     e.preventDefault();
     try {
-      await api.createBudget({ scope: bdgScope, scopeName: bdgName, monthlyLimitUsd: Number(bdgLimit) });
-      setBdgName('');
+      await api.createBudget({
+        ...(bdgScope ? { scope: 'project', scopeId: bdgScope } : { scope: 'organization' }),
+        scopeName: projects.find((project) => project.id === bdgScope)?.name ?? 'Everything',
+        monthlyLimitUsd: Number(bdgLimit),
+      });
       setShowAddBudgetSheet(false);
       await onRefresh();
-      onToast('Budget limit configured');
+      onToast('Spending limit added');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to create budget');
     }
@@ -960,7 +962,7 @@ export function DocumentsGovernanceView({
     try {
       await api.deleteBudget(id);
       await onRefresh();
-      onToast('Budget limit deleted');
+      onToast('Spending limit deleted');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to delete budget');
     }
@@ -1036,7 +1038,7 @@ export function DocumentsGovernanceView({
     integrations: 'Integrations',
     team: `People (${members.length})`,
     router: `Model Router (${modelRoutes.length})`,
-    policies: 'Policies and budgets',
+    policies: 'Spending and policies',
     audit: `Audit log (${auditLogs.length})`,
   };
 
@@ -1182,31 +1184,28 @@ export function DocumentsGovernanceView({
 
       <SideSheet
         open={showAddBudgetSheet}
-        title="Add Budget Limit"
-        subtitle="Configure a monthly spend cap with automated warning thresholds."
+        title="Add a spending limit"
+        subtitle="Once the orders of the month reach it, no other order starts. Orders already running finish."
         onClose={() => setShowAddBudgetSheet(false)}
       >
         <form onSubmit={handleCreateBudget} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="cc-grid-2">
             <label className="cc-field">
-              <span className="cc-label">Scope</span>
-              <select className="cc-select" value={bdgScope} onChange={(e) => setBdgScope(e.target.value as 'organization' | 'project' | 'agent')}>
-                <option value="organization">Organization</option>
-                <option value="project">Project</option>
-                <option value="agent">Agent</option>
+              <span className="cc-label">For</span>
+              <select className="cc-select" value={bdgScope} onChange={(e) => setBdgScope(e.target.value)}>
+                <option value="">Everything</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>{project.name}</option>
+                ))}
               </select>
             </label>
             <label className="cc-field">
-              <span className="cc-label">Monthly Limit (USD)</span>
+              <span className="cc-label">Most in a month (USD)</span>
               <input type="number" min="1" className="cc-input cc-mono" value={bdgLimit} onChange={(e) => setBdgLimit(e.target.value)} required />
             </label>
           </div>
-          <label className="cc-field">
-            <span className="cc-label">Budget Name</span>
-            <input className="cc-input" placeholder="OpenHands Monthly Compute" value={bdgName} onChange={(e) => setBdgName(e.target.value)} required />
-          </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Add Budget Limit</button>
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Add the limit</button>
             <button type="button" className="cc-btn" onClick={() => setShowAddBudgetSheet(false)}>Cancel</button>
           </div>
         </form>
@@ -1389,21 +1388,21 @@ export function DocumentsGovernanceView({
       {govTab === 'policies' && (
         <div className="kp-settings-shell">
           <Surface
-            title={`Budgets (${budgets.length})`}
-            note="The most a workspace, a project or an agent can spend in a month"
+            title={`Spending limits (${budgets.length})`}
+            note="What the orders can cost in a month, as the coding tools report it"
             side={
               <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowAddBudgetSheet(true)}>
-                <Plus size={13} aria-hidden="true" /> Add a budget
+                <Plus size={13} aria-hidden="true" /> Add a limit
               </button>
             }
           >
             <ul className="kp-sf-rows">
               {budgets.map((b) => (
-                <SurfaceRow key={b.id} title={b.scopeName} note={`${b.scope} · warns at ${b.alertThresholdPct}%`}>
+                <SurfaceRow key={b.id} title={b.scopeName} note={b.status === 'exceeded' ? 'Reached: no other order starts this month' : `${b.scope === 'project' ? 'This project' : 'Every project'} · warns at ${b.alertThresholdPct}%`}>
                   <span className="cc-num">
                     ${b.spentUsd.toFixed(2)} of ${b.monthlyLimitUsd.toFixed(2)}
                   </span>
-                  <button type="button" className="cc-btn cc-btn-sm" title="Delete budget" aria-label={`Delete budget ${b.scopeName}`} onClick={() => void handleDeleteBudget(b.id)}>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete limit" aria-label={`Delete limit ${b.scopeName}`} onClick={() => void handleDeleteBudget(b.id)}>
                     <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </SurfaceRow>
