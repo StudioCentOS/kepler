@@ -1,4 +1,4 @@
-import type { LiveMarketplaceItem } from './types';
+import type { LiveMarketplaceItem } from '../../../shared/storeCatalog';
 
 export type MarketAnswer = { items: LiveMarketplaceItem[]; liveRegistryReachable: boolean };
 
