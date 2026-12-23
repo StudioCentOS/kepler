@@ -6,63 +6,17 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
-### Added
+## 0.7.0 - not released yet
 
-- `kepler-host`, a small program for your other servers: an SSH key that starts it can read the state of the server and restart the services you listed, and nothing else ([decision 0034](docs/decisions/0034-kepler-host.md)).
-- Your other servers on the Cloud page: what each one says, its services, and Restart. Their keys belong to another account of the computer, which `scripts/install-keys.sh` sets up once, and a restart asks for your password ([decision 0035](docs/decisions/0035-kepler-keys.md)). An agent can read a state and cannot restart anything.
-- Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
-- Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
-- An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
-- Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
-- Searching the MCP registry and Open VSX works in the browser: the words typed were ignored and the list was always empty. When the registry does not answer, the page says so.
-- The form of a new mandate names each of its fields, and the fields of every form have space between them.
-- Saving a team keeps its monitor and the budget of each agent. The monitor left the team and the budgets were cleared, without a word.
-- A card blocked by the reviewer says what the reviewer wrote. It said "succeeded", in red.
-- What an agent asked to do in the browser leaves the Inbox when Kepler restarts, since nobody waits for the answer.
-- A session started from an agent, through the API or the MCP server, answers: it waited forever for input that never came.
-  It works in the folder of its project, no longer in the one the server was started from.
-- A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
-  skills: only the `AGENTS.md` of the project and what the order gives them (#400).
-- "Write the documentation" is in the + of the chat, and as `/docs`: one page for who arrives and one drawing of the parts, with a check that every path they name exists.
-- Every tool of the MCP server says which fields it takes. Eighty of them asked for a body and said nothing about it.
-- Six plugins of the Market that were a promise now work. Two bring skills by Anthropic and by OpenAI, from a fixed commit. Four read the OpenAPI documents, the SQL migrations, the Dockerfiles and compose files or the style sheets of a project and say what is wrong, with the file and the line. "Check" is in the sheet of the plugin.
-- The code map of a project: its folders and an arrow from the one that uses to the one that is used, read from the imports of Rust, TypeScript, JavaScript, Python and SQL. A folder opens on its files, a file on what it uses and who uses it, and a search finds a file, a function or a table. A folder on it opens a map of its own.
-- Spending limits work: the money the orders cost this month counts against the limit of everything or of a project, and once it is reached no other order starts. Before, a limit was saved and never read. The most an agent may cost per order reaches Claude Code.
-- "Open task board" in the menu of a project opens the Task board, no longer an older page.
-- "Bring in a list" on the Task board: the boxes of a Markdown roadmap become cards under their heading, with their state. Doing it again adds only what is new and leaves the cards on the board as they are.
-- "Edit team" opens the simple window from the top bar and from the menu of a project, no longer the old table. With a large team the window scrolls and "Save team" stays in sight. The reviewer of a saved team is shown, no longer "None".
-- "Edit team" saves the team as one file and brings one in: roles, instructions and skills, never commands or keys. The instructions of new agents are shown before they are added.
-- "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
-- The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
-- "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.
+Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one
+Inbox holds what waits for a person.
 
-### Changed
+### Before you update
 
-- A reviewer that says no without a reason has given no verdict: the next model is asked. It used to refuse the work, and nobody could tell why.
-- An order that changes code does not start when its check only reads the code, as `py_compile` and `node --check` do.
-- A reviewer that stands behind the first is tried on two works whose verdict is known, one right and one wrong, before its first vote. One that gets either wrong does not vote.
-- The Orchestrator and the leads are told how to divide work: one order unless a part stands alone, by piece of the product, one owner for each file ([decision 0032](docs/decisions/0032-ten-rules-for-several-agents.md)).
-- Cloud is a plugin. Its line is in the sidebar only while the plugin is installed and on; before that its routes answer that it is off. Keys and history stay. If you used the Cloud page, install Cloud from the Market.
-
-### Fixed
-
-- A folder with the name of another folder of the workspace is refused with those words, and goes in under
-  another name. It answered "Internal server error".
-- A worker or a reviewer on OpenCode is no longer stopped as silent after two minutes while its model is
-  writing a long answer or a long file: OpenCode prints them only when they are complete. While a request to
-  the model is open it has ten minutes.
-- A long path in a request of the Inbox goes to the next line on a phone. The end of it was cut, in a request to delete a folder.
-- An agent with the memory graph of the Market keeps one memory for each project, in Kepler's own data folder. It was one file for every project, inside the package, gone with its next version. An agent with Chrome DevTools opens no window on your screen and has a profile of its own, unless you gave the command an option.
-- A change to a Google Cloud machine that failed is in the audit log. Only the ones that went well were.
-- The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.
-- "Architecture and files" of a project showed the same drawing for every repository, with no links, no routes and no tables, whatever the code said. The code map takes its place, and `/projects/{id}/intelligence` is gone.
-- What an agent asks to do in the browser is first in the Inbox and counted beside it, and leaves when nobody waits for the answer any more.
-- A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
-- A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
-- The Cloud page said that the firewall was on wherever it was installed. It says on or off only when the firewall says so, and "not known" otherwise; the same holds for the other services.
-- The machine Kepler runs on needs a look when its disk is 85% full, and is unwell at 95% or when its firewall is off, with the reason. It was always "Running".
-
-## 0.7.0 - 2026-12-22
+- Back up the database. Three migrations run when the server starts, 0081 to 0083, and all three only add.
+- If you used the Cloud page, install the Cloud plugin from the Market: the page is off until then. Keys and history stay.
+- Kepler now starts three agents at a time over all the projects. Another number is `KEPLER_MAX_AGENTS`.
+- Accepted work is saved and pushed on the working branch of its project, `dev` until you write another. A project without that branch on its remote does not start, and says why.
 
 ### Added
 
@@ -81,6 +35,31 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - A package for Arch Linux and Omarchy among the files of a release, from the same AppImage (`scripts/arch-package.sh`).
 - `kepler-mcp --http 127.0.0.1:PORT`: one process answers every agent of the machine, behind a token, instead of one process per open folder.
 - `KEPLER_TEAMSWARM_CHOOSES=1`: an order with `model: auto` asks TeamSwarm which free model answers now and starts with it. The models of `KEPLER_WORKER_MODEL` stay behind it as fallbacks, and answer alone when TeamSwarm names none.
+- `kepler-host`, a small program for your other servers: an SSH key that starts it can read the state of the server and restart the services you listed, and nothing else ([decision 0034](docs/decisions/0034-kepler-host.md)).
+- Your other servers on the Cloud page: what each one says, its services, and Restart. Their keys belong to another account of the computer, which `scripts/install-keys.sh` sets up once, and a restart asks for your password ([decision 0035](docs/decisions/0035-kepler-keys.md)). An agent can read a state and cannot restart anything.
+- Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
+- Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules. What an agent asks to do there is first in the Inbox, and leaves when nobody waits for the answer.
+- Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
+- "Write the documentation" is in the + of the chat, and as `/docs`: one page for who arrives and one drawing of the parts, with a check that every path they name exists.
+- Six plugins of the Market that were a promise now work. Two bring skills by Anthropic and by OpenAI, from a fixed commit. Four read the OpenAPI documents, the SQL migrations, the Dockerfiles and compose files or the style sheets of a project and say what is wrong, with the file and the line. "Check" is in the sheet of the plugin.
+- The code map of a project: its folders and an arrow from the one that uses to the one that is used, read from the imports of Rust, TypeScript, JavaScript, Python and SQL. A folder opens on its files, a file on what it uses and who uses it, and a search finds a file, a function or a table. A folder on it opens a map of its own.
+- Spending limits work: the money the orders cost this month counts against the limit of everything or of a project, and once it is reached no other order starts. Before, a limit was saved and never read. The most an agent may cost per order reaches Claude Code.
+- "Bring in a list" on the Task board: the boxes of a Markdown roadmap become cards under their heading, with their state. Doing it again adds only what is new and leaves the cards on the board as they are.
+- "Edit team" saves the team as one file and brings one in: roles, instructions and skills, never commands or keys. The instructions of new agents are shown before they are added.
+- "Take this work back" on a run whose work was saved: a new commit undoes it on the working branch and is pushed. What came after stays, and when a later change stands on it nothing moves and the reason is shown.
+- The Brain says which notes need a hand: empty, never read by the agents, two with one name, a link to nowhere, not changed for six months. It also saves as a folder of Markdown files that Obsidian opens.
+- "Made by Kepler" in the Market: parts of Kepler that are plugins, off until somebody installs them.
+
+### Changed
+
+- A reviewer that says no without a reason has given no verdict: the next model is asked. It used to refuse the work, and nobody could tell why.
+- An order that changes code does not start when its check only reads the code, as `py_compile` and `node --check` do.
+- A reviewer that stands behind the first is tried on two works whose verdict is known, one right and one wrong, before its first vote. One that gets either wrong does not vote.
+- The Orchestrator and the leads are told how to divide work: one order unless a part stands alone, by piece of the product, one owner for each file ([decision 0032](docs/decisions/0032-ten-rules-for-several-agents.md)).
+- Cloud is a plugin. Its line is in the sidebar only while the plugin is installed and on; before that its routes answer that it is off. Keys and history stay. If you used the Cloud page, install Cloud from the Market.
+- An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
+- A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
+  skills: only the `AGENTS.md` of the project and what the order gives them (#400).
 
 ### Fixed
 
@@ -109,6 +88,28 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - A launch from the menu that cannot start says why in a notification.
 - The `.deb` asks for the ALSA and GBM libraries. On a minimal system 0.6.0 installed and did not start.
 - The model button names the model that answers. In a project with no model picked it showed the configured one while Claude Sonnet was answering.
+- A folder with the name of another folder of the workspace is refused with those words, and goes in under
+  another name. It answered "Internal server error".
+- A worker or a reviewer on OpenCode is no longer stopped as silent after two minutes while its model is
+  writing a long answer or a long file: OpenCode prints them only when they are complete. While a request to
+  the model is open it has ten minutes.
+- A long path in a request of the Inbox goes to the next line on a phone. The end of it was cut, in a request to delete a folder.
+- An agent with the memory graph of the Market keeps one memory for each project, in Kepler's own data folder. It was one file for every project, inside the package, gone with its next version. An agent with Chrome DevTools opens no window on your screen and has a profile of its own, unless you gave the command an option.
+- The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.
+- "Architecture and files" of a project showed the same drawing for every repository, with no links, no routes and no tables, whatever the code said. The code map takes its place, and `/projects/{id}/intelligence` is gone.
+- A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
+- A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
+- The Cloud page said that the firewall was on wherever it was installed. It says on or off only when the firewall says so, and "not known" otherwise; the same holds for the other services.
+- The machine Kepler runs on needs a look when its disk is 85% full, and is unwell at 95% or when its firewall is off, with the reason. It was always "Running".
+- Searching the MCP registry and Open VSX works in the browser: the words typed were ignored and the list was always empty. When the registry does not answer, the page says so.
+- The form of a new mandate names each of its fields, and the fields of every form have space between them.
+- Saving a team keeps its monitor and the budget of each agent. The monitor left the team and the budgets were cleared, without a word.
+- A card blocked by the reviewer says what the reviewer wrote. It said "succeeded", in red.
+- A session started from an agent, through the API or the MCP server, answers: it waited forever for input that never came.
+  It works in the folder of its project, no longer in the one the server was started from.
+- Every tool of the MCP server says which fields it takes. Eighty of them asked for a body and said nothing about it.
+- "Open task board" in the menu of a project opens the Task board, no longer an older page.
+- "Edit team" opens the simple window from the top bar and from the menu of a project, no longer the old table. With a large team the window scrolls and "Save team" stays in sight. The reviewer of a saved team is shown, no longer "None".
 
 ### Removed
 
