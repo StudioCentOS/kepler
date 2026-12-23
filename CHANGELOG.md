@@ -15,6 +15,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
 - Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
 - A session started from an agent, through the API or the MCP server, answers: it waited forever for input that never came.
+  It works in the folder of its project, no longer in the one the server was started from.
 - A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
   skills: only the `AGENTS.md` of the project and what the order gives them (#400).
 - "Write the documentation" is in the + of the chat, and as `/docs`: one page for who arrives and one drawing of the parts, with a check that every path they name exists.

@@ -950,7 +950,15 @@ pub async fn spawn_agent_session(
             places.view().limit,
         )));
     };
-    let working_directory = payload.working_directory.clone().map(PathBuf::from);
+    // Without a folder in the request it works in the one of its project, when the project has one.
+    let working_directory = match (payload.working_directory, payload.project_id) {
+        (Some(folder), _) => Some(PathBuf::from(folder)),
+        (None, Some(project)) => {
+            crate::orchestrator::chat::attached_folder(&state.db, context.organization.id, project)
+                .await
+        }
+        (None, None) => None,
+    };
     // A known agent CLI has its prompt in the arguments and answers once. With the pipe left open it
     // waits there for more and never starts.
     let close_stdin = !payload.use_pty && runtime_id != GENERIC_CLI_RUNTIME;
@@ -966,7 +974,9 @@ pub async fn spawn_agent_session(
                 disallowed_tools,
                 model,
                 prompt: payload.prompt,
-                working_directory: payload.working_directory.clone(),
+                working_directory: working_directory
+                    .as_ref()
+                    .map(|folder| folder.display().to_string()),
             },
             policy: ExecutionPolicy {
                 working_directory,

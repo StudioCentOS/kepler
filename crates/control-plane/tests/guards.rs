@@ -940,12 +940,23 @@ async fn spawn_rejects_ids_that_do_not_pair() {
 
 guarded_test! {
 #[tokio::test]
-async fn a_session_of_an_agent_does_not_wait_for_input() {
+async fn a_session_of_an_agent_answers_from_the_folder_of_its_project() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     let Some(server) = server().await else {
         return;
     };
     let owner = server.register().await;
     let work = server.work(&owner).await;
+    let root = std::env::temp_dir().join(format!("kepler-session-{}", Uuid::new_v4().simple()));
+    init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
+    let (status, attached) = server
+        .post(
+            "/api/v1/repositories/attach-local",
+            &owner,
+            json!({ "projectId": work.project, "localPath": root.display().to_string() }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{attached}");
     // Reads its input to the end before it speaks, as OpenCode does when it finds a pipe.
     let (status, started) = server
         .post(
@@ -954,7 +965,7 @@ async fn a_session_of_an_agent_does_not_wait_for_input() {
             json!({
                 "runtime": "opencode",
                 "command": "sh",
-                "args": ["-c", "cat; echo input-was-closed", "sh"],
+                "args": ["-c", "cat; echo closed-in $(pwd -P)", "sh"],
                 "prompt": "say something",
                 "project_id": work.project,
                 "timeout_secs": 30,
@@ -969,7 +980,10 @@ async fn a_session_of_an_agent_does_not_wait_for_input() {
             .call(Method::GET, &path, Some(&owner.token), Value::Null)
             .await
             .1;
-        if text(&seen["output_history"]).contains("input-was-closed") {
+        let output = text(&seen["output_history"]);
+        if output.contains("closed-in") {
+            let folder = root.canonicalize().expect("the folder is there");
+            assert!(output.contains(&folder.display().to_string()), "{output}");
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
