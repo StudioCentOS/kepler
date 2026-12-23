@@ -332,54 +332,62 @@ export function AutomationsView({
         onClose={() => setShowMandateSheet(false)}
       >
         <form className="cc-stack-md" onSubmit={(e) => void handleCreateMandate(e)}>
-          <select
-            aria-label="Repository for mandate"
-            className="cc-select"
-            value={mandateRepoId}
-            onChange={(e) => setMandateRepoId(e.target.value)}
-            required
-          >
-            <option value="">Choose a repository</option>
-            {repositories.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.fullName} ({r.provider})
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="Mandate title"
-            className="cc-input"
-            placeholder="Continuous Quality & Security Guard"
-            value={mandateTitle}
-            onChange={(e) => setMandateTitle(e.target.value)}
-          />
-          <textarea
-            aria-label="Mandate instructions"
-            className="cc-textarea"
-            rows={4}
-            value={mandatePrompt}
-            onChange={(e) => setMandatePrompt(e.target.value)}
-            required
-          />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <label className="cc-field">
+            <span className="cc-label">Repository</span>
+            <select
+              className="cc-select"
+              value={mandateRepoId}
+              onChange={(e) => setMandateRepoId(e.target.value)}
+              required
+            >
+              <option value="">Choose a repository</option>
+              {repositories.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.fullName} ({r.provider})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">Name</span>
             <input
-              aria-label="Polling interval seconds"
-              type="number"
-              min={60}
               className="cc-input"
-              placeholder="Interval (sec)"
-              value={mandateInterval}
-              onChange={(e) => setMandateInterval(e.target.value)}
+              placeholder="Continuous Quality & Security Guard"
+              value={mandateTitle}
+              onChange={(e) => setMandateTitle(e.target.value)}
             />
-            <input
-              aria-label="Max cycle budget USD"
-              type="number"
-              min={1}
-              className="cc-input"
-              placeholder="Max USD/cycle"
-              value={mandateBudget}
-              onChange={(e) => setMandateBudget(e.target.value)}
+          </label>
+          <label className="cc-field">
+            <span className="cc-label">What to watch and what to do</span>
+            <textarea
+              className="cc-textarea"
+              rows={4}
+              value={mandatePrompt}
+              onChange={(e) => setMandatePrompt(e.target.value)}
+              required
             />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label className="cc-field">
+              <span className="cc-label">Look every, in seconds</span>
+              <input
+                type="number"
+                min={60}
+                className="cc-input"
+                value={mandateInterval}
+                onChange={(e) => setMandateInterval(e.target.value)}
+              />
+            </label>
+            <label className="cc-field">
+              <span className="cc-label">At most per check, in dollars</span>
+              <input
+                type="number"
+                min={1}
+                className="cc-input"
+                value={mandateBudget}
+                onChange={(e) => setMandateBudget(e.target.value)}
+              />
+            </label>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowMandateSheet(false)}>

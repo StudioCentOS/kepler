@@ -14,6 +14,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
 - Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
+- The form of a new mandate names each of its fields, and the fields of every form have space between them.
 - Saving a team keeps its monitor and the budget of each agent. The monitor left the team and the budgets were cleared, without a word.
 - A card blocked by the reviewer says what the reviewer wrote. It said "succeeded", in red.
 - What an agent asked to do in the browser leaves the Inbox when Kepler restarts, since nobody waits for the answer.

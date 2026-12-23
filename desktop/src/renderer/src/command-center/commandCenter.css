@@ -634,6 +634,19 @@
   margin-bottom: 12px;
 }
 
+/* The fields of a form, one under the other. */
+form.cc-stack-md,
+.cc-stack-sm,
+.cc-stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cc-stack-sm { gap: 8px; }
+.cc-stack-xs { gap: 4px; }
+form.cc-stack-md > .cc-field,
+form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
+
 .cc-label {
   font-size: 12px;
   font-weight: 500;
