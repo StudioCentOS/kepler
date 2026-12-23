@@ -114,6 +114,7 @@ Inbox holds what waits for a person.
 
 ### Removed
 
+- The small web server inside the desktop app, and `express` with it. The calls it answered (updates, GitHub, Docker of this computer) work as before.
 - `GET /api/v1/chats`, `/api/v1/sessions`, `/api/v1/workspace/chats` and `/api/v1/workspace/sessions`: doubles that no client called. Use `/api/v1/brain/stream/sessions`, `/api/v1/brain/sessions` and `/api/v1/herdr/sessions`.
 
 ## 0.6.0 - 2026-12-21

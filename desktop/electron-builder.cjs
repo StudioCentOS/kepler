@@ -36,7 +36,7 @@ function withDependencies(names, from = __dirname, found = new Set()) {
 // electron-vite bundles the main process, preload and renderer, so the packages they import are already in out/. Main
 // requires the update and Command Center backend dependencies at runtime, because electron-vite leaves dependencies external
 // in main and preload. app.asar keeps it and what it depends on and leaves out every other production dependency.
-const runtime = withDependencies(['express', '@babel/parser', 'node-pty']);
+const runtime = withDependencies(['@babel/parser', 'node-pty']);
 const bundled = [...withDependencies(Object.keys(require('./package.json').dependencies))].filter((name) => !runtime.has(name));
 
 module.exports = {

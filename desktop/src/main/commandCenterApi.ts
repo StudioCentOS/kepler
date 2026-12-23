@@ -1,19 +1,15 @@
 import { canReplaceLauncherAppImage } from './verifiedAppImageUpdate';
-import { randomBytes } from 'node:crypto';
 import { app, BrowserWindow } from 'electron';
 import {
   COMMAND_CENTER_API_PREFIX,
-  COMMAND_CENTER_DESKTOP_HEADER,
   COMMAND_CENTER_STREAM_CHANNEL,
   COMMAND_CENTER_STREAM_EVENT,
   COMMAND_CENTER_STREAM_CANCEL,
 } from '../shared/commandCenterDesktop';
 import { ipcHandle, ipcOn } from './guard';
 import { controlPlaneAuthOrigin, isDesktopToolsPath } from './controlPlaneCredential';
-import { timingSafeStringEqual } from './securityHelpers';
-import { workspaceToolsRouter } from './workspaceTools';
+import { answerWorkspaceTool } from './workspaceTools';
 import { startBrowserLogin } from './browserLogin';
-import express from 'express';
 
 const supportedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -31,46 +27,8 @@ function parseRequest(input: unknown): { path: string; method: string; authoriza
 }
 
 export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) => boolean): void {
-  let toolsBackend: Promise<{ origin: string; credential: string }> | undefined;
-
-  /**
-   * The Electron-local tools surface (updates, GitHub CLI, Docker) as a
-   * tiny loopback server in the main process. It stays local even when a
-   * control plane is configured (R8.0): these routes inspect this machine,
-   * not the server's.
-   */
-  function startToolsBackend() {
-    const credential = randomBytes(32).toString('hex');
-    const toolsApp = express();
-    toolsApp.disable('x-powered-by');
-    toolsApp.use(COMMAND_CENTER_API_PREFIX, (request, response, next) => {
-      response.setHeader('Cache-Control', 'no-store');
-      const provided = request.headers[COMMAND_CENTER_DESKTOP_HEADER];
-      if (!credential || typeof provided !== 'string' || !timingSafeStringEqual(provided, credential)) {
-        response.sendStatus(403);
-        return;
-      }
-      next();
-    });
-    toolsApp.use(
-      COMMAND_CENTER_API_PREFIX,
-      workspaceToolsRouter(app.getVersion(), canReplaceLauncherAppImage()),
-    );
-    const server = toolsApp.listen(0, '127.0.0.1');
-    const close = () => server.close();
-    app.once('will-quit', close);
-    return new Promise<{ origin: string; credential: string }>((resolve, reject) => {
-      server.once('error', reject);
-      server.once('listening', () => {
-        const address = server.address();
-        if (address && typeof address === 'object') {
-          resolve({ origin: `http://127.0.0.1:${address.port}`, credential });
-        } else {
-          reject(new Error('The desktop tools server did not bind a port.'));
-        }
-      });
-    });
-  }
+  const tool = (method: string, path: string) =>
+    answerWorkspaceTool({ version: app.getVersion(), autoInstallSupported: canReplaceLauncherAppImage() }, method, path);
   /** The streams still running, so a window that goes away stops the model instead of leaving it writing. */
   const streams = new Map<string, AbortController>();
 
@@ -91,17 +49,7 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     // desktop tools stay in the main process. Without a control plane, the
     // embedded worker answers as before.
     const rustOrigin = controlPlaneAuthOrigin(process.env);
-    if (isDesktopToolsPath(path)) {
-      toolsBackend ??= startToolsBackend();
-      const { origin, credential } = await toolsBackend;
-      const target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
-      if (!target.pathname.startsWith(COMMAND_CENTER_API_PREFIX + '/')) throw new Error('Invalid API route');
-      const headers = new Headers({ [COMMAND_CENTER_DESKTOP_HEADER]: credential });
-      if (authorization) headers.set('Authorization', authorization);
-      if (body !== undefined) headers.set('Content-Type', 'application/json');
-      const response = await fetch(target, { method, headers, body, redirect: 'error' });
-      return { status: response.status, text: await response.text() };
-    }
+    if (isDesktopToolsPath(path)) return tool(method, path);
     if (rustOrigin) {
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       const headers = new Headers();
@@ -142,11 +90,11 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     let target: URL;
     const headers = new Headers({ Accept: 'text/event-stream' });
     if (isDesktopToolsPath(path)) {
-      toolsBackend ??= startToolsBackend();
-      const { origin, credential } = await toolsBackend;
-      target = new URL(COMMAND_CENTER_API_PREFIX + path, origin);
-      headers.set(COMMAND_CENTER_DESKTOP_HEADER, credential);
-    } else if (rustOrigin) {
+      const { status, text } = await tool(method, path);
+      send({ status, text });
+      return { status };
+    }
+    if (rustOrigin) {
       target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
       if (path === '/desktop/session') {
         const credential = process.env.KEPLER_DESKTOP_CREDENTIAL?.trim();
