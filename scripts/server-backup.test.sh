@@ -40,7 +40,7 @@ field() { jq -r "$1" "$dir/state/report.json"; }
 
 run make 2>/dev/null
 [ "$(field .proven_at)" = null ] || fail "a copy nobody restored is called proven"
-[ "$(field .problem)" = null ] || fail "a good copy has a problem"
+[ "$(field .failed.make)" = null ] || fail "a good copy has a problem"
 run prove
 first="$(field .proven_copy)"
 [ "$first" = "$(field .copy)" ] || fail "the proof names another copy"
@@ -68,6 +68,32 @@ restic forget --tag kepler-copy --group-by "" --keep-last 1 >/dev/null 2>&1 || t
 [ "$(restic snapshots --json --tag kepler-copy | jq length)" = 2 ] || fail "the server deleted a copy"
 ok "the server cannot delete a copy"
 
+# A folder reached through a link, and a key named with signs that restic would read as a pattern.
+mkdir "$dir/odd[1]"; echo k >"$dir/odd[1]/k.key"; echo u >"$dir/odd[1]/u.txt"
+ln -s "$dir/odd[1]" "$dir/link"
+sleep 1
+BACKUP_DATABASES="" BACKUP_PATHS="$dir/link" BACKUP_KEYS="$dir/link/k.key" run make 2>/dev/null
+inside="$(restic ls --tag kepler-copy latest)"
+[[ "$inside" == *"odd[1]/u.txt"* ]] || fail "behind the link nothing was copied"
+[[ "$inside" != *k.key* ]] || fail "a key went into the copy by another road"
+ok "links and odd names change neither what is copied nor what is left out"
+
+# A file that cannot be read: restic saves the copy all the same.
+sleep 1
+whole="$(field .copy)"
+echo secret >"$dir/files/closed"; chmod 000 "$dir/files/closed"
+if [ -r "$dir/files/closed" ]; then echo "skipped: root reads every file"; else
+  if run make >/dev/null 2>&1; then fail "an incomplete copy counts as made"; fi
+  run prove >/dev/null 2>&1
+  [ "$(field .proven_copy)" = "$whole" ] || fail "an incomplete copy was proven"
+  [ "$(field .failed.make)" != null ] || fail "a proof hid the backup that failed"
+  ok "an incomplete copy is never proven, and a proof does not hide it"
+fi
+rm -f "$dir/files/closed"
+first="$(field .proven_copy)"
+sleep 1; run make 2>/dev/null
+[ "$(field .failed.make)" = null ] || fail "a good copy does not clear the failure"
+
 # A copy whose rows are not those that were counted.
 cat >"$dir/pg_restore" <<'S'
 #!/bin/sh
@@ -76,27 +102,39 @@ for word in "$@"; do case "$word" in --dbname=*) psql -Xq -d "${word#--dbname=}"
 S
 chmod +x "$dir/pg_restore"
 if REAL_PG_RESTORE="$(command -v pg_restore)" PATH="$dir:$PATH" run prove >/dev/null 2>&1; then fail "one missing row was accepted"; fi
-[ "$(field .problem.step)" = prove ] || fail "the failed proof is not in the report"
+[ "$(field .failed.prove)" != null ] || fail "the failed proof is not in the report"
 [ "$(field .proven_copy)" = "$first" ] || fail "a failed proof counts as one"
 [ -z "$(psql -XAt -c "select datname from pg_database where datname like 'kepler_proof%'")" ] || fail "a failed proof left its database"
 ok "one missing row is a failed proof"
 
-sleep 1
-run make 2>/dev/null
-[ "$(restic snapshots --json --tag kepler-copy | jq length)" = 3 ] || fail "three copies were made"
+count() { restic snapshots --json --tag kepler-copy | jq length; }
+before="$(count)"
 # The machine that keeps the copies reads its own disk.
-kill "$store"; wait "$store" 2>/dev/null || true; store=""
-export RESTIC_REPOSITORY="$dir/store"
-BACKUP_STATE="$dir/keeper" run prune
-[ "$(restic snapshots --json --tag kepler-copy | jq length)" = 2 ] || fail "of three copies of one day, the newest and the proven one stay"
+export KEEPER_REPOSITORY="$dir/store" SERVER_REPOSITORY="$RESTIC_REPOSITORY"
+keeper() { RESTIC_REPOSITORY="$KEEPER_REPOSITORY" BACKUP_STATE="$dir/keeper" BACKUP_INCOMPLETE_SECONDS="${old:-86400}" run prune; }
+old=0 keeper
+# While the history is short restic keeps the oldest one too.
+[ "$before" = 5 ] && [ "$(count)" = 3 ] || fail "of five copies of one day, the oldest, the newest and the proven one stay"
 restic snapshots --json --tag "copy-$first" | jq -e 'length == 1' >/dev/null || fail "the proven copy was removed"
-restic check --quiet --read-data >/dev/null || fail "the store is damaged"
-ok "old copies go, the proven one stays"
+[ "$(RESTIC_REPOSITORY="$KEEPER_REPOSITORY" restic prune --dry-run | grep -c 'to delete: *0 blobs')" -ge 1 ] || fail "the room was not given back"
+RESTIC_REPOSITORY="$KEEPER_REPOSITORY" restic check --quiet --read-data >/dev/null || fail "the store is damaged"
+ok "old and incomplete copies go, the proven one stays, the room comes back"
+
+# A server that was taken over dates its false copies ahead, or back, to push the real ones out.
+for when in "2099-01-01 00:00:00" "2020-01-01 00:00:00"; do
+  restic backup --quiet --time "$when" --tag kepler-copy --tag copy-20990101T000000Z -- "$dir/files" >/dev/null
+  if keeper >/dev/null 2>&1; then fail "a copy dated $when was believed"; fi
+  [ "$(count)" = 4 ] || fail "real copies went"
+  RESTIC_REPOSITORY="$KEEPER_REPOSITORY" restic forget --quiet "$(restic snapshots --json --tag copy-20990101T000000Z | jq -r '.[0].id')"
+done
+keeper >/dev/null
+[ "$(count)" = 3 ] || fail "after the false copies are gone the keeper works again"
+ok "copies with a false date remove nothing"
 
 RESTIC_REPOSITORY="$dir/empty" restic init >/dev/null
-if RESTIC_REPOSITORY="$dir/empty" BACKUP_STATE="$dir/keeper" run prune >/dev/null 2>&1; then fail "copies were removed with none proven"; fi
+if RESTIC_REPOSITORY="$dir/empty" BACKUP_STATE="$dir/keeper-empty" run prune >/dev/null 2>&1; then fail "copies were removed with none proven"; fi
 ok "without a proof nothing is removed"
 
 if BACKUP_DATABASES=missing run make >/dev/null 2>&1; then fail "a missing database was copied"; fi
-[ "$(field .problem.step)" = make ] || fail "a failed copy is not in the report"
+[ "$(field .failed.make)" != null ] || fail "a failed copy is not in the report"
 ok "a failed copy says so"

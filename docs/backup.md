@@ -69,4 +69,7 @@ To see it on the Cloud page and start a copy from there, add it to `/etc/kepler-
 }
 ```
 
+`prove` makes a database and drops it, so its PostgreSQL role needs `CREATEDB`. A backup that starts while a proof
+runs waits for it.
+
 The account of `kepler-host` must be allowed to read the report and to start that unit, and nothing more.

@@ -101,12 +101,15 @@ struct Report {
     copy: Option<String>,
     proven_at: Option<DateTime<Utc>>,
     proven_copy: Option<String>,
-    problem: Option<Problem>,
+    #[serde(default)]
+    failed: Failures,
 }
 
-#[derive(Debug, Deserialize)]
-struct Problem {
-    step: String,
+/// When each step failed last; null once it went well again.
+#[derive(Debug, Default, Deserialize)]
+struct Failures {
+    make: Option<DateTime<Utc>>,
+    prove: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -261,10 +264,11 @@ fn read_report(path: &Path) -> BackupStatus {
         newest_is_proven: report.copy.is_some() && report.copy == report.proven_copy,
         made_at: report.made_at,
         proven_at: report.proven_at,
-        failed: report.problem.map(|problem| match problem.step.as_str() {
-            "prove" => "prove".to_string(),
-            _ => "make".to_string(),
-        }),
+        failed: match report.failed {
+            Failures { make: Some(_), .. } => Some("make".to_string()),
+            Failures { prove: Some(_), .. } => Some("prove".to_string()),
+            _ => None,
+        },
     }
 }
 
@@ -379,7 +383,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("kepler-report-{}", std::process::id()));
         let write = |copy: &str| {
             let text = format!(
-                r#"{{"made_at":"2026-01-02T03:00:00Z","copy":"{copy}","proven_at":"2026-01-01T04:00:00Z","proven_copy":"one","problem":null}}"#
+                r#"{{"made_at":"2026-01-02T03:00:00Z","copy":"{copy}","proven_at":"2026-01-01T04:00:00Z","proven_copy":"one","failed":{{"make":null,"prove":"2026-01-02T04:00:00Z"}}}}"#
             );
             fs::write(&path, text).unwrap();
             read_report(&path)
@@ -387,6 +391,7 @@ mod tests {
         assert!(write("one").newest_is_proven);
         let newer = write("two");
         assert!(!newer.newest_is_proven && newer.proven_at.is_some());
+        assert_eq!(newer.failed.as_deref(), Some("prove"));
         fs::remove_file(&path).unwrap();
         assert_eq!(read_report(&path), BackupStatus::default());
     }

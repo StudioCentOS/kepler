@@ -46,7 +46,7 @@ finish() {
   rm -rf "$work"
   # The report says only which step failed: the text of a tool can hold an address or a name.
   if [ "$code" != 0 ] && [ "$action" != prune ]; then
-    write_report --arg step "$action" --arg at "$(now)" '.problem = {step: $step, at: $at}'
+    write_report --arg step "$action" --arg at "$(now)" '.failed[$step] = $at'
   fi
   exit "$code"
 }
@@ -55,6 +55,19 @@ finish() {
 count_rows="select format('select %L, count(*) from %I.%I', n.nspname || '.' || c.relname, n.nspname, c.relname)
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind = 'r' and n.nspname !~ '^pg_' and n.nspname <> 'information_schema' order by 1"
+
+# A small copy that says something about a large one: under append-only nothing can be written on the large one.
+mark() {
+  mkdir -p "$work/mark"
+  printf '%s\n' "$2" >"$work/mark/stamp"
+  restic backup --quiet --tag "kepler-$1" --tag "$1-$2" -- "$work/mark"
+}
+
+# The newest stamp somebody marked; empty when there is none.
+marked() {
+  restic snapshots --json --tag "kepler-$1" |
+    jq -r --arg what "$1-" 'sort_by(.time) | last | .tags // [] | map(select(startswith($what)))[0] // "" | ltrimstr($what)'
+}
 
 make_copy() {
   local stamp db snapshot
@@ -79,19 +92,32 @@ make_copy() {
     pg_restore --list "$work/copy/$db.dump" >/dev/null
   done
 
-  local what=("$work/copy") leave_out=() one
+  local what=("$work/copy") leave_out=() one inside
   local -a paths=() keys=()
   IFS=: read -ra paths <<<"${BACKUP_PATHS:-}"
   IFS=: read -ra keys <<<"${BACKUP_KEYS:-}"
   for one in "${paths[@]}"; do
-    [[ "$one" = /* ]] && [ -e "$one" ] || die "a path of BACKUP_PATHS is not there"
+    # A link would be copied as a link, with nothing behind it.
+    [[ "$one" = /* ]] && one="$(realpath -e -- "$one")" || die "a path of BACKUP_PATHS is not there"
     what+=("$one")
   done
-  for one in "${keys[@]}"; do leave_out+=(--exclude "$one"); done
+  local -a real_keys=()
+  for one in "${keys[@]}"; do
+    [[ "$one" = /* ]] && one="$(realpath -e -- "$one")" || die "a file of BACKUP_KEYS is not there"
+    real_keys+=("$one")
+    # restic reads a pattern here: these four signs would mean something else.
+    leave_out+=(--exclude "$(sed 's/[][*?\\]/\\&/g' <<<"$one")")
+  done
   [ -n "${BACKUP_DATABASES:-}" ] || [ "${#paths[@]}" -gt 0 ] || die "there is nothing to copy"
 
   restic backup --quiet --tag kepler-copy --tag "copy-$stamp" "${leave_out[@]}" -- "${what[@]}"
-  write_report --arg at "$(now)" --arg copy "$stamp" '.made_at = $at | .copy = $copy | .problem = null'
+  inside="$(restic ls --quiet --tag "copy-$stamp" latest)"
+  for one in "${real_keys[@]}"; do
+    ! grep -qxF -- "$one" <<<"$inside" || die "a key is in copy $stamp: remove that copy where the copies are kept"
+  done
+  # Written only now: restic keeps a copy also when it could not read every file.
+  mark made "$stamp"
+  write_report --arg at "$(now)" --arg copy "$stamp" '.made_at = $at | .copy = $copy | .failed.make = null'
   echo "made $stamp"
   [ "${#keys[@]}" = 0 ] || echo "left out: ${#keys[@]} key files. Keep them apart, or the copy opens to nobody." >&2
 }
@@ -99,10 +125,11 @@ make_copy() {
 prove_copy() {
   local copy stamp dump db restored
   mkdir -p "$work/restore"
-  restic restore latest --quiet --tag kepler-copy --target "$work/restore"
+  stamp="$(marked made)"
+  [ -n "$stamp" ] || die "there is no complete copy"
+  restic restore latest --quiet --verify --tag "copy-$stamp" --target "$work/restore"
   copy="$work/restore$work/copy"
-  [ -s "$copy/stamp" ] || die "the copy has no stamp"
-  stamp="$(cat "$copy/stamp")"
+  [ "$(cat "$copy/stamp")" = "$stamp" ] || die "the copy has another stamp"
   for dump in "$copy"/*.dump; do
     [ -e "$dump" ] || continue
     db="$(basename "$dump" .dump)"
@@ -115,22 +142,51 @@ prove_copy() {
     proof_db=""
   done
   # The keeper reads this small copy to know which one must never go.
-  mkdir -p "$work/proof"
-  printf '%s\n' "$stamp" >"$work/proof/stamp"
-  restic backup --quiet --tag kepler-proof --tag "proves-$stamp" -- "$work/proof"
-  write_report --arg at "$(now)" --arg copy "$stamp" '.proven_at = $at | .proven_copy = $copy | .problem = null'
+  mark proven "$stamp"
+  write_report --arg at "$(now)" --arg copy "$stamp" '.proven_at = $at | .proven_copy = $copy | .failed.prove = null'
   echo "proven $stamp"
 }
 
+# The dates are written by the server that made the copies. One that was taken over could date false copies so
+# that they push the real ones out, so a copy must have arrived when it says: after the last visit, not ahead of now.
+check_dates() {
+  local seen="$state/seen" visit="$state/last-visit" id time at last=0 limit
+  limit=$(($(date +%s) + 600))
+  touch "$seen"
+  [ ! -s "$visit" ] || last="$(cat "$visit")"
+  restic snapshots --json | jq -r '.[] | "\(.id) \(.time)"' >"$work/all"
+  while read -r id time; do
+    at="$(date -d "$time" +%s)"
+    [ "$at" -le "$limit" ] || die "a copy is dated in the future: nothing is removed"
+    grep -qxF "$id" "$seen" || [ "$at" -ge $((last - 3600)) ] || die "a new copy has an old date: nothing is removed"
+  done <"$work/all"
+}
+
 prune_copies() {
-  local proven
-  proven="$(restic snapshots --json --tag kepler-proof |
-    jq -r 'sort_by(.time) | last | .tags // [] | map(select(startswith("proves-")))[0] // "" | ltrimstr("proves-")')"
+  local proven id time
+  mkdir -p "$work"
+  check_dates
+  proven="$(marked proven)"
   [[ "$proven" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "no copy was ever proven: nothing is removed"
   [ "$(restic snapshots --json --tag "copy-$proven" | jq length)" -gt 0 ] || die "the proven copy is not here: nothing is removed"
+  # A copy without its mark is not complete. It must not take the place of a good one of the same day.
+  restic snapshots --json | jq -r '
+    [.[].tags // [] | .[] | select(startswith("made-")) | ltrimstr("made-")] as $made
+    | .[] | select((.tags // []) | index("kepler-copy"))
+    | select([.tags[] | select(startswith("copy-")) | ltrimstr("copy-")] | inside($made) | not)
+    | "\(.id) \(.time)"' >"$work/incomplete"
+  while read -r id time; do
+    # Younger than a day: it may still be on its way.
+    [ "$(date -d "$time" +%s)" -gt $(($(date +%s) - ${BACKUP_INCOMPLETE_SECONDS:-86400})) ] || restic forget --quiet "$id"
+  done <"$work/incomplete"
   restic forget --quiet --tag kepler-copy --group-by host --keep-tag "copy-$proven" \
     --keep-daily 7 --keep-weekly 4 --keep-monthly 6
-  restic forget --quiet --tag kepler-proof --group-by host --keep-last 8 --prune
+  restic forget --quiet --tag kepler-made --group-by host --keep-within 1y
+  restic forget --quiet --tag kepler-proven --group-by host --keep-last 8
+  # On its own: `forget --prune` frees nothing when that same command forgets nothing.
+  restic prune --quiet
+  restic snapshots --json | jq -r '.[].id' >"$state/seen"
+  date +%s >"$state/last-visit"
   echo "kept $(restic snapshots --json --tag kepler-copy | jq length) copies, the proven one among them"
 }
 
@@ -139,7 +195,8 @@ case "$action" in
   *) die "usage: server-backup.sh make | prove | prune" ;;
 esac
 exec 9>"$state/lock"
-flock -n 9 || die "another copy or proof is running"
+# A copy asked for during a proof waits for its turn: skipped in silence, nobody would know.
+flock -w 7200 9 || die "another copy or proof has been running for two hours"
 rm -rf "$work"
 trap finish EXIT
 case "$action" in

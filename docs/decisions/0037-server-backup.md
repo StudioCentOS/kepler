@@ -24,4 +24,7 @@
 - The server needs `restic`, `jq`, the PostgreSQL client and room for one copy in clear while the work lasts.
 - The proof runs on the same server, in a database that is dropped at the end. It does not prove that another
   machine could be started from the copy.
-- A server that is taken over can read its own copies, and can write false reports. It cannot remove the copies.
+- A server that is taken over can read its own copies and write false reports. It cannot remove a copy. It could
+  date false copies so that the keeper removes real ones, so the keeper checks that every new copy arrived when
+  it says, and removes nothing when one did not. From that day on its new copies are worth nothing.
+- A copy that restic could not finish is not marked as made: it is never restored as a proof, and goes after a day.
