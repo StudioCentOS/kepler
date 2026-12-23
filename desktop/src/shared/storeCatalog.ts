@@ -315,7 +315,7 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     transport: 'stdio',
     defaultCommand: 'npx -y firebase-tools@latest mcp',
     category: 'ops',
-    tools: ['firestore_get_rules', 'firestore_query', 'auth_get_user', 'firebase_deploy_preview'],
+    tools: ['firebase_get_environment', 'firebase_get_security_rules', 'firebase_read_resources', 'firebase_deploy'],
     secretEnvVar: 'FIREBASE_TOKEN',
   },
   {
@@ -405,7 +405,7 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     transport: 'stdio',
     defaultCommand: 'npx -y n8n-mcp',
     category: 'ops',
-    tools: ['list_workflows', 'execute_workflow', 'validate_node_config'],
+    tools: ['search_nodes', 'get_node', 'validate_node', 'validate_workflow'],
     secretEnvVar: 'N8N_API_KEY',
   },
   {
@@ -471,7 +471,7 @@ export const CURATED_MCP_CATALOG: CuratedMcpCatalogItem[] = [
     transport: 'http',
     defaultEndpointUrl: 'https://mcp.context7.com/mcp',
     category: 'docs',
-    tools: ['resolve_library_id', 'get_library_docs'],
+    tools: ['resolve-library-id', 'query-docs'],
   },
   {
     slug: 'sequential-thinking-mcp',

@@ -2604,7 +2604,7 @@ fn mcp_seeds() -> Vec<McpSeed> {
             endpoint_url: Some("https://mcp.context7.com/mcp"),
             command: None,
             category: "docs",
-            tools: &["resolve_library_id", "get_library_docs"],
+            tools: &["resolve-library-id", "query-docs"],
             status: "installed",
             mcp_app_spec: None,
         },
