@@ -2068,6 +2068,29 @@ export interface CloudOvhStatus {
   username: string;
 }
 
+export interface CloudServerReading {
+  read_at: string;
+  /** `ok`, `attention`, `unwell` or `unknown`. */
+  state: string;
+  reasons: string[];
+  disk_percent: number | null;
+  memory_percent: number | null;
+  firewall: boolean | null;
+  services: Array<{ name: string; running: boolean | null }>;
+}
+
+export interface CloudServer {
+  name: string;
+  reading: CloudServerReading | null;
+  problem: string | null;
+}
+
+export interface CloudServersResponse {
+  installed: boolean;
+  problem: string | null;
+  servers: CloudServer[];
+}
+
 export interface CloudOvhConfig {
   hostname: string | null;
   timezone: string | null;

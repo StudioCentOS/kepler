@@ -39,6 +39,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0032](0032-ten-rules-for-several-agents.md) | Accepted | Ten rules for several agents, and where Kepler holds each one |
 | [0033](0033-browser-plugin.md) | Accepted | The Browser plugin: listed sites, three levels, no password typed by an agent |
 | [0034](0034-kepler-host.md) | Accepted | Kepler reaches another server through a key that can only ask |
+| [0035](0035-kepler-keys.md) | Accepted | The keys of the servers belong to another account, and a restart asks for a password |
 
 
 Template:

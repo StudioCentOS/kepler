@@ -10,9 +10,11 @@
 
 mod machines;
 mod prices;
+mod servers;
 
 pub use machines::*;
 pub use prices::PriceLine;
+pub use servers::*;
 
 use std::collections::HashMap;
 use std::fs;
@@ -71,6 +73,7 @@ async fn writer(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, Ap
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(machines::router())
+        .merge(servers::router())
         .route("/api/v1/cloud/ovh/status", get(ovh_status))
         .route("/api/v1/cloud/ovh/config", get(ovh_config))
         .route(
@@ -167,6 +170,7 @@ impl Default for GoogleEndpoints {
 pub struct CloudStore {
     pub db: PgPool,
     pub google: GoogleEndpoints,
+    pub keeper: Keeper,
     prices: prices::PriceList,
     cache: CloudCache,
 }
@@ -176,6 +180,7 @@ impl CloudStore {
         Self {
             db,
             google: GoogleEndpoints::default(),
+            keeper: Keeper::default(),
             prices: prices::PriceList::default(),
             cache: CloudCache::default(),
         }

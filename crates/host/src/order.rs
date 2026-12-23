@@ -94,7 +94,7 @@ impl Order {
     }
 }
 
-fn plain(name: &str) -> bool {
+pub(crate) fn plain(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_alphanumeric())
         && name
             .chars()

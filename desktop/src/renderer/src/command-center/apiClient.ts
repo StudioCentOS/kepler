@@ -55,6 +55,7 @@ import type {
   CloudMachineSpec,
   CloudOvhConfig,
   CloudOvhStatus,
+  CloudServersResponse,
   CloudResource,
   CollaborationArtifact,
   CollaborationArtifactKind,
@@ -552,6 +553,9 @@ export const api = {
   getAuthStatus: () => request<AuthStatus>('/auth/status'),
   getCloudOvhStatus: () => request<CloudOvhStatus>('/cloud/ovh/status'),
   getCloudOvhConfig: () => request<CloudOvhConfig>('/cloud/ovh/config'),
+  getCloudServers: () => request<CloudServersResponse>('/cloud/servers'),
+  restartServerService: (server: string, service: string) =>
+    request<{ running: boolean | null; accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/restart`, { method: 'POST', body: JSON.stringify({ service }) }),
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),

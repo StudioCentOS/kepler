@@ -8,7 +8,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
-- `kepler-host`, a small program for your other servers: an SSH key that starts it can read the state of the server and restart the services you listed, and nothing else ([decision 0034](docs/decisions/0034-kepler-host.md)). Kepler does not use it yet.
+- `kepler-host`, a small program for your other servers: an SSH key that starts it can read the state of the server and restart the services you listed, and nothing else ([decision 0034](docs/decisions/0034-kepler-host.md)).
+- Your other servers on the Cloud page: what each one says, its services, and Restart. Their keys belong to another account of the computer, which `scripts/install-keys.sh` sets up once, and a restart asks for your password ([decision 0035](docs/decisions/0035-kepler-keys.md)). An agent can read a state and cannot restart anything.
 - Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
 - Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.

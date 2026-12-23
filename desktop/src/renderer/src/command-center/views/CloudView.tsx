@@ -5,12 +5,14 @@ import type {
   CloudDeployJob,
   CloudGcpInstancesResponse,
   CloudOvhStatus,
+  CloudServersResponse,
   Project,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { requestPage } from '../appRequests';
 import { CLOUD_PLUGIN, isPluginOn } from '../ownPlugins';
 import { CloudMachines } from '../components/CloudMachines';
+import { CloudServers, hostState } from '../components/CloudServers';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { Meter, StatePill, Surface, SurfaceRow } from '../components/Surface';
 
@@ -40,24 +42,19 @@ export function buildServers(projects: readonly Project[]): Array<{ host: string
 }
 
 interface CloudData {
+  /** Nothing for a role that does not govern the servers. */
+  servers: CloudServersResponse | null;
   status: CloudOvhStatus;
   credentials: CloudCredentialSummary[];
   instances: CloudGcpInstancesResponse;
   jobs: CloudDeployJob[];
 }
 
-const HOST_STATE: Record<string, { state: 'ok' | 'warn' | 'bad' | 'off'; word: string }> = {
-  ok: { state: 'ok', word: 'Running' },
-  attention: { state: 'warn', word: 'Needs a look' },
-  unwell: { state: 'bad', word: 'Unwell' },
-};
-const UNKNOWN_HOST = { state: 'off', word: 'Not known' } as const;
-
 const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
   /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
 
 export function CloudContent({ data, projects, canSpend, onChanged }: { data: CloudData; projects: readonly Project[]; canSpend: boolean; onChanged: () => Promise<void> }): ReactElement {
-  const { status, credentials, instances, jobs } = data;
+  const { status, servers: others, credentials, instances, jobs } = data;
   const memory = usage(status.ram);
   const disk = usage(status.disk);
   const servers = buildServers(projects);
@@ -67,7 +64,7 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
     ['Firewall', status.services.ufw],
     ['fail2ban', status.services.fail2ban],
   ];
-  const host = HOST_STATE[status.status] ?? UNKNOWN_HOST;
+  const host = hostState(status.status);
   return (
     <>
       <Surface
@@ -88,6 +85,8 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
           </div>
         </div>
       </Surface>
+
+      {others && <CloudServers answer={others} onChanged={onChanged} />}
 
       <Surface title="Build servers" note="Where Rust is compiled. Each project chooses its own in Settings, Projects.">
         {servers.length > 0 ? (
@@ -134,19 +133,20 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
       const on = isPluginOn(plugins, CLOUD_PLUGIN);
       setOff(!on);
       if (!on) return;
-      const [status, credentials, deploys, instances] = await Promise.all([
+      const [status, credentials, deploys, instances, servers] = await Promise.all([
         api.getCloudOvhStatus(),
         api.getCloudCredentials(),
         api.getCloudDeployJobs(),
         api.getCloudGcpInstances(),
+        canSpend ? api.getCloudServers() : null,
       ]);
-      setData({ status, credentials, instances, jobs: deploys.jobs });
+      setData({ status, servers, credentials, instances, jobs: deploys.jobs });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the machines');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canSpend]);
 
   useEffect(() => {
     void load();

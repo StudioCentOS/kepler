@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../../../../shared/commandCenter';
+import { CloudServers } from '../components/CloudServers';
 import { isMoving, keyName } from '../components/CloudMachines';
 import { PriceCard, specOf, withProfile, type MachineDraft } from '../components/NewMachine';
 import { buildServers, CloudContent, usage } from './CloudView';
@@ -12,7 +13,7 @@ const data = {
     status: 'ok', reasons: [], read_at: '2026-01-01T00:00:00Z', os: 'Debian', hostname: 'desk', kernel: 'k', uptime: 'up 2 hours', ip: '10.0.0.1', ram: '18Gi/31Gi', disk: '720G/952G', cpu: '4',
     arch: false, services: { docker: true, ssh: false, ufw: true, fail2ban: false }, username: 'admin',
   },
-  credentials: [], jobs: [],
+  servers: null, credentials: [], jobs: [],
   instances: { configured: false, problem: null, instances: [] },
 } as unknown as Data;
 const projects = [
@@ -38,6 +39,18 @@ describe('the cloud page', () => {
     expect(html).toContain('The disk is 97% full.');
     expect(html).toContain('Firewall not known');
     expect(html).not.toContain('Firewall on');
+  });
+
+  it('shows a server that does not answer as not known, with the reason and no button', () => {
+    const reading = { read_at: '2026-01-01T00:00:00Z', state: 'unwell', reasons: ['mailer is stopped.'], disk_percent: 71, memory_percent: null, firewall: null, services: [{ name: 'mailer', running: false }] };
+    const servers = [{ name: 'app-1', reading, problem: null }, { name: 'web-1', reading: null, problem: 'Connection timed out' }];
+    const html = renderToStaticMarkup(createElement(CloudServers, { answer: { installed: true, problem: null, servers }, onChanged: async () => undefined }));
+    const [first, second] = html.split('aria-label="web-1"');
+    expect(first).toContain('Restart mailer on app-1');
+    expect(first).toContain('mailer is stopped.');
+    expect(second).toContain('Not known');
+    expect(second).toContain('Connection timed out');
+    expect(second).not.toContain('<button');
   });
 
   it('lists each build server once, with the live projects that use it', () => {

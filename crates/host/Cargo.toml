@@ -15,6 +15,10 @@ path = "src/lib.rs"
 name = "kepler-host"
 path = "src/main.rs"
 
+[[bin]]
+name = "kepler-keys"
+path = "src/bin/kepler-keys.rs"
+
 [dependencies]
 chrono = { workspace = true }
 serde = { workspace = true }

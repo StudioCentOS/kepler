@@ -9495,6 +9495,119 @@
         }
       }
     },
+    "/api/v1/cloud/servers": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "The other servers and what each one says about itself",
+        "operationId": "list_servers",
+        "responses": {
+          "200": {
+            "description": "Servers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudServersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/servers/{server}/restart": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Restart one listed service on a server, after the password of the person",
+        "operationId": "restart_service",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestartPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What is true after the restart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRestarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Not done, with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/creative/briefs": {
       "get": {
         "tags": [
@@ -30524,6 +30637,59 @@
           }
         }
       },
+      "CloudServer": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerReading",
+                "description": "Null when the server did not answer; `problem` says why."
+              }
+            ]
+          }
+        }
+      },
+      "CloudServersResponse": {
+        "type": "object",
+        "required": [
+          "installed",
+          "servers"
+        ],
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "description": "Whether the account that keeps the keys is set up on this machine."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudServer"
+            }
+          }
+        }
+      },
       "CodeFile": {
         "type": "object",
         "required": [
@@ -42497,6 +42663,17 @@
           }
         }
       },
+      "RestartPayload": {
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          }
+        }
+      },
       "RestoreCheckpointPayload": {
         "type": "object",
         "properties": {
@@ -43593,6 +43770,98 @@
         "properties": {
           "input": {
             "type": "string"
+          }
+        }
+      },
+      "ServerReading": {
+        "type": "object",
+        "required": [
+          "read_at",
+          "state",
+          "reasons",
+          "services"
+        ],
+        "properties": {
+          "disk_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "firewall": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "memory_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerService"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "`ok`, `attention`, `unwell` or `unknown`."
+          }
+        }
+      },
+      "ServerService": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "ServiceRestarted": {
+        "type": "object",
+        "required": [
+          "restarted",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "restarted": {
+            "type": "string"
+          },
+          "running": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Read two seconds after the restart."
           }
         }
       },

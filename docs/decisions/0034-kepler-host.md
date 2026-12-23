@@ -35,7 +35,6 @@ the server. The reasons and the other ways that were weighed are in
    system unit a person allows that account to restart that unit, and no other.
 6. **One key for each server**, never the key of the build servers.
 
-## Not decided here
+## What came after
 
-Kepler does not hold such a key yet. Before it does, the key must be out of reach of the agents that run
-beside the control plane.
+Who keeps the key, and who may use it: [0035](0035-kepler-keys.md).

@@ -163,6 +163,10 @@ async fn world() -> Option<World> {
     state.cloud.google.token = format!("{far_url}/token");
     state.cloud.google.compute = format!("{far_url}/compute");
     state.cloud.google.billing = format!("{far_url}/billing");
+    let keeper = std::env::temp_dir().join(format!("kepler-keeper-{}.sh", uuid::Uuid::new_v4()));
+    std::fs::write(&keeper, KEEPER).expect("keeper");
+    state.cloud.keeper.program = keeper.display().to_string();
+    state.cloud.keeper.started_by = vec!["sh".to_string()];
     let router = api::router(state.clone()).with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -370,4 +374,63 @@ async fn a_machine_is_deleted_by_name_and_only_by_who_governs() {
     let (status, _) = world.call(Method::POST, "/cloud/gcp/machines", body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(world.asked().len(), 2);
+}
+
+/// In the place of the account that keeps the keys: one server that answers, one that does not.
+const KEEPER: &str = r#"
+case "$*" in
+  list) printf 'app-1\nweb-1\n' ;;
+  "status app-1") echo '{"read_at":"2026-01-01T00:00:00Z","state":"unwell","reasons":["mailer is stopped."],"disk_percent":71,"memory_percent":35,"firewall":null,"services":[{"name":"mailer","running":false}]}' ;;
+  "restart app-1 mailer") echo '{"restarted":"mailer","running":true,"accepted":true}' ;;
+  "restart app-1 sshd") echo '{"refused":"unknown_service"}'; exit 3 ;;
+  "restart app-1 closed") exit 126 ;;
+  "restart app-1 wrong") echo "Error executing command as another user: Not authorized" >&2; exit 127 ;;
+  *) echo "web-1: Connection timed out" >&2; exit 1 ;;
+esac
+"#;
+
+#[tokio::test]
+async fn a_server_says_its_state_and_a_restart_says_how_it_ended() {
+    let Some(world) = world().await else { return };
+    let (status, _) = world.call(Method::GET, "/cloud/servers", Value::Null).await;
+    assert_eq!(status, StatusCode::CONFLICT, "the plugin is off");
+    world.install().await;
+
+    let (status, value) = world.call(Method::GET, "/cloud/servers", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["installed"], true);
+    assert_eq!(value["servers"][0]["reading"]["state"], "unwell");
+    assert_eq!(value["servers"][1]["reading"], Value::Null);
+    let problem = value["servers"][1]["problem"].as_str().expect("why");
+    assert!(problem.contains("timed out"), "{problem}");
+
+    let restart = |service: &'static str| {
+        world.call(
+            Method::POST,
+            "/cloud/servers/app-1/restart",
+            json!({ "service": service }),
+        )
+    };
+    let (status, value) = restart("mailer").await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["running"], true);
+    for (service, why) in [
+        ("sshd", "not in its list"),
+        ("closed", "Nobody gave the password"),
+        ("wrong", "was not accepted"),
+    ] {
+        let (status, value) = restart(service).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{value}");
+        assert!(value.to_string().contains(why), "{value}");
+    }
+    let written: Vec<(String,)> = sqlx::query_as(
+        "SELECT outcome FROM audit_events WHERE action = 'cloud:server:restart' \
+         AND actor_email = $1 ORDER BY outcome",
+    )
+    .bind(&world.email)
+    .fetch_all(&world.pool)
+    .await
+    .expect("audit");
+    let written: Vec<_> = written.iter().map(|(end,)| end.as_str()).collect();
+    assert_eq!(written, ["failure", "failure", "failure", "success"]);
 }
