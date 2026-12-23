@@ -311,7 +311,7 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
   const choice = { leadId: id('Orchestrator'), workerIds: agents.map(id), reviewerId: reviewer ? id(reviewer) : '' };
   // An agent that stays in the team keeps its budget; a new one starts with the same default the first team got.
   const budgetOf = new Map(current.members.map((member) => [member.agent_id, member.budget_limit_cents]));
-  const members = teamMembers(choice, all, verticals).map((member) => ({
+  const members = teamMembers(choice, all, verticals, current.members).map((member) => ({
     ...member,
     budget_limit_cents: budgetOf.has(member.agent_id) ? (budgetOf.get(member.agent_id) ?? null) : member.role === 'coordinator' ? null : DEFAULT_BUDGET_CENTS,
   }));

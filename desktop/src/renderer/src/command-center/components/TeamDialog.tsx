@@ -28,6 +28,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
   const [choice, setChoice] = useState<TeamChoice>({ leadId: '', workerIds: [], reviewerId: '' });
+  const [before, setBefore] = useState<TeamView['members']>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<Project | null>(null);
@@ -53,11 +54,12 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
         const copy = copies.get(m.agent_id);
         return copy ? [[copy.base, { skills: copy.skills, plugins: copy.plugins }]] : [];
       })));
+      setBefore((team?.members ?? []).map((m) => ({ ...m, agent_id: base(m.agent_id) })));
       const of = (role: string): string[] => team?.members.filter((m) => m.role === role).map((m) => base(m.agent_id)) ?? [];
       setChoice({
         leadId: of('coordinator')[0] ?? all.find((a) => a.name === LEAD)?.id ?? all[0]?.id ?? '',
         // The reviewer is ticked too: the list of reviewers offers only the ones that are.
-        workerIds: [...of('worker'), ...of('reviewer')],
+        workerIds: [...of('worker'), ...of('monitor'), ...of('reviewer')],
         reviewerId: of('reviewer')[0] ?? '',
       });
     };
@@ -100,8 +102,8 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       }
       // Reading the team once is what creates the project on the control plane.
       await api.getProjectTeam(saved.id);
-      const { choice: staffed, roster } = await dress(saved.id, saved.name, agents);
-      await api.updateProjectTeam(saved.id, { members: teamMembers(staffed, roster, verticals), note: 'Chosen in Kepler' });
+      const { choice: staffed, roster, of } = await dress(saved.id, saved.name, agents);
+      await api.updateProjectTeam(saved.id, { members: teamMembers(staffed, roster, verticals, before.map((m) => ({ ...m, agent_id: of(m.agent_id) }))), note: 'Chosen in Kepler' });
       if (folder) await api.attachLocalRepository({ projectId: saved.id, localPath: folder });
       onSaved(saved.id);
     } catch (err) {
@@ -112,7 +114,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
   }
 
   /** Members with skills or plugins join as their own copy for this project. */
-  async function dress(projectId: string, projectName: string, all: TeamAssignableAgent[]): Promise<{ choice: TeamChoice; roster: TeamAssignableAgent[] }> {
+  async function dress(projectId: string, projectName: string, all: TeamAssignableAgent[]): Promise<{ choice: TeamChoice; roster: TeamAssignableAgent[]; of: (id: string) => string }> {
     const roster = [...all];
     const worn = new Map<string, string>();
     for (const id of [...workers, ...(choice.reviewerId ? [choice.reviewerId] : [])]) {
@@ -126,7 +128,7 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
       roster.push({ ...base, id: copy });
     }
     const of = (id: string): string => worn.get(id) ?? id;
-    return { choice: { leadId: choice.leadId, workerIds: choice.workerIds.map(of), reviewerId: choice.reviewerId && of(choice.reviewerId) }, roster };
+    return { choice: { leadId: choice.leadId, workerIds: choice.workerIds.map(of), reviewerId: choice.reviewerId && of(choice.reviewerId) }, roster, of };
   }
 
   const tick = (agentId: string, kind: keyof Loadout, value: string): void =>

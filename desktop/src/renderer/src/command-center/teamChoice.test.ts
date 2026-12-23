@@ -18,3 +18,18 @@ test('the roster has one lead, the ticked workers and the reviewer only once', (
     ['r', 'reviewer', ''],
   ]);
 });
+
+test('a saved team keeps its monitor and the budgets it had', () => {
+  const before = [
+    { agent_id: 'b', role: 'worker', vertical: '', budget_limit_cents: 500 },
+    { agent_id: 'm', role: 'monitor', vertical: '', budget_limit_cents: 200 },
+  ] as never;
+  const members = teamMembers({ leadId: 'l', workerIds: ['b', 'm'], reviewerId: 'r' }, agents, [], before);
+
+  expect(members.map((m) => [m.agent_id, m.role, m.budget_limit_cents])).toEqual([
+    ['l', 'coordinator', null],
+    ['b', 'worker', 500],
+    ['m', 'monitor', 200],
+    ['r', 'reviewer', null],
+  ]);
+});
