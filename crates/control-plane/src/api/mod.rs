@@ -186,6 +186,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(workflow::api::router())
         .merge(brain::api::router())
         .merge(knowledge::router())
+        .merge(crate::code_map::router())
         .merge(skills::router())
         .merge(research::router())
         .merge(creative::router())

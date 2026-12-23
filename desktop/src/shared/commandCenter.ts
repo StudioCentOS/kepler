@@ -1178,153 +1178,37 @@ export interface ProjectContextBundle {
 
 export type IndexStatus = 'idle' | 'not_indexed' | 'queued' | 'indexing' | 'indexed' | 'partial' | 'stale' | 'ready' | 'failed' | 'error';
 
-export interface DetectedTechnology {
-  name: string;
-  category: 'language' | 'framework' | 'database' | 'runtime' | 'tooling' | 'infra' | 'build' | 'testing' | 'protocol' | 'ci';
-  confidence: number;
-  evidenceFile?: string;
-  evidenceDetail?: string;
-}
-
-export interface IndexedSymbol {
-  name: string;
-  kind: 'function' | 'class' | 'interface' | 'type' | 'const' | 'route' | 'table' | 'component' | 'struct' | 'trait';
-  filePath?: string;
-  line: number;
-  exported: boolean;
-  signature?: string;
-}
-
-export interface IndexedFileEntry {
+/** A folder with what is under it, less the folders that are parts of their own. */
+export interface CodePart {
   path: string;
-  kind?: 'source' | 'test' | 'config' | 'infra' | 'doc' | 'schema';
-  language: string;
-  sizeBytes: number;
-  lineCount?: number;
-  sha256: string;
-  lastModifiedAt?: string;
-  imports: string[];
-  exports?: string[];
-  symbols: IndexedSymbol[];
-  isTest?: boolean;
+  files: number;
+  lines: number;
+  tests: number;
 }
 
-export interface ArchitectureNode {
-  id: string;
-  name: string;
-  label?: string;
-  kind: 'application' | 'service' | 'module' | 'library' | 'database' | 'external_integration' | 'package' | 'api';
-  description?: string;
-  mainFiles: string[];
-  apis: string[];
-  tests: string[];
-  competentVerticalIds: string[];
-  lastModifiedAt?: string;
-  filePath?: string;
+/** `files` of `from` import something of `to`. */
+export interface CodeLink {
+  from: string;
+  to: string;
+  files: number;
 }
 
-export interface ArchitectureEdge {
-  id: string;
-  fromNodeId: string;
-  toNodeId: string;
-  relation: 'imports' | 'calls' | 'reads' | 'writes' | 'renders' | 'persists_to' | 'integrates_with';
-  evidenceFile?: string;
-  evidenceDetail?: string;
-  from?: string;
-  to?: string;
+export interface CodeMap {
+  read_at?: string | null;
+  commit?: string | null;
+  files: number;
+  lines: number;
+  languages: Array<{ name: string; files: number }>;
+  parts: CodePart[];
+  links: CodeLink[];
 }
 
-export interface ApiEndpointEntry {
-  method: string;
+export interface CodeFile {
   path: string;
-  framework?: string;
-  filePath: string;
-  line: number;
-  authRequired?: boolean;
-  authProtected?: boolean;
-}
-
-export interface DatabaseSchemaEntry {
-  name: string;
-  engine: string;
-  kind?: 'table' | 'collection' | 'model' | 'store_entity';
-  filePath: string;
-  fields: string[];
-  columns?: string[];
-}
-
-export interface TestMappingEntry {
-  testFile: string;
-  framework?: string;
-  targetFiles?: string[];
-  coveredFiles: string[];
-  testCount?: number;
-}
-
-export interface TechnicalDebtFinding {
-  id: string;
-  severity: 'low' | 'medium' | 'high';
-  category?: string;
-  filePath: string;
-  line?: number;
-  summary: string;
-  message?: string;
-}
-
-export interface ProjectIntelligenceIndex {
-  id: string;
-  projectId: string;
-  repositoryId: string;
-  repositoryFullName: string;
-  sourceType: 'local_git' | 'github_api';
-  version: number;
-  branch: string;
-  commitSha: string;
-  workingTreeDirty?: boolean;
-  status: IndexStatus;
-  indexedAt: string;
-  durationMs?: number;
-  filesIndexed: number;
-  filesSkippedIncremental?: number;
-  totalLines?: number;
-  excludePatterns: string[];
-  partialErrors: string[];
-  directories: Array<{
-    path: string;
-    kind: string;
-    fileCount: number;
-    languages?: string[];
-  }>;
-  languages?: Record<string, number>;
-  technologies: DetectedTechnology[];
-  files: IndexedFileEntry[];
-  architecture: {
-    nodes: ArchitectureNode[];
-    edges: ArchitectureEdge[];
-  };
-  apiCatalog: ApiEndpointEntry[];
-  databaseCatalog: DatabaseSchemaEntry[];
-  testCatalog: TestMappingEntry[];
-  configFiles: string[];
-  technicalDebtFindings: TechnicalDebtFinding[];
-  securityFindings: TechnicalDebtFinding[];
-  summary?: string;
-  error?: string;
-}
-
-export interface IntelligenceQueryResult {
-  answer: string;
-  matchedFiles: string[];
-  matchedApis: ApiEndpointEntry[];
-  matchedNodes: ArchitectureNode[];
-  provenance: Array<{
-    repositoryId?: string;
-    repositoryFullName: string;
-    branch?: string;
-    commitSha: string;
-    indexedAt: string;
-    status?: IndexStatus;
-  }>;
+  lines: number;
+  names: string[];
+  uses: string[];
+  used_by: string[];
 }
 
 // ============================================================================

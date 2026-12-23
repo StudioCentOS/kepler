@@ -1581,34 +1581,29 @@ async fn repositories_attach_sync_and_index_from_rust() {
         .await;
     assert_eq!(status, StatusCode::OK, "{indexed}");
     assert_eq!(text(&indexed["repository"]["indexStatus"]), "indexed");
-    // The index response is the full Project Intelligence index shape the UI reads.
-    let index = &indexed["index"];
-    assert_eq!(text(&index["repositoryId"]), local_id, "{indexed}");
-    assert!(!text(&index["repositoryFullName"]).is_empty(), "{indexed}");
-    assert!(index["commitSha"]
-        .as_str()
-        .is_some_and(|sha| !sha.is_empty()));
-    assert!(index["filesIndexed"].as_u64().is_some(), "{indexed}");
-    assert_eq!(index["filesSkippedIncremental"], 0, "{indexed}");
-    assert!(index["apiCatalog"].is_array(), "{indexed}");
-    assert!(index["files"].is_array(), "{indexed}");
+    assert!(indexed["files"].as_u64().is_some_and(|files| files > 0), "{indexed}");
+    assert_eq!(indexed["unchanged"], false, "{indexed}");
 
-    // Project Intelligence maps the knowledge row back to the attached repositories.id.
-    let (status, intelligence) = server
+    let map_path = format!("/api/v1/repositories/{local_id}/map");
+    let read_map = || server.call(Method::GET, &map_path, Some(&owner.token), Value::Null);
+    let (status, map) = read_map().await;
+    assert_eq!(status, StatusCode::OK, "{map}");
+    assert_eq!(map["files"], indexed["files"], "{map}");
+    assert!(!map["parts"].as_array().expect("parts").is_empty(), "{map}");
+    let stranger = server.register().await;
+    let (status, _) = server
+        .call(Method::GET, &map_path, Some(&stranger.token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, files) = server
         .call(
             Method::GET,
-            &format!("/api/v1/projects/{project_id}/intelligence"),
+            &format!("{map_path}/files?search=no-such-word-anywhere"),
             Some(&owner.token),
             Value::Null,
         )
         .await;
-    assert_eq!(status, StatusCode::OK, "{intelligence}");
-    let listed_indexes = intelligence["indexes"].as_array().expect("indexes");
-    let listed = listed_indexes
-        .iter()
-        .find(|item| item["repositoryId"] == local_id)
-        .unwrap_or_else(|| panic!("local repository index mapped: {intelligence}"));
-    assert_eq!(text(&listed["id"]), local_id);
+    assert_eq!((status, &files["total"]), (StatusCode::OK, &json!(0)));
 
     // Indexing the same commit again reports the files served from the cache.
     let (status, cached) = server
@@ -1619,14 +1614,16 @@ async fn repositories_attach_sync_and_index_from_rust() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{cached}");
-    let cached_index = &cached["index"];
-    let cached_files = cached_index["filesIndexed"].as_u64().expect("filesIndexed");
-    assert!(cached_files > 0, "{cached}");
-    assert_eq!(
-        cached_index["filesSkippedIncremental"].as_u64(),
-        Some(cached_files),
-        "{cached}"
-    );
+    assert_eq!(cached["unchanged"], true, "{cached}");
+    assert_eq!(cached["files"], indexed["files"], "{cached}");
+    let (_, again) = server
+        .post(
+            &format!("/api/v1/repositories/{local_id}/index"),
+            &owner,
+            json!({ "again": true }),
+        )
+        .await;
+    assert_eq!(again["unchanged"], false, "{again}");
 
     let knowledge_id: Uuid = sqlx::query_scalar(
         "SELECT id FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
@@ -1646,7 +1643,7 @@ async fn repositories_attach_sync_and_index_from_rust() {
             .expect("knowledge node count");
     assert!(knowledge_nodes_before > 0);
 
-    // Disconnecting the local repository removes its knowledge rows and intelligence.
+    // Disconnecting the local repository removes its knowledge rows and its map.
     let (status, value) = server
         .call(
             Method::DELETE,
@@ -1670,23 +1667,8 @@ async fn repositories_attach_sync_and_index_from_rust() {
             .await
             .expect("knowledge node count");
     assert_eq!(nodes_after, 0, "disconnect cascades to knowledge nodes");
-    let (status, intelligence) = server
-        .call(
-            Method::GET,
-            &format!("/api/v1/projects/{project_id}/intelligence"),
-            Some(&owner.token),
-            Value::Null,
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{intelligence}");
-    assert!(
-        !intelligence["indexes"]
-            .as_array()
-            .expect("indexes")
-            .iter()
-            .any(|item| item["repositoryId"] == local_id),
-        "disconnected repository has no intelligence: {intelligence}"
-    );
+    let (status, _) = read_map().await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let (status, value) = server
         .call(
@@ -15150,266 +15132,17 @@ fn plan_step<'a>(plan: &'a Value, step_id: &str) -> &'a Value {
 
 guarded_test! {
 #[tokio::test]
-async fn phase9_intelligence_and_scheduler() {
+async fn phase9_scheduler() {
     let Some(server) = server().await else {
         return;
     };
     let owner = server.register().await;
-    let foreign = server.register().await;
     let org = org_of(&server, &owner).await;
     let project = server
         .created("/api/v1/projects", &owner, json!({ "name": "Intel Host" }))
         .await;
     let project_id_text = text(&project["id"]);
     let project_uuid: Uuid = project_id_text.parse().expect("project uuid");
-    let project_key = project["key"].as_str().unwrap_or_default().to_string();
-
-    sqlx::query(
-        "INSERT INTO repositories (organization_id, project_id, provider, owner, name, full_name, \
-         default_branch, url, sync_status, index_status, last_indexed_at, indexed_commit_sha) \
-         VALUES ($1, $2, 'local', 'local', 'widgets', 'local/widgets', 'main', \
-         'file:///tmp/widgets', 'synced', 'indexed', now(), 'abc123abc123')",
-    )
-    .bind(org)
-    .bind(project_uuid)
-    .execute(&server.state.db)
-    .await
-    .expect("seed repository");
-
-    let kr_id = Uuid::new_v4();
-    let sha = "0123456789abcdef0123456789abcdef01234567";
-    sqlx::query(
-        "INSERT INTO knowledge_repositories (id, organization_id, project_id, name, root_path, \
-         last_commit_sha, files_indexed, status, indexed_at) \
-         VALUES ($1, $2, $3, 'acme/widgets', $4, $5, 3, 'indexed', now())",
-    )
-    .bind(kr_id)
-    .bind(org)
-    .bind(project_uuid)
-    .bind(format!("/tmp/phase9-intel-{}", Uuid::new_v4()))
-    .bind(sha)
-    .execute(&server.state.db)
-    .await
-    .expect("seed knowledge repository");
-    for (kind, name, path, start, end, language) in [
-        (
-            "file",
-            "session.ts",
-            "src/server/auth/session.ts",
-            1,
-            50,
-            "typescript",
-        ),
-        (
-            "function",
-            "loginSession",
-            "src/server/auth/session.ts",
-            3,
-            9,
-            "typescript",
-        ),
-        ("file", "App.tsx", "src/renderer/App.tsx", 1, 20, "tsx"),
-        ("function", "App", "src/renderer/App.tsx", 1, 20, "tsx"),
-        (
-            "file",
-            "auth.test.ts",
-            "src/server/auth.test.ts",
-            1,
-            12,
-            "typescript",
-        ),
-    ] {
-        sqlx::query(
-            "INSERT INTO knowledge_nodes (id, repository_id, organization_id, node_key, kind, name, \
-             file_path, start_line, end_line, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-        )
-        .bind(Uuid::new_v4())
-        .bind(kr_id)
-        .bind(org)
-        .bind(format!("{kind}:{path}:{name}"))
-        .bind(kind)
-        .bind(name)
-        .bind(path)
-        .bind(start)
-        .bind(end)
-        .bind(language)
-        .execute(&server.state.db)
-        .await
-        .expect("seed knowledge node");
-    }
-
-    let intel_path = format!("/api/v1/projects/{project_id_text}/intelligence");
-    let (status, _) = server
-        .call(Method::GET, &intel_path, None, Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-
-    let (status, value) = server
-        .call(Method::GET, &intel_path, Some(&owner.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert_eq!(text(&value["project"]["id"]), project_id_text, "{value}");
-    if !project_key.is_empty() {
-        assert_eq!(text(&value["project"]["key"]), project_key, "{value}");
-    } else {
-        assert!(!text(&value["project"]["key"]).is_empty(), "{value}");
-    }
-    let repos = value["repositories"].as_array().expect("repositories");
-    assert_eq!(repos.len(), 1, "{value}");
-    assert_eq!(text(&repos[0]["fullName"]), "local/widgets", "{value}");
-    assert_eq!(text(&repos[0]["indexStatus"]), "indexed", "{value}");
-    assert!(repos[0].get("localPath").is_none(), "{value}");
-    let indexes = value["indexes"].as_array().expect("indexes");
-    assert_eq!(indexes.len(), 1, "{value}");
-    assert_eq!(
-        text(&indexes[0]["repositoryFullName"]),
-        "acme/widgets",
-        "{value}"
-    );
-    assert_eq!(text(&indexes[0]["commitSha"]), sha, "{value}");
-    assert_eq!(
-        indexes[0]["files"].as_array().map(Vec::len),
-        Some(3),
-        "{value}"
-    );
-    let summary = &value["summary"];
-    assert_eq!(summary["indexedRepositoryCount"], 1, "{value}");
-    assert_eq!(summary["totalFilesIndexed"], 3, "{value}");
-    assert_eq!(summary["totalSymbols"], 2, "{value}");
-    assert_eq!(summary["totalTestSuites"], 1, "{value}");
-    assert_eq!(summary["totalApiEndpoints"], 0, "{value}");
-    let tech_names: Vec<String> = summary["technologies"]
-        .as_array()
-        .expect("technologies")
-        .iter()
-        .filter_map(|t| t["name"].as_str().map(str::to_string))
-        .collect();
-    assert!(tech_names.iter().any(|n| n == "typescript"), "{value}");
-    assert!(tech_names.iter().any(|n| n == "tsx"), "{value}");
-    let arch_ids: Vec<String> = indexes[0]["architecture"]["nodes"]
-        .as_array()
-        .expect("arch nodes")
-        .iter()
-        .filter_map(|n| n["id"].as_str().map(str::to_string))
-        .collect();
-    assert!(arch_ids.iter().any(|n| n == "arch-frontend"), "{value}");
-    assert!(arch_ids.iter().any(|n| n == "arch-backend-bff"), "{value}");
-
-    // Query matching: path + symbol hits, provenance, Node answer lines.
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "Where is login handled in auth?" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    let matched = value["matchedFiles"].as_array().expect("matchedFiles");
-    assert!(
-        matched
-            .iter()
-            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
-        "{value}"
-    );
-    assert!(
-        text(&value["answer"]).contains("Indexed repositories (1)"),
-        "{value}"
-    );
-    assert_eq!(
-        text(&value["provenance"][0]["commitSha"]),
-        "0123456789ab",
-        "{value}"
-    );
-    assert!(
-        value["matchedNodes"]
-            .as_array()
-            .expect("matchedNodes")
-            .iter()
-            .any(|n| n["id"] == "arch-backend-bff"),
-        "{value}"
-    );
-
-    // Synonym expansion reaches the auth file from an Italian question word.
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "autenticazione" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert!(
-        value["matchedFiles"]
-            .as_array()
-            .expect("matchedFiles")
-            .iter()
-            .any(|f| f.as_str() == Some("acme/widgets:src/server/auth/session.ts")),
-        "{value}"
-    );
-
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &owner,
-            json!({ "question": "ab" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
-    assert_eq!(
-        text(&value["error"]),
-        "Question must be at least 3 characters",
-        "{value}"
-    );
-
-    // A project with no index gets Node's exact empty answer.
-    let bare = server
-        .created("/api/v1/projects", &owner, json!({ "name": "Bare Host" }))
-        .await;
-    let bare_id = text(&bare["id"]);
-    let (status, value) = server
-        .post(
-            &format!("/api/v1/projects/{bare_id}/intelligence/query"),
-            &owner,
-            json!({ "question": "where is auth" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{value}");
-    assert_eq!(
-        text(&value["answer"]),
-        "No repository has been indexed for this project yet. Attach a local repository or run Index Now to build Project Intelligence.",
-        "{value}"
-    );
-    assert_eq!(value["matchedFiles"], json!([]), "{value}");
-
-    // Cross-organization isolation and unknown project.
-    let (status, value) = server
-        .call(Method::GET, &intel_path, Some(&foreign.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
-    assert_eq!(
-        text(&value["error"]),
-        "Access denied: you are not assigned to this project",
-        "{value}"
-    );
-    let (status, value) = server
-        .post(
-            &format!("{intel_path}/query"),
-            &foreign,
-            json!({ "question": "auth" }),
-        )
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{value}");
-    let (status, value) = server
-        .call(
-            Method::GET,
-            &format!("/api/v1/projects/{}/intelligence", Uuid::new_v4()),
-            Some(&owner.token),
-            Value::Null,
-        )
-        .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{value}");
-    assert_eq!(text(&value["error"]), "Project not found", "{value}");
-
     // Scheduler readout over seeded steps.
     seed_brain_plan(
         &server,
@@ -15455,10 +15188,6 @@ async fn phase9_intelligence_and_scheduler() {
         .execute(&server.state.db)
         .await
         .expect("viewer joins project");
-    let (status, _) = server
-        .call(Method::GET, &intel_path, Some(&viewer.token), Value::Null)
-        .await;
-    assert_eq!(status, StatusCode::OK);
     let (status, value) = server
         .call(
             Method::GET,

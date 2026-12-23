@@ -43,6 +43,8 @@ import type {
   CapabilityActivationSnapshot,
   CapabilityRegistryEntry,
   ClosedLoopWorkflow,
+  CodeFile,
+  CodeMap,
   CloudCredentialSummary,
   CloudDeployJob,
   CloudGcpInstance,
@@ -59,7 +61,6 @@ import type {
   ContinuousEngineeringReport,
   DaemonRuntimeState,
   DecisionChallenge,
-  DetectedTechnology,
   EngineeringVertical,
   EvidenceKind,
   EvidenceReference,
@@ -78,10 +79,8 @@ import type {
   HerdrSession,
   HerdrStructuredEvidence,
   Incident,
-  IndexStatus,
   IntegrationId,
   IntegrationPublic,
-  IntelligenceQueryResult,
   KnowledgeDocument,
   MandateAutonomyMode,
   MandateCheckScope,
@@ -98,7 +97,6 @@ import type {
   PortfolioSignal,
   Project,
   ProjectContextBundle,
-  ProjectIntelligenceIndex,
   Repository,
   ReviewReport,
   RiskLevel,
@@ -941,33 +939,6 @@ export const api = {
   resolveModelRoute: (body: { verticalIds?: string[]; taskTypes?: string[]; complexity?: string; requireTools?: boolean }) =>
     request<ModelRouteResolution>('/model-routes/resolve', { method: 'POST', body: JSON.stringify(body) }),
 
-  // Phase 9 — Project Intelligence & Incremental Indexing
-  getProjectIntelligence: (projectId: string) =>
-    request<{
-      project: { id: string; key: string; name: string };
-      repositories: Array<{
-        id: string;
-        fullName: string;
-        provider: 'github' | 'local';
-        localPath?: string;
-        defaultBranch: string;
-        indexStatus: IndexStatus;
-        lastIndexedAt?: string;
-        indexedCommitSha?: string;
-      }>;
-      indexes: ProjectIntelligenceIndex[];
-      summary: {
-        indexedRepositoryCount: number;
-        totalFilesIndexed: number;
-        totalSymbols: number;
-        totalApiEndpoints: number;
-        totalDatabaseSchemas: number;
-        totalTestSuites: number;
-        totalDebtFindings: number;
-        totalSecurityFindings: number;
-        technologies: DetectedTechnology[];
-      };
-    }>(`/projects/${encodeURIComponent(projectId)}/intelligence`),
   listFolders: (path = '') =>
     request<{ path: string; parent: string | null; folders: Array<{ name: string; path: string; git: boolean }> }>(
       `/repositories/attach-local/folders?path=${encodeURIComponent(path)}`,
@@ -984,16 +955,16 @@ export const api = {
     if (!localPath) return null;
     return api.attachLocalRepository({ projectId, localPath });
   },
-  indexRepository: (repositoryId: string, excludePatterns?: string[]) =>
-    request<{ repository: Repository; index: ProjectIntelligenceIndex; memoryEntry: MemoryEntry }>(
-      `/repositories/${encodeURIComponent(repositoryId)}/index`,
-      { method: 'POST', body: JSON.stringify({ excludePatterns }) },
-    ),
-  queryProjectIntelligence: (projectId: string, question: string) =>
-    request<IntelligenceQueryResult>(`/projects/${encodeURIComponent(projectId)}/intelligence/query`, {
+  indexRepository: (repositoryId: string, again = false) =>
+    request<{ repository: Repository; files: number; unchanged: boolean }>(`/repositories/${encodeURIComponent(repositoryId)}/index`, {
       method: 'POST',
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ again }),
     }),
+  getCodeMap: (repositoryId: string) => request<CodeMap>(`/repositories/${encodeURIComponent(repositoryId)}/map`),
+  getCodeMapFiles: (repositoryId: string, part: string | null, search: string) =>
+    request<{ total: number; files: CodeFile[] }>(
+      `/repositories/${encodeURIComponent(repositoryId)}/map/files?${new URLSearchParams({ ...(part === null ? {} : { part }), search })}`,
+    ),
 
   // Phase 9 — Multi-Agent Parallel Execution, Workspaces, Collaboration, Review & Delivery
   getSchedulerStatus: () =>

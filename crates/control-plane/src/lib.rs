@@ -19,6 +19,7 @@ pub mod boards;
 pub mod brain;
 pub mod browse;
 pub mod cloud;
+pub mod code_map;
 pub mod creative;
 pub mod documents;
 pub mod domain;

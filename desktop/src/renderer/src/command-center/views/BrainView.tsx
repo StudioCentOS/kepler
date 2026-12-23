@@ -764,7 +764,7 @@ export function BrainView({
               <span className="cc-panel-sub">
                 {activePlan
                   ? `${modeLabel(activePlan.mode)} · Risk: ${activePlan.riskLevel.toUpperCase()} · Plan ${activePlan.id}${activePlan.paused ? ' · PAUSED' : ''}`
-                  : 'Single engineering entry point that queries Project Intelligence, decomposes parallel DAGs, isolates workspaces, and enforces verification'}
+                  : 'Single engineering entry point that reads the code map, decomposes parallel DAGs, isolates workspaces, and enforces verification'}
               </span>
             </div>
             {activePlan && <StepStateBadge status={activePlan.stage} />}
@@ -1282,10 +1282,10 @@ export function BrainView({
                     )}
                   </div>
 
-                  {/* Phase 9 Project Intelligence Provenance Card */}
+                  {/* Code map provenance Card */}
                   <div className="cc-brain-step-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, fontSize: 12 }}>Project Intelligence Provenance</span>
+                      <span style={{ fontWeight: 600, fontSize: 12 }}>From the code map</span>
                       <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => onNavigate('projects')}>
                         Open Intelligence
                       </button>

@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Google Cloud machines, with or without a GPU: the price first, line by line from Google's own list, then make, start, stop and delete. The machine is made only at the price that was accepted, stops by itself after the hours you choose (four are proposed) and is deleted only by writing its name. Only an owner or an admin can, never an agent. A ready setup installs ComfyUI with the Wan 2.2 5B models on a machine with a T4.
 - Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
+- The code map of a project: its folders and an arrow from the one that uses to the one that is used, read from the imports of Rust, TypeScript, JavaScript, Python and SQL. A folder opens on its files, a file on what it uses and who uses it, and a search finds a file, a function or a table.
 - Spending limits work: the money the orders cost this month counts against the limit of everything or of a project, and once it is reached no other order starts. Before, a limit was saved and never read. The most an agent may cost per order reaches Claude Code.
 - "Open task board" in the menu of a project opens the Task board, no longer an older page.
 - "Bring in a list" on the Task board: the boxes of a Markdown roadmap become cards under their heading, with their state. Doing it again adds only what is new and leaves the cards on the board as they are.
@@ -31,6 +32,9 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The reviewer reads the steps of the order and when the work is done, not the goal alone. It refused good work for tests nobody had asked for.
+- "Architecture and files" of a project showed the same drawing for every repository, with no links, no routes and no tables, whatever the code said. The code map takes its place, and `/projects/{id}/intelligence` is gone.
+- What an agent asks to do in the browser is first in the Inbox and counted beside it, and leaves when nobody waits for the answer any more.
 - A Google Cloud project list or key that Google refuses is said on the Cloud page. It used to look like an empty list.
 - A list of Google Cloud machines longer than one page is read to the end: the page token was written wrong in the address.
 - The Cloud page said that the firewall was on wherever it was installed. It says on or off only when the firewall says so, and "not known" otherwise; the same holds for the other services.

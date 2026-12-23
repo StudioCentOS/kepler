@@ -2,10 +2,11 @@ use utoipa::OpenApi;
 
 use crate::{
     agent_places, agents, api, audit, auth, automations, autonomous, billing, brain, cloud,
-    creative, documents, domain, error, github_app, github_connector, google_auth, governance,
-    herdr, inbox, integrations, knowledge, orchestrator, production, project_cards, project_goals,
-    project_messages, push, questions, realtime, repositories, research, routines, skills,
-    store_core, swarm, swarm_boards, teams, visual_workflows, webhooks, workflow, workspace,
+    code_map, creative, documents, domain, error, github_app, github_connector, google_auth,
+    governance, herdr, inbox, integrations, knowledge, orchestrator, production, project_cards,
+    project_goals, project_messages, push, questions, realtime, repositories, research, routines,
+    skills, store_core, swarm, swarm_boards, teams, visual_workflows, webhooks, workflow,
+    workspace,
 };
 
 #[derive(OpenApi)]
@@ -86,6 +87,8 @@ use crate::{
         repositories::list_folders_handler,
         repositories::attach_local,
         repositories::index_repository,
+        code_map::code_map,
+        code_map::code_map_files,
         workspace::list_files,
         workspace::read_file,
         workspace::save_file,
@@ -271,8 +274,6 @@ use crate::{
         brain::plans::attach_evidence,
         brain::plans::complete_plan,
         brain::plans::launch_plan_handler,
-        brain::phase9::project_intelligence,
-        brain::phase9::query_project_intelligence,
         brain::phase9::scheduler_status,
         brain::phase9::schedule_plan,
         brain::phase9::pause_plan,
@@ -678,7 +679,6 @@ use crate::{
         brain::phase9::DecideReviewResponse,
         brain::phase9::DeliverPlanPayload,
         brain::phase9::DeliverPlanResponse,
-        brain::phase9::IntelligenceQueryPayload,
         brain::plan_engine::WorkspaceRecord,
         brain::verticals::VerticalRecord,
         brain::verticals::VerticalCapabilityRecord,

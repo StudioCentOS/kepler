@@ -1510,20 +1510,7 @@
   align-items: start;
 }
 
-.cc-intel-svg-wrap {
-  border: 1px solid var(--cc-border);
-  border-radius: 8px;
-  padding: 12px;
-  background: var(--cc-bg);
-  overflow-x: auto;
-}
 
-.cc-intel-svg {
-  width: 100%;
-  min-width: 560px;
-  height: auto;
-  display: block;
-}
 
 .cc-dag-lanes {
   display: flex;

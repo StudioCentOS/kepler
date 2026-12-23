@@ -925,7 +925,7 @@ pub async fn delete_repository(
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    // Remove the knowledge rows this repository produced so Project Intelligence does not keep
+    // Remove the knowledge rows this repository produced so the code map does not keep
     // reporting a disconnected repository. Nodes and edges cascade with the knowledge repository.
     if let Err(error) = sqlx::query(
         "DELETE FROM knowledge_repositories WHERE organization_id = $1 AND project_id = $2 \
@@ -1348,15 +1348,19 @@ pub async fn attach_local(
 }
 
 #[derive(Debug, Deserialize, Default, ToSchema)]
-pub struct IndexRepositoryPayload {
-    #[serde(default, rename = "excludePatterns")]
-    pub exclude_patterns: Option<Vec<String>>,
+pub struct ReadRepositoryPayload {
+    /// Reads every file again, even when the commit is the one already read.
+    #[serde(default)]
+    pub again: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IndexOutcome {
     pub repository: RepositoryRecord,
-    pub index: Value,
+    /// How many source files the index holds.
+    pub files: i32,
+    /// The commit was already read, so no file was opened.
+    pub unchanged: bool,
 }
 
 #[utoipa::path(
@@ -1364,7 +1368,7 @@ pub struct IndexOutcome {
     path = "/api/v1/repositories/{repository_id}/index",
     tag = "repositories",
     params(("repository_id" = Uuid, Path, description = "Repository identifier")),
-    request_body = IndexRepositoryPayload,
+    request_body = ReadRepositoryPayload,
     responses(
         (status = 200, description = "Repository indexed", body = IndexOutcome),
         (status = 401, description = "Unauthorized", body = ApiError),
@@ -1377,7 +1381,7 @@ pub async fn index_repository(
     State(state): State<AppState>,
     headers: HeaderMap,
     AxumPath(repository_id): AxumPath<Uuid>,
-    Json(_payload): Json<IndexRepositoryPayload>,
+    Json(payload): Json<ReadRepositoryPayload>,
 ) -> Response {
     let context = match crate::api::auth::require_auth(&state, &headers).await {
         Ok(context) => context,
@@ -1405,7 +1409,7 @@ pub async fn index_repository(
     let organization_id = context.organization.id;
     let project_id = repository.project_id;
     let repo_name = repository.full_name.clone();
-    let known = match head.clone() {
+    let known = match head.clone().filter(|_| !payload.again) {
         Some(commit) => {
             state
                 .knowledge
@@ -1414,10 +1418,11 @@ pub async fn index_repository(
         }
         None => Ok(None),
     };
-    let (commit_sha, files_skipped_incremental) = match known {
+    let (commit_sha, files, unchanged) = match known {
         Ok(Some((record, _, _))) => (
             head.clone().unwrap_or_default(),
             record.files_indexed.max(0),
+            true,
         ),
         Ok(None) => {
             let root_clone = root.clone();
@@ -1443,7 +1448,8 @@ pub async fn index_repository(
             {
                 return ApiError::internal(error).into_response();
             }
-            (commit_sha, 0)
+            let files = i32::try_from(kg.snapshot.files_indexed).unwrap_or(i32::MAX);
+            (commit_sha, files, false)
         }
         Err(error) => return ApiError::internal(error).into_response(),
     };
@@ -1465,27 +1471,10 @@ pub async fn index_repository(
         Ok(row) => row,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    let mut index = match crate::brain::phase9::load_synth_index_for_repository(
-        &state,
-        organization_id,
-        project_id,
-        repository_id,
-    )
-    .await
-    {
-        Ok(Some(index)) => index,
-        Ok(None) => {
-            return node_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "The repository was indexed but its synthesized index is missing",
-            )
-        }
-        Err(error) => return ApiError::internal(error).into_response(),
-    };
-    index.files_skipped_incremental = files_skipped_incremental;
     Json(IndexOutcome {
         repository: RepositoryRecord::from(row),
-        index: crate::brain::phase9::synth_index_to_dto(&index, project_id),
+        files,
+        unchanged,
     })
     .into_response()
 }

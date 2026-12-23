@@ -1696,7 +1696,7 @@ pub async fn send_message(
             .collect();
         if !matched.is_empty() {
             summary_lines.push(format!(
-                "Project Intelligence: Relevant files -> {}",
+                "Code map: relevant files -> {}",
                 matched
                     .iter()
                     .map(|path| path.as_str())
@@ -1705,14 +1705,12 @@ pub async fn send_message(
             ));
         } else {
             summary_lines.push(format!(
-                "Project Intelligence: {indexed_files} indexed files, 0 APIs"
+                "Code map: {indexed_files} files read, none named in the request"
             ));
         }
     } else {
-        summary_lines.push(
-            "Project Intelligence: Not indexed yet (index repository in Projects -> Project Intelligence for live code awareness)"
-                .to_string(),
-        );
+        summary_lines
+            .push("Code map: the code was not read yet (Settings, Projects, Code map)".to_string());
     }
     for (index, step) in steps.iter().enumerate() {
         let code = crate::brain::plan_engine::core_vertical(&step.vertical_id)

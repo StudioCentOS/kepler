@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
-  Cpu,
+  Network,
   FolderGit2,
   GitBranch,
   GitCommit,
@@ -21,7 +21,7 @@ import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge 
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { useFolderChoice } from '../components/useFolderChoice';
-import { ProjectIntelligencePanel } from './ProjectIntelligencePanel';
+import { CodeMap } from '../components/CodeMap';
 
 interface ProjectsReposViewProps {
   mode: 'projects' | 'repositories';
@@ -69,7 +69,7 @@ export function ProjectsReposView({
   hideHeader = false,
 }: ProjectsReposViewProps): ReactElement {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(focusedProjectId ?? null);
-  const [projectSubView, setProjectSubView] = useState<'overview' | 'intelligence'>('overview');
+  const [projectSubView, setProjectSubView] = useState<'overview' | 'map'>('overview');
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
   const [repoTab, setRepoTab] = useState<'prs' | 'commits' | 'workflows' | 'branches' | 'issues' | 'releases'>('prs');
   const [indexingId, setIndexingId] = useState<string | null>(null);
@@ -257,9 +257,9 @@ export function ProjectsReposView({
   async function handleIndexRepo(id: string): Promise<void> {
     setIndexingId(id);
     try {
-      const { index } = await api.indexRepository(id);
+      const { repository, files } = await api.indexRepository(id);
       await onRefresh();
-      onToast(`Indexed ${index.repositoryFullName} @ ${index.commitSha.slice(0, 10)} (${index.filesIndexed} files, ${index.apiCatalog.length} APIs)`);
+      onToast(`${files} files of ${repository.fullName} read`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Repository indexing failed');
     } finally {
@@ -397,12 +397,12 @@ export function ProjectsReposView({
                   </button>
                   <button
                     type="button"
-                    className={`cc-tab ${projectSubView === 'intelligence' ? 'active' : ''}`}
+                    className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => setProjectSubView('intelligence')}
+                    onClick={() => setProjectSubView('map')}
                   >
-                    <Cpu size={13} aria-hidden="true" />
-                    <span>Architecture and files</span>
+                    <Network size={13} aria-hidden="true" />
+                    <span>Code map</span>
                   </button>
                 </div>
               )}
@@ -425,12 +425,12 @@ export function ProjectsReposView({
                 </button>
                 <button
                   type="button"
-                  className={`cc-tab ${projectSubView === 'intelligence' ? 'active' : ''}`}
+                  className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => setProjectSubView('intelligence')}
+                  onClick={() => setProjectSubView('map')}
                 >
-                  <Cpu size={13} aria-hidden="true" />
-                  <span>Architecture and files</span>
+                  <Network size={13} aria-hidden="true" />
+                  <span>Code map</span>
                 </button>
               </div>
             ) : <span />}
@@ -499,13 +499,8 @@ export function ProjectsReposView({
           </div>
         )}
 
-        {projectSubView === 'intelligence' && activeProject ? (
-          <ProjectIntelligencePanel
-            project={activeProject}
-            verticals={verticals}
-            onRefreshGlobal={onRefresh}
-            onToast={onToast}
-          />
+        {projectSubView === 'map' && activeProject ? (
+          <CodeMap project={activeProject} repositories={repositories} onRefresh={onRefresh} />
         ) : (
         <>
           {(projects.length > 8 || hasProjectQuery) && (

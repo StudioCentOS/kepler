@@ -4,6 +4,8 @@
 //! impact analysis, cycle detection, and explainability.
 //! Inspired by `Graphify-Labs/graphify` (Apache-2.0), with zero Python runtime dependency.
 
+mod imports;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -570,57 +572,12 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
         }
     }
 
-    // Files by stem, so each import is a lookup and not a scan of every node.
-    let mut files_by_stem: HashMap<String, Vec<String>> = HashMap::new();
-    for node in nodes.iter().filter(|n| n.kind == NodeKind::File) {
-        if let Some(stem) = Path::new(&node.file_path)
-            .file_stem()
-            .and_then(|s| s.to_str())
-        {
-            files_by_stem
-                .entry(stem.to_string())
-                .or_default()
-                .push(node.key.clone());
-        }
-    }
-
-    let crate_libs = rust_crate_libs(root, &nodes);
+    let resolver = imports::Resolver::new(root, &nodes);
     let mut imported: HashSet<(String, String)> = HashSet::new();
     for (source_file_key, import_text, file_path, line) in raw_imports {
-        // `use other_crate::...` points at that workspace crate's lib.rs, whatever the last path
-        // segment is; the stem lookup below cannot see a crate name.
-        if let Some(lib_key) = rust_use_root(&import_text).and_then(|name| crate_libs.get(name)) {
-            if *lib_key != source_file_key
-                && imported.insert((source_file_key.clone(), lib_key.clone()))
-            {
-                edges.push(KnowledgeEdge {
-                    id: Uuid::new_v4(),
-                    source_key: source_file_key.clone(),
-                    target_key: lib_key.clone(),
-                    relation: EdgeRelation::Imports,
-                    confidence_kind: ConfidenceKind::Extracted,
-                    confidence_score: 1.0,
-                    evidence_file: file_path.clone(),
-                    evidence_line: line,
-                    computed_at: now,
-                });
-            }
-        }
-        let token = import_text
-            .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
-            .rfind(|s| !s.is_empty())
-            .unwrap_or_default();
-
-        // Match target files whose stem matches the imported module token. A stem shared by many
-        // files (`mod`, `index`, `page`) identifies none of them.
-        let Some(targets) = files_by_stem.get(token) else {
-            continue;
-        };
-        if targets.len() > MAX_AMBIGUOUS {
-            continue;
-        }
-        for target_key in targets {
-            if target_key == &source_file_key
+        for (target, kind) in resolver.files(&file_path, &import_text) {
+            let target_key = format!("file:{target}");
+            if target_key == source_file_key
                 || !imported.insert((source_file_key.clone(), target_key.clone()))
             {
                 continue;
@@ -628,10 +585,14 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
             edges.push(KnowledgeEdge {
                 id: Uuid::new_v4(),
                 source_key: source_file_key.clone(),
-                target_key: target_key.clone(),
+                target_key,
                 relation: EdgeRelation::Imports,
-                confidence_kind: ConfidenceKind::Inferred,
-                confidence_score: 0.85,
+                confidence_kind: kind,
+                confidence_score: if kind == ConfidenceKind::Extracted {
+                    1.0
+                } else {
+                    0.85
+                },
                 evidence_file: file_path.clone(),
                 evidence_line: line,
                 computed_at: now,
@@ -649,52 +610,6 @@ pub fn index_repository(root: &Path) -> Result<KnowledgeGraph, KnowledgeError> {
     };
 
     Ok(KnowledgeGraph::from_snapshot(snapshot))
-}
-
-/// Workspace crates by name (hyphens as underscores, the way `use` spells them) to the key of
-/// their `src/lib.rs` node, read from each `Cargo.toml` next to an indexed `lib.rs`.
-fn rust_crate_libs(root: &Path, nodes: &[KnowledgeNode]) -> HashMap<String, String> {
-    let mut libs = HashMap::new();
-    for node in nodes.iter().filter(|n| n.kind == NodeKind::File) {
-        let Some(dir) = node.file_path.strip_suffix("/src/lib.rs") else {
-            continue;
-        };
-        let Ok(manifest) = fs::read_to_string(root.join(dir).join("Cargo.toml")) else {
-            continue;
-        };
-        if let Some(name) = cargo_package_name(&manifest) {
-            libs.insert(name.replace('-', "_"), node.key.clone());
-        }
-    }
-    libs
-}
-
-/// The `name` of the `[package]` table; a manifest without one (a pure workspace) has none.
-fn cargo_package_name(manifest: &str) -> Option<String> {
-    let mut in_package = false;
-    for line in manifest.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_package = line == "[package]";
-        } else if in_package {
-            if let Some(rest) = line.strip_prefix("name") {
-                let value = rest.trim_start().strip_prefix('=')?.trim();
-                return Some(value.trim_matches('"').to_string());
-            }
-        }
-    }
-    None
-}
-
-/// The first path segment of a Rust `use`: `use kepler_x::{A, B};` gives `kepler_x`.
-fn rust_use_root(import_text: &str) -> Option<&str> {
-    let text = import_text.trim();
-    let text = text.strip_prefix("pub ").unwrap_or(text);
-    let text = text.strip_prefix("use ")?.trim_start_matches("::");
-    let end = text
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(text.len());
-    (end > 0).then(|| &text[..end])
 }
 
 struct ExtractedFacts {
@@ -715,6 +630,9 @@ fn extract_file_facts(
 
     let ts_lang: Language = match lang {
         LanguageKind::Rust => tree_sitter_rust::LANGUAGE.into(),
+        LanguageKind::TypeScript if rel_path.ends_with(".tsx") => {
+            tree_sitter_typescript::LANGUAGE_TSX.into()
+        }
         LanguageKind::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         LanguageKind::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
         LanguageKind::Python => tree_sitter_python::LANGUAGE.into(),
@@ -811,6 +729,7 @@ fn walk_ast(
         if kind == "use_declaration"
             || kind == "import_statement"
             || kind == "import_from_statement"
+            || (kind == "export_statement" && node.child_by_field_name("source").is_some())
         {
             if let Ok(text) = node.utf8_text(src) {
                 facts

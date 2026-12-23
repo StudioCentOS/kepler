@@ -15943,144 +15943,6 @@
         }
       }
     },
-    "/api/v1/projects/{project_id}/intelligence": {
-      "get": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "project_intelligence",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Project intelligence",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Project not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/projects/{project_id}/intelligence/query": {
-      "post": {
-        "tags": [
-          "brain"
-        ],
-        "operationId": "query_project_intelligence",
-        "parameters": [
-          {
-            "name": "project_id",
-            "in": "path",
-            "description": "Project identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IntelligenceQueryPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Intelligence answer",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "Question too short",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Project not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NodeErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/projects/{project_id}/lessons": {
       "get": {
         "tags": [
@@ -18078,7 +17940,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IndexRepositoryPayload"
+                "$ref": "#/components/schemas/ReadRepositoryPayload"
               }
             }
           },
@@ -18131,6 +17993,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/map": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "The folders of a repository and which one uses which",
+        "operationId": "code_map",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "description": "Repository identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The map, empty while the repository has not been read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeMap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/map/files": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Files of a repository, with what each uses and who uses it",
+        "operationId": "code_map_files",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "description": "Repository identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "description": "A part of the map.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words of a path, or of the name of a function, a type or a table.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeFiles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Repository not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -30257,6 +30249,64 @@
           }
         }
       },
+      "CodeFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "lines",
+          "names",
+          "uses",
+          "used_by"
+        ],
+        "properties": {
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Functions, types and tables written here that answer the search, or the first ones."
+          },
+          "path": {
+            "type": "string"
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CodeFiles": {
+        "type": "object",
+        "required": [
+          "total",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
+            "description": "The first ones, most used first."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "CodeIntelDefinition": {
         "type": "object",
         "required": [
@@ -30397,6 +30447,123 @@
           },
           "symbol": {
             "type": "string"
+          }
+        }
+      },
+      "CodeLanguage": {
+        "type": "object",
+        "required": [
+          "name",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeLink": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "description": "How many files of `from` import something of `to`.",
+            "minimum": 0
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeMap": {
+        "type": "object",
+        "required": [
+          "files",
+          "lines",
+          "languages",
+          "parts",
+          "links"
+        ],
+        "properties": {
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLanguage"
+            }
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLink"
+            }
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodePart"
+            }
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Nothing while the repository has not been read."
+          }
+        }
+      },
+      "CodePart": {
+        "type": "object",
+        "description": "A folder with what is under it, less the folders that are parts of their own.",
+        "required": [
+          "path",
+          "files",
+          "lines",
+          "tests"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "path": {
+            "type": "string",
+            "description": "Empty for the files at the top."
+          },
+          "tests": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -36051,12 +36218,21 @@
         "type": "object",
         "required": [
           "repository",
-          "index"
+          "files",
+          "unchanged"
         ],
         "properties": {
-          "index": {},
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many source files the index holds."
+          },
           "repository": {
             "$ref": "#/components/schemas/RepositoryRecord"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "The commit was already read, so no file was opened."
           }
         }
       },
@@ -36269,17 +36445,6 @@
           },
           "ok": {
             "type": "boolean"
-          }
-        }
-      },
-      "IntelligenceQueryPayload": {
-        "type": "object",
-        "properties": {
-          "question": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -41167,6 +41332,15 @@
           "score": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ReadRepositoryPayload": {
+        "type": "object",
+        "properties": {
+          "again": {
+            "type": "boolean",
+            "description": "Reads every file again, even when the commit is the one already read."
           }
         }
       },

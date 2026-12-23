@@ -3064,7 +3064,7 @@ fn index_findings(indexes: &[IndexView]) -> Vec<ContinuousFinding> {
                 "medium",
                 "drift",
                 format!(
-                    "Project Intelligence index is stale for {}",
+                    "The code map is out of date for {}",
                     index.repository_full_name
                 ),
                 format!(
@@ -3740,7 +3740,7 @@ pub(crate) async fn run_autcir_benchmark(
             "latencyMs": task_latency(started),
             "tokensUsed": 0,
             "estimatedCostUsd": 0,
-            "evidence": "No repository indexed yet — attach and index a repository in Projects -> Project Intelligence for full score.",
+            "evidence": "No repository indexed yet — attach a repository and read its code in Settings, Projects, Code map.",
         }));
     }
     {
