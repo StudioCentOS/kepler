@@ -151,7 +151,7 @@ pub async fn list_goals(
     post,
     path = "/api/v1/goals",
     tag = "goals",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `projectId`, `description`, `dueDate`."),
     responses(
         (status = 201, description = "Goal created", body = GoalResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -236,7 +236,7 @@ pub async fn create_goal(
     path = "/api/v1/goals/{goal_id}",
     tag = "goals",
     params(("goal_id" = String, Path, description = "Goal identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `description`, `status`, `dueDate`."),
     responses(
         (status = 200, description = "Goal updated", body = GoalResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),

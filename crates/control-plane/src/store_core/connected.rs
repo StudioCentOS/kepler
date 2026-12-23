@@ -21,10 +21,6 @@ const MISSING: &[(&str, &str)] = &[
         "Nothing to connect: Kepler already runs several agents at once without it.",
     ),
     (
-        "aaa-ui-studio",
-        "Missing: its text. The design rules it speaks of are not in Kepler as a skill.",
-    ),
-    (
         "elephant-goldfish-model",
         "Missing: a program. Memory across long work is a description here.",
     ),
@@ -45,18 +41,6 @@ const MISSING: &[(&str, &str)] = &[
         "Missing: the pack. Its skill is in the Skills group, from Google.",
     ),
     (
-        "sql-schema-inspector",
-        "Missing: the check. Reading a database works through the DBHub server.",
-    ),
-    (
-        "openapi-rest-explorer",
-        "Missing: the check of routes and schemas it describes.",
-    ),
-    (
-        "docker-compose-companion",
-        "Missing: the check of Dockerfiles and compose files it describes.",
-    ),
-    (
         "rust-analyzer-bridge",
         "Missing: a language server for the agents. They run cargo by themselves.",
     ),
@@ -65,20 +49,12 @@ const MISSING: &[(&str, &str)] = &[
         "Nothing to connect: Claude Code already works in Kepler without it.",
     ),
     (
-        "anthropic-skills-pack",
-        "Missing: the pack. Its skills are in the Skills group, one by one.",
-    ),
-    (
         "openai-codex-agent",
         "Nothing to connect: Codex already works in Kepler without it.",
     ),
     (
         "openai-agents-sdk",
         "Missing: a program. It is a library for writing agents, not a tool for them.",
-    ),
-    (
-        "openai-skills-pack",
-        "Missing: the pack. Its skills are in the Skills group, one by one.",
     ),
     (
         "mcp-apps-sep1865",
@@ -100,7 +76,12 @@ pub fn what_is_missing(slug: &str, companion: Option<&str>, source: &str) -> Opt
     if source == "open_vsx" {
         return Some(OPEN_VSX.to_string());
     }
-    if has_server || WORKSPACE_GATE_PLUGIN_SLUGS.contains(&slug) || crate::plugins::is_own(slug) {
+    if has_server
+        || WORKSPACE_GATE_PLUGIN_SLUGS.contains(&slug)
+        || crate::project_checks::is_check(slug)
+        || super::skill_packs::pack_of(slug).is_some()
+        || crate::plugins::is_own(slug)
+    {
         return None;
     }
     let known = MISSING.iter().find(|(name, _)| *name == slug);

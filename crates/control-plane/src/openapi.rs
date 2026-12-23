@@ -4,9 +4,9 @@ use crate::{
     agent_places, agents, api, audit, auth, automations, autonomous, billing, brain, cloud,
     code_map, creative, documents, domain, error, github_app, github_connector, google_auth,
     governance, herdr, inbox, integrations, knowledge, orchestrator, production, project_cards,
-    project_goals, project_messages, push, questions, realtime, repositories, research, routines,
-    skills, store_core, swarm, swarm_boards, teams, visual_workflows, webhooks, workflow,
-    workspace,
+    project_checks, project_goals, project_messages, push, questions, realtime, repositories,
+    research, routines, skills, speech, store_core, swarm, swarm_boards, teams, visual_workflows,
+    webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -89,6 +89,9 @@ use crate::{
         repositories::index_repository,
         code_map::code_map,
         code_map::code_map_files,
+        project_checks::check_project,
+        speech::speech_status,
+        speech::speak,
         workspace::list_files,
         workspace::read_file,
         workspace::save_file,
@@ -964,6 +967,7 @@ use crate::{
         (name = "events", description = "Run event streams"),
         (name = "questions", description = "Durable worker questions and decisions"),
         (name = "evidence", description = "Verification evidence"),
+        (name = "speech", description = "Answers read aloud"),
         (name = "workflows", description = "Workflow execution"),
         (name = "brain", description = "Project decisions and lessons"),
         (name = "organization-brain", description = "Organization knowledge and retrieval"),

@@ -610,7 +610,7 @@ pub async fn list_model_routes(State(state): State<AppState>, headers: HeaderMap
     post,
     path = "/api/v1/model-routes",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `modelId`, `provider`, `complexity`, `costTier`, `latencyTier`, `configured`, `fallbackRouteId`, `verticalIds`, `taskTypes`, `contextWindowTokens`, `supportsTools`, `enabled`, `priority`."),
     responses(
         (status = 201, description = "Model route created", body = ModelRouteResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -740,7 +740,7 @@ pub async fn create_model_route(
     path = "/api/v1/model-routes/{route_id}",
     tag = "brain",
     params(("route_id" = String, Path, description = "Model route identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `modelId`, `enabled`, `configured`, `supportsTools`, `verticalIds`, `taskTypes`, `fallbackRouteId`, `priority`."),
     responses(
         (status = 200, description = "Model route updated", body = ModelRouteResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -1031,7 +1031,7 @@ pub fn select_model_route(
     post,
     path = "/api/v1/model-routes/resolve",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `verticalIds`, `taskTypes`, `complexity`, `requireTools`, `preferLowCost`."),
     responses(
         (status = 200, description = "Model route resolution", body = ModelRouteResolution),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody)

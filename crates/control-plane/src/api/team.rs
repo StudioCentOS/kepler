@@ -199,7 +199,7 @@ async fn audit_member(
     post,
     path = "/api/v1/team/members",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `email`, `name`, `password`, `role`."),
     responses(
         (status = 201, description = "Member created", body = MemberResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -308,7 +308,7 @@ pub async fn create_member(
     path = "/api/v1/team/members/{member_id}",
     tag = "brain",
     params(("member_id" = String, Path, description = "Member identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `role`, `status`."),
     responses(
         (status = 200, description = "Member updated", body = MemberResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

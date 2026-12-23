@@ -97,6 +97,7 @@ import { pluginPages } from '../ownPlugins';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
 import { KeplerTopBar } from '../components/KeplerTopBar';
 import { needsYouEntries } from '../needsYou';
+import { useReadAloud } from '../useReadAloud';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
 import { LiveWebTerminal } from '../components/LiveWebTerminal';
@@ -377,6 +378,10 @@ export function MissionControlView({
       return parseLayoutPrefs(null);
     }
   });
+  const { available: canSpeak, speaking, say, hush } = useReadAloud(onToast);
+  const readAloudRef = useRef(false);
+  readAloudRef.current = canSpeak && Boolean(layoutPrefs.readAloud);
+  useEffect(() => hush, [activeStreamSessionId, hush]);
   useEffect(() => {
     try {
       window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(layoutPrefs));
@@ -1152,6 +1157,7 @@ export function MissionControlView({
         onNavigate('mission_control');
         setCenterMode('agent_thread');
         const signal = liveTurns.start(session.id, projectId);
+        hush();
         wantedSessionRef.current = session.id;
         answering = session.id;
         // Only this conversation is busy: the owner can go on in another project.
@@ -1218,6 +1224,7 @@ export function MissionControlView({
             onDone: (turn) => {
               const onScreen = activeSessionRef.current === session.id;
               if (onScreen) setStreamTurns((prev) => upsert(prev, turn));
+              if (onScreen && readAloudRef.current) say(turn.content);
               else onToast(`${projects.find((project) => project.id === projectId)?.name ?? 'Kepler'}: the answer is ready.`);
               if (isSwarmTurn) {
                 write(session.id, () => ({ streaming: false, thinking: '', tools: [], delta: '', artifacts: [], dispatch: null }));
@@ -2178,6 +2185,7 @@ export function MissionControlView({
       onChangeAttachments={setComposerAttachments}
       onSelectRepoId={setDockRepoId}
       onSubmit={(p) => dispatchMission(p)}
+      readAloud={canSpeak ? { on: Boolean(layoutPrefs.readAloud), speaking, onHush: hush, onToggle: () => setLayoutPrefs((prev) => ({ ...prev, readAloud: !prev.readAloud })) } : undefined}
       onStopStream={() => {
         const sessionId = activeStreamSessionId;
         setBusy(false);

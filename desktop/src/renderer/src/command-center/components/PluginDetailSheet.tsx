@@ -22,7 +22,9 @@ import {
   pluginStageTone,
   type PluginFacts,
 } from '../../../../shared/pluginPresentation';
+import type { Project } from '../../../../shared/commandCenter';
 import { brandTile } from './brandTile';
+import { PluginCheck, PROJECT_CHECKS } from './PluginCheck';
 import { SideSheet } from './UiStates';
 
 export interface PluginDetailSheetProps {
@@ -32,6 +34,7 @@ export interface PluginDetailSheetProps {
   canGovern: boolean;
   busy: boolean;
   error: string | null;
+  projects: readonly Project[];
   onClose: () => void;
   onInstall: () => void;
   onToggle: () => void;
@@ -47,6 +50,7 @@ export function PluginDetailSheet({
   canGovern,
   busy,
   error,
+  projects,
   onClose,
   onInstall,
   onToggle,
@@ -173,6 +177,8 @@ export function PluginDetailSheet({
             the workspace already stores one for it.
           </p>
         </div>
+
+        {installed?.enabled && PROJECT_CHECKS.has(installed.slug) && <PluginCheck slug={installed.slug} projects={projects} />}
 
         {(diagnostics.length > 0 || error) && (
           <div className="kp-plugin-diagnostics" role="status">

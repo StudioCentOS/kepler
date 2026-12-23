@@ -88,6 +88,16 @@ export interface PlanArtifactSection {
   lines: string[];
 }
 
+/** What "Write the documentation" asks: pages somebody can check against the code, not praise of it. */
+export const DOCUMENTATION_WORKFLOW: SlashWorkflowItem = {
+  command: '/docs',
+  title: 'Write the documentation of this project',
+  description: 'One page for who arrives today and one drawing of how the parts hold together, read from the code',
+  mode: 'planning',
+  templatePrompt:
+    'Write the documentation of this project for somebody who arrives today, in one order. docs/OVERVIEW.md: what it does, how to start it and test it with commands that are in the project, what each folder holds. docs/ARCHITECTURE.md: the parts and who calls whom, with one Mermaid flowchart, and the file where each part begins. Every path and command must exist in the code; what the code does not say is left out. If a page is already there, correct it and keep what is still true. The check reads every path the two pages name and fails when one does not exist.',
+};
+
 export const SLASH_WORKFLOWS: SlashWorkflowItem[] = [
   {
     command: '/swarm',
@@ -121,6 +131,7 @@ export const SLASH_WORKFLOWS: SlashWorkflowItem[] = [
     templatePrompt:
       'Design and implement an end-to-end feature across backend API, frontend UI, database migration, and automated regression tests.',
   },
+  DOCUMENTATION_WORKFLOW,
   {
     command: '/squad',
     title: 'Launch 3-Agent Parallel Squad',

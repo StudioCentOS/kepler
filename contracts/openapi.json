@@ -2532,6 +2532,7 @@
         ],
         "operationId": "patch_credentials",
         "requestBody": {
+          "description": "Fields: `targetType`, `routeId`, `endpointUrl`, `modelId`, `apiKey`, `otlpEndpoint`, `otlpAuthHeader`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2640,6 +2641,7 @@
         ],
         "operationId": "daemon_control",
         "requestBody": {
+          "description": "Fields: `action`, `enabled`, `tickIntervalSeconds`, `forceDue`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2728,6 +2730,7 @@
         ],
         "operationId": "reconcile_herdr",
         "requestBody": {
+          "description": "Fields: `machineId`, `projectId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2796,6 +2799,7 @@
         ],
         "operationId": "register_herdr_cli",
         "requestBody": {
+          "description": "Fields: `cliId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2864,6 +2868,7 @@
         ],
         "operationId": "route_herdr_plan",
         "requestBody": {
+          "description": "Fields: `planId`, `machineId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -2922,6 +2927,7 @@
         ],
         "operationId": "spawn_session",
         "requestBody": {
+          "description": "Fields: `agentId`, `verticalId`, `cliId`, `model`, `machineId`, `projectId`, `repositoryId`, `planId`, `stepId`, `title`, `initialPrompt`, `streamSessionId`, `budgetLimitUsd`, `idleTimeoutMinutes`, `mcp`, `remoteCwd`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3011,6 +3017,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `confirmChanges`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3088,6 +3095,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3224,6 +3232,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3293,6 +3302,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3372,6 +3382,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `planId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3441,6 +3452,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `message`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3591,6 +3603,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `key`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3680,6 +3693,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `tool`, `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3769,6 +3783,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `body`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3848,6 +3863,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `reviewCommentId`, `prompt`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -3937,6 +3953,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `direction`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4016,6 +4033,7 @@
           }
         ],
         "requestBody": {
+          "description": "No fields: an empty object.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4122,6 +4140,7 @@
         ],
         "operationId": "patch_vertical_binding",
         "requestBody": {
+          "description": "Fields: `verticalId`, `cliId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4190,6 +4209,7 @@
         ],
         "operationId": "create_mandate",
         "requestBody": {
+          "description": "Fields: `repositoryId`, `title`, `mandatePrompt`, `intervalSeconds`, `maxCycleBudgetUsd`, `autonomyMode`, `checks`, `protectedOperations`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4259,6 +4279,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `status`, `autonomyMode`, `intervalSeconds`, `maxCycleBudgetUsd`, `resetBudget`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4388,6 +4409,7 @@
         ],
         "operationId": "create_candidate",
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `role`, `endpointUrl`, `apiKey`, `maxReasoningLoops`, `toolCallParser`, `contextWindowTokens`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4446,6 +4468,7 @@
         ],
         "operationId": "compare_models",
         "requestBody": {
+          "description": "Fields: `targetRole`, `routeIds`, `autoSelect`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -4535,6 +4558,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`, `note`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -7114,6 +7138,7 @@
         ],
         "operationId": "create_report",
         "requestBody": {
+          "description": "Fields: `projectId`, `repositoryId`, `githubUrl`, `autoIngestToBrain`, `deepAiAnalysis`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -7254,6 +7279,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `insightIds`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -8390,6 +8416,7 @@
         ],
         "operationId": "inspect_browser",
         "requestBody": {
+          "description": "Fields: `url`, `recordSubagent`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10688,6 +10715,7 @@
         ],
         "operationId": "create_goal",
         "requestBody": {
+          "description": "Fields: `title`, `projectId`, `description`, `dueDate`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10816,6 +10844,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `description`, `status`, `dueDate`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -10924,6 +10953,7 @@
         ],
         "operationId": "run_governor_benchmark",
         "requestBody": {
+          "description": "Fields: `routeId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11032,6 +11062,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `allowedByPolicy`, `requiresApproval`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11090,6 +11121,7 @@
         ],
         "operationId": "continuous_scan",
         "requestBody": {
+          "description": "Fields: `projectId`, `createDecisions`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11138,6 +11170,7 @@
         ],
         "operationId": "create_decision",
         "requestBody": {
+          "description": "Fields: `title`, `objective`, `projectId`, `responsibility`, `priority`, `riskLevel`, `destructive`, `budgetLimitUsd`, `proposedBy`, `proposedByModelId`, `requestedTools`, `requestedSkillSlugs`, `dependencies`, `requiredEvidence`, `scope`, `owner`, `deadline`, `planId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11207,6 +11240,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`, `note`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11286,6 +11320,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `objection`, `requiredAction`, `verticalId`, `category`, `severity`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11374,6 +11409,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `resolutionNote`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11453,6 +11489,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `endpointUrl`, `modelId`, `toolCallParser`, `enabled`, `maxReasoningLoops`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11521,6 +11558,7 @@
         ],
         "operationId": "ingest_governor_skill",
         "requestBody": {
+          "description": "Fields: `slug`, `name`, `markdownBody`, `sourceType`, `version`, `owner`, `category`, `description`, `sourceUrl`, `compatibility`, `allowedTools`, `verificationCriteria`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11600,6 +11638,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11679,6 +11718,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `proposedVersion`, `rationale`, `markdownDelta`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -11758,6 +11798,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `decision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -12328,6 +12369,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `endpointUrl`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13479,6 +13521,7 @@
         ],
         "operationId": "create_model_route",
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `provider`, `complexity`, `costTier`, `latencyTier`, `configured`, `fallbackRouteId`, `verticalIds`, `taskTypes`, `contextWindowTokens`, `supportsTools`, `enabled`, `priority`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13537,6 +13580,7 @@
         ],
         "operationId": "resolve_model_route",
         "requestBody": {
+          "description": "Fields: `verticalIds`, `taskTypes`, `complexity`, `requireTools`, `preferLowCost`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -13645,6 +13689,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `modelId`, `enabled`, `configured`, `supportsTools`, `verticalIds`, `taskTypes`, `fallbackRouteId`, `priority`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -15493,6 +15538,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `scope`, `agentId`, `kind`, `title`, `content`, `tags`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -15581,6 +15627,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `title`, `content`, `tags`, `status`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -15659,6 +15706,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `targetScope`, `agentId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -15795,6 +15843,78 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/checks/{plugin}": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Reads the files of a project with the check of an installed plugin",
+        "operationId": "check_project",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "description": "`openapi-rest-explorer`, `sql-schema-inspector`, `docker-compose-companion` or `aaa-ui-studio`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the check found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project or check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plugin is off, or the project has no folder here",
             "content": {
               "application/json": {
                 "schema": {
@@ -18017,6 +18137,18 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "inside",
+            "in": "query",
+            "description": "The folder to look into. The whole repository without it.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18069,6 +18201,18 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "inside",
+            "in": "query",
+            "description": "The folder the map looks into. The whole repository without it.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -18664,6 +18808,7 @@
         ],
         "operationId": "create_routine",
         "requestBody": {
+          "description": "Fields: `projectId`, `name`, `prompt`, `trigger`, `maxLaunchesPerDay`, `autoLaunch`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -18843,6 +18988,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `paused`, `autoLaunch`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19094,6 +19240,7 @@
         ],
         "operationId": "create_run",
         "requestBody": {
+          "description": "Fields: `summary`, `agentId`, `projectId`, `repositoryId`, `taskId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -19952,6 +20099,106 @@
         }
       }
     },
+    "/api/v1/speech": {
+      "get": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "Whether this machine can read an answer aloud",
+        "operationId": "speech_status",
+        "responses": {
+          "200": {
+            "description": "Whether answers can be read aloud",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "A short text read aloud",
+        "operationId": "speak",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The words as sound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpokenText"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing to say, or too much",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This machine has no voice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The voice did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/storage/stats": {
       "get": {
         "tags": [
@@ -20017,6 +20264,7 @@
         ],
         "operationId": "create_hook",
         "requestBody": {
+          "description": "Fields: `name`, `description`, `event`, `matcher`, `actionType`, `targetUrl`, `note`, `enabled`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20145,6 +20393,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `enabled`, `matcher`, `note`, `targetUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20213,6 +20462,7 @@
         ],
         "operationId": "install_marketplace_skill",
         "requestBody": {
+          "description": "Fields: `slug`, `rawSkillUrl`, `name`, `description`, `tags`, `markdownBody`, `publisher`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20374,6 +20624,7 @@
         ],
         "operationId": "create_mcp_server",
         "requestBody": {
+          "description": "Fields: `curatedSlug`, `name`, `slug`, `description`, `endpointUrl`, `transport`, `command`, `category`, `tools`, `source`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20512,6 +20763,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `command`, `enabled`, `endpointUrl`, `tools`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20652,6 +20904,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `secretEnvVar`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20807,6 +21060,7 @@
         ],
         "operationId": "create_plugin",
         "requestBody": {
+          "description": "Fields: `curatedSlug`, `name`, `slug`, `publisher`, `version`, `description`, `category`, `capabilities`, `source`, `docsUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -20955,6 +21209,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `enabled`, `endpointUrl`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21034,6 +21289,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `secretEnvVar`, `secret`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21300,6 +21556,7 @@
         ],
         "operationId": "create_card",
         "requestBody": {
+          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done.",
           "content": {
             "application/json": {
               "schema": {}
@@ -21676,6 +21933,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `parentId`, `beforeId`. It moves the card in the tree. Its status changes with `update_task`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22107,6 +22365,7 @@
         ],
         "operationId": "create_member",
         "requestBody": {
+          "description": "Fields: `email`, `name`, `password`, `role`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22186,6 +22445,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `role`, `status`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22312,6 +22572,7 @@
         ],
         "operationId": "create_vertical",
         "requestBody": {
+          "description": "Fields: `name`, `mission`, `code`, `capabilities`, `operationalLimits`, `operatingInstructions`, `status`, `canBlockHighRisk`, `authorizedTools`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22450,6 +22711,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `mission`, `status`, `operatingInstructions`, `authorizedTools`, `assignedSkillSlugs`, `assignedMcpServerIds`, `accessibleRepositoryIds`, `configuredModelRouteIds`, `completionCriteria`, `escalationRules`, `routingKeywords`, `operationalLimits`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22660,6 +22922,7 @@
         ],
         "operationId": "save_handler",
         "requestBody": {
+          "description": "Fields: `id`, `projectId`, `revision`, `name`, `graph`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22904,6 +23167,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `name`, `brief`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23020,6 +23284,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `executionId`, `versionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23106,6 +23371,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23202,6 +23468,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `executionId`, `versionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23268,6 +23535,7 @@
         ],
         "operationId": "propose_handler",
         "requestBody": {
+          "description": "Fields: `projectId`, `brief`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23382,6 +23650,7 @@
         ],
         "operationId": "validate_handler",
         "requestBody": {
+          "description": "Fields: `projectId`, `graph`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -23851,6 +24120,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `runId`, `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -24005,6 +24275,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `missionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -24242,6 +24513,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -24438,6 +24710,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `mode`, `runId`, `input`, `missionSessionId`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -24758,6 +25031,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `runId`, `resume`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -24855,6 +25129,7 @@
           }
         ],
         "requestBody": {
+          "description": "Fields: `revision`, `intervalMinutes`, `input`.",
           "content": {
             "application/json": {
               "schema": {}
@@ -30546,7 +30821,8 @@
           "path",
           "files",
           "lines",
-          "tests"
+          "tests",
+          "opens"
         ],
         "properties": {
           "files": {
@@ -30556,6 +30832,10 @@
           "lines": {
             "type": "integer",
             "format": "int64"
+          },
+          "opens": {
+            "type": "boolean",
+            "description": "Whether it holds folders, so that it has a map of its own."
           },
           "path": {
             "type": "string",
@@ -33483,6 +33763,13 @@
             "type": "string"
           }
         }
+      },
+      "FindingLevel": {
+        "type": "string",
+        "enum": [
+          "wrong",
+          "careful"
+        ]
       },
       "ForkStreamSessionPayload": {
         "type": "object",
@@ -40658,6 +40945,62 @@
           }
         }
       },
+      "ProjectCheck": {
+        "type": "object",
+        "required": [
+          "plugin",
+          "files",
+          "findings",
+          "total"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files that were read."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectFinding"
+            },
+            "description": "What is wrong first, at most two hundred."
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ProjectFinding": {
+        "type": "object",
+        "required": [
+          "file",
+          "line",
+          "level",
+          "message"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/FindingLevel"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ProjectListResponse": {
         "type": "object",
         "required": [
@@ -43714,6 +44057,42 @@
           }
         }
       },
+      "SpeakPayload": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Six hundred letters at most."
+          }
+        }
+      },
+      "SpeechStatus": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this machine has a voice."
+          }
+        }
+      },
+      "SpokenText": {
+        "type": "object",
+        "required": [
+          "wav"
+        ],
+        "properties": {
+          "wav": {
+            "type": "string",
+            "description": "A WAV, in base64."
+          }
+        }
+      },
       "StartWorktreeJobPayload": {
         "type": "object",
         "required": [
@@ -46459,6 +46838,10 @@
     {
       "name": "evidence",
       "description": "Verification evidence"
+    },
+    {
+      "name": "speech",
+      "description": "Answers read aloud"
     },
     {
       "name": "workflows",

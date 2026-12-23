@@ -28,6 +28,7 @@ pub mod for_agents;
 pub mod marketplace;
 pub mod probes;
 pub mod secrets;
+pub mod skill_packs;
 pub mod urls;
 
 use axum::{
@@ -501,7 +502,7 @@ pub struct McpServerResponse {
     post,
     path = "/api/v1/store/mcp",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `curatedSlug`, `name`, `slug`, `description`, `endpointUrl`, `transport`, `command`, `category`, `tools`, `source`."),
     responses(
         (status = 201, description = "MCP server installed", body = McpInstallResponse),
         (status = 200, description = "MCP server already installed", body = McpInstallResponse),
@@ -726,7 +727,7 @@ pub async fn create_mcp_server(
     path = "/api/v1/store/mcp/{id}",
     tag = "store",
     params(("id" = String, Path, description = "MCP server identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `command`, `enabled`, `endpointUrl`, `tools`."),
     responses(
         (status = 200, description = "MCP server updated", body = McpServerResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -840,7 +841,7 @@ pub struct McpSecretResponse {
     path = "/api/v1/store/mcp/{id}/secret",
     tag = "store",
     params(("id" = String, Path, description = "MCP server identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `secretEnvVar`, `secret`."),
     responses(
         (status = 200, description = "Secret stored", body = McpSecretResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1475,7 +1476,7 @@ pub struct PluginResponse {
     post,
     path = "/api/v1/store/plugins",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `curatedSlug`, `name`, `slug`, `publisher`, `version`, `description`, `category`, `capabilities`, `source`, `docsUrl`."),
     responses(
         (status = 201, description = "Plugin installed", body = PluginInstallResponse),
         (status = 200, description = "Plugin already installed", body = PluginInstallResponse),
@@ -1610,6 +1611,11 @@ pub async fn create_plugin(
     if let Some(reason) = missing {
         let refusal = format!("{name} is not connected yet. {reason}");
         return node_error(StatusCode::CONFLICT, &refusal);
+    }
+    if let Some(pack) = skill_packs::pack_of(&slug) {
+        if let Err(error) = skill_packs::install(&state, org, pack).await {
+            return error.into_response();
+        }
     }
     let source: &str = match raw_source.as_str() {
         _ if crate::plugins::is_own(&slug) => "curated",
@@ -1749,7 +1755,7 @@ pub async fn create_plugin(
     path = "/api/v1/store/plugins/{id}",
     tag = "store",
     params(("id" = String, Path, description = "Plugin identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `enabled`, `endpointUrl`."),
     responses(
         (status = 200, description = "Plugin updated", body = PluginResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1892,7 +1898,7 @@ async fn mirror_plugin_secret_to_companion(
     path = "/api/v1/store/plugins/{id}/secret",
     tag = "store",
     params(("id" = String, Path, description = "Plugin identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `secretEnvVar`, `secret`."),
     responses(
         (status = 200, description = "Secret stored", body = PluginSecretResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2266,7 +2272,7 @@ pub async fn list_hooks(State(state): State<AppState>, headers: HeaderMap) -> Re
     post,
     path = "/api/v1/store/hooks",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `description`, `event`, `matcher`, `actionType`, `targetUrl`, `note`, `enabled`."),
     responses(
         (status = 201, description = "Hook created", body = HookResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2373,7 +2379,7 @@ pub async fn create_hook(
     path = "/api/v1/store/hooks/{id}",
     tag = "store",
     params(("id" = String, Path, description = "Hook identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `enabled`, `matcher`, `note`, `targetUrl`."),
     responses(
         (status = 200, description = "Hook updated", body = HookResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2865,7 +2871,7 @@ mod tests {
     #[test]
     fn catalog_integrity_counts_and_companions() {
         assert_eq!(CURATED_MCP_CATALOG.len(), 21);
-        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 38);
+        assert_eq!(CURATED_PLUGIN_CATALOG.len(), 39);
         let mut mcp_slugs: Vec<&str> = CURATED_MCP_CATALOG.iter().map(|item| item.slug).collect();
         let total = mcp_slugs.len();
         mcp_slugs.sort_unstable();

@@ -1184,6 +1184,8 @@ export interface CodePart {
   files: number;
   lines: number;
   tests: number;
+  /** It holds folders, so it has a map of its own. */
+  opens: boolean;
 }
 
 /** `files` of `from` import something of `to`. */
@@ -2214,4 +2216,12 @@ export interface BrowserPluginState {
   url: string;
   title: string;
   steps: Array<{ at: string; what: string; done: boolean }>;
+}
+
+/** What the check of an installed plugin says of the files of a project: what is wrong first. */
+export interface ProjectCheck {
+  plugin: string;
+  files: string[];
+  findings: Array<{ file: string; line: number; level: 'wrong' | 'careful'; message: string }>;
+  total: number;
 }

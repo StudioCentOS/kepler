@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import { FolderGit2, RefreshCw, Search } from 'lucide-react';
+import { FolderGit2, FolderOpen, RefreshCw, Search } from 'lucide-react';
 import type { CodeFile, CodeLink, CodeMap as Map_, CodePart, Project, Repository } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { formatRelativeTime } from '../agentManagerHelpers';
-import { columnsOf, partName, shortPart } from '../codeMap';
+import { columnsOf, partName, shortPart, trail } from '../codeMap';
 import { Surface, SurfaceRow } from './Surface';
 import { useFolderChoice } from './useFolderChoice';
 import './codeMap.css';
@@ -113,6 +113,7 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
   const [picked, setPicked] = useState('');
   const repository = own.find(({ id }) => id === picked) ?? own[0];
   const [map, setMap] = useState<Map_ | null>(null);
+  const [inside, setInside] = useState('');
   const [part, setPart] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<{ total: number; files: CodeFile[] } | null>(null);
@@ -124,8 +125,8 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
   const load = useCallback(async () => {
     setPart(null);
     setFound(null);
-    setMap(id ? await api.getCodeMap(id) : null);
-  }, [id]);
+    setMap(id ? await api.getCodeMap(id, inside) : null);
+  }, [id, inside]);
   useEffect(() => {
     setError('');
     load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Could not read the map'));
@@ -139,7 +140,7 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
     let current = true;
     const timer = window.setTimeout(() => {
       api
-        .getCodeMapFiles(id, part, search.trim())
+        .getCodeMapFiles(id, inside, part, search.trim())
         .then((files) => current && setFound(files))
         .catch((cause: unknown) => current && setError(cause instanceof Error ? cause.message : 'Could not read the files'));
     }, 200);
@@ -147,7 +148,7 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
       current = false;
       window.clearTimeout(timer);
     };
-  }, [id, part, search]);
+  }, [id, inside, part, search]);
 
   async function run(work: () => Promise<unknown>): Promise<void> {
     setBusy(true);
@@ -190,7 +191,7 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
         side={
           <div className="kp-sf-line">
             {own.length > 1 && (
-              <select className="cc-select" aria-label="Repository" value={repository.id} onChange={(event) => setPicked(event.target.value)}>
+              <select className="cc-select" aria-label="Repository" value={repository.id} onChange={(event) => { setInside(''); setPicked(event.target.value); }}>
                 {own.map((other) => <option key={other.id} value={other.id}>{other.fullName}</option>)}
               </select>
             )}
@@ -205,6 +206,13 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
         {!map && !error && <p className="kp-sf-none">Reading…</p>}
         {map && !read && <p className="kp-sf-none">Kepler has not read this code yet. It reads the files on this machine and sends nothing out.</p>}
         {read && map && map.parts.length === 0 && <p className="kp-sf-none">No Rust, TypeScript, JavaScript, Python or SQL here.</p>}
+        {inside && (
+          <nav className="kp-map-trail" aria-label="The open folder">
+            {trail(inside).map(({ name, path }) => (
+              <button key={path} type="button" disabled={path === inside} onClick={() => setInside(path)}>{name}</button>
+            ))}
+          </nav>
+        )}
         {read && map && map.parts.length > 0 && (
           <>
             <div className="kp-map-wide"><Drawing parts={map.parts} links={map.links} chosen={part} onChoose={choose} /></div>
@@ -213,13 +221,16 @@ export function CodeMap({ project, repositories, onRefresh }: { project: Project
                 <SurfaceRow key={row.path} title={partName(row.path)} note={`${many(row.files, 'file')} · used by ${map.links.filter((link) => link.to === row.path).length} · uses ${map.links.filter((link) => link.from === row.path).length}`} active={part === row.path} onOpen={() => choose(row.path)} />
               ))}
             </ul>
-            <p className="kp-map-key">An arrow goes from the folder that uses to the one that is used. The thicker it is, the more files.</p>
+            <p className="kp-map-key">An arrow goes from the folder that uses to the one that is used. The thicker it is, the more files.{inside && ' Only what happens in this folder is here.'}</p>
           </>
         )}
       </Surface>
       {read && (
         <Surface
           title={part === null ? 'Files' : partName(part)}
+          side={part !== null && map?.parts.some((row) => row.path === part && row.opens) && (
+            <button type="button" className="cc-btn cc-btn-sm" onClick={() => setInside(part)}><FolderOpen size={14} aria-hidden="true" /> Open its map</button>
+          )}
           note={part === null ? 'Choose a folder on the map, or look for a file, a function or a table.' : `Uses ${names(uses, 'to')}. Used by ${names(usedBy, 'from')}.`}
         >
           <div className="kp-sf-foot">

@@ -402,7 +402,7 @@ pub struct IntegrationResponse {
     path = "/api/v1/integrations/{integration_id}",
     tag = "brain",
     params(("integration_id" = String, Path, description = "Integration identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `endpointUrl`, `secret`."),
     responses(
         (status = 200, description = "Integration configured", body = IntegrationResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),

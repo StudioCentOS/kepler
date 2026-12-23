@@ -1551,7 +1551,7 @@ fn stream_sse_event(kind: &str, payload: &Value) -> axum::response::sse::Event {
     post,
     path = "/api/v1/brain/stream",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `prompt`, `sessionId`, `projectId`, `mode`, `attachments`, `agentId`, `effort`, `direct`, `modelId`, `cliId`."),
     responses(
         (status = 200, description = "Streamed orchestrator turn (SSE)"),
         (status = 400, description = "Prompt required", body = crate::api::auth::NodeErrorBody),

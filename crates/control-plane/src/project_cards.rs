@@ -491,7 +491,7 @@ pub async fn list_cards(
     post,
     path = "/api/v1/tasks",
     tag = "tasks",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done."),
     responses(
         (status = 201, description = "Card created", body = CardResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1034,7 +1034,7 @@ pub(crate) async fn patch_card_response(
     path = "/api/v1/tasks/{task_id}/move",
     tag = "tasks",
     params(("task_id" = String, Path, description = "Task identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `parentId`, `beforeId`. It moves the card in the tree. Its status changes with `update_task`."),
     responses(
         (status = 200, description = "Card moved; its siblings are renumbered", body = CardResponse),
         (status = 400, description = "Parent or sibling is not valid, or the move would put a card under itself", body = crate::api::auth::NodeErrorBody),

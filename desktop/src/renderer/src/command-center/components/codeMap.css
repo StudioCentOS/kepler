@@ -1,5 +1,9 @@
 .kp-map-wide { overflow-x: auto; padding: var(--cc-space-2) var(--cc-space-4) var(--cc-space-3); }
 .kp-map-drawing { display: block; width: 100%; min-width: 640px; margin: 0 auto; }
+.kp-map-trail { display: flex; flex-wrap: wrap; align-items: center; padding: 0 var(--cc-space-4) var(--cc-space-2); font-size: var(--cc-fs-sm); }
+.kp-map-trail button { min-height: 28px; padding: 0 var(--cc-space-1); border: 0; border-radius: 4px; background: none; font: inherit; color: var(--cc-accent); cursor: pointer; }
+.kp-map-trail button:disabled { color: var(--cc-text); cursor: default; }
+.kp-map-trail button + button::before { content: '/'; margin-right: var(--cc-space-2); color: var(--cc-text-3); }
 .kp-map-narrow { display: none; }
 .kp-map-link { fill: none; stroke: var(--cc-text-3); opacity: 0.45; }
 .kp-map-link.is-on { stroke: var(--cc-accent); opacity: 1; }

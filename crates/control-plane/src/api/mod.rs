@@ -187,6 +187,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(brain::api::router())
         .merge(knowledge::router())
         .merge(crate::code_map::router())
+        .merge(crate::speech::router())
+        .merge(crate::project_checks::router())
         .merge(skills::router())
         .merge(research::router())
         .merge(creative::router())

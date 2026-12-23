@@ -96,6 +96,7 @@ import type {
   PortfolioReadinessReport,
   PortfolioSignal,
   Project,
+  ProjectCheck,
   ProjectContextBundle,
   Repository,
   ReviewReport,
@@ -960,10 +961,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ again }),
     }),
-  getCodeMap: (repositoryId: string) => request<CodeMap>(`/repositories/${encodeURIComponent(repositoryId)}/map`),
-  getCodeMapFiles: (repositoryId: string, part: string | null, search: string) =>
+  checkProject: (projectId: string, plugin: string) =>
+    request<ProjectCheck>(`/projects/${encodeURIComponent(projectId)}/checks/${encodeURIComponent(plugin)}`, { method: 'POST' }),
+  getSpeech: () => request<{ available: boolean }>('/speech'),
+  speak: (text: string) => request<{ wav: string }>('/speech', { method: 'POST', body: JSON.stringify({ text }) }),
+  getCodeMap: (repositoryId: string, inside: string) => request<CodeMap>(`/repositories/${encodeURIComponent(repositoryId)}/map?${new URLSearchParams({ inside })}`),
+  getCodeMapFiles: (repositoryId: string, inside: string, part: string | null, search: string) =>
     request<{ total: number; files: CodeFile[] }>(
-      `/repositories/${encodeURIComponent(repositoryId)}/map/files?${new URLSearchParams({ ...(part === null ? {} : { part }), search })}`,
+      `/repositories/${encodeURIComponent(repositoryId)}/map/files?${new URLSearchParams({ inside, ...(part === null ? {} : { part }), search })}`,
     ),
 
   // Phase 9 — Multi-Agent Parallel Execution, Workspaces, Collaboration, Review & Delivery

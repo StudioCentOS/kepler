@@ -393,7 +393,7 @@ pub struct BrainNoteResponse {
     path = "/api/v1/projects/{project_id}/brain-notes",
     tag = "brain",
     params(("project_id" = String, Path, description = "Project identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `scope`, `agentId`, `kind`, `title`, `content`, `tags`."),
     responses(
         (status = 201, description = "Note created", body = BrainNoteResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -522,7 +522,7 @@ async fn reachable_entry(
         ("project_id" = String, Path, description = "Project identifier"),
         ("entry_id" = String, Path, description = "Note identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `content`, `tags`, `status`."),
     responses(
         (status = 200, description = "Note updated", body = BrainNoteResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -630,7 +630,7 @@ pub async fn patch_note(
         ("project_id" = String, Path, description = "Project identifier"),
         ("entry_id" = String, Path, description = "Note identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `targetScope`, `agentId`."),
     responses(
         (status = 201, description = "Note promoted", body = BrainNoteResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

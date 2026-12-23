@@ -148,7 +148,7 @@ pub fn router() -> Router<AppState> {
     post,
     path = "/api/v1/runs",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `summary`, `agentId`, `projectId`, `repositoryId`, `taskId`."),
     responses(
         (status = 200, description = "Run created (swarm shape: bare Run)", body = Run),
         (status = 201, description = "Run created (Command Center shape: { run })", body = serde_json::Value),

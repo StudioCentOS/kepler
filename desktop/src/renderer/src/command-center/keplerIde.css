@@ -4531,6 +4531,11 @@ button.kp-list-row:hover {
   font-size: var(--cc-fs-sm);
 }
 
+.kp-check-line { display: flex; gap: var(--cc-space-2); margin-top: var(--cc-space-2); }
+.kp-check-line select { flex: 1; min-width: 0; }
+.kp-check-list { display: grid; margin: var(--cc-space-2) 0 0; padding: 0; list-style: none; }
+.kp-check-list li { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px var(--cc-space-2); align-items: baseline; padding: var(--cc-space-2) 0; border-top: 1px solid var(--cc-border); font-size: var(--cc-fs-sm); color: var(--cc-text); overflow-wrap: anywhere; }
+.kp-check-list small { grid-column: 2; font-family: var(--cc-font-mono); font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
 .kp-plugin-chips {
   display: flex;
   flex-wrap: wrap;

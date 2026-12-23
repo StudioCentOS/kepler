@@ -23,6 +23,7 @@ import {
   Bot,
   ChevronDown,
   Folder,
+  FileText,
   FolderPlus,
   GitBranch,
   Globe,
@@ -43,6 +44,8 @@ import {
   Workflow,
   X,
   Zap,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { api, type ClientBrainAttachment } from '../apiClient';
 import type {
@@ -66,6 +69,7 @@ import { decodeSegmentToMono16k, encodeWavPcm16, rmsLevel } from '../../../../sh
 import { FolderPicker } from '../components/FolderPicker';
 import {
   detectComposerTrigger,
+  DOCUMENTATION_WORKFLOW,
   filterMentions,
   filterSlashWorkflows,
   type MentionItem,
@@ -123,6 +127,8 @@ interface Props {
   onSelectRepoId: (repoId: string) => void;
   onSubmit: (overridePrompt?: string) => Promise<void>;
   onStopStream?: () => void;
+  /** Answers read aloud. Nothing while this machine has no voice. */
+  readAloud?: { on: boolean; speaking: boolean; onToggle: () => void; onHush: () => void };
   onSpawnSquad: () => Promise<void>;
   onProbeCapabilities: () => Promise<void>;
   onOpenMandateForm: () => void;
@@ -171,6 +177,7 @@ export function AntigravityComposer({
   onSelectRepoId,
   onSubmit,
   onStopStream,
+  readAloud,
   onSpawnSquad,
   onProbeCapabilities,
   onOpenMandateForm,
@@ -277,7 +284,12 @@ export function AntigravityComposer({
   const segmentTimerRef = useRef<number | null>(null);
   const mediaOkRef = useRef(false);
 
+  const speakingRef = useRef(false);
+  speakingRef.current = readAloud?.speaking ?? false;
+
   const handleFinalText = (text: string) => {
+    // The microphone hears the answer too: that is not something the person said.
+    if (speakingRef.current) return;
     for (const action of applyVoice({ type: 'final', text })) {
       if (action.kind === 'bargeIn') onStopStream?.();
       if (action.kind === 'submit') {
@@ -492,6 +504,7 @@ export function AntigravityComposer({
       return;
     }
     if (!voiceAvailable) return;
+    readAloud?.onHush();
     setStandby(true);
     applyVoice({ type: 'toggleOn' });
     startRecognition();
@@ -785,6 +798,7 @@ export function AntigravityComposer({
             <hr />
             {onOpenBrowser && <MenuItem icon={<Globe size={ICON_MD} />} label="Open the browser preview" onClick={() => { closeMenu(); onOpenBrowser(); }} />}
             {onOpenRepoStudy && <MenuItem icon={<BookOpen size={ICON_MD} />} label="Study a repository" onClick={() => { closeMenu(); onOpenRepoStudy(); }} />}
+            <MenuItem icon={<FileText size={ICON_MD} />} label="Write the documentation" disabled={!projectId} onClick={() => applySlashWorkflow(DOCUMENTATION_WORKFLOW)} />
             {onOpenAgentStudio && <MenuItem icon={<Bot size={ICON_MD} />} label="Create an agent" onClick={() => { closeMenu(); onOpenAgentStudio('agent'); }} />}
             <MenuItem icon={<LayoutGrid size={ICON_MD} />} label="Spawn a 3-agent squad" disabled={busy || !canManage} onClick={() => { closeMenu(); void onSpawnSquad(); }} />
             <MenuItem icon={<Activity size={ICON_MD} />} label="Check the tools on this machine" disabled={busy} onClick={() => { closeMenu(); void onProbeCapabilities(); }} />
@@ -854,7 +868,7 @@ export function AntigravityComposer({
       {menu?.kind === 'autonomy' && (
         <ComposerMenu anchor={menu.anchor} label="Autonomy" onClose={closeMenu}>
           <div className="kp-cm-head">Autonomy</div>
-          <MenuItem icon={<Shield size={ICON_MD} />} label="Review first" detail="Orders wait for your click" checked={!turbo} onClick={() => { onChangeAutonomy('review'); closeMenu(); }} />
+          <MenuItem icon={<Shield size={ICON_MD} />} label="Review first" detail="Orders wait for your click, unless you ask to start them" checked={!turbo} onClick={() => { onChangeAutonomy('review'); closeMenu(); }} />
           <MenuItem
             icon={<Zap size={ICON_MD} />}
             label="Turbo"
@@ -982,6 +996,18 @@ export function AntigravityComposer({
             {turbo ? <Zap size={ICON_MD} aria-hidden="true" /> : <Shield size={ICON_MD} aria-hidden="true" />}
             <span>{turbo ? 'Turbo' : 'Review'}</span>
             <ChevronDown size={ICON_SM} aria-hidden="true" />
+          </button>
+        )}
+        {readAloud && (
+          <button
+            type="button"
+            className="kp-pill is-icon"
+            aria-pressed={readAloud.on}
+            aria-label={readAloud.speaking ? 'Stop the voice' : 'Read answers aloud'}
+            title={readAloud.speaking ? 'Stop the voice' : `Read answers aloud: ${readAloud.on ? 'on' : 'off'}`}
+            onClick={readAloud.speaking ? readAloud.onHush : readAloud.onToggle}
+          >
+            {readAloud.speaking ? <Square size={ICON_MD} aria-hidden="true" /> : readAloud.on ? <Volume2 size={ICON_LG} aria-hidden="true" /> : <VolumeX size={ICON_LG} aria-hidden="true" />}
           </button>
         )}
         {voiceAvailable && (

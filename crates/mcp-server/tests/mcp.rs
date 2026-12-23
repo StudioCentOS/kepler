@@ -82,6 +82,24 @@ fn tool_names_are_unique_and_valid_and_schemas_resolve() {
 }
 
 #[test]
+fn a_body_without_a_schema_says_which_fields_it_takes() {
+    let tools = catalog::build(catalog::CONTRACT).unwrap();
+    let silent: Vec<_> = tools
+        .iter()
+        .filter(|tool| matches!(tool.action, Action::Operation(_)))
+        .filter(|tool| {
+            tool.input_schema["properties"]["body"]["description"] == "JSON request body"
+        })
+        .filter(|tool| {
+            let body = tool.input_schema["properties"]["body"].as_object();
+            body.is_some_and(|body| body.len() == 1)
+        })
+        .map(|tool| &tool.name)
+        .collect();
+    assert!(silent.is_empty(), "an agent can only guess: {silent:?}");
+}
+
+#[test]
 fn the_families_the_order_names_are_present() {
     let names: BTreeSet<String> = catalog::build(catalog::CONTRACT)
         .unwrap()

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { columnsOf, shortPart } from './codeMap';
+import { columnsOf, shortPart, trail } from './codeMap';
 
-const part = (path: string) => ({ path, files: 1, lines: 1, tests: 0 });
+const part = (path: string) => ({ path, files: 1, lines: 1, tests: 0, opens: false });
 const link = (from: string, to: string, files = 1) => ({ from, to, files });
 
 it('puts what everybody uses on the right', () => {
@@ -26,4 +26,9 @@ it('never makes more columns than fit', () => {
 it('cuts a long folder at its start', () => {
   expect(shortPart('desktop/src/renderer/src/command-center/components')).toBe('…command-center/components');
   expect(shortPart('')).toBe('Top of the repository');
+});
+
+it('leads back from an open folder to every folder above it', () => {
+  expect(trail('')).toHaveLength(1);
+  expect(trail('crates/api').map((step) => step.path)).toEqual(['', 'crates', 'crates/api']);
 });

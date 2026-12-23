@@ -6962,7 +6962,7 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
 
     // Nothing is behind these two: the Market shows them, and installing them is refused.
     let hollow = [
-        json!({ "curatedSlug": "openapi-rest-explorer" }),
+        json!({ "curatedSlug": "openai-agents-sdk" }),
         json!({ "name": "Colours", "slug": "acme-colours", "source": "open_vsx" }),
     ];
     for body in hollow {

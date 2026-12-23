@@ -1026,7 +1026,7 @@ pub async fn herdr_status(State(state): State<AppState>, headers: HeaderMap) -> 
     patch,
     path = "/api/v1/autonomous/herdr/vertical-binding",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `verticalId`, `cliId`."),
     responses(
         (status = 200, description = "Vertical bound to a Herdr CLI", body = VerticalBindingResponse),
         (status = 400, description = "Unknown Herdr CLI", body = crate::api::auth::NodeErrorBody),
@@ -1126,7 +1126,7 @@ pub async fn patch_vertical_binding(
     post,
     path = "/api/v1/autonomous/herdr/reconcile",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `machineId`, `projectId`."),
     responses(
         (status = 200, description = "Herdr panes reconciled", body = HerdrReconcileResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -1247,7 +1247,7 @@ pub async fn reconcile_herdr(
     post,
     path = "/api/v1/autonomous/herdr/register-cli",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `cliId`."),
     responses(
         (status = 201, description = "Herdr CLI registered as an agent", body = RegisterCliResponse),
         (status = 200, description = "Herdr CLI already registered", body = RegisterCliResponse),
@@ -1366,7 +1366,7 @@ pub async fn register_herdr_cli(
     post,
     path = "/api/v1/autonomous/herdr/route-plan",
     tag = "runs",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `planId`, `machineId`."),
     responses(
         (status = 200, description = "Plan routing recommendations", body = RoutePlanResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

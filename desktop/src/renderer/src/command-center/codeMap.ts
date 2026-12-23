@@ -2,6 +2,12 @@ import type { CodeLink, CodePart } from '../../../shared/commandCenter';
 
 export const partName = (path: string): string => path || 'Top of the repository';
 
+/** The folders above an open one, from the top, each with the path that opens it. */
+export function trail(inside: string): Array<{ name: string; path: string }> {
+  const steps = inside ? inside.split('/') : [];
+  return [{ name: 'Whole repository', path: '' }, ...steps.map((name, index) => ({ name, path: steps.slice(0, index + 1).join('/') }))];
+}
+
 /** A long path keeps its end, which is what tells two folders apart. */
 export function shortPart(path: string, most = 26): string {
   const name = partName(path);

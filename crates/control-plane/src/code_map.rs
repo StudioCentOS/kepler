@@ -56,6 +56,8 @@ pub struct CodePart {
     pub files: usize,
     pub lines: i64,
     pub tests: usize,
+    /// Whether it holds folders, so that it has a map of its own.
+    pub opens: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -66,8 +68,16 @@ pub struct CodeLink {
     pub files: usize,
 }
 
+#[derive(Debug, Default, Deserialize, IntoParams)]
+pub struct CodeMapQuery {
+    /// The folder to look into. The whole repository without it.
+    pub inside: Option<String>,
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 pub struct CodeFilesQuery {
+    /// The folder the map looks into. The whole repository without it.
+    pub inside: Option<String>,
     /// A part of the map.
     pub part: Option<String>,
     /// Words of a path, or of the name of a function, a type or a table.
@@ -162,9 +172,17 @@ async fn read(
     }))
 }
 
-/// The folders to show: the biggest is opened, again and again, while the map stays readable.
-fn parts(files: &[&str]) -> Vec<String> {
-    let mut parts = BTreeSet::from([String::new()]);
+/// Whether a file is under a folder. Everything is under the empty one.
+fn is_under(file: &str, folder: &str) -> bool {
+    folder.is_empty()
+        || file
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The folders to show inside `base`: the biggest is opened, again and again, while the map stays readable.
+fn parts(files: &[&str], base: &str) -> Vec<String> {
+    let mut parts = BTreeSet::from([base.to_string()]);
     let mut whole = BTreeSet::new();
     loop {
         let mut sizes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -180,20 +198,26 @@ fn parts(files: &[&str]) -> Vec<String> {
             return sizes.into_keys().collect();
         };
         let start = if part.is_empty() { 0 } else { part.len() + 1 };
-        let folders: BTreeSet<String> = inside
-            .iter()
-            .filter_map(|file| {
-                let end = file[start..].find('/')?;
-                Some(file[..start + end].to_string())
-            })
-            .collect();
+        let mut folders: BTreeMap<String, usize> = BTreeMap::new();
+        for file in &inside {
+            if let Some(end) = file[start..].find('/') {
+                *folders.entry(file[..start + end].to_string()).or_default() += 1;
+            }
+        }
         // What the folder holds itself stays a part of its own.
         let stays = inside.iter().any(|file| !file[start..].contains('/'));
         let after = sizes.len() + folders.len() + usize::from(stays) - 1;
-        if folders.is_empty() || (after > MOST_PARTS && !part.is_empty()) {
+        if folders.is_empty() || (after > MOST_PARTS && part != base) {
+            whole.insert(part);
+        } else if after > MOST_PARTS {
+            // Too many to show: the biggest ones, and the others stay together in the folder.
+            let mut biggest: Vec<_> = folders.into_iter().collect();
+            biggest.sort_by_key(|(_, files)| std::cmp::Reverse(*files));
+            biggest.truncate(MOST_PARTS - 1);
+            parts.extend(biggest.into_iter().map(|(folder, _)| folder));
             whole.insert(part);
         } else {
-            parts.extend(folders);
+            parts.extend(folders.into_keys());
             if stays {
                 whole.insert(part);
             }
@@ -221,12 +245,17 @@ fn is_test(path: &str) -> bool {
         || name.starts_with("test_")
 }
 
-fn draw(read: &Read) -> CodeMap {
-    let paths: Vec<&str> = read.files.iter().map(|(path, ..)| path.as_str()).collect();
-    let shown: BTreeSet<String> = parts(&paths).into_iter().collect();
+fn draw(read: &Read, base: &str) -> CodeMap {
+    let files: Vec<_> = read
+        .files
+        .iter()
+        .filter(|(path, ..)| is_under(path, base))
+        .collect();
+    let paths: Vec<&str> = files.iter().map(|(path, ..)| path.as_str()).collect();
+    let shown: BTreeSet<String> = parts(&paths, base).into_iter().collect();
     let mut boxes: BTreeMap<String, CodePart> = BTreeMap::new();
     let mut languages: BTreeMap<&str, usize> = BTreeMap::new();
-    for (path, language, lines) in &read.files {
+    for (path, language, lines) in &files {
         *languages.entry(language).or_default() += 1;
         let part = part_of(path, &shown);
         let part = boxes.entry(part.clone()).or_insert(CodePart {
@@ -234,13 +263,25 @@ fn draw(read: &Read) -> CodeMap {
             files: 0,
             lines: 0,
             tests: 0,
+            opens: false,
         });
         part.files += 1;
         part.lines += i64::from(*lines);
         part.tests += usize::from(is_test(path));
+        let own = if part.path.is_empty() {
+            0
+        } else {
+            part.path.len() + 1
+        };
+        part.opens |= part.path != base && path[own..].contains('/');
     }
     let mut links: BTreeMap<(String, String), BTreeSet<&str>> = BTreeMap::new();
-    for (from, to) in &read.imports {
+    let inside = |path: &str| is_under(path, base);
+    for (from, to) in read
+        .imports
+        .iter()
+        .filter(|(from, to)| inside(from) && inside(to))
+    {
         let ends = (part_of(from, &shown), part_of(to, &shown));
         if ends.0 != ends.1 {
             links.entry(ends).or_default().insert(from);
@@ -257,8 +298,8 @@ fn draw(read: &Read) -> CodeMap {
     CodeMap {
         read_at: Some(read.at),
         commit: read.commit.clone(),
-        files: read.files.len(),
-        lines: read.files.iter().map(|(.., lines)| i64::from(*lines)).sum(),
+        files: files.len(),
+        lines: files.iter().map(|(.., lines)| i64::from(*lines)).sum(),
         languages,
         parts: boxes.into_values().collect(),
         links: links
@@ -276,7 +317,7 @@ fn draw(read: &Read) -> CodeMap {
     get,
     path = "/api/v1/repositories/{repository_id}/map",
     tag = "repositories",
-    params(("repository_id" = Uuid, Path, description = "Repository identifier")),
+    params(("repository_id" = Uuid, Path, description = "Repository identifier"), CodeMapQuery),
     summary = "The folders of a repository and which one uses which",
     responses(
         (status = 200, description = "The map, empty while the repository has not been read", body = CodeMap),
@@ -288,17 +329,21 @@ pub async fn code_map(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(repository_id): Path<Uuid>,
+    Query(query): Query<CodeMapQuery>,
 ) -> Result<Json<CodeMap>, ApiError> {
     let read = read(&state, &headers, repository_id).await?;
-    Ok(Json(read.as_ref().map(draw).unwrap_or(CodeMap {
-        read_at: None,
-        commit: None,
-        files: 0,
-        lines: 0,
-        languages: Vec::new(),
-        parts: Vec::new(),
-        links: Vec::new(),
-    })))
+    let inside = query.inside.unwrap_or_default();
+    Ok(Json(read.map(|read| draw(&read, &inside)).unwrap_or(
+        CodeMap {
+            read_at: None,
+            commit: None,
+            files: 0,
+            lines: 0,
+            languages: Vec::new(),
+            parts: Vec::new(),
+            links: Vec::new(),
+        },
+    )))
 }
 
 #[utoipa::path(
@@ -347,8 +392,14 @@ fn choose(read: &Read, names: &[(String, String)], query: &CodeFilesQuery) -> Co
         uses.entry(from).or_default().push(to);
         used_by.entry(to).or_default().push(from);
     }
-    let paths: Vec<&str> = read.files.iter().map(|(path, ..)| path.as_str()).collect();
-    let shown: BTreeSet<String> = parts(&paths).into_iter().collect();
+    let base = query.inside.as_deref().unwrap_or_default();
+    let paths: Vec<&str> = read
+        .files
+        .iter()
+        .map(|(path, ..)| path.as_str())
+        .filter(|path| is_under(path, base))
+        .collect();
+    let shown: BTreeSet<String> = parts(&paths, base).into_iter().collect();
     let search = query.search.as_deref().unwrap_or_default().to_lowercase();
     let words: Vec<&str> = search.split_whitespace().collect();
     let asked = |text: &str| {
@@ -364,7 +415,7 @@ fn choose(read: &Read, names: &[(String, String)], query: &CodeFilesQuery) -> Co
         .iter()
         .filter(|(path, ..)| {
             let part = query.part.as_ref();
-            part.is_none_or(|part| part_of(path, &shown) == *part)
+            is_under(path, base) && part.is_none_or(|part| part_of(path, &shown) == *part)
         })
         .filter_map(|(path, _, lines)| {
             let mut own = of(&written, path);
@@ -422,7 +473,7 @@ mod tests {
 
     #[test]
     fn the_map_opens_the_big_folders_and_counts_who_uses_whom() {
-        let map = draw(&sample());
+        let map = draw(&sample(), "");
         let names: Vec<&str> = map.parts.iter().map(|part| part.path.as_str()).collect();
         assert_eq!(names, ["", "crates/api/src", "crates/store/src", "web"]);
         let web = map.parts.last().expect("web");
@@ -441,8 +492,39 @@ mod tests {
             .map(|n| format!("top/{}/{}/file{n}.py", n % 9, n % 40))
             .collect();
         let paths: Vec<&str> = files.iter().map(String::as_str).collect();
-        let shown = parts(&paths);
+        let shown = parts(&paths, "");
         assert!((9..=MOST_PARTS).contains(&shown.len()), "{shown:?}");
+    }
+
+    #[test]
+    fn a_folder_has_a_map_of_its_own_and_too_many_folders_leave_the_small_ones_together() {
+        let file = |path: String| (path, "rust".to_string(), 10);
+        let mut read = sample();
+        for n in 0..30 {
+            read.files.push(file(format!("crates/c{n}/src/lib.rs")));
+            read.files.push(file(format!("crates/c{n}/tests/{n}.rs")));
+        }
+        for n in 0..5 {
+            read.files.push(file(format!("crates/c29/src/deep/{n}.rs")));
+        }
+        let whole = draw(&read, "");
+        let crates = whole.parts.iter().find(|part| part.path == "crates");
+        assert!(crates.expect("crates").opens);
+        assert!(whole
+            .parts
+            .iter()
+            .all(|part| part.path != "web" || !part.opens));
+
+        let map = draw(&read, "crates");
+        assert_eq!(map.parts.len(), MOST_PARTS);
+        assert_eq!(map.files, 68, "only what is in the folder");
+        assert_eq!(map.parts[0].path, "crates");
+        assert!(!map.parts[0].opens, "it is the folder that is open");
+        assert!(map
+            .parts
+            .iter()
+            .any(|part| part.path == "crates/c29" && part.opens));
+        assert_eq!(map.links.len(), 1);
     }
 
     #[test]
@@ -454,6 +536,7 @@ mod tests {
         )];
         let ask = |part: Option<&str>, search: &str| {
             let query = CodeFilesQuery {
+                inside: None,
                 part: part.map(str::to_string),
                 search: Some(search.to_string()),
             };

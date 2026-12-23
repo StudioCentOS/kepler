@@ -783,7 +783,7 @@ pub async fn dispatch_list(
     post,
     path = "/api/v1/workflows/propose",
     tag = "visual-workflows",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `brief`."),
     responses(
         (status = 200, description = "Workflow proposal", body = serde_json::Value),
         (status = 400, description = "Invalid proposal request", body = crate::api::auth::NodeErrorBody),
@@ -855,7 +855,7 @@ pub async fn propose_handler(
     post,
     path = "/api/v1/workflows/validate",
     tag = "visual-workflows",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `graph`."),
     responses(
         (status = 200, description = "Graph validated", body = serde_json::Value),
         (status = 400, description = "Invalid workflow definition or graph", body = crate::api::auth::NodeErrorBody),
@@ -901,7 +901,7 @@ pub async fn validate_handler(
     put,
     path = "/api/v1/workflows",
     tag = "visual-workflows",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `id`, `projectId`, `revision`, `name`, `graph`."),
     responses(
         (status = 200, description = "Workflow saved", body = serde_json::Value),
         (status = 400, description = "Invalid workflow definition or graph", body = crate::api::auth::NodeErrorBody),
@@ -1024,7 +1024,7 @@ fn prune_versions(versions: &mut Vec<Value>, schedule_version: Option<i64>) {
     path = "/api/v1/workflows/{workflow_id}/publish",
     tag = "visual-workflows",
     params(("workflow_id" = String, Path, description = "Workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `revision`."),
     responses(
         (status = 200, description = "Workflow published", body = serde_json::Value),
         (status = 400, description = "Graph is incomplete", body = crate::api::auth::NodeErrorBody),
@@ -1120,7 +1120,7 @@ pub async fn publish_handler(
     path = "/api/v1/workflows/{workflow_id}/schedule",
     tag = "visual-workflows",
     params(("workflow_id" = String, Path, description = "Workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `revision`, `intervalMinutes`, `input`."),
     responses(
         (status = 200, description = "Schedule stored", body = serde_json::Value),
         (status = 400, description = "Invalid schedule", body = crate::api::auth::NodeErrorBody),
@@ -1345,7 +1345,7 @@ pub async fn get_run_handler(
     path = "/api/v1/workflows/{workflow_id}/runs",
     tag = "visual-workflows",
     params(("workflow_id" = String, Path, description = "Workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `revision`, `mode`, `runId`, `input`, `missionSessionId`."),
     responses(
         (status = 202, description = "Run accepted and executing in the background", body = serde_json::Value),
         (status = 400, description = "Invalid run request, graph or input JSON", body = crate::api::auth::NodeErrorBody),
@@ -1849,7 +1849,7 @@ pub async fn cancel_handler(
         ("workflow_id" = String, Path, description = "Workflow identifier"),
         ("run_id" = String, Path, description = "Run identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `runId`, `resume`."),
     responses(
         (status = 202, description = "Retry accepted and executing in the background", body = serde_json::Value),
         (status = 400, description = "A new run identifier is required", body = crate::api::auth::NodeErrorBody),
@@ -2090,7 +2090,7 @@ fn parse_inbound_body(body: &Value) -> Option<(i64, String, Value)> {
     path = "/api/v1/workflows/{workflow_id}/inbound",
     tag = "visual-workflows",
     params(("workflow_id" = String, Path, description = "Workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `revision`, `runId`, `input`."),
     responses(
         (status = 202, description = "Inbound run accepted and executing in the background", body = serde_json::Value),
         (status = 400, description = "Invalid workflow run request, graph or input JSON", body = crate::api::auth::NodeErrorBody),
@@ -2253,7 +2253,7 @@ pub async fn n8n_project_handler(
     path = "/api/v1/workflows/n8n/{project_id}/draft",
     tag = "visual-workflows",
     params(("project_id" = String, Path, description = "Project identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `name`, `brief`."),
     responses(
         (status = 201, description = "Inactive n8n draft created in the editor", body = serde_json::Value),
         (status = 400, description = "Invalid draft name or brief", body = crate::api::auth::NodeErrorBody),
@@ -2357,7 +2357,7 @@ fn draft_str_of<'a>(draft: &'a Value, key: &str) -> &'a str {
         ("project_id" = String, Path, description = "Project identifier"),
         ("draft_id" = String, Path, description = "Draft identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `input`."),
     responses(
         (status = 202, description = "Test execution started in n8n", body = serde_json::Value),
         (status = 400, description = "Invalid sample JSON", body = crate::api::auth::NodeErrorBody),
@@ -2439,7 +2439,7 @@ fn draft_locks() -> &'static Mutex<HashSet<String>> {
         ("project_id" = String, Path, description = "Project identifier"),
         ("draft_id" = String, Path, description = "Draft identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `executionId`, `versionId`."),
     responses(
         (status = 200, description = "Draft test verified", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -2465,7 +2465,7 @@ pub async fn n8n_test_handler(
         ("project_id" = String, Path, description = "Project identifier"),
         ("draft_id" = String, Path, description = "Draft identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `executionId`, `versionId`."),
     responses(
         (status = 200, description = "Draft published or already published", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -2976,7 +2976,7 @@ pub async fn list_grants_handler(
     path = "/api/v1/workflows/{workflow_id}/mission-grants",
     tag = "visual-workflows",
     params(("workflow_id" = String, Path, description = "Workflow identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `missionId`."),
     responses(
         (status = 201, description = "Mission grant opened and dispatched to the pane", body = serde_json::Value),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

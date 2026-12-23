@@ -925,7 +925,7 @@ pub struct InspectBrowserResponse {
     post,
     path = "/api/v1/browser/inspect",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `url`, `recordSubagent`."),
     responses(
         (status = 200, description = "Inspection result", body = InspectBrowserResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),

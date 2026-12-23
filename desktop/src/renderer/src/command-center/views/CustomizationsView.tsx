@@ -1237,6 +1237,7 @@ export function CustomizationsView({
               }
             : null
         }
+        projects={projects}
         installedMcpSlugs={installedMcpSlugs}
         canGovern={runtime.canGovern}
         busy={pluginBusy || Boolean(busyKey)}

@@ -977,7 +977,7 @@ async fn save_decision_document(
     post,
     path = "/api/v1/governor/decisions",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `title`, `objective`, `projectId`, `responsibility`, `priority`, `riskLevel`, `destructive`, `budgetLimitUsd`, `proposedBy`, `proposedByModelId`, `requestedTools`, `requestedSkillSlugs`, `dependencies`, `requiredEvidence`, `scope`, `owner`, `deadline`, `planId`."),
     responses(
         (status = 201, description = "Decision created", body = DecisionResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1211,7 +1211,7 @@ fn str_field_opt(body: &Value, key: &str, max_chars: usize) -> Option<String> {
     path = "/api/v1/governor/decisions/{decision_id}/authorize",
     tag = "brain",
     params(("decision_id" = String, Path, description = "Decision identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`, `note`."),
     responses(
         (status = 200, description = "Decision authorized", body = DecisionResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1376,7 +1376,7 @@ pub struct ChallengeResponse {
     path = "/api/v1/governor/decisions/{decision_id}/challenge",
     tag = "brain",
     params(("decision_id" = String, Path, description = "Decision identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `objection`, `requiredAction`, `verticalId`, `category`, `severity`."),
     responses(
         (status = 201, description = "Challenge raised", body = ChallengeResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1492,7 +1492,7 @@ pub async fn challenge_decision(
         ("decision_id" = String, Path, description = "Decision identifier"),
         ("challenge_id" = String, Path, description = "Challenge identifier")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `resolutionNote`."),
     responses(
         (status = 200, description = "Challenge resolved", body = ChallengeResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -1594,7 +1594,7 @@ pub struct CapabilityResponse {
         ("capability_id" = String, Path, description = "Capability provider identifier"),
         ("tool_name" = String, Path, description = "Tool name")
     ),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `allowedByPolicy`, `requiresApproval`."),
     responses(
         (status = 200, description = "Tool policy updated", body = CapabilityResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -2121,7 +2121,7 @@ pub async fn list_capabilities(State(state): State<AppState>, headers: HeaderMap
     post,
     path = "/api/v1/governor/skills/ingest",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `slug`, `name`, `markdownBody`, `sourceType`, `version`, `owner`, `category`, `description`, `sourceUrl`, `compatibility`, `allowedTools`, `verificationCriteria`."),
     responses(
         (status = 201, description = "Skill ingested", body = SkillResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2269,7 +2269,7 @@ pub async fn ingest_governor_skill(
     path = "/api/v1/governor/skills/{skill_id}/review",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`."),
     responses(
         (status = 200, description = "Skill reviewed", body = SkillResponse),
         (status = 400, description = "Validation error or unsafe skill approval", body = crate::api::auth::NodeErrorBody),
@@ -2397,7 +2397,7 @@ pub async fn review_governor_skill(
     path = "/api/v1/governor/skills/{skill_id}/propose-update",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `proposedVersion`, `rationale`, `markdownDelta`."),
     responses(
         (status = 201, description = "Skill update proposed", body = SkillResponse),
         (status = 400, description = "Validation error or unsafe delta", body = crate::api::auth::NodeErrorBody),
@@ -2493,7 +2493,7 @@ pub async fn propose_governor_skill_update(
     path = "/api/v1/governor/skills/{skill_id}/decide-update",
     tag = "brain",
     params(("skill_id" = String, Path, description = "Skill identifier or slug")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `decision`."),
     responses(
         (status = 200, description = "Skill update decided", body = SkillResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -2619,7 +2619,7 @@ pub struct ModelRoleResponse {
     path = "/api/v1/governor/model-roles/{role_id}",
     tag = "brain",
     params(("role_id" = String, Path, description = "Model role route identifier")),
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `endpointUrl`, `modelId`, `toolCallParser`, `enabled`, `maxReasoningLoops`."),
     responses(
         (status = 200, description = "Model role updated", body = ModelRoleResponse),
         (status = 400, description = "Invalid inference endpoint URL", body = crate::api::auth::NodeErrorBody),
@@ -3243,7 +3243,7 @@ pub struct ContinuousScanResponse {
     post,
     path = "/api/v1/governor/continuous/scan",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `projectId`, `createDecisions`."),
     responses(
         (status = 201, description = "Continuous engineering report", body = ContinuousScanResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -4089,7 +4089,7 @@ pub struct BenchmarkRunResponse {
     post,
     path = "/api/v1/governor/benchmarks/run",
     tag = "brain",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `routeId`."),
     responses(
         (status = 201, description = "Benchmark run created", body = BenchmarkRunResponse),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),

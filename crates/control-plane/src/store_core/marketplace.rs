@@ -737,7 +737,7 @@ const JSON_TIMEOUT_MS: u64 = 5500;
 const GITHUB_TIMEOUT_MS: u64 = 4500;
 const RAW_SKILL_TIMEOUT_MS: u64 = 5000;
 
-fn http_client() -> Option<Client> {
+pub(super) fn http_client() -> Option<Client> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -807,7 +807,7 @@ async fn fetch_json(client: Option<&Client>, url: &str, timeout_ms: u64) -> Opti
 
 /// Node `fetchTrustedRawSkillMarkdown`: trusted gate again, 5000 ms,
 /// blank bodies rejected, text capped at 24000 chars.
-async fn fetch_trusted_raw_skill_markdown(
+pub(super) async fn fetch_trusted_raw_skill_markdown(
     client: Option<&Client>,
     raw_url: &str,
 ) -> Option<String> {
@@ -1025,7 +1025,7 @@ pub async fn search_marketplace(
     Json(result).into_response()
 }
 
-fn content_sha256_hex(text: &str) -> String {
+pub(super) fn content_sha256_hex(text: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(text.as_bytes());
     format!("{:x}", hasher.finalize())
@@ -1035,7 +1035,7 @@ fn content_sha256_hex(text: &str) -> String {
     post,
     path = "/api/v1/store/marketplace/install-skill",
     tag = "store",
-    request_body = serde_json::Value,
+    request_body(content = serde_json::Value, description = "Fields: `slug`, `rawSkillUrl`, `name`, `description`, `tags`, `markdownBody`, `publisher`."),
     responses(
         (status = 201, description = "Marketplace skill installed", body = MarketplaceInstallResponse),
         (status = 200, description = "Marketplace skill already installed", body = MarketplaceInstallResponse),
@@ -1403,7 +1403,9 @@ mod tests {
                     .any(|other| other.kind == "mcp" && other.slug == slug)
             });
             let check = WORKSPACE_GATE_PLUGIN_SLUGS.contains(&item.slug.as_str());
-            let ours = crate::plugins::is_own(&item.slug);
+            let ours = crate::plugins::is_own(&item.slug)
+                || crate::project_checks::is_check(&item.slug)
+                || crate::store_core::skill_packs::pack_of(&item.slug).is_some();
             assert!(
                 server || check || ours,
                 "{} is offered and does nothing",
@@ -1413,8 +1415,8 @@ mod tests {
         let waiting = items.iter().filter(|item| item.not_connected.is_some());
         assert_eq!(
             waiting.count(),
-            18,
-            "seventeen of the catalogue and the extension"
+            12,
+            "eleven of the catalogue and the extension"
         );
     }
 
@@ -1695,7 +1697,7 @@ mod tests {
     #[test]
     fn curated_items_match_node_shape() {
         let items = build_curated_marketplace_items();
-        assert_eq!(items.len(), 38 + 21 + 10);
+        assert_eq!(items.len(), 39 + 21 + 10);
 
         let firebase_plugin = items
             .iter()
@@ -1754,7 +1756,7 @@ mod tests {
         let result = search_unified_official_marketplace(None, "all", "", false).await;
         assert_eq!(result.source, "all");
         assert!(!result.live_registry_reachable);
-        assert_eq!(result.items.len(), 69);
+        assert_eq!(result.items.len(), 70);
         assert!(result.items.iter().all(|item| !item.live_from_registry));
 
         // The words count, not the phrase.

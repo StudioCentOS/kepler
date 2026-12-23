@@ -31,6 +31,7 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("create_machine", COSTS),
     ("change_machine", COSTS),
     ("delete_machine", COSTS),
+    ("speak", "returns sound, which a transcript cannot hold"),
     ("decide_approval", DECIDES),
     ("set_browser", DECIDES),
     ("set_browser_cookies", DECIDES),
@@ -238,8 +239,10 @@ fn operation_tool(
     if let Some(mut schema) = body_schema {
         rewrite_refs(&mut schema, &mut used);
         if let Some(obj) = schema.as_object_mut() {
-            obj.entry("description")
-                .or_insert(json!("JSON request body"));
+            obj.entry("description").or_insert_with(|| {
+                let written = op.pointer("/requestBody/description").cloned();
+                written.unwrap_or_else(|| json!("JSON request body"))
+            });
         }
         properties.insert("body".into(), schema);
         if body_required {
