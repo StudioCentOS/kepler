@@ -13,6 +13,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
 - Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
+- A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
+  skills: only the `AGENTS.md` of the project and what the order gives them (#400).
 - "Write the documentation" is in the + of the chat, and as `/docs`: one page for who arrives and one drawing of the parts, with a check that every path they name exists.
 - Every tool of the MCP server says which fields it takes. Eighty of them asked for a body and said nothing about it.
 - Six plugins of the Market that were a promise now work. Two bring skills by Anthropic and by OpenAI, from a fixed commit. Four read the OpenAPI documents, the SQL migrations, the Dockerfiles and compose files or the style sheets of a project and say what is wrong, with the file and the line. "Check" is in the sheet of the plugin.

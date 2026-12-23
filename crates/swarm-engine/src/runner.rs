@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use kepler_agent_adapters::InvocationRequest;
+use kepler_agent_adapters::{InvocationRequest, OPENCODE_RUNTIME};
 use kepler_agent_runtime::{
     AgentRuntimeManager, AgentSessionSnapshot, AgentSessionStatus, ExecutionPolicy, RuntimeError,
     SpawnAgentRequest,
@@ -64,13 +64,21 @@ pub(crate) async fn spawn_agent(
     prompt: &str,
     directory: &Path,
 ) -> Result<AgentSessionSnapshot, RuntimeError> {
+    let mut env = launch.env.clone();
+    if launch.runtime == OPENCODE_RUNTIME {
+        crate::owner::keep_out(&mut env).map_err(|error| {
+            RuntimeError::PolicyViolation(format!(
+                "the owner's rules could not be kept out of the worker: {error}"
+            ))
+        })?;
+    }
     manager
         .spawn(SpawnAgentRequest {
             runtime: launch.runtime.clone(),
             invocation: InvocationRequest {
                 command: launch.command.clone(),
                 base_args: launch.base_args.clone(),
-                env: launch.env.clone(),
+                env,
                 allowed_tools: vec![],
                 disallowed_tools: vec![],
                 model: launch.model.clone(),
