@@ -778,7 +778,13 @@ async fn dispatch(
             None => None,
         };
         if let Some(Some(hint)) = hints.last_mut() {
-            let servers = for_agents::load(&state.db, organization, agent.as_ref()).await;
+            let servers = for_agents::load(
+                &state.db,
+                organization,
+                Some(run.project_id),
+                agent.as_ref(),
+            )
+            .await;
             for_agents::equip(hint, &servers);
         }
         let assigned = agent.map(|agent| agent.assigned_skill_slugs);

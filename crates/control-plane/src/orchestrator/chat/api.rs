@@ -931,6 +931,7 @@ impl BackgroundTurn {
             let servers = crate::store_core::for_agents::load(
                 &self.state.db,
                 self.organization_id,
+                self.project_id,
                 agent.as_ref(),
             )
             .await;

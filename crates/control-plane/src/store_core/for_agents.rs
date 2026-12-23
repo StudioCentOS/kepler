@@ -4,6 +4,7 @@
 //! not a permission. Its saved secret goes with it, so the agent can use what the server can.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use kepler_agent_adapters::{CLAUDE_CODE_RUNTIME, OPENCODE_RUNTIME};
 use kepler_swarm_engine::runner::AgentLaunch;
@@ -22,6 +23,9 @@ use super::{
 /// OpenCode reads this variable over its own files, for one run only.
 pub const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
 
+/// The package of the memory graph.
+const MEMORY_SERVER: &str = "@modelcontextprotocol/server-memory";
+
 /// How the variables that hold the secrets of the servers of Claude Code begin.
 const SECRET: &str = "KEPLER_MCP_SECRET_";
 
@@ -31,6 +35,8 @@ pub struct AgentServer {
     /// Apart from the servers the owner set up in the CLI: a name in common would mix the two.
     pub name: String,
     pub reach: Reach,
+    /// What Kepler sets for the server. Not a secret.
+    settings: BTreeMap<String, String>,
     secret: Option<(String, String)>,
 }
 
@@ -63,6 +69,7 @@ fn named(slug: &str, reach: Reach, variable: Option<&str>, secret: Option<String
     AgentServer {
         name: format!("kepler-{slug}"),
         reach,
+        settings: BTreeMap::new(),
         secret: secret.map(|secret| (variable, secret)),
     }
 }
@@ -92,6 +99,7 @@ fn from_the_catalogue(plugin: &PluginRow) -> Option<AgentServer> {
 pub async fn load(
     pool: &PgPool,
     organization: Uuid,
+    project: Option<Uuid>,
     agent: Option<&AgentRegistration>,
 ) -> Vec<AgentServer> {
     let Some(agent) = agent else {
@@ -99,10 +107,52 @@ pub async fn load(
     };
     let (servers, plugins) = (&agent.assigned_mcp_server_ids, &agent.assigned_plugin_ids);
     match chosen(pool, organization, servers, plugins).await {
-        Ok(servers) => servers,
+        Ok(mut servers) => {
+            settle(&mut servers, project, data_folder().as_deref());
+            servers
+        }
         Err(error) => {
             tracing::warn!(%error, "failed to read the tool servers of an agent");
             Vec::new()
+        }
+    }
+}
+
+/// Where Kepler keeps what outlives a run: the data folder of the account.
+fn data_folder() -> Option<PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let data = set("XDG_DATA_HOME").map(PathBuf::from);
+    let data = data.or_else(|| Some(PathBuf::from(set("HOME")?).join(".local/share")))?;
+    Some(data.join("kepler"))
+}
+
+/// Two servers of the catalogue start badly for an agent when they are left to themselves.
+///
+/// The memory graph writes inside its own package, one file for every project, gone with the next
+/// version: here each project gets its own. Chrome opens a window on the owner's screen and one
+/// profile that two agents cannot share: here it has no window and a profile of its own, unless the
+/// owner gave the command an option.
+fn settle(servers: &mut [AgentServer], project: Option<Uuid>, data: Option<&Path>) {
+    for server in servers {
+        let Reach::Command(words) = &mut server.reach else {
+            continue;
+        };
+        let last = words.last().map_or("", String::as_str);
+        if last == "chrome-devtools-mcp" || last.starts_with("chrome-devtools-mcp@") {
+            words.extend(["--headless", "--isolated"].map(String::from));
+        } else if words.iter().any(|word| word.contains(MEMORY_SERVER)) {
+            let (Some(project), Some(data)) = (project, data) else {
+                continue;
+            };
+            let folder = data.join("memory-graph");
+            // The server makes the file and not the folder.
+            if let Err(error) = std::fs::create_dir_all(&folder) {
+                tracing::warn!(%error, "failed to make the folder of the memory graph");
+                continue;
+            }
+            let file = folder.join(format!("{project}.jsonl"));
+            let file = file.to_string_lossy().into_owned();
+            server.settings.insert("MEMORY_FILE_PATH".into(), file);
         }
     }
 }
@@ -160,10 +210,13 @@ fn claude(servers: &[AgentServer], secret: impl Fn(usize, &str) -> String) -> Ma
             Reach::Command(words) => json!({ "command": words[0], "args": words[1..] }),
             Reach::Address(url) => json!({ "type": "http", "url": url }),
         };
+        if !server.settings.is_empty() {
+            out["env"] = json!(server.settings);
+        }
         if let Some((variable, plain)) = &server.secret {
             let written = secret(at, plain);
             match server.reach {
-                Reach::Command(_) => out["env"] = json!({ variable.as_str(): written }),
+                Reach::Command(_) => out["env"][variable] = json!(written),
                 Reach::Address(_) => {
                     out["headers"] = json!({ "Authorization": format!("Bearer {written}") });
                 }
@@ -185,9 +238,12 @@ fn opencode(servers: &[AgentServer]) -> Value {
             Reach::Command(words) => json!({ "type": "local", "command": words }),
             Reach::Address(url) => json!({ "type": "remote", "url": url }),
         };
+        if !server.settings.is_empty() {
+            out["environment"] = json!(server.settings);
+        }
         if let Some((variable, plain)) = &server.secret {
             match server.reach {
-                Reach::Command(_) => out["environment"] = json!({ variable.as_str(): plain }),
+                Reach::Command(_) => out["environment"][variable] = json!(plain),
                 Reach::Address(_) => {
                     out["headers"] = json!({ "Authorization": format!("Bearer {plain}") });
                     out["oauth"] = json!(false);
@@ -262,11 +318,13 @@ mod tests {
             AgentServer {
                 name: "kepler-notes".into(),
                 reach: Reach::Command(words),
+                settings: BTreeMap::new(),
                 secret: Some(("DSN".into(), "hidden-one".into())),
             },
             AgentServer {
                 name: "kepler-cards".into(),
                 reach: Reach::Address("https://tools.example.invalid/mcp".into()),
+                settings: BTreeMap::new(),
                 secret: Some(("TOKEN".into(), "hidden-two".into())),
             },
         ]
@@ -282,6 +340,44 @@ mod tests {
             timeout_secs: None,
             env: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn each_project_has_its_own_memory_and_chrome_opens_no_window() {
+        let data = std::env::temp_dir().join(format!("kepler-settle-{}", Uuid::new_v4()));
+        let start = |command: &str| {
+            let reach = reach("stdio", Some(command), None).expect("a command");
+            named("tool", reach, None, None)
+        };
+        let memory = |project: Uuid| {
+            let mut one = vec![start("npx -y @modelcontextprotocol/server-memory")];
+            settle(&mut one, Some(project), Some(&data));
+            let entry = opencode(&one)["mcp"]["servers"]["kepler-tool"].clone();
+            let file = entry["environment"]["MEMORY_FILE_PATH"].clone();
+            assert_eq!(
+                claude_file(&one)["kepler-tool"]["env"]["MEMORY_FILE_PATH"],
+                file
+            );
+            file.as_str().expect("a path").to_string()
+        };
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        assert_ne!(memory(first), memory(second));
+        assert_eq!(memory(first), memory(first));
+        assert!(Path::new(&memory(first)).parent().is_some_and(Path::is_dir));
+        std::fs::remove_dir_all(&data).expect("the folder of this test");
+
+        let words = |command: &str| {
+            let mut one = vec![start(command)];
+            settle(&mut one, None, None);
+            match one.remove(0).reach {
+                Reach::Command(words) => words.join(" "),
+                Reach::Address(url) => url,
+            }
+        };
+        let plain = "npx -y chrome-devtools-mcp@latest";
+        assert_eq!(words(plain), format!("{plain} --headless --isolated"));
+        let chosen = "npx -y chrome-devtools-mcp@latest --channel=beta";
+        assert_eq!(words(chosen), chosen);
     }
 
     #[test]
