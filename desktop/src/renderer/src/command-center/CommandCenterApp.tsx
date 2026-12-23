@@ -607,6 +607,11 @@ export function CommandCenterApp(): ReactElement {
         navigateTo('settings', 'projects');
         return;
       case 'tasks':
+        // A project's board is the Task board; the list is for one agent's tasks or one card.
+        if (!target.agentId && !target.taskId) {
+          openPlace('board');
+          return;
+        }
         setTaskFilter({ projectId: target.projectId, agentId: target.agentId, taskId: target.taskId });
         navigateTo('tasks');
         return;

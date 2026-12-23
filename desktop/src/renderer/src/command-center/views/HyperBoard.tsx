@@ -1,5 +1,5 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, Plus } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, ListPlus, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useTabState } from '../tabMemory';
@@ -8,6 +8,7 @@ import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { AnchoredMenu } from '../components/AnchoredMenu';
+import { ListImport } from '../components/ListImport';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
 import { BOARD_COLUMNS, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
@@ -116,6 +117,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const [over, setOver] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [listing, setListing] = useState(false);
   const [adding, setAdding] = useState<TaskStatus | null>(null);
   const [quick, setQuick] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -426,6 +428,23 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             <ListFilter size={14} aria-hidden="true" /> Filter
             {(filterValue !== 'all' || (view === 'board' && laneBy !== 'none')) && <span className="kp-hb-filter-on">on</span>}
           </button>
+        )}
+        {(view === 'board' || view === 'tree') && project && (
+          <button type="button" className="kp-hb-btn kp-hb-filter" onClick={() => setListing(true)}>
+            <ListPlus size={14} aria-hidden="true" /> Bring in a list
+          </button>
+        )}
+        {listing && project && (
+          <ListImport
+            project={{ id: project, name: projectName(project) }}
+            tasks={tasks}
+            onClose={() => setListing(false)}
+            onDone={(message) => {
+              setListing(false);
+              onToast?.(message);
+              void onWorkspaceCreated?.();
+            }}
+          />
         )}
         {filterAnchor && (
           <AnchoredMenu anchor={filterAnchor} onClose={closeFilter} label="Filter the board" role="dialog" className="kp-hb-filter-menu">

@@ -399,3 +399,12 @@
 }
 
 .kp-hb-colname { white-space: nowrap; }
+
+.kp-list-in { display: grid; gap: var(--cc-space-3); }
+.kp-list-in label { display: grid; gap: 6px; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-list-in p { margin: 0; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-list-in ul { margin: 0; padding: 0; list-style: none; }
+.kp-list-in li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--cc-border); font-size: var(--cc-fs-sm); }
+.kp-list-in li[data-under] { padding-left: 16px; }
+.kp-list-in li span { min-width: 0; overflow-wrap: anywhere; }
+.kp-list-in li small { flex: none; color: var(--cc-text-2); }
