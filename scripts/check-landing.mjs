@@ -50,11 +50,27 @@ const footerCredit = /Built by\s*<a\b(?=[^>]*\bhref="https:\/\/studiocentos\.com
 check(footerCredit.test(html), 'index.html: missing footer link Built by StudioCentOS');
 
 // CSP: the page must not carry inline scripts, inline styles or inline event handlers.
+let dataBlocks = 0;
 for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
   const [, attrs, body] = match;
+  // A data block is never run, so the policy lets it through: it only has to be readable.
+  if (/\btype="application\/ld\+json"/.test(attrs)) {
+    dataBlocks += 1;
+    try {
+      const nodes = JSON.parse(body)['@graph'] ?? [];
+      const page = nodes.find((node) => node['@type'] === 'WebSite');
+      check(page?.url === canonical, `index.html: the data block names ${page?.url}, not this site`);
+      check(nodes.some((node) => node['@type'] === 'Organization' && node['@id'] === page?.publisher?.['@id']), 'index.html: the data block has no publisher');
+    } catch (error) {
+      fail(`index.html: the data block is not JSON: ${error.message}`);
+    }
+    continue;
+  }
   if (!/\bsrc="[^"]+"/.test(attrs)) fail('index.html: inline <script> without src');
   if (body.trim()) fail('index.html: inline script body violates script-src \'self\'');
 }
+check(dataBlocks === 1, `index.html: ${dataBlocks} data blocks, expected one`);
+check(html.includes('<nav class="family"') && !html.includes('<!-- family-footer.html -->'), 'index.html: missing the family footer');
 check(!/<style[\s>]/.test(html), 'index.html: inline <style> violates style-src \'self\'');
 check(!/\sstyle="/.test(html), 'index.html: style= attribute violates style-src \'self\'');
 check(!/\son[a-z]+\s*=/i.test(html), 'index.html: inline event handler violates script-src \'self\'');
