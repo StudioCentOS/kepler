@@ -1113,6 +1113,7 @@
 @media (max-width: 767px) {
   .cc-root :is(.ag-icon-btn, .kp-ag-seg-btn, .kp-context-crumb, .cc-btn, .kp-rt-btn, .kp-ag-nav-row, .kp-ag-subtle-btn, .kp-agents-more, input.cc-input, .cc-select, .kp-market-create-btn, .kp-working-now) { min-height: var(--cc-touch-min); }
   .cc-root :is(.ag-icon-btn, .kp-context-crumb, .cc-btn) { min-width: var(--cc-touch-min); }
+  .cc-root :is(.kp-ag-user-more, .kp-decision-secondary) { min-height: var(--cc-touch-min); }
   .cc-root .kp-wb-pages button { min-width: var(--cc-touch-min); }
   .kp-topbar-search { min-width: var(--cc-touch-min); height: var(--cc-touch-min); }
   /* This menu hangs from the body, outside the page. */
