@@ -178,6 +178,22 @@ async fn stop_ends_the_command_on_the_server_and_the_thread_says_so() {
         "{answer}"
     );
 
+    // One refused before any model starts keeps its reason in the thread, so a reload still shows it.
+    let refused = format!("refused-{}", Uuid::new_v4().simple());
+    let ask = json!({ "prompt": "Work", "sessionId": refused, "modelId": "codex", "direct": true });
+    let asked = server
+        .http
+        .post(format!("{}/api/v1/brain/stream", server.url));
+    let asked = asked.bearer_auth(&server.token).json(&ask).send().await;
+    let said = asked.expect("stream").text().await.expect("text");
+    assert!(said.contains("available for Claude Code"), "{said}");
+    let (listed, refusal) = server.standing(&refused).await;
+    assert_eq!(listed["running"], false, "{listed}");
+    assert_eq!(refusal["role"], "assistant", "{refusal}");
+    assert_eq!(refusal["state"], "failed", "{refusal}");
+    let reason = refusal["error"].to_string();
+    assert!(reason.contains("available for Claude Code"), "{refusal}");
+
     // The changes an answer asked for are made by one window, and every device sees that they were.
     assert!(answer["appChanges"].is_null(), "{answer}");
     let turn = answer["id"].as_str().expect("turn");

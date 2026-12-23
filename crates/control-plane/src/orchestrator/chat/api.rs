@@ -199,11 +199,63 @@ pub(crate) struct BegunTurn {
     pub rx: mpsc::Receiver<(String, Value)>,
 }
 
+/// Where a message that was received is answered, also when the answer is a refusal.
+struct Received {
+    organization_id: Uuid,
+    project_id: Option<Uuid>,
+    run_id: Option<Uuid>,
+    conversation_id: Option<String>,
+}
+
 pub(crate) async fn begin_turn(
     state: &AppState,
     headers: &HeaderMap,
     agent_id: Uuid,
     payload: CreateMessagePayload,
+) -> Result<BegunTurn, ApiError> {
+    let mut received = None;
+    let begun = prepare_turn(state, headers, agent_id, payload, &mut received).await;
+    // The message is in the thread, so what refused it is too: a reload would show a question with no answer.
+    if let (Err(refusal), Some(received)) = (&begun, received) {
+        if let Err(error) = keep_refusal(state, agent_id, received, &refusal.message).await {
+            tracing::warn!(%error, "failed to keep why a message was refused");
+        }
+    }
+    begun
+}
+
+/// Writes a failed answer with its reason, as an answer that fails later has.
+async fn keep_refusal(
+    state: &AppState,
+    agent_id: Uuid,
+    received: Received,
+    reason: &str,
+) -> anyhow::Result<()> {
+    let turn = store::create_turn(
+        &state.db,
+        Uuid::new_v4(),
+        received.organization_id,
+        received.project_id,
+        received.run_id,
+        agent_id,
+        "assistant",
+        "",
+        chrono::Utc::now(),
+    )
+    .await?;
+    if let Some(conversation) = &received.conversation_id {
+        store::set_conversation(&state.db, turn.id, conversation).await?;
+    }
+    store::append_event(&state.db, turn.id, "error", &json!({"message": reason})).await?;
+    Ok(())
+}
+
+async fn prepare_turn(
+    state: &AppState,
+    headers: &HeaderMap,
+    agent_id: Uuid,
+    payload: CreateMessagePayload,
+    received: &mut Option<Received>,
 ) -> Result<BegunTurn, ApiError> {
     let context = guards::ensure_agent_access(state, headers, agent_id).await?;
 
@@ -287,6 +339,12 @@ pub(crate) async fn begin_turn(
             .await
             .map_err(ApiError::internal)?;
     }
+    *received = Some(Received {
+        organization_id: context.organization.id,
+        project_id: payload.project_id,
+        run_id: payload.run_id,
+        conversation_id: conversation_id.clone(),
+    });
 
     // The pictures stay with the message, so the thread still shows them after a reload. A failure
     // here is logged and the chat goes on: the answer matters more than the thumbnail.
