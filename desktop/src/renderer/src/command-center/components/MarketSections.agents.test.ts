@@ -34,6 +34,9 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+    this.open = true;
+  };
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
@@ -95,10 +98,15 @@ describe('Market agents', () => {
     expect(setEnabled).toHaveBeenCalledWith(expect.objectContaining({ id: 'a2' }), true);
   });
 
-  it('still uninstalls an agent the user made', () => {
+  it('uninstalls an agent the user made only after saying what is lost', () => {
     openMenu('My Reviewer');
     expect(item('Turn off')).toBeUndefined();
     act(() => item('Uninstall')?.click());
-    expect(remove).toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    const question = host.querySelector('dialog.kp-install')!;
+    expect(question.textContent).toContain('Uninstall My Reviewer?');
+    expect(question.textContent).toContain('there is no other copy');
+    act(() => [...question.querySelectorAll('button')].find((b) => b.textContent === 'Uninstall')?.click());
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 });

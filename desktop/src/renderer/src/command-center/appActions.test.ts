@@ -130,3 +130,9 @@ test('only a page and a theme that exist are opened', () => {
   expect(readAction('{"do":"set_theme","theme":"blue"}')).toBeNull();
   expect(describeAction(readAction('{"do":"open_page","page":"market","search":"review"}')!)).toBe('Open Market, searching “review”');
 });
+
+test('an install asked in chat waits for the owner and names the program that will run', () => {
+  const install = readAction('{"do":"install","name":"Chrome DevTools MCP"}')!;
+  expect(needsConfirmation(install)).toBe(true);
+  expect(summarizeAction(install)).toContain('npx -y chrome-devtools-mcp@latest');
+});

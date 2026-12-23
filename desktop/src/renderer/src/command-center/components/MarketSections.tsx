@@ -2,10 +2,12 @@
 import { useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Check, ChevronDown, Loader2, MoreVertical, Plug, Plus } from 'lucide-react';
 import type { AgentSkill } from '../../../../shared/commandCenter';
-import type { InstalledMcpServer } from '../../../../shared/storeCatalog';
+import type { InstalledMcpServer, InstalledPlugin } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { agentRemoval, agentSummary, serverRemoval } from '../installSummary';
 import { isBuiltInSpecialist, useAgentStore, type AgentListing } from '../useAgentStore';
 import { AgentFace } from './AgentFace';
+import { useAsk, usersOf } from './InstallConfirm';
 import { MarketSection } from './MarketSection';
 import { SideSheet } from './UiStates';
 
@@ -25,6 +27,7 @@ interface Props<C extends Card> {
   loading: boolean;
   skills: AgentSkill[];
   mcpServers: InstalledMcpServer[];
+  installedPlugins: InstalledPlugin[];
   onRefreshStore: () => Promise<unknown>;
   onAddPlugin: () => void;
   onToast: (message: string) => void;
@@ -68,8 +71,9 @@ function Item({ icon, name, description, onClick, action }: { icon: ReactNode; n
   );
 }
 
-export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
+export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, installedPlugins, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
   const agents = useAgentStore(onToast);
+  const { ask, question } = useAsk();
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState('');
   const [shownAgents, setShownAgents] = useState(PAGE);
@@ -132,11 +136,11 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                 {row.agent.enabled ? 'Turn off' : 'Turn on'}
               </button>
             ) : (
-              <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => void agents.remove(row.agent!)}>Uninstall</button>
+              <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => ask(agentRemoval(row.name, Boolean(row.catalogId)), () => void agents.remove(row.agent!))}>Uninstall</button>
             )}
           </Menu>
         ) : (
-          <button type="button" className="kp-ag-cust-more" aria-label={`Install ${row.name}`} title="Install" disabled={agents.busy !== ''} onClick={() => void agents.install(row)}>
+          <button type="button" className="kp-ag-cust-more" aria-label={`Install ${row.name}`} title="Install" disabled={agents.busy !== ''} onClick={() => ask(agentSummary(row), () => void agents.install(row))}>
             {agents.busy === row.key ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
           </button>
         )
@@ -149,6 +153,9 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
       .then(onRefreshStore)
       .catch((err: unknown) => onToast(err instanceof Error ? err.message : 'That did not work'));
   };
+
+  const askUninstall = async (server: InstalledMcpServer): Promise<void> =>
+    ask(serverRemoval(server, installedPlugins, await usersOf('assigned_mcp_server_ids', server.id)), () => mcpAction(() => api.deleteStoreMcpServer(server.id)));
 
   const create = (label: string, onClick: () => void): ReactNode =>
     canGovern && (
@@ -253,7 +260,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                     canGovern && (
                       <Menu label={`Actions for ${server.name}`} trigger={<MoreVertical size={15} aria-hidden="true" />} open={menu === server.id} onOpen={(o) => setMenu(o ? server.id : '')}>
                         <button type="button" role="menuitem" onClick={() => mcpAction(() => api.updateStoreMcpServer(server.id, { enabled: !server.enabled }))}>{server.enabled ? 'Disable' : 'Enable'}</button>
-                        <button type="button" role="menuitem" onClick={() => mcpAction(() => api.deleteStoreMcpServer(server.id))}>Uninstall</button>
+                        <button type="button" role="menuitem" onClick={() => void askUninstall(server)}>Uninstall</button>
                       </Menu>
                     )
                   }
@@ -271,6 +278,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         </MarketSection>
       )}
 
+      {question}
       <SideSheet open={Boolean(detail)} title={detail?.title ?? ''} onClose={() => setDetail(null)}>
         <pre className="kp-market-text">{detail?.text}</pre>
       </SideSheet>

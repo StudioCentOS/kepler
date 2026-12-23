@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, type InstallSummary } from '../installSummary';
-import { InstallConfirm } from './InstallConfirm';
+import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, pluginRemoval, serverRemoval } from '../installSummary';
+import { useAsk, usersOf } from './InstallConfirm';
 import {
   Activity,
   Check,
@@ -145,9 +145,15 @@ export function SkillsMarketplaceView({
   const [viewScope, setViewScope] = useState<'all' | 'marketplace' | 'installed'>('all');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  // Every install waits here until the person has read what it brings.
-  const [pendingInstall, setPendingInstall] = useState<{ summary: InstallSummary; run: () => void } | null>(null);
-  const askInstall = (summary: InstallSummary, run: () => void) => setPendingInstall({ summary, run });
+  // Every install and every removal waits here until the person has read what it brings or takes away.
+  const { ask, question } = useAsk();
+  const askUninstallMcp = async (server: InstalledMcpServer) =>
+    ask(serverRemoval(server, plugins, await usersOf('assigned_mcp_server_ids', server.id)), () => void handleUninstallMcp(server));
+  const askUninstallPlugin = async (plugin: InstalledPlugin) =>
+    ask(pluginRemoval(plugin, mcpServers, await usersOf('assigned_plugin_ids', plugin.id)), () => {
+      setDetailPlugin(null);
+      void handleUninstallPlugin(plugin);
+    });
   const [skillsLimit, setSkillsLimit] = useState(12);
   const [mcpLimit, setMcpLimit] = useState(12);
 
@@ -966,7 +972,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(skillSummary(bp), () => void handleInstallBlueprint(bp))}
+                        onClick={() => ask(skillSummary(bp), () => void handleInstallBlueprint(bp))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1198,7 +1204,7 @@ export function SkillsMarketplaceView({
                           className="cc-btn cc-btn-sm"
                           disabled={busy}
                           aria-label={`Remove ${srv.name}`}
-                          onClick={() => void handleUninstallMcp(srv)}
+                          onClick={() => void askUninstallMcp(srv)}
                         >
                           <Trash2 size={11} />
                         </button>
@@ -1237,7 +1243,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(curatedMcpSummary(item), () => void handleInstallCuratedMcp(item.slug, item.name))}
+                        onClick={() => ask(curatedMcpSummary(item), () => void handleInstallCuratedMcp(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1286,7 +1292,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => askInstall(registryMcpSummary(entry), () => void handleInstallRegistryMcp(entry))}
+                        onClick={() => ask(registryMcpSummary(entry), () => void handleInstallRegistryMcp(entry))}
                       >
                         <Download size={12} />
                         Install
@@ -1418,10 +1424,7 @@ export function SkillsMarketplaceView({
                       type="button"
                       className="cc-btn cc-btn-ghost"
                       disabled={busy}
-                      onClick={() => {
-                        setDetailPlugin(null);
-                        void handleUninstallPlugin(detailPluginCurrent);
-                      }}
+                      onClick={() => void askUninstallPlugin(detailPluginCurrent)}
                     >
                       <Trash2 size={12} />
                       Remove
@@ -1477,7 +1480,7 @@ export function SkillsMarketplaceView({
                             className="cc-btn cc-btn-sm"
                             disabled={busy}
                             aria-label={`Uninstall ${plg.name}`}
-                            onClick={() => void handleUninstallPlugin(plg)}
+                            onClick={() => void askUninstallPlugin(plg)}
                           >
                             <Trash2 size={11} />
                           </button>
@@ -1517,7 +1520,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(curatedPluginSummary(item), () => void handleInstallCuratedPlugin(item.slug, item.name))}
+                        onClick={() => ask(curatedPluginSummary(item), () => void handleInstallCuratedPlugin(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1566,7 +1569,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => askInstall(extensionSummary(ext), () => void handleInstallVsxPlugin(ext))}
+                        onClick={() => ask(extensionSummary(ext), () => void handleInstallVsxPlugin(ext))}
                       >
                         <Download size={12} />
                         Install
@@ -1640,16 +1643,7 @@ export function SkillsMarketplaceView({
         </div>
       )}
 
-      {pendingInstall && (
-        <InstallConfirm
-          summary={pendingInstall.summary}
-          onCancel={() => setPendingInstall(null)}
-          onConfirm={() => {
-            setPendingInstall(null);
-            pendingInstall.run();
-          }}
-        />
-      )}
+      {question}
     </div>
   );
 }

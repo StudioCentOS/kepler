@@ -7,6 +7,7 @@ import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { requestPage, requestTheme } from './appRequests';
 import { installFromMarket } from './marketInstall';
+import { installLine } from './installSummary';
 import { placeOf } from './place';
 import { teamMembers } from './teamChoice';
 
@@ -279,7 +280,7 @@ export function describeAction(action: AppAction): string {
     case 'set_theme':
       return `Use the ${action.theme} theme`;
     case 'install':
-      return `Install ${action.name} from the Market`;
+      return `Install ${action.name} from the Market. ${installLine(action.name)}`;
     case 'equip_agent':
       return [action.give.length > 0 && `Give ${action.give.join(', ')} to ${action.agent}`, action.take.length > 0 && `Take ${action.take.join(', ')} from ${action.agent}`]
         .filter(Boolean)
@@ -295,9 +296,9 @@ export function describeAction(action: AppAction): string {
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A human-first automation and what is deleted wait for the owner's confirmation click; everything else runs directly. */
+/** A human-first automation, an install and what is deleted wait for the owner's confirmation click; everything else runs directly. */
 export function needsConfirmation(action: AppAction): boolean {
-  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task' || action.do === 'delete_automation';
+  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'install' || action.do === 'delete_task' || action.do === 'delete_automation';
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {

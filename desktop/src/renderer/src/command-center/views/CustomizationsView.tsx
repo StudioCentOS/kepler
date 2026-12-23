@@ -1,4 +1,6 @@
 import { installFromMarket } from '../marketInstall';
+import { hookRemoval, integrationRemoval, marketSummary, pluginRemoval } from '../installSummary';
+import { useAsk, usersOf } from '../components/InstallConfirm';
 import { takeMarketSearch } from '../appRequests';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
@@ -135,6 +137,8 @@ export function CustomizationsView({
   const [scope, setScope] = useState<MainScope>(search ? 'marketplace' : 'installed');
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // Nothing is installed or removed before the person has read what starts or what is lost.
+  const { ask, question } = useAsk();
 
   // Live Official Marketplace items
   const [marketItems, setMarketItems] = useState<LiveMarketplaceItem[]>([]);
@@ -531,6 +535,18 @@ export function CustomizationsView({
     }
   }
 
+  function askInstall(item: LiveMarketplaceItem): void {
+    ask(marketSummary(item), () => {
+      void handleInstallMarketplaceItem(item).then((ok) => {
+        if (ok) setDetailMarket(null);
+      });
+    });
+  }
+
+  async function askRemovePlugin(plugin: InstalledPlugin): Promise<void> {
+    ask(pluginRemoval(plugin, runtime.storeMcpServers, await usersOf('assigned_plugin_ids', plugin.id)), () => void handleRemovePlugin(plugin));
+  }
+
   async function handleCreateCustomPlugin(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (!pluginName.trim()) return;
@@ -820,7 +836,7 @@ export function CustomizationsView({
                           type="button"
                           className="cc-btn cc-btn-sm"
                           aria-label={`Delete ${hook.name}`}
-                          onClick={() => void handleDeleteHook(hook)}
+                          onClick={() => ask(hookRemoval(hook), () => void handleDeleteHook(hook))}
                         >
                           <Trash2 size={13} aria-hidden="true" />
                         </button>
@@ -846,6 +862,7 @@ export function CustomizationsView({
         </header>
 
         {renderRules()}
+        {question}
       </div>
     );
   }
@@ -982,7 +999,7 @@ export function CustomizationsView({
                 setPluginError(null);
                 setDetailMarket(card.marketplaceItem);
               } else {
-                void handleInstallMarketplaceItem(card.marketplaceItem);
+                askInstall(card.marketplaceItem);
               }
             }
           }}
@@ -1027,7 +1044,7 @@ export function CustomizationsView({
               aria-label={`Install ${card.name}`}
               title="Install"
               disabled={isBusy}
-              onClick={() => void handleInstallMarketplaceItem(card.marketplaceItem!)}
+              onClick={() => askInstall(card.marketplaceItem!)}
             >
               {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
             </button>
@@ -1095,7 +1112,7 @@ export function CustomizationsView({
                       onClick={() => {
                         const target = card.integration!;
                         setOpenMenuKey(null);
-                        void handleDisconnectIntegration(target);
+                        ask(integrationRemoval(target), () => void handleDisconnectIntegration(target));
                       }}
                     >
                       <Power size={13} aria-hidden="true" />
@@ -1114,7 +1131,7 @@ export function CustomizationsView({
                     onClick={() => {
                       const target = card.marketplaceItem!;
                       setOpenMenuKey(null);
-                      void handleInstallMarketplaceItem(target);
+                      askInstall(target);
                     }}
                   >
                     {card.alreadyInstalled ? (
@@ -1205,6 +1222,7 @@ export function CustomizationsView({
         loading={marketLoading}
         skills={runtime.governorSkills}
         mcpServers={runtime.storeMcpServers}
+        installedPlugins={runtime.storePlugins}
         onRefreshStore={runtime.onRefreshStore}
         onAddPlugin={() => setShowAddPlugin(true)}
         onToast={onToast}
@@ -1254,16 +1272,13 @@ export function CustomizationsView({
           setPluginError(null);
         }}
         onInstall={() => {
-          if (!detailMarket) return;
-          void handleInstallMarketplaceItem(detailMarket).then((ok) => {
-            if (ok) setDetailMarket(null);
-          });
+          if (detailMarket) askInstall(detailMarket);
         }}
         onToggle={() => {
           if (detailPlugin) void handleTogglePlugin(detailPlugin);
         }}
         onRemove={() => {
-          if (detailPlugin) void handleRemovePlugin(detailPlugin);
+          if (detailPlugin) void askRemovePlugin(detailPlugin);
         }}
         onSaveConfig={(input) =>
           detailPlugin ? handleSavePluginConfig(detailPlugin, input) : Promise.resolve(false)
@@ -1319,6 +1334,8 @@ export function CustomizationsView({
           </form>
         )}
       </SideSheet>
+
+      {question}
 
       {/* Register Custom Plugin SideSheet */}
       <SideSheet

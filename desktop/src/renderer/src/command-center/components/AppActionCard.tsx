@@ -28,7 +28,7 @@ const readDone = (): string[] => {
   }
 };
 
-/** Changes the Orchestrator was asked for in chat: they run directly. Only human-first automations wait for Confirm. */
+/** Changes the Orchestrator was asked for in chat: they run directly. Human-first automations, installs and deletions wait for Confirm. */
 export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = true, made = false, projects, verticals, onDone }: AppActionCardProps): ReactElement {
   const [ran, setDone] = useState(() => readDone().includes(turnId));
   const done = made || ran;
