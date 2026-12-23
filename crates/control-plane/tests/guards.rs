@@ -16980,3 +16980,36 @@ async fn a_session_ends_half_a_year_after_sign_in_however_often_it_is_used() {
     assert_eq!(call(owner.token).await, StatusCode::UNAUTHORIZED);
 }
 }
+
+/// Two folders may have the same last name. The second one is refused with words a person can use, and
+/// goes in under another name; it was "Internal server error".
+#[tokio::test]
+async fn a_second_folder_with_the_same_name_is_told_to_choose_another() {
+    let Some(server) = server().await else { return };
+    let owner = server.register().await;
+    let made = server
+        .created("/api/v1/projects", &owner, json!({ "name": "Notes" }))
+        .await;
+    let project = text(&made["id"]);
+    let root = std::env::temp_dir().join(format!("kepler-names-{}", Uuid::new_v4().simple()));
+    let folder = |parent: &str| {
+        let path = root.join(parent).join("notes");
+        std::fs::create_dir_all(&path).expect("folder");
+        path.display().to_string()
+    };
+    let (first, second) = (folder("one"), folder("two"));
+    let attach = |body: Value| server.post("/api/v1/repositories/attach-local", &owner, body);
+
+    let (status, body) = attach(json!({ "projectId": project, "localPath": first })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = attach(json!({ "projectId": project, "localPath": second })).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(
+        text(&body["error"]).contains("\"notes\" is already used"),
+        "{body}"
+    );
+    let (status, body) =
+        attach(json!({ "projectId": project, "localPath": second, "name": "more notes" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let _ = std::fs::remove_dir_all(&root);
+}

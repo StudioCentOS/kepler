@@ -240,6 +240,10 @@ jobs:
       - run:
           name: Leads correct their orders, and a review goes on with another model
           command: cargo test -p kepler-control-plane --no-fail-fast --test chat_leads --test chat_corrections --test review_retry -- --nocapture
+      # A commit that names its test with a Red-first line is also tried with the sources of the commit before.
+      - run:
+          name: The test of this commit is red without its change
+          command: ./scripts/red-first.sh
       - cargo_cache_save
 
   # The Linux release, from a v* tag (docs/releasing.md). It replaces .github/workflows/release.yml while Actions is

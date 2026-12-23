@@ -46,6 +46,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- A folder with the name of another folder of the workspace is refused with those words, and goes in under
+  another name. It answered "Internal server error".
 - A worker or a reviewer on OpenCode is no longer stopped as silent after two minutes while its model is
   writing a long answer or a long file: OpenCode prints them only when they are complete. While a request to
   the model is open it has ten minutes.

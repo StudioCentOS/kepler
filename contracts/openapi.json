@@ -18046,6 +18046,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The name belongs to another folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }

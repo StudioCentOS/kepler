@@ -1128,6 +1128,19 @@ fn validate_local_path(input: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+fn name_taken_response(constraint: Option<&str>, name: &str) -> Option<Response> {
+    if constraint == Some("idx_repositories_org_full_name") {
+        return Some(node_error(
+            StatusCode::CONFLICT,
+            format!(
+                "The name \"{name}\" is already used by another folder of this organization. \
+                 Choose a different name."
+            ),
+        ));
+    }
+    None
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct AttachLocalPayload {
     #[serde(default, rename = "projectId")]
@@ -1157,7 +1170,8 @@ pub struct AttachLocalResponse {
         (status = 200, description = "Already attached", body = AttachLocalResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
         (status = 401, description = "Unauthorized", body = ApiError),
-        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody)
+        (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
+        (status = 409, description = "The name belongs to another folder", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn attach_local(
@@ -1343,7 +1357,15 @@ pub async fn attach_local(
             }),
         )
             .into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
+        Err(error) => {
+            if let Some(response) = name_taken_response(
+                error.as_database_error().and_then(|db| db.constraint()),
+                &custom_name,
+            ) {
+                return response;
+            }
+            ApiError::internal(error).into_response()
+        }
     }
 }
 
@@ -1518,5 +1540,22 @@ mod tests {
             Some("octocat/Hello-World")
         );
         assert_eq!(parse_remote_github_slug("https://example.com/a/b"), None);
+    }
+
+    #[tokio::test]
+    async fn a_taken_folder_name_answers_409() {
+        let response = name_taken_response(Some("idx_repositories_org_full_name"), "notes")
+            .expect("a taken folder name should answer 409");
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("notes"));
+        assert!(text.contains("already used"));
+        assert!(text.contains("different name"));
+
+        assert!(name_taken_response(Some("another_index"), "notes").is_none());
+        assert!(name_taken_response(None, "notes").is_none());
     }
 }
