@@ -644,6 +644,18 @@ impl Drop for Question {
     }
 }
 
+/// The questions of agents that were waiting when Kepler stopped: nobody waits for them any more, and
+/// the one who would have closed each of them stopped too. Called once, before Kepler answers.
+pub async fn close_left_open(db: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        "UPDATE approvals SET status = 'expired' \
+         WHERE status = 'pending' AND requester_name = 'Browser' AND requester_type = 'agent'",
+    )
+    .execute(db)
+    .await
+    .map(|done| done.rows_affected())
+}
+
 /// Puts the action in the Inbox and waits for the answer of a person.
 async fn person_agrees(
     state: &AppState,

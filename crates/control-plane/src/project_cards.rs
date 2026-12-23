@@ -1312,7 +1312,17 @@ pub(crate) fn apply_remote_status(
                 .split("; exit_code=")
                 .next()
                 .unwrap_or_default();
-            let reason = head.strip_prefix("failed: ").unwrap_or(head).trim();
+            // The worker did its part and the reviewer refused: the reason is what the reviewer wrote.
+            let refused = result_summary.split_once("; review notes: ");
+            let reason = match refused {
+                Some((_, notes)) => format!("The reviewer refused it: {}", notes.trim()),
+                None if head.trim() == "succeeded" => "The reviewer refused it".to_string(),
+                None => head
+                    .strip_prefix("failed: ")
+                    .unwrap_or(head)
+                    .trim()
+                    .to_string(),
+            };
             let reason = if reason.is_empty() {
                 "The worker failed".to_string()
             } else {
@@ -1618,6 +1628,19 @@ mod tests {
             Some("wrote outside owned paths")
         );
         assert_eq!(failed.blocked_by.as_deref(), Some("worker"));
+
+        let refused = apply_remote_status(
+            "in_progress",
+            "failed",
+            "succeeded; exit_code=Some(0); reviewer=x/y; verdict=fail; evidence_passed=true; \
+             cost_usd=None; review notes: a.py:3 the docstring is missing",
+        )
+        .expect("a refusal moves the card");
+        assert_eq!(
+            refused.blocked_reason.as_deref(),
+            Some("The reviewer refused it: a.py:3 the docstring is missing"),
+            "a blocked card never says that the work succeeded"
+        );
 
         assert!(apply_remote_status("todo", "done", "").is_none());
         assert!(apply_remote_status("in_progress", "running", "").is_none());

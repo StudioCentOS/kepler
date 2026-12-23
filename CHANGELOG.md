@@ -14,6 +14,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 - Browser, a plugin of the Market: a hidden browser for the agents on the sites a person lists, at one of three levels: look, ask before every action, act. It types no password, opens no other site, and can open yours signed in with cookies that are kept sealed. Agents cannot change its rules.
 - An agent connected through the MCP server cannot answer an approval any more: it asks, a person decides.
 - Answers read aloud: with `KEPLER_SPEECH_COMMAND` the chat has a button that reads the first two sentences of each answer with a program of your own machine, never the code or the lists. The same button stops the voice, and so do a new message and the microphone.
+- A card blocked by the reviewer says what the reviewer wrote. It said "succeeded", in red.
+- What an agent asked to do in the browser leaves the Inbox when Kepler restarts, since nobody waits for the answer.
 - A session started from an agent, through the API or the MCP server, answers: it waited forever for input that never came.
   It works in the folder of its project, no longer in the one the server was started from.
 - A worker and a reviewer started through OpenCode no longer read the owner's global instructions and
