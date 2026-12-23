@@ -29,8 +29,9 @@ use uuid::Uuid;
 
 use crate::{
     api::auth::node_error,
-    auth::AuthContext,
+    auth::{AuthContext, Role},
     error::ApiError,
+    governance::can_access_project_id,
     state::AppState,
     workspace::{self, Root},
 };
@@ -590,6 +591,21 @@ async fn run_job(state: AppState, job_id: Uuid) {
     }
 }
 
+/// The project is in the caller's organization, and the caller owns it, is a member of it, or runs
+/// the organization: the rule the list of runs follows.
+async fn project_of(
+    state: &AppState,
+    headers: &HeaderMap,
+    context: &AuthContext,
+    project_id: Uuid,
+) -> Result<(), Response> {
+    workspace::project_access(state, headers, Some(project_id)).await?;
+    if can_access_project_id(state, context, Some(project_id)).await {
+        return Ok(());
+    }
+    Err(ApiError::validation("Project not found").into_response())
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/workspace/worktrees/jobs",
@@ -636,7 +652,7 @@ pub async fn start_worktree_job(
         Err(error) => return error.into_response(),
     };
     if let Some(project_id) = project_id {
-        if let Err(response) = workspace::project_access(&state, &headers, Some(project_id)).await {
+        if let Err(response) = project_of(&state, &headers, &context, project_id).await {
             return response;
         }
     }
@@ -655,9 +671,7 @@ pub async fn start_worktree_job(
     };
     if let Some(root_project) = root.project_id {
         if project_id != Some(root_project) {
-            if let Err(response) =
-                workspace::project_access(&state, &headers, Some(root_project)).await
-            {
+            if let Err(response) = project_of(&state, &headers, &context, root_project).await {
                 return response;
             }
         }
@@ -708,7 +722,7 @@ pub async fn list_worktree_jobs(
         Err(error) => return error.into_response(),
     };
     if let Some(project_id) = project_id {
-        if let Err(response) = workspace::project_access(&state, &headers, Some(project_id)).await {
+        if let Err(response) = project_of(&state, &headers, &context, project_id).await {
             return response;
         }
     }
@@ -718,6 +732,9 @@ pub async fn list_worktree_jobs(
            AND ($2::uuid IS NULL OR project_id = $2) \
            AND ($3::uuid IS NULL OR task_id = $3) \
            AND ($4::text IS NULL OR status = $4) \
+           AND ($5::bool OR EXISTS (SELECT 1 FROM projects p WHERE p.id = worktree_jobs.project_id \
+                AND (p.owner_id = $6 OR EXISTS (SELECT 1 FROM project_members pm \
+                     WHERE pm.project_id = p.id AND pm.user_id = $6)))) \
          ORDER BY created_at DESC LIMIT 200"
     );
     let rows = match sqlx::query(&sql)
@@ -725,6 +742,8 @@ pub async fn list_worktree_jobs(
         .bind(project_id)
         .bind(task_id)
         .bind(query.status.as_deref())
+        .bind(matches!(context.role, Role::Owner | Role::Admin))
+        .bind(context.user.id)
         .fetch_all(&state.db)
         .await
     {
@@ -766,8 +785,8 @@ pub async fn get_worktree_job(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Worktree job not found."),
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    if let Err(response) = workspace::project_access(&state, &headers, Some(job.project_id)).await {
-        return response;
+    if !can_access_project_id(&state, &context, Some(job.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Worktree job not found.");
     }
     Json(job).into_response()
 }
@@ -804,8 +823,8 @@ pub async fn cancel_worktree_job(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Worktree job not found."),
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    if let Err(response) = workspace::project_access(&state, &headers, Some(job.project_id)).await {
-        return response;
+    if !can_access_project_id(&state, &context, Some(job.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Worktree job not found.");
     }
     if is_terminal(&job.status) {
         return node_error(StatusCode::CONFLICT, "Worktree job is already finished.");
@@ -984,7 +1003,9 @@ pub async fn retry_task(
     let Some((project_id, run_id, organization_id)) = scope else {
         return ApiError::validation("Task not found").into_response();
     };
-    if organization_id != context.organization.id {
+    if organization_id != context.organization.id
+        || !can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return ApiError::validation("Task not found").into_response();
     }
     let task = match state.swarm.get_task(task_id).await {
