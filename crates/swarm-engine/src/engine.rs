@@ -2624,14 +2624,14 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn a_model_that_writes_one_long_part_is_not_silent_and_one_that_stopped_is() {
-        // OpenCode prints nothing until the part is complete: here it takes three times the limit.
-        let writes = "for i in 1 2 3 4 5 6; do echo $i > \"$KEPLER_SIGNS_FILE\"; sleep 0.5; done; echo done > a.txt";
+    async fn a_worker_that_waits_for_its_model_is_not_silent_and_one_that_waits_for_nothing_is() {
+        // OpenCode prints nothing until the answer is complete: here it takes three times the limit.
+        let writes = "echo open > \"$KEPLER_SIGNS_FILE\"; sleep 3; echo closed > \"$KEPLER_SIGNS_FILE\"; sleep 0.3; echo done > a.txt";
         let (report, repo, root) = opencode_run(writes).await;
         assert!(report.succeeded(), "{report:?}");
         teardown(&repo, &root);
 
-        let stopped = "echo 1 > \"$KEPLER_SIGNS_FILE\"; sleep 5; echo done > a.txt";
+        let stopped = "echo closed > \"$KEPLER_SIGNS_FILE\"; sleep 5; echo done > a.txt";
         let (report, repo, root) = opencode_run(stopped).await;
         assert!(!report.succeeded(), "{report:?}");
         teardown(&repo, &root);

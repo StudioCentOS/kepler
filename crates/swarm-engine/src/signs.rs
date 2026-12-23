@@ -1,13 +1,11 @@
-//! The signs of life of a model that is writing.
+//! Whether a worker is waiting for its model.
 //!
 //! OpenCode prints a part of the answer when it is complete. A model that writes one long part prints
 //! nothing for minutes, and the silence watchdog took it for a dead one. What comes from the network does
-//! not tell the two apart, because tool servers talk all the time. OpenCode does know: it announces every
-//! piece of the answer to its plugins, so a worker gets a small one that marks a file.
-//!
-//! One case stays dark: some providers hold the call of a tool until it is complete, and no piece of it
-//! exists before. Measured on 2026-12-23, a file of 24,000 characters was 64 seconds without a word, so the
-//! usual two minutes are enough for one twice as long.
+//! not tell the two apart, because tool servers talk all the time. The pieces of the answer do not either:
+//! some providers hold the call of a tool until it is complete (measured on 2026-12-23: a file of 24,000
+//! characters, 64 seconds without a word). What OpenCode does know is whether a request is open, and it
+//! tells its plugins, so a worker gets a small one that writes it in a file.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -22,10 +20,19 @@ const SETTINGS: &str = "OPENCODE_CONFIG_CONTENT";
 const FILE: &str = "KEPLER_SIGNS_FILE";
 const PLUGIN: &str = include_str!("signs.js");
 
-/// How long a model may write without completing a part. One that repeats itself never completes any.
-const WRITING_LIMIT: Duration = Duration::from_secs(600);
+/// How long one request to a model may last without anything printed. A provider that died and a model that
+/// repeats itself look the same as one that is writing a long file, until here.
+const REQUEST_LIMIT: Duration = Duration::from_secs(600);
 
-/// The folder with the plugin and the file it marks. Dropping it removes the folder.
+/// What the plugin wrote last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Request {
+    pub open: bool,
+    /// How long ago it opened or closed.
+    pub since: Duration,
+}
+
+/// The folder with the plugin and the file it writes. Dropping it removes the folder.
 #[derive(Debug)]
 pub(crate) struct Signs {
     folder: PathBuf,
@@ -57,11 +64,16 @@ impl Signs {
         self.folder.join("last")
     }
 
-    /// How long ago the model wrote its last piece. `None` before the first one.
-    pub(crate) fn since_last(&self) -> Option<Duration> {
+    /// `None` until OpenCode started the work, and for a version of it that does not load the plugin.
+    pub(crate) fn request(&self) -> Option<Request> {
         let written = std::fs::metadata(self.file()).ok()?.modified().ok()?;
-        // A clock set back in the meantime reads as a sign given now.
-        Some(written.elapsed().unwrap_or_default())
+        let state = std::fs::read_to_string(self.file()).ok()?;
+        Some(Request {
+            // Read while it is being written it is empty: a change, and the next look finds it whole.
+            open: state.trim() != "closed",
+            // A clock set back in the meantime reads as a change made now.
+            since: written.elapsed().unwrap_or_default(),
+        })
     }
 }
 
@@ -81,11 +93,20 @@ fn with_plugin(settings: &str, plugin: &str) -> Option<String> {
     serde_json::to_string(&settings).ok()
 }
 
-/// Whether a worker is silent: `printed` ago it printed its last line, `wrote` ago the model wrote its last
-/// piece.
-pub(crate) fn is_silent(printed: Duration, wrote: Option<Duration>, budget: Duration) -> bool {
-    printed >= budget
-        && (printed >= WRITING_LIMIT.max(budget) || wrote.is_none_or(|ago| ago >= budget))
+/// Whether a worker is silent, `printed` after its last line. The time starts again when a request opens or
+/// closes: at the end of a long one the last line is old, and the tool it asked for has yet to run.
+pub(crate) fn is_silent(printed: Duration, request: Option<Request>, budget: Duration) -> bool {
+    match request {
+        None => printed >= budget,
+        Some(Request { open, since }) => {
+            let limit = if open {
+                REQUEST_LIMIT.max(budget)
+            } else {
+                budget
+            };
+            printed.min(since) >= limit
+        }
+    }
 }
 
 #[cfg(test)]
@@ -93,13 +114,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_model_that_writes_is_not_silent_until_the_limit() {
-        let (s, budget) = (Duration::from_secs, Duration::from_secs(120));
-        assert!(!is_silent(s(119), None, budget));
-        assert!(is_silent(s(120), None, budget));
-        assert!(!is_silent(s(300), Some(s(1)), budget));
-        assert!(is_silent(s(300), Some(s(120)), budget));
-        assert!(is_silent(s(600), Some(s(1)), budget));
+    fn an_open_request_has_ten_minutes_and_everything_else_the_budget() {
+        let silent = |printed, request: Option<(bool, u64)>| {
+            let request = request.map(|(open, since)| Request {
+                open,
+                since: Duration::from_secs(since),
+            });
+            is_silent(
+                Duration::from_secs(printed),
+                request,
+                Duration::from_secs(120),
+            )
+        };
+        assert!(!silent(119, None));
+        assert!(silent(120, None));
+        // A file of 48,000 characters that arrives all at once.
+        assert!(!silent(130, Some((true, 130))));
+        assert!(!silent(599, Some((true, 599))));
+        assert!(silent(600, Some((true, 600))));
+        // It has just arrived: the tool has its own time.
+        assert!(!silent(130, Some((false, 0))));
+        assert!(silent(250, Some((false, 120))));
     }
 
     #[test]
@@ -114,9 +149,13 @@ mod tests {
         assert_eq!(settings["mcp"]["a"], 1);
         assert_eq!(settings["plugins"], json!(["mine", folder]));
         assert!(folder.join("index.js").is_file());
-        assert_eq!(signs.since_last(), None);
-        std::fs::write(&env[FILE], "1").expect("marked");
-        assert!(signs.since_last().expect("a sign") < Duration::from_secs(5));
+        assert_eq!(signs.request(), None);
+        for (state, open) in [("open", true), ("closed", false)] {
+            std::fs::write(&env[FILE], state).expect("written");
+            let request = signs.request().expect("a state");
+            assert_eq!(request.open, open);
+            assert!(request.since < Duration::from_secs(5));
+        }
         drop(signs);
         assert!(!folder.exists());
 

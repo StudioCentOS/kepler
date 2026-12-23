@@ -182,9 +182,10 @@ async fn end(
 }
 
 /// Polls a session until it leaves `Running`. It is terminated after `limit`, or after `silence`
-/// without an output chunk or a sign that the model is writing. Silence is measured from the last
-/// one, not from the start, so a worker that keeps talking is never killed for being slow. A worker
-/// with a command open is not silent: it waits for that command, up to `OPEN_COMMAND_LIMIT`.
+/// without a single output chunk. Silence is measured from the last chunk, not from the start, so
+/// a worker that keeps talking is never killed for being slow. A worker with a command open is not
+/// silent: it waits for that command, up to `OPEN_COMMAND_LIMIT`. One with a request to its model open
+/// has longer too, see [`crate::signs`].
 pub(crate) async fn wait_for(
     manager: &AgentRuntimeManager,
     session_id: Uuid,
@@ -218,7 +219,7 @@ pub(crate) async fn wait_for(
         let silent = silence.is_some_and(|budget| {
             let printed = last_output.elapsed();
             // The file is looked at only when nothing was printed for that long.
-            printed >= budget && is_silent(printed, signs.and_then(Signs::since_last), budget)
+            printed >= budget && is_silent(printed, signs.and_then(Signs::request), budget)
         }) && tokio::time::Instant::now() >= next_look
             && match snapshot.pid {
                 Some(pid) if last_output.elapsed() < OPEN_COMMAND_LIMIT => {
