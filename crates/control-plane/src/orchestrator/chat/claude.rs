@@ -581,6 +581,17 @@ pub struct Session {
     pub resume: bool,
 }
 
+/// The personal instructions of whoever runs the server are not the project's. Leaving `user` out of the
+/// setting sources is not enough: the CLI also reads `.claude/CLAUDE.md` in every folder above the one it
+/// works in, and the worktrees are under the home folder.
+fn without_personal_instructions(home: &Path) -> String {
+    let personal = home.join(".claude");
+    serde_json::json!({
+        "claudeMdExcludes": [personal.join("CLAUDE.md"), personal.join("rules/**")]
+    })
+    .to_string()
+}
+
 /// The command line of a direct turn: the CLI as the owner would run it, with its own tools, in a
 /// folder of its own. Edits are accepted; the folder is a worktree, so the owner's checkout is
 /// never the one that changes.
@@ -619,6 +630,12 @@ fn direct_arguments(
     .iter()
     .map(ToString::to_string)
     .collect();
+    if let Some(home) = std::env::var_os("HOME") {
+        arguments.extend([
+            "--settings".to_string(),
+            without_personal_instructions(Path::new(&home)),
+        ]);
+    }
     arguments.extend(FRESH_INSTRUCTIONS.map(String::from));
     arguments.extend([
         if session.resume {
@@ -1022,6 +1039,17 @@ echo '{"type":"result","is_error":false,"result":"I am here."}'
         assert!(!first
             .iter()
             .any(|item| item == "--tools" || item == "--safe-mode"));
+        // The project's own instructions apply, the personal ones of the machine's user do not.
+        let home = std::env::var("HOME").expect("home");
+        let settings: serde_json::Value =
+            serde_json::from_str(&after(&first, "--settings").expect("settings")).expect("json");
+        assert_eq!(
+            settings["claudeMdExcludes"],
+            serde_json::json!([
+                format!("{home}/.claude/CLAUDE.md"),
+                format!("{home}/.claude/rules/**")
+            ])
+        );
         assert!(after(&first, "--allowed-tools")
             .is_some_and(|tools| tools.contains("Edit") && tools.contains("Bash")));
         assert_eq!(

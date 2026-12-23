@@ -14,6 +14,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Fixed
 
 - Brain graph: a note's name no longer covers a dot or runs off the screen. Long names take two lines and keep their end, so notes that start alike can be told apart.
+- Leads and direct chats on Claude no longer read the personal `~/.claude/CLAUDE.md` of whoever runs the server: only the instructions of the project apply.
 
 ## 0.7.0 - 2026-12-23
 
