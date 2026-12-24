@@ -17,9 +17,8 @@ use serde_json::{json, Value};
 use utoipa::ToSchema;
 
 use super::machines::{is_name, Google};
-use super::servers::governor;
+use super::servers::{governor, person};
 use crate::{
-    api::auth::is_agent,
     audit::{audit_best_effort, NewAudit},
     auth::AuthContext,
     error::ApiError,
@@ -311,14 +310,6 @@ async fn costs(state: &AppState, context: &AuthContext) -> Result<Json<CloudCost
         servers,
         google: google_costs(state, context).await?,
     }))
-}
-
-async fn person(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
-    let context = governor(state, headers).await?;
-    if is_agent(headers) {
-        return Err(ApiError::forbidden("An agent asks: a person does it."));
-    }
-    Ok(context)
 }
 
 async fn write_down(state: &AppState, context: &AuthContext, action: &str, id: &str, what: Value) {

@@ -981,7 +981,7 @@ pub async fn delete_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
-    match crate::api::guards::conversation_open(&state, &context, &session_id).await {
+    match crate::api::guards::conversation_here(&state, &context, &session_id).await {
         Ok(true) => {}
         Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
         Err(error) => return error.into_response(),
@@ -1092,7 +1092,7 @@ pub async fn fork_stream_session(
     let Some(source_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
-    match crate::api::guards::conversation_open(&state, &context, &source_id).await {
+    match crate::api::guards::conversation_here(&state, &context, &source_id).await {
         Ok(true) => {}
         Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
         Err(error) => return error.into_response(),

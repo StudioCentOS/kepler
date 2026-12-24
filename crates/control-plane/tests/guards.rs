@@ -947,7 +947,10 @@ async fn a_session_of_an_agent_answers_from_the_folder_of_its_project() {
     };
     let owner = server.register().await;
     let work = server.work(&owner).await;
-    let root = std::env::temp_dir().join(format!("kepler-session-{}", Uuid::new_v4().simple()));
+    // A folder with fewer than three parts, as one right under /tmp, is never given to an agent.
+    let root = std::env::temp_dir()
+        .join(format!("kepler-session-{}", Uuid::new_v4().simple()))
+        .join("work");
     init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
     let (status, attached) = server
         .post(
@@ -4753,11 +4756,14 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         text(&value["error"]).contains("A review order is not needed"),
         "{value}"
     );
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE project_id = $1::uuid")
-        .bind(&project_id)
-        .fetch_one(&server.state.db)
-        .await
-        .expect("count runs");
+    // The three runs written above for the money are not launches.
+    let queued: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM runs WHERE project_id = $1::uuid AND goal <> 'spend'",
+    )
+    .bind(&project_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("count runs");
     assert_eq!(queued, 0, "a refused launch must leave no run behind");
 }
 }
@@ -9166,7 +9172,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     let owner = server.register().await;
 
     // Offline search: an unknown source coerces to `all`, the curated
-    // catalog (37 plugins + 21 MCP servers + 10 skills) answers, and no
+    // catalog (39 plugins + 21 MCP servers + 10 skills) answers, and no
     // live registry is claimed reachable.
     let (status, body) = server
         .call(
@@ -9180,7 +9186,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&body["source"]), "all");
     assert_eq!(body["liveRegistryReachable"], false);
     let items = body["items"].as_array().expect("items array");
-    assert_eq!(items.len(), 68, "curated catalog size: {body}");
+    assert_eq!(items.len(), 70, "curated catalog size: {body}");
     let skill = items
         .iter()
         .find(|item| item["slug"] == "anthropic-mcp-builder")
@@ -17087,6 +17093,7 @@ async fn a_session_ends_half_a_year_after_sign_in_however_often_it_is_used() {
 /// goes in under another name; it was "Internal server error".
 #[tokio::test]
 async fn a_second_folder_with_the_same_name_is_told_to_choose_another() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     let Some(server) = server().await else { return };
     let owner = server.register().await;
     let made = server

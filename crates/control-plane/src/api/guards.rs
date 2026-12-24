@@ -112,22 +112,24 @@ pub(crate) async fn conversation_open(
     .map_err(ApiError::internal)
 }
 
-/// The same, for a change to it: a conversation nobody of the organization wrote in is not there.
+/// The same, for a change to it: a conversation the organization keeps nothing of is not there.
 pub(crate) async fn conversation_here(
     state: &AppState,
     context: &AuthContext,
     conversation_id: &str,
 ) -> Result<bool, ApiError> {
-    let written: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM orchestrator_turns WHERE organization_id = $1 \
-         AND conversation_id = $2)",
+    let kept: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM orchestrator_turns WHERE organization_id = $1 AND conversation_id = $2) \
+         OR EXISTS (SELECT 1 FROM brain_sessions WHERE organization_id = $1 AND id::text = $2) \
+         OR EXISTS (SELECT 1 FROM brain_conversations WHERE organization_id = $1 AND session_id = $2) \
+         OR EXISTS (SELECT 1 FROM brain_checkpoints WHERE organization_id = $1 AND session_id = $2)",
     )
     .bind(context.organization.id)
     .bind(conversation_id)
     .fetch_one(&state.db)
     .await
     .map_err(ApiError::internal)?;
-    Ok(written && conversation_open(state, context, conversation_id).await?)
+    Ok(kept && conversation_open(state, context, conversation_id).await?)
 }
 
 pub(crate) async fn visible_projects(

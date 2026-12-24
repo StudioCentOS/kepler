@@ -169,7 +169,19 @@ pub(super) async fn governor(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<AuthContext, ApiError> {
+    governs(signed_in(state, headers).await?)
+}
+
+/// The same for a change, which an agent never makes. It is told so whatever its role is.
+pub(super) async fn person(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
     let context = signed_in(state, headers).await?;
+    if is_agent(headers) {
+        return Err(ApiError::forbidden("An agent asks: a person does it."));
+    }
+    governs(context)
+}
+
+fn governs(context: AuthContext) -> Result<AuthContext, ApiError> {
     if context.role.can_manage_members() {
         Ok(context)
     } else {
@@ -308,10 +320,7 @@ async fn act<T: serde::de::DeserializeOwned>(
     refused: &str,
     details: impl FnOnce(Result<&T, &String>) -> serde_json::Value,
 ) -> Result<T, ApiError> {
-    let context = governor(state, headers).await?;
-    if is_agent(headers) {
-        return Err(ApiError::forbidden("An agent asks: a person does it."));
-    }
+    let context = person(state, headers).await?;
     let done = match state.cloud.keeper.ask(args, ASK_TIMEOUT).await {
         Ok(output) if output.status.success() => serde_json::from_slice::<T>(&output.stdout)
             .map_err(|_| "The server answered something else.".to_string()),

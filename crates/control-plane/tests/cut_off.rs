@@ -99,6 +99,16 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     assert!(note.contains("- Fix the login"), "{note}");
     assert!(!note.contains("Fix the menu"), "{note}");
     assert!(note.contains(&folder), "{note}");
+    // The orchestrator is made only for an organization somebody is in.
+    sqlx::query(
+        "WITH person AS (INSERT INTO users (email, password_hash, name) VALUES ($1, 'none', 'Cut off') RETURNING id) \
+         INSERT INTO memberships (organization_id, user_id, role) SELECT $2, id, 'owner' FROM person",
+    )
+    .bind(format!("cut-off-{organization}@example.com"))
+    .bind(organization)
+    .execute(&state.db)
+    .await
+    .expect("person");
     let agent = state.agents.ensure_orchestrator(organization).await;
     let agent = agent.expect("orchestrator");
     sqlx::query(

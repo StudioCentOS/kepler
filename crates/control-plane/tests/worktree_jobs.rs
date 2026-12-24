@@ -238,10 +238,19 @@ async fn worktree_jobs_are_durable_scoped_and_copy_worktree_setup() {
     );
     assert!(!path.join("secret.ignored").exists());
     let link = path.join("cache-link");
-    assert!(std::fs::symlink_metadata(&link)
-        .expect("shared link")
+    // A disk that clones a folder gives each worktree its own; any other one gives a link to the same.
+    let linked = std::fs::symlink_metadata(&link)
+        .expect("shared folder")
         .file_type()
-        .is_symlink());
+        .is_symlink();
+    let own = link
+        .canonicalize()
+        .expect("shared folder")
+        .starts_with(&path);
+    assert_ne!(
+        linked, own,
+        "a link to the shared folder, or a copy of its own"
+    );
     assert_eq!(
         std::fs::read_to_string(link.join("nested/data.txt")).expect("shared content"),
         "shared\n"
