@@ -327,11 +327,9 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
             ),
           ),
         )
-      : notice(
-          mode === 'owner'
-            ? 'No external sign-in providers are configured, so this workspace starts with the owner password.'
-            : 'No external sign-in providers are configured for this workspace.',
-        ),
+      : mode === 'owner'
+        ? notice('Keep this password: it is how you will sign in to Kepler.')
+        : null,
     mode === 'invite'
       ? createElement(
           'button',

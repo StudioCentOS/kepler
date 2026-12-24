@@ -36,7 +36,8 @@ describe('AuthScreen enterprise SSO', () => {
     });
     expect(html).not.toContain('aria-label="Sign in with Okta"');
     expect(html).not.toContain('Or continue with');
-    expect(html).toContain('No external sign-in providers are configured');
+    // Nothing is missing for the person who signs in, so nothing is said about it.
+    expect(html).not.toContain('sign-in providers');
   });
 });
 
