@@ -98,8 +98,11 @@ fn kind(command: &str) -> &'static str {
     } else if pair("kepler", &["delete"]) || pair("gh", &["delete"]) {
         "delete"
     } else if let Some(at) = words.iter().position(|w| w == "call") {
-        match server_tool(words.get(at + 1).map_or("", String::as_str)) {
+        let name = words.get(at + 1).map_or("", String::as_str);
+        match server_tool(name, &Value::Null) {
             Verdict::Ask(kind) => kind,
+            // The whole command is in the question, so the owner sees who gets it.
+            Verdict::Refuse(_) => "send",
             _ => "other",
         }
     } else {
@@ -197,21 +200,17 @@ fn search(config: &Config, input: &Value) -> Verdict {
     read(config, place)
 }
 
-/// Words of a tool that only reads.
+/// Words of a tool that only reads, where its name begins or ends with one.
 const READS: &[&str] = &[
-    "list",
-    "get",
-    "read",
-    "search",
-    "find",
-    "show",
+    "list", "get", "read", "search", "find", "show", "describe", "cerca", "leggi",
+];
+/// Things to look at: a name that ends with one shows it, `mail_caselle`, and one that goes on does something to
+/// it, `calendario_evento_cancella`.
+const SHOWN: &[&str] = &[
     "status",
     "count",
     "summary",
-    "describe",
     "elenco",
-    "cerca",
-    "leggi",
     "riepilogo",
     "statistiche",
     "catalogo",
@@ -224,16 +223,123 @@ const READS: &[&str] = &[
 ];
 /// Words of a tool that does something, whatever else its name says.
 const ACTS: &[&str] = &[
-    "create", "crea", "update", "set", "start", "launch", "write", "save", "add", "mark", "ask",
-    "chiedi", "esegui", "apri", "edit", "move", "rename", "restore", "import", "invite", "assign",
-    "retry", "resume",
+    "create",
+    "crea",
+    "update",
+    "set",
+    "start",
+    "launch",
+    "write",
+    "save",
+    "add",
+    "mark",
+    "ask",
+    "chiedi",
+    "esegui",
+    "apri",
+    "edit",
+    "move",
+    "rename",
+    "restore",
+    "import",
+    "invite",
+    "assign",
+    "retry",
+    "resume",
+    "sync",
+    "wipe",
+    "reset",
+    "clear",
+    "disconnect",
+    "connect",
+    "enable",
+    "disable",
+    "cancella",
+    "sposta",
+    "scollega",
+    "collega",
+    "importa",
+    "sincronizza",
+    "avvia",
+    "ferma",
+    "segna",
+    "proponi",
+    "modifica",
+    "aggiorna",
+    "salva",
+    "scrivi",
+    "archivia",
+    "svuota",
+    "attiva",
+    "disattiva",
 ];
+/// Where a call says who gets what it sends.
+const RECIPIENTS: &[&str] = &[
+    "to",
+    "recipient",
+    "recipients",
+    "destinatario",
+    "email",
+    "chat",
+    "channel",
+];
+/// Letters of a question that are read aloud.
+const SPOKEN: usize = 120;
+
+/// Who gets what a call sends.
+fn recipient(input: &Value) -> Option<String> {
+    RECIPIENTS.iter().find_map(|key| {
+        let who = &input[*key];
+        let all = who.as_array().map_or(vec![who], |all| all.iter().collect());
+        let all: Vec<&str> = all.into_iter().filter_map(Value::as_str).collect();
+        (!all.concat().trim().is_empty()).then(|| all.join(", "))
+    })
+}
+
+/// What a tool carries out of this machine to be looked up: an address, or words for a search engine or a
+/// catalogue. `None` for a tool that looks nothing up outside.
+fn carried_out(tool: &str, input: &Value) -> Option<String> {
+    let given = |key: &str| input[key].as_str().unwrap_or_default().to_string();
+    match tool {
+        "WebFetch" => Some(given("url")),
+        "WebSearch" => Some(given("query")),
+        _ => {
+            let name = tool.to_lowercase();
+            let own = name.strip_prefix("mcp__")?.rsplit("__").next()?;
+            own.split(|c: char| !c.is_alphanumeric())
+                .any(|word| ["marketplace", "web", "internet", "url"].contains(&word))
+                .then(|| input.to_string())
+        }
+    }
+}
+
+/// Whether what a tool gives back may be private: everything but what looks things up outside, and the agent's own
+/// notes. A file, a mail, the calendar and the screen all are.
+pub fn reads_private(tool: &str) -> bool {
+    carried_out(tool, &Value::Null).is_none() && !matches!(tool, "ToolSearch" | "TodoWrite")
+}
+
+/// What `judge` says, for a conversation that has or has not seen something private. Words that go out are the way
+/// a page or a mail would carry off what the agent read: after such a reading they are refused until a new
+/// conversation, and before it the owner hears them whole.
+pub fn judge_in(config: &Config, private: bool, tool: &str, input: &Value) -> Verdict {
+    match carried_out(tool, input) {
+        Some(_) if private => Verdict::Refuse("outside"),
+        Some(words) if words.chars().count() > SPOKEN => Verdict::Refuse("long"),
+        _ => judge(config, tool, input),
+    }
+}
 
 /// Tools of a server: their name says what they do, and one that does not say it only reads asks.
-fn server_tool(name: &str) -> Verdict {
+fn server_tool(name: &str, input: &Value) -> Verdict {
     let name = name.to_lowercase();
-    let own = name.rsplit("__").next().unwrap_or_default();
-    let words: Vec<&str> = own.split(|c: char| !c.is_alphanumeric()).collect();
+    let mut parts = name.rsplit("__");
+    let own = parts.next().unwrap_or_default();
+    let server = parts.next().unwrap_or_default();
+    let words: Vec<&str> = own
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| *word != server)
+        .collect();
     let any = |list: &[&str]| words.iter().any(|w| list.contains(w));
     if any(&["delete", "remove", "discard", "elimina", "purge", "archive"]) {
         Verdict::Ask("delete")
@@ -242,10 +348,20 @@ fn server_tool(name: &str) -> Verdict {
     ]) {
         Verdict::Ask("publish")
     } else if any(&["send", "invia", "reply", "post"]) {
-        Verdict::Ask("send")
+        // A yes to "send draft" would be blind.
+        if recipient(input).is_some_and(|who| who.chars().count() <= SPOKEN) {
+            Verdict::Ask("send")
+        } else {
+            Verdict::Refuse("blind")
+        }
     } else if any(&["stop", "cancel", "kill"]) {
         Verdict::Ask("stop")
-    } else if any(READS) && !any(ACTS) {
+    } else if !any(ACTS)
+        && (words.first().is_some_and(|word| READS.contains(word))
+            || words
+                .last()
+                .is_some_and(|word| READS.contains(word) || SHOWN.contains(word)))
+    {
         Verdict::Run
     } else {
         Verdict::Ask("other")
@@ -308,9 +424,8 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
         "Bash" => shell(config, input["command"].as_str().unwrap_or_default()),
         "Read" => read(config, input["file_path"].as_str().unwrap_or_default()),
         "Grep" => search(config, input),
-        "Glob" | "WebSearch" | "TodoWrite" | "ToolSearch" => Verdict::Run,
-        // An address can carry away what was read.
-        "WebFetch" => Verdict::Ask("send"),
+        "Glob" | "TodoWrite" | "ToolSearch" => Verdict::Run,
+        _ if carried_out(tool, input).is_some() => Verdict::Ask("send"),
         "Write" | "Edit" | "NotebookEdit" => {
             let file = input["file_path"]
                 .as_str()
@@ -326,7 +441,7 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
                 Verdict::Ask("write")
             }
         }
-        _ if server => server_tool(&name),
+        _ if server => server_tool(&name, input),
         _ => Verdict::Ask("other"),
     }
 }
@@ -358,6 +473,9 @@ pub fn question(tool: &str, input: &Value) -> String {
 
 /// What the owner hears: the agent's own words for it, or the tool. The screen shows the whole call.
 pub fn subject(tool: &str, input: &Value) -> String {
+    if let Some(words) = carried_out(tool, input) {
+        return words.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     let words = ["description", "command", "file_path", "query", "url"]
         .iter()
         .find_map(|key| input[*key].as_str().filter(|s| !s.trim().is_empty()))
@@ -365,8 +483,12 @@ pub fn subject(tool: &str, input: &Value) -> String {
             || tool.rsplit("__").next().unwrap_or(tool).replace('_', " "),
             |s| s.split_whitespace().collect::<Vec<_>>().join(" "),
         );
-    let short: String = words.chars().take(120).collect();
-    short.trim_end_matches('.').to_string()
+    let short: String = words.chars().take(SPOKEN).collect();
+    let short = short.trim_end_matches('.');
+    match recipient(input).filter(|_| tool.starts_with("mcp__")) {
+        Some(who) => format!("{short}: {who}"),
+        None => short.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -516,17 +638,81 @@ mod tests {
         let judge = |name| judge(&Config::default(), name, &json!({}));
         assert_eq!(judge("mcp__kepler__projects_list"), Verdict::Run);
         assert_eq!(judge("mcp__kepler__delete_project"), Verdict::Ask("delete"));
-        assert_eq!(judge("mcp__office__mail_send"), Verdict::Ask("send"));
+        assert_eq!(judge("mcp__office__mail_send"), Verdict::Refuse("blind"));
+        assert_eq!(judge("mcp__office__posta_invia"), Verdict::Refuse("blind"));
         assert_eq!(judge("mcp__kepler__kepler_get_run"), Verdict::Run);
+        for reads in [
+            "mcp__office__office_calendario",
+            "mcp__office__office_mail_leggi",
+            "mcp__office__office_mail_caselle",
+            "mcp__office__governor_summary",
+        ] {
+            assert_eq!(judge(reads), Verdict::Run, "{reads}");
+        }
         for unclear in [
             "mcp__kepler__create_status",
             "mcp__office__lead_stato",
             "mcp__office__calendario_crea",
             "mcp__status__wipe",
+            "mcp__office__office_calendario_evento_cancella",
+            "mcp__office__office_calendario_evento_sposta",
+            "mcp__office__calendario_fonte_scollega",
+            "mcp__office__notifiche_segna_letta",
+            "mcp__office__registro_nuovo",
+            "mcp__office__status_later",
             "SomethingNew",
         ] {
             assert_eq!(judge(unclear), Verdict::Ask("other"), "{unclear}");
         }
+    }
+
+    #[test]
+    fn nothing_goes_out_after_a_private_reading_and_the_owner_hears_the_rest_whole() {
+        let config = Config::default();
+        let page = json!({"url": "https://example.com/hours"});
+        let search = json!({"query": "opening hours"});
+        let long = json!({"url": format!("https://example.com/?q={}", "x".repeat(SPOKEN))});
+        let shop = "mcp__kepler__kepler_search_marketplace";
+        for (tool, input) in [("WebFetch", &page), ("WebSearch", &search), (shop, &search)] {
+            assert_eq!(
+                judge_in(&config, false, tool, input),
+                Verdict::Ask("send"),
+                "{tool}"
+            );
+            assert_eq!(
+                judge_in(&config, true, tool, input),
+                Verdict::Refuse("outside"),
+                "{tool}"
+            );
+            assert!(!reads_private(tool), "{tool}");
+        }
+        assert_eq!(
+            judge_in(&config, false, "WebFetch", &long),
+            Verdict::Refuse("long")
+        );
+        assert_eq!(question("WebFetch", &page), "https://example.com/hours");
+        for tool in [
+            "Read",
+            "Grep",
+            "Bash",
+            "mcp__office__mail_leggi",
+            "mcp__office__calendario",
+        ] {
+            assert!(reads_private(tool), "{tool}");
+            assert_eq!(
+                judge_in(&config, true, tool, &json!({})),
+                judge(&config, tool, &json!({}))
+            );
+        }
+        let mail = json!({"to": ["a@example.com", "b@example.com"]});
+        assert_eq!(
+            judge(&config, "mcp__office__mail_send", &mail),
+            Verdict::Ask("send")
+        );
+        assert_eq!(
+            question("mcp__office__mail_send", &mail),
+            "mail send: a@example.com, b@example.com"
+        );
     }
 
     #[test]

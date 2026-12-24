@@ -36,13 +36,18 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
 The list does not grow by programs: add your own exact command to `safe` in the settings.
 
+- Nothing is looked up outside after a private reading. A page, a web search or a catalogue gets words of the agent,
+  so once a conversation has read a file, a mail, the calendar or the screen they are refused until a new one.
+  Before that each one asks, and the question says the whole address or the whole search: a longer one is refused.
+- A tool of a server runs without asking only when its name starts or ends with a word of reading and has none of
+  doing. One that sends is refused unless the call says who gets it, and the question says it too.
 - What it says stays on this machine, unless you set `voice_program`. That program gets only sentences of
   conversations that used no tool outside `open_tools`; the local voice says the rest, and whatever it fails to say.
   It gets at most 400 letters at a time and 6,000 in ten minutes. The agent may repeat what is in its
   `instructions`, so keep private facts out of that file.
 
 Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A search
-of files tells in which ones a word is, hidden ones too. A web search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every
+of files tells in which ones a word is, hidden ones too. The program in `fallback` gets the question only; for OpenCode every
 tool is turned off.
 
 ## Build and run

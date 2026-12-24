@@ -107,7 +107,7 @@ fn settings(secrets: &[String]) -> Value {
         .iter()
         .flat_map(|s| [format!("Read(//**/{s}*)"), format!("Read(//**/{s}*/**)")])
         .collect();
-    json!({ "permissions": { "ask": ["Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebFetch", "NotebookEdit"], "deny": deny } })
+    json!({ "permissions": { "ask": ["Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebFetch", "WebSearch", "NotebookEdit"], "deny": deny } })
 }
 
 pub struct Brain {

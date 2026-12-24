@@ -344,6 +344,8 @@ struct Service {
     conversation: Option<String>,
     /// The last request since the agent used a tool outside `open_tools`: what it says stays on this machine.
     private: Option<Instant>,
+    /// This conversation has read something private: nothing it says may go out to be looked up.
+    read_private: bool,
     /// The agent was given a request and did not say it finished.
     busy: bool,
     /// The turn that was stopped still has to end, until then what comes belongs to it.
@@ -458,6 +460,7 @@ impl Service {
         if since.elapsed() > PRIVATE_FOR && !self.busy && self.stopping.is_none() {
             self.drop_brain();
             (self.conversation, self.private) = (None, None);
+            self.read_private = false;
         } else {
             self.private = Some(Instant::now());
         }
@@ -726,13 +729,14 @@ impl Service {
 
     /// What a tool gives back stays on this machine, unless the owner opened it.
     fn used(&mut self, tool: &str) {
+        self.read_private |= gate::reads_private(tool);
         if !program::is_open(&self.config.open_tools, tool) {
             self.private = Some(Instant::now());
         }
     }
 
     fn permission(&mut self, id: String, tool: &str, mut input: Value) {
-        let refusal = match gate::judge(&self.config, tool, &input) {
+        let refusal = match gate::judge_in(&self.config, self.read_private, tool, &input) {
             Verdict::Run => {
                 input = gate::as_judged(&self.config, tool, &input);
                 None
@@ -901,6 +905,7 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
         brain_number: 0,
         conversation: None,
         private: None,
+        read_private: false,
         busy: false,
         stopping: None,
         next: None,
