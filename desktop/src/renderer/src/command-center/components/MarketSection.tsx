@@ -13,7 +13,7 @@ export function MarketSection({ title, count, open, onToggle, action, children }
           </span>
           <ChevronRight size={14} className="kp-ag-cust-drill-arrow" aria-hidden="true" />
         </button>
-        {open && action}
+        {action}
       </div>
       {children}
     </section>

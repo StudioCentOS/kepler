@@ -19,10 +19,13 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - One rule decides who opens a project, for every page and every route. What belongs to no project stays with the whole organization.
 - `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. Agents also give way to the rest of the computer when it is busy.
+- Market: the text of a row opens what it is and the button on the right acts on it, also from the keyboard. Descriptions are readable, the sheet of a plugin says each thing once, and Create and Add are in view without opening a section.
 
 ### Fixed
 
 - An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before.
+- A plugin says the same thing in the list and in its sheet. A search never shows what the last one found.
+- Undo of an edit also takes back, on screen, the edits accepted after it on the same file, and says when it cannot tell if the file changed.
 
 ## 0.8.0 - 2026-12-23
 

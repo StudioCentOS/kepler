@@ -805,10 +805,11 @@
 .kp-market-create-btn:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); color: var(--cc-text); }
 .kp-market-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .kp-market-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.kp-market-rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--cc-text); text-align: left; cursor: pointer; }
+.kp-market-rows button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--cc-text); text-align: left; cursor: pointer; }
 .kp-market-rows button:hover { background: var(--cc-surface-2, rgba(127, 127, 127, 0.12)); }
 .kp-market-rows em { flex: none; padding: 1px 8px; border-radius: 9px; background: var(--cc-surface); color: var(--cc-text-3); font-size: 12px; font-style: normal; }
-.kp-market-rows span { overflow: hidden; color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
+.kp-market-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--cc-text-3); }
+.kp-market-rows [aria-expanded=true] span { -webkit-line-clamp: none; }
 .kp-market-rows strong { flex: none; font-weight: 500; }
 .kp-market-rows pre, .kp-market-text { max-height: 50vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--cc-surface); white-space: pre-wrap; }
 .kp-market-form, .kp-market-form label { display: grid; gap: 8px; }

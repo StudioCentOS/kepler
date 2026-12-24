@@ -1337,6 +1337,15 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
     let companion = connected::companion(&row.slug, row.companion_mcp_slug.as_deref());
     let companion = companion.map(str::to_string);
     let missing = connected::what_is_missing(&row.slug, companion.as_deref(), &row.source);
+    // The words saved when it was added grow old: one of the catalogue says what the catalogue says.
+    let known = (!matches!(row.source.as_str(), "custom" | "open_vsx"))
+        .then(|| {
+            catalog::CURATED_PLUGIN_CATALOG
+                .iter()
+                .find(|item| item.slug == row.slug)
+        })
+        .flatten();
+    let description = known.map_or(row.description, |item| item.description.to_string());
     PluginRecord {
         not_connected: missing,
         configured,
@@ -1346,7 +1355,7 @@ fn public_plugin(row: PluginRow) -> PluginRecord {
         name: row.name,
         publisher: row.publisher,
         version: row.version,
-        description: row.description,
+        description,
         category: row.category,
         ecosystem: row.ecosystem,
         built_in: row.built_in,

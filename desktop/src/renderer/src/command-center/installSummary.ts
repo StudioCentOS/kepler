@@ -282,9 +282,10 @@ export const rewindRemoval = (files: readonly { filePath: string; existed?: bool
 };
 
 /** Undo of one edit, asked only when the file changed after it: the whole file goes back, later edits included. */
-export const undoRemoval = (file: { filePath: string; existed?: boolean }): RemovalSummary => {
+export const undoRemoval = (file: { filePath: string; existed?: boolean; afterSha256?: string }): RemovalSummary => {
   const { lost, ...rest } = rewindRemoval([file], false);
-  return { ...rest, lost: ['The file changed after this edit, so the other changes go away with it.', ...lost] };
+  const why = file.afterSha256 ? 'The file changed after this edit, so the other changes go away with it.' : 'Kepler cannot tell if the file changed after this edit. If it did, the other changes go away with it.';
+  return { ...rest, lost: [why, ...lost] };
 };
 
 export const projectRemoval = (name: string): RemovalSummary =>
@@ -297,7 +298,7 @@ export const projectRemoval = (name: string): RemovalSummary =>
   );
 
 export const terminalRemoval = (verb: 'End' | 'Restart', program?: string): RemovalSummary =>
-  removal(verb, 'the terminal', `${program ? `${program} is running in it and stops` : 'The program running in it stops'} at once. What it had not saved is lost.`, 'The text on the screen goes too.');
+  removal(verb, 'the terminal', `${program ? `${program} is running in it and stops` : 'The program running in it stops'} at once. What it had not saved is lost.`, ...(verb === 'Restart' ? ['The text on the screen goes too.'] : []));
 
 export const verticalRemoval = (vertical: { code: string; name: string }): RemovalSummary =>
   removal('Delete', `${vertical.code} ${vertical.name}`, 'Its description, instructions and routing words are deleted.', 'The agents and the tasks linked to it stay.');

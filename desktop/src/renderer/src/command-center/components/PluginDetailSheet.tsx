@@ -8,14 +8,12 @@ import {
   ExternalLink,
   KeyRound,
   Power,
-  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
 import type { CuratedPluginCatalogItem, InstalledPlugin } from '../../../../shared/storeCatalog';
 import {
   PLUGIN_STAGE_LABELS,
-  pluginDiagnostics,
   pluginKindExplanation,
   pluginRequirements,
   pluginStage,
@@ -86,7 +84,6 @@ export function PluginDetailSheet({
   const stage = pluginStage({ ...facts, installed: Boolean(installed) }, { installedMcpSlugs });
   const tone = pluginStageTone(stage);
   const requirements = pluginRequirements(facts, { installedMcpSlugs });
-  const diagnostics = pluginDiagnostics({ ...facts, installed: Boolean(installed) }, { installedMcpSlugs });
   const tile = brandTile(`${installed?.slug ?? curated?.slug ?? name} ${category}`);
   const canConfigure = Boolean(installed && !facts.notConnected && (facts.setupRequired || facts.secretEnvVar || facts.endpointUrl));
   const mayChange = canGovern && !busy;
@@ -101,7 +98,7 @@ export function PluginDetailSheet({
   };
 
   return (
-    <SideSheet open title={name} subtitle={`${publisher} · v${version}`} onClose={onClose} width="md">
+    <SideSheet open title={name} subtitle={`${publisher} · v${version} · ${category}`} onClose={onClose} width="md">
       <div className="kp-plugin-detail">
         <div className="kp-plugin-identity">
           <span
@@ -112,15 +109,11 @@ export function PluginDetailSheet({
             {tile.icon}
           </span>
           <div className="kp-plugin-identity-text">
-            <div className="kp-plugin-fullname">{name}</div>
-            <div className="kp-plugin-meta cc-mono">
-              {publisher} · v{version} · {category}
-            </div>
+            <span className={`kp-plugin-badge kp-plugin-badge--${tone}`}>{PLUGIN_STAGE_LABELS[stage]}</span>
+            <p className="cc-panel-sub">{pluginKindExplanation(stage)}</p>
           </div>
-          <span className={`kp-plugin-badge kp-plugin-badge--${tone}`}>{PLUGIN_STAGE_LABELS[stage]}</span>
         </div>
 
-        <p className="kp-plugin-kind">{pluginKindExplanation(stage)}</p>
         {facts.notConnected && <p className="kp-plugin-kind">{facts.notConnected}</p>}
 
         <div>
@@ -169,9 +162,7 @@ export function PluginDetailSheet({
         </div>
 
         <div>
-          <div className="cc-row-title">
-            <ShieldCheck size={13} aria-hidden="true" /> Permissions
-          </div>
+          <div className="cc-row-title">Permissions</div>
           <p className="cc-panel-sub">
             Runs with the workspace permissions of the CLI that loads it. No plugin gets a secret unless
             the workspace already stores one for it.
@@ -180,17 +171,7 @@ export function PluginDetailSheet({
 
         {installed?.enabled && PROJECT_CHECKS.has(installed.slug) && <PluginCheck slug={installed.slug} projects={projects} />}
 
-        {(diagnostics.length > 0 || error) && (
-          <div className="kp-plugin-diagnostics" role="status">
-            <div className="cc-row-title">Diagnostics</div>
-            <ul>
-              {error && <li className="kp-plugin-diagnostic--error">{error}</li>}
-              {diagnostics.map((diagnostic) => (
-                <li key={diagnostic}>{diagnostic}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {error && <p className="kp-plugin-error" role="alert">{error}</p>}
 
         {docsUrl && (
           <a className="kp-plugin-docs" href={docsUrl} target="_blank" rel="noreferrer">

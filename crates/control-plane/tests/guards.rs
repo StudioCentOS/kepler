@@ -6974,6 +6974,27 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     // Env fallback, computed on output: the seeded figma plugin declares
     // FIGMA_ACCESS_TOKEN with setupRequired, so the env alone configures it.
     std::env::remove_var("FIGMA_ACCESS_TOKEN");
+    // The words kept from the day it was added are not the ones of the catalogue any more.
+    let (_, seeded) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    let seeded = store_find(
+        seeded["plugins"].as_array().expect("plugins"),
+        "slug",
+        "figma",
+    )
+    .expect("figma seed")
+    .clone();
+    sqlx::query("UPDATE store_plugins SET description = 'old words' WHERE id = $1")
+        .bind(seeded["id"].as_str())
+        .execute(&server.state.db)
+        .await
+        .expect("old words");
     let (status, plugins) = server
         .call(
             Method::GET,
@@ -6990,6 +7011,7 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     )
     .expect("figma seed")
     .clone();
+    assert_eq!(figma["description"], seeded["description"]);
     assert_eq!(figma["hasSecret"], false);
     assert_eq!(figma["configured"], false);
     std::env::set_var("FIGMA_ACCESS_TOKEN", "env-figma-token-1");

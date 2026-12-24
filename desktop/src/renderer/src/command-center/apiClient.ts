@@ -1871,7 +1871,7 @@ export interface ClientBrainCheckpoint {
   turnId?: string;
   projectId?: string;
   label: string;
-  files: Array<{ filePath: string; existed: boolean; content: string }>;
+  files: Array<{ filePath: string; existed: boolean; content: string; afterSha256?: string }>;
   createdAt: string;
 }
 

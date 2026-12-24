@@ -804,15 +804,25 @@ export function ArtifactCard({
     try {
       const outcome = await onRewindCheckpoint(checkpointId, false, onlyIfUnchanged);
       if (outcome === 'changed') {
-        const existed = checkpoints.find((cp) => cp.id === checkpointId)?.files.find((file) => file.filePath === hunk.filePath)?.existed;
-        ask(undoRemoval({ filePath: hunk.filePath, existed }), () => void undoHunk(hunk, checkpointId, false));
+        const kept = checkpoints.find((cp) => cp.id === checkpointId)?.files.find((file) => file.filePath === hunk.filePath);
+        ask(undoRemoval({ ...kept, filePath: hunk.filePath }), () => void undoHunk(hunk, checkpointId, false));
       }
       if (outcome !== 'done') return;
-      setHunkStates((prev) => ({ ...prev, [hunk.id]: 'pending' }));
+      // The whole file went back, so the edits accepted on it after this one are gone too.
+      const when = (id?: string): string => checkpoints.find((cp) => cp.id === id)?.createdAt ?? '';
+      const copyOf = (other: ClientBrainDiffHunk): string | undefined => hunkCheckpoints[other.id] ?? other.checkpointId;
+      const undone = (artifact.diffs ?? []).filter(
+        (other) =>
+          other.id === hunk.id ||
+          (other.filePath === hunk.filePath && (hunkStates[other.id] ?? other.status) === 'accepted' && when(copyOf(other)) > when(checkpointId)),
+      );
+      setHunkStates((prev) => ({ ...prev, ...Object.fromEntries(undone.map((other) => [other.id, 'pending' as const])) }));
       if (sessionId && turnId) {
-        void api
-          .updateDiffHunkStatus({ sessionId, turnId, artifactId: artifact.id, hunkId: hunk.id, status: 'pending' })
-          .catch(() => undefined);
+        for (const other of undone) {
+          void api
+            .updateDiffHunkStatus({ sessionId, turnId, artifactId: artifact.id, hunkId: other.id, status: 'pending' })
+            .catch(() => undefined);
+        }
       }
     } finally {
       setRewindingId(null);

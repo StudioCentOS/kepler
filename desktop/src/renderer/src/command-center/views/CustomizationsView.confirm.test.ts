@@ -99,7 +99,7 @@ it.each([['Files', () => api.installStoreMcpServer], ['Review', () => api.instal
 });
 
 it('removes a plugin only after naming the secret and the agents that lose it', async () => {
-  await press(button('Details for Mine'));
+  await press(body('Mine'));
   await press(button('Remove'));
   expect(api.deleteStorePlugin).not.toHaveBeenCalled();
   expect(question().textContent).toContain('MINE_KEY');
@@ -119,7 +119,7 @@ it('uninstalls a server only after naming its command and the agents that lose i
 });
 
 it('clears a saved secret only after saying that it cannot be shown first', async () => {
-  await press(button('Details for Mine'));
+  await press(body('Mine'));
   await press(button('Configure'));
   await press(button('Clear secret'));
   expect(api.clearStorePluginSecret).not.toHaveBeenCalled();
@@ -129,4 +129,25 @@ it('clears a saved secret only after saying that it cannot be shown first', asyn
   await press(button('Clear secret'));
   await press(button('Clear', question()));
   expect(api.clearStorePluginSecret).toHaveBeenCalledWith('p1');
+});
+
+it('opens every row with the keyboard and has no button that can never be pressed', async () => {
+  api.searchOfficialMarketplace.mockResolvedValue({ items: [...items, { ...listing, id: 'i4', kind: 'mcp', slug: 'db', name: 'Database', transport: 'stdio' }], liveRegistryReachable: true });
+  await market();
+  for (const name of ['Files', 'Review', 'Lens']) expect(body(name).tagName).toBe('BUTTON');
+  expect(body('Database').parentElement!.textContent).toContain('Installed');
+  expect(host.querySelectorAll('.kp-ag-cust-item button:disabled')).toHaveLength(0);
+  expect(body('Database').parentElement!.querySelector('button')).toBeNull();
+});
+
+it('does not list what the last search found under other words', async () => {
+  await market();
+  expect(body('Files')).toBeDefined();
+  api.searchOfficialMarketplace.mockReturnValue(new Promise(() => undefined));
+  const input = host.querySelector<HTMLInputElement>('.kp-ag-cust-search input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'zzz');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(body('Files')).toBeUndefined();
 });

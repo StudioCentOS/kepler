@@ -9,15 +9,15 @@ type Path = Node[];
 
 const ROOT = __dirname;
 
-/** The doors whose question is not next to the call, each with the place that asks. A door that is gone must leave this list. */
+/** The doors whose question is not next to the call, each with the place that asks. A door that is gone must leave this list, and `x2` says that the file has two. */
 const ASKED_ELSEWHERE: Record<string, string> = {
-  'useAgentStore.ts removeAgent': 'MarketSections asks with agentRemoval before it calls remove',
+  'useAgentStore.ts removeAgent x2': 'MarketSections asks with agentRemoval before it calls remove',
   'appActions.ts deleteTask': 'needsConfirmation: the card in chat waits for Confirm',
   'appActions.ts deleteRoutine': 'needsConfirmation: the card in chat waits for Confirm',
   'components/AccountEnd.tsx deleteAccount': 'the owner types the address of the account',
   'components/CloudMachines.tsx deleteMachine': 'the owner types the name of the machine',
   'components/ResultActions.tsx removeWorkspaceWorktree': 'the second button says «Yes, throw this work away»',
-  'components/LiveWebTerminal.tsx closeWebPtySession': 'asks with terminalRemoval when a program is at work in it (LiveWebTerminal.test.ts)',
+  'components/LiveWebTerminal.tsx closeWebPtySession x2': 'asks with terminalRemoval when a program is at work in it (LiveWebTerminal.test.ts)',
   'views/MissionControlView.tsx restoreCheckpoint': 'AntigravityThreadView asks with rewindRemoval, and Undo asks when the file changed after the edit (AntigravityThreadView.undo.test.tsx)',
   'views/MissionControlView.tsx deleteStreamSession': 'DeleteItem asks «Delete for good?»',
   'views/MissionControlView.tsx deleteGoal': 'GoalsStrip asks with deleteGoalPrompt',
@@ -116,13 +116,17 @@ it('tells a door that asks from one that does not', async () => {
 
 it('asks at every door of the app', async () => {
   const files = readdirSync(ROOT, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$|\.d\.ts$/.test(name) && name !== 'apiClient.ts');
-  const silent = new Set<string>();
+  const silent = new Map<string, number>();
   let total = 0;
   for (const name of files) {
     const found = doors(await read(join(ROOT, name)));
     total += found.length;
-    for (const door of found) if (!door.asked) silent.add(`${relative(ROOT, join(ROOT, name))} ${door.name}`);
+    for (const door of found) {
+      const key = `${relative(ROOT, join(ROOT, name))} ${door.name}`;
+      if (!door.asked) silent.set(key, (silent.get(key) ?? 0) + 1);
+    }
   }
   expect(total).toBeGreaterThan(40);
-  expect([...silent].sort()).toEqual(Object.keys(ASKED_ELSEWHERE).sort());
+  // The number of calls is part of the entry: one more does not hide behind the ones that ask.
+  expect([...silent].map(([key, calls]) => (calls > 1 ? `${key} x${calls}` : key)).sort()).toEqual(Object.keys(ASKED_ELSEWHERE).sort());
 }, 60_000);

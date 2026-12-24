@@ -6,8 +6,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactEl
 import {
   ArrowLeft,
   Check,
-  ChevronRight,
-  ExternalLink,
   KeyRound,
   MoreVertical,
   Plus,
@@ -142,6 +140,7 @@ export function CustomizationsView({
 
   // Live Official Marketplace items
   const [marketItems, setMarketItems] = useState<LiveMarketplaceItem[]>([]);
+  const [marketFor, setMarketFor] = useState('');
   const [marketLoading, setMarketLoading] = useState(false);
   const [liveRegistryReachable, setLiveRegistryReachable] = useState(false);
 
@@ -213,6 +212,7 @@ export function CustomizationsView({
         (res) => {
           if (cancelled) return;
           setMarketItems(res.items);
+          setMarketFor(q);
           setLiveRegistryReachable(res.liveRegistryReachable);
         },
       ).finally(() => {
@@ -335,7 +335,11 @@ export function CustomizationsView({
       return list.filter((c) => `${c.name} ${c.description} ${c.tag?.label ?? ''}`.toLowerCase().includes(q));
     }
 
+    // Until the answer to these words is here, the list of the last ones shows only what has them.
+    const words = marketFor === search.trim() ? [] : q.split(/\s+/);
     for (const item of marketItems) {
+      const text = `${item.name} ${item.slug} ${item.publisher} ${item.description} ${item.category}`.toLowerCase();
+      if (!words.every((word) => text.includes(word))) continue;
       const slugLower = item.slug.toLowerCase();
       const isInstalled =
         item.kind === 'plugin'
@@ -372,6 +376,7 @@ export function CustomizationsView({
     integrations,
     runtime.storePlugins,
     marketItems,
+    marketFor,
     installedPluginSlugs,
     installedMcpSlugs,
     installedSkillSlugs,
@@ -943,7 +948,7 @@ export function CustomizationsView({
         <div className="kp-ag-cust-crumb-row">
           <button type="button" className="kp-ag-back-link" onClick={() => onChangeSubView('main')}>
             <ArrowLeft size={14} aria-hidden="true" />
-            <span>Customizations</span>
+            <span>Market</span>
           </button>
         </div>
 
@@ -966,6 +971,29 @@ export function CustomizationsView({
     const isMenuOpen = openMenuKey === card.key;
     const isBusy = busyKey === card.key;
     const isDisabledPlugin = card.kind === 'installed_plugin' && !card.installedPlugin?.enabled;
+    const item = card.kind === 'marketplace_item' && !card.alreadyInstalled ? card.marketplaceItem : undefined;
+    const canInstall = Boolean(item) && !card.notConnected && runtime.canGovern;
+    const showIntegration = (integration: IntegrationPublic): void => {
+      setConfigIntegration(integration);
+      setEndpointDraft(integration.endpointUrl || '');
+      setSecretDraft('');
+    };
+    const open = card.integration
+      ? () => showIntegration(card.integration!)
+      : card.installedPlugin
+        ? () => {
+            setPluginError(null);
+            setDetailPlugin(card.installedPlugin!);
+          }
+        : item && (item.kind === 'plugin' || card.notConnected)
+          ? () => {
+              setPluginError(null);
+              setDetailMarket(item);
+            }
+          : item && canInstall
+            ? () => askInstall(item)
+            : undefined;
+    const Body = open ? 'button' : 'div';
 
     return (
       <div
@@ -984,60 +1012,21 @@ export function CustomizationsView({
           {tile.icon}
         </div>
 
-        <div
-          className="kp-ag-cust-body"
-          onClick={() => {
-            if (card.kind === 'integration' && card.integration) {
-              setConfigIntegration(card.integration);
-              setEndpointDraft(card.integration.endpointUrl || '');
-              setSecretDraft('');
-            } else if (card.installedPlugin) {
-              setPluginError(null);
-              setDetailPlugin(card.installedPlugin);
-            } else if (card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern) {
-              if (card.marketplaceItem.kind === 'plugin') {
-                setPluginError(null);
-                setDetailMarket(card.marketplaceItem);
-              } else {
-                askInstall(card.marketplaceItem);
-              }
-            }
-          }}
-          style={{
-            cursor:
-              card.kind === 'integration' ||
-              Boolean(card.installedPlugin) ||
-              (card.kind === 'marketplace_item' && !card.alreadyInstalled)
-                ? 'pointer'
-                : 'default',
-          }}
-        >
-          <div className="kp-ag-cust-top">
+        {/* One rule for every row: its text opens what it is, the button on the right acts on it. */}
+        <Body className={`kp-ag-cust-body${open ? ' kp-market-open' : ''}`} {...(open && { type: 'button', onClick: open })}>
+          <span className="kp-ag-cust-top">
             <span className="kp-ag-cust-name">{card.name}</span>
             {card.tag && (
               <span className={`kp-ag-cust-tag ${card.tag.tone}`}>{card.tag.label}</span>
             )}
-          </div>
-          <div className="kp-ag-cust-desc" title={card.meta ? `${card.meta}. ${card.description}` : card.description}>
+          </span>
+          <span className="kp-ag-cust-desc" title={card.meta ? `${card.meta}. ${card.description}` : card.description}>
             {card.description}
-          </div>
-        </div>
+          </span>
+        </Body>
 
         <div className="kp-ag-cust-menu-wrap">
-          {card.notConnected && card.marketplaceItem && !card.alreadyInstalled ? (
-            <button
-              type="button"
-              className="kp-ag-cust-more"
-              aria-label={`Details for ${card.name}`}
-              title="What it is and what is missing"
-              onClick={() => {
-                setPluginError(null);
-                setDetailMarket(card.marketplaceItem!);
-              }}
-            >
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          ) : card.kind === 'marketplace_item' && card.marketplaceItem && !card.alreadyInstalled && runtime.canGovern ? (
+          {canInstall ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1048,21 +1037,7 @@ export function CustomizationsView({
             >
               {isBusy ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
             </button>
-          ) : card.installedPlugin ? (
-            <button
-              type="button"
-              className="kp-ag-cust-more"
-              aria-label={`Details for ${card.name}`}
-              title="Details, configuration and actions"
-              disabled={isBusy}
-              onClick={() => {
-                setPluginError(null);
-                setDetailPlugin(card.installedPlugin!);
-              }}
-            >
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          ) : (
+          ) : card.kind === 'integration' ? (
             <button
               type="button"
               className="kp-ag-cust-more"
@@ -1073,7 +1048,11 @@ export function CustomizationsView({
             >
               <MoreVertical size={15} aria-hidden="true" />
             </button>
-          )}
+          ) : card.kind === 'marketplace_item' && card.alreadyInstalled ? (
+            <span className="kp-ag-cust-state">
+              <Check size={13} aria-hidden="true" /> Installed
+            </span>
+          ) : null}
 
           {isMenuOpen && (
             <div className="kp-ag-cust-popover" role="menu">
@@ -1084,9 +1063,7 @@ export function CustomizationsView({
                     role="menuitem"
                     onClick={() => {
                       setOpenMenuKey(null);
-                      setConfigIntegration(card.integration!);
-                      setEndpointDraft(card.integration!.endpointUrl || '');
-                      setSecretDraft('');
+                      showIntegration(card.integration!);
                     }}
                   >
                     <KeyRound size={13} aria-hidden="true" />
@@ -1118,45 +1095,6 @@ export function CustomizationsView({
                       <Power size={13} aria-hidden="true" />
                       <span>Disconnect</span>
                     </button>
-                  )}
-                </>
-              )}
-
-              {card.kind === 'marketplace_item' && card.marketplaceItem && (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={card.alreadyInstalled || !runtime.canGovern}
-                    onClick={() => {
-                      const target = card.marketplaceItem!;
-                      setOpenMenuKey(null);
-                      askInstall(target);
-                    }}
-                  >
-                    {card.alreadyInstalled ? (
-                      <>
-                        <Check size={13} aria-hidden="true" />
-                        <span>Installed</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus size={13} aria-hidden="true" />
-                        <span>Install</span>
-                      </>
-                    )}
-                  </button>
-                  {card.marketplaceItem.docsUrl && (
-                    <a
-                      role="menuitem"
-                      href={card.marketplaceItem.docsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setOpenMenuKey(null)}
-                    >
-                      <ExternalLink size={13} aria-hidden="true" />
-                      <span>Official Docs</span>
-                    </a>
                   )}
                 </>
               )}

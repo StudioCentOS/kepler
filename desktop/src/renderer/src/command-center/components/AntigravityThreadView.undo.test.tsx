@@ -67,3 +67,19 @@ it('keeps the edit as applied when the undo failed', async () => {
   await click(UNDO);
   expect(host.textContent).toContain('Applied');
 });
+
+it('takes back the edits accepted later on the same file, and not the ones before', async () => {
+  const rewind = vi.fn(async (): Promise<RewindOutcome> => 'done');
+  const diffs = ['h1', 'h2', 'h3'].map((id, at) => ({ id, filePath: 'a.ts', before: '', after: id, summary: '', status: 'accepted', checkpointId: `cp-${at}` }));
+  const checkpoints = diffs.map((hunk, at) => ({ id: hunk.checkpointId, sessionId: 's', label: '', files: [], createdAt: `2026-01-01T00:0${at}:00Z` }));
+  await act(async () => root.render(<ArtifactCard artifact={{ ...artifact, diffs } as unknown as ClientBrainArtifact} verticals={[]} checkpoints={checkpoints} onRewindCheckpoint={rewind} onToast={() => undefined} />));
+  await act(async () => host.querySelectorAll<HTMLButtonElement>(UNDO)[1]!.click());
+  expect(rewind).toHaveBeenCalledWith('cp-1', false, true);
+  expect(host.querySelectorAll(UNDO)).toHaveLength(1);
+});
+
+it('says that it cannot tell when the copy does not know what the edit left', async () => {
+  await accepted(true, 'changed');
+  await click(UNDO);
+  expect(host.querySelector('dialog')?.textContent).toContain('Kepler cannot tell if the file changed after this edit.');
+});

@@ -99,6 +99,7 @@ it('ends it only when asked, and opens a new one when the kept one is gone', asy
   await press('End terminal');
   expect([...server.alive]).toEqual(['alpha-1', 'beta-2']);
   expect(host.querySelector('dialog')?.textContent).toMatch(/End the terminal\?.*sleep is running in it and stops/);
+  expect(host.querySelector('dialog')?.textContent).not.toContain('text on the screen');
   await confirm();
   expect([...server.alive]).toEqual(['alpha-1']);
   server.alive.clear();
