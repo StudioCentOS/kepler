@@ -996,7 +996,7 @@
   .kp-onboard-step small { display: none; }
   .kp-agents-nav .kp-agents-more { margin-left: 0; max-width: 100%; }
   .kp-needs-you-actions { justify-content: flex-start; margin-left: 0; }
-  .kp-task-inspector-bar, .kp-hb-detail-actions { align-items: flex-start; }
+  .kp-task-inspector-bar { align-items: flex-start; }
 }
 
 .kp-act-head { margin: 0; font-size: var(--cc-fs-sm); font-weight: 600; color: var(--cc-text-2); }
