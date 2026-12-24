@@ -1216,6 +1216,43 @@ pub(super) async fn save_work(
     uncompiled: bool,
     partial: bool,
 ) {
+    // The repair of a defect goes beside the working branch, whoever saves it.
+    match crate::defects::keep::of_run(&state.db, run_id).await {
+        Ok(None) => {}
+        Ok(Some(defect)) => {
+            let whole = !partial && !uncompiled;
+            let kept = crate::defects::keep::keep(state, defect, run_id, copy, whole).await;
+            let _ = state
+                .swarm
+                .append_event(
+                    run_id,
+                    "orchestrator".to_string(),
+                    "work_kept".to_string(),
+                    serde_json::json!({
+                        "accepted": kept.is_ok(),
+                        "folders": [copy.display().to_string()],
+                        "reference": kept.as_ref().ok(),
+                        "reason": kept.as_ref().err(),
+                    }),
+                )
+                .await;
+            return;
+        }
+        Err(error) => {
+            // It could be a repair: it stays in its copy rather than reach the branch.
+            tracing::error!(%error, %run_id, "it is not known whether the run repairs a defect");
+            say_kept(
+                state,
+                run_id,
+                organization,
+                project_id,
+                &[copy.to_path_buf()],
+                true,
+            )
+            .await;
+            return;
+        }
+    }
     let _saving = SAVING.lock().await;
     let saved = match crate::work_branch::chosen(&state.db, project_id).await {
         Ok(_) if uncompiled => Err(UNCOMPILED.to_string()),

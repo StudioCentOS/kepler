@@ -488,6 +488,37 @@ function registrationToAgent(record: AgentRegistration): Agent {
   };
 }
 
+export interface DefectSource {
+  address: string;
+  /** The name of the variable. The key is never sent. */
+  keyVariable: string;
+  keySet: boolean;
+  enabled: boolean;
+  launchesPerDay: number;
+  askedAt: string | null;
+  problem: string | null;
+}
+
+export interface DefectRecord {
+  id: string;
+  kind: string;
+  subject: string;
+  errorCode: string;
+  version: string;
+  times: number;
+  since: string | null;
+  state: 'new' | 'person' | 'planning' | 'working' | 'saved' | 'repaired' | 'released' | 'lost' | 'gone';
+  reason: string | null;
+  runId: string | null;
+  commit: string | null;
+  updatedAt: string;
+}
+
+export interface DefectList {
+  source: DefectSource | null;
+  defects: DefectRecord[];
+}
+
 export const api = {
   listSwarmBoards: () => request<{ root: string; boards: SwarmBoardSummary[] }>('/swarm/boards'),
   swarmBoard: (id: string) => request<{ board: SwarmBoardView }>(`/swarm/boards/${encodeURIComponent(id)}`),
@@ -694,6 +725,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+  projectDefects: (projectId: string) => request<DefectList>(`/projects/${encodeURIComponent(projectId)}/defects`),
+  setDefectSource: (projectId: string, body: Pick<DefectSource, 'address' | 'keyVariable' | 'enabled' | 'launchesPerDay'>) =>
+    request<DefectSource>(`/projects/${encodeURIComponent(projectId)}/defect-source`, { method: 'PUT', body: JSON.stringify(body) }),
+  startDefect: (projectId: string, id: string) =>
+    request<void>(`/projects/${encodeURIComponent(projectId)}/defects/${encodeURIComponent(id)}/start`, { method: 'POST' }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
   updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>>) =>

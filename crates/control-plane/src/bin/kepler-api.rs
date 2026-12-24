@@ -114,6 +114,16 @@ async fn main() {
                 Err(error) => tracing::warn!(%error, "failed to claim the due routines"),
             }
 
+            // On its own: a product that does not answer holds nothing else.
+            let state = recovery_state.clone();
+            tokio::spawn(async move {
+                if let Err(error) =
+                    kepler_control_plane::defects::round(&state, chrono::Utc::now()).await
+                {
+                    tracing::warn!(%error, "the defects of the products were not read");
+                }
+            });
+
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
     });

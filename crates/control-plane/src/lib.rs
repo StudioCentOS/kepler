@@ -22,6 +22,7 @@ pub mod browse;
 pub mod cloud;
 pub mod code_map;
 pub mod creative;
+pub mod defects;
 pub mod documents;
 pub mod domain;
 pub mod error;

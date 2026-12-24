@@ -54,6 +54,12 @@ the copy, not for the repair.
 | `POST {address}/defects/{id}/released_back` | `{reason}` | `not_in_code`, `plan_refused`, `run_failed`, `needs_person` or `stopped` |
 | `POST {address}/defects/{id}/repaired` | `{commit, summary}` | the state that waits for the release |
 
+`kind` is `service_down`, `automation_failed` or `quality_check`. `error_code` is `timeout`, `unavailable`,
+`refused`, `exit_code`, `out_of_memory`, `bad_answer`, `check_failed` or `unknown`. `subject` and `version`
+have no spaces, `times` is a number, `since` is a date in RFC 3339. A defect that waits for a release is no
+longer on the list. A commit that enters the branch rewritten, by a squash for example, is another commit:
+the repair must be merged as it is.
+
 Every call can be sent twice with the effect of one. The product does not trust the word of Kepler:
 `commit` has 40 digits and must be on the working branch, `summary` is cut and read as the text of
 somebody else.

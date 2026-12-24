@@ -185,6 +185,11 @@ With
 `KEPLER_BRAIN_BESIDE`, as `name=program`, lets the Brain page ask a Brain that lives elsewhere. Its notes are shown under
 yours and never copied ([decision 0045](docs/decisions/0045-a-brain-beside-is-asked.md)).
 
+A product that finds faults in itself can hand them to Kepler. On the page of the project, under *Defects found by the
+product*, write its address and the name of the variable that holds its key: the name starts with `KEPLER_DEFECTS_KEY`,
+and the value stays where Kepler runs. The four calls the product answers are in
+[decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md).
+
 To change the interface, `make web` serves it at http://127.0.0.1:3000 and reloads it as you write; it asks
 the control plane at `KEPLER_CONTROL_PLANE_URL`, `http://127.0.0.1:8080` when it is not set. The Electron app builds with `cd desktop && pnpm build:linux`.
 

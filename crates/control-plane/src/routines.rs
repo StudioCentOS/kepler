@@ -885,6 +885,7 @@ pub(crate) async fn launch_plan_core(
     actor_name: &str,
     orders: &[String],
     routine_id: Option<Uuid>,
+    defect_id: Option<Uuid>,
 ) -> Result<
     (
         Uuid,
@@ -969,13 +970,28 @@ pub(crate) async fn launch_plan_core(
 
     // Boxed: dispatch records outcomes that can start routines, which launch through
     // here again; the box keeps that recursion out of the future-size computation.
-    let tasks = Box::pin(crate::orchestrator::dispatch::dispatch_run(
-        state,
-        run.id,
-        parsed_orders,
-    ))
-    .await
-    .map_err(|error| error.message.clone());
+    let tasks = match defect_id {
+        None => Box::pin(crate::orchestrator::dispatch::dispatch_run(
+            state,
+            run.id,
+            parsed_orders,
+        ))
+        .await
+        .map_err(|error| error.message.clone()),
+        // Written before a worker starts, and saved by itself: a repair goes beside the branch.
+        Some(defect) => match crate::defects::keep::link(&state.db, defect, run.id).await {
+            Ok(true) => Box::pin(crate::orchestrator::dispatch::dispatch_for_lead(
+                state,
+                run.id,
+                parsed_orders,
+                None,
+            ))
+            .await
+            .map_err(|error| error.message.clone()),
+            Ok(false) => Err("The defect no longer waits for this repair.".to_string()),
+            Err(error) => Err(error.to_string()),
+        },
+    };
     let tasks = match tasks {
         Ok(tasks) => tasks,
         Err(message) => {
@@ -1030,6 +1046,7 @@ async fn launch_plan(
         &routine.name.clone(),
         orders,
         Some(routine.id),
+        None,
     )
     .await
 }

@@ -24,6 +24,7 @@ import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { useFolderChoice } from '../components/useFolderChoice';
 import { CodeMap } from '../components/CodeMap';
+import { ProjectDefects } from './ProjectDefects';
 
 interface ProjectsReposViewProps {
   mode: 'projects' | 'repositories';
@@ -680,6 +681,8 @@ export function ProjectsReposView({
                     </form>
                   </details>
                 </Surface>
+
+                <ProjectDefects key={activeProject.id} projectId={activeProject.id} onToast={onToast} />
 
                 <Surface title={`People (${activeProject.memberIds.length})`}>
                   <ul className="kp-sf-rows">

@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- A project can take the defects its product finds in itself: Kepler reads them, repairs what is in the code on the usual path and tells the product which commit repairs them. The repair is pushed beside the working branch, never on it, and the product closes the defect after its own release. Off until the owner of the server switches it on ([decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md)).
 - Agents: the owner of the server can write to an agent in a terminal, with `KEPLER_TERMINALS_WRITE=on`. The audit log says who, where and when, with the digest of the message and never its words. It never goes to one that asks something.
 - Brain: a search can ask a second Brain that lives elsewhere, a company's for example, and shows its answer under the notes. `KEPLER_BRAIN_BESIDE` names it. Nothing of it is copied.
 - Agents: one page for who is working, who waits for you and what is finished. With `KEPLER_TERMINALS` it lists the coding agents in your terminals too, on every machine, and shows their screens as they move. It only reads.
