@@ -119,7 +119,8 @@ pub async fn list_messages(
     }
 
     let limit = params.limit.unwrap_or(50).clamp(1, 200);
-    let turns = store::list_turns(
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut turns = store::list_turns(
         &state.db,
         context.organization.id,
         agent_id,
@@ -129,6 +130,7 @@ pub async fn list_messages(
     .await
     .map_err(ApiError::internal)?;
 
+    turns.retain(|turn| visible.sees(turn.project_id));
     Ok(Json(turns))
 }
 
@@ -273,6 +275,12 @@ async fn prepare_turn(
     }
     if let Some(run_id) = payload.run_id {
         guards::ensure_run_access(state, headers, run_id).await?;
+    }
+    // Its history goes to the model with the message.
+    if let Some(conversation) = conversation_id(payload.conversation_id.as_deref()) {
+        if !guards::conversation_open(state, &context, &conversation).await? {
+            return Err(ApiError::validation("Conversation not found"));
+        }
     }
     if let (Some(project_id), Some(run_id)) = (payload.project_id, payload.run_id) {
         let run_project_id: Option<Uuid> =
@@ -456,7 +464,8 @@ async fn prepare_turn(
             crate::brain::prompt::load_traced(&state.db, project_id, Some(speaker)).await,
         );
     }
-    let app = super::app::load(state, context.organization.id).await;
+    let visible = crate::api::guards::visible_projects(state, &context).await?;
+    let app = super::app::load(state, context.organization.id, Some(&visible)).await;
     instructions.add(
         "Kepler itself",
         Some(format!("{app}\n\n{ASK_WHEN_AMBIGUOUS}")),
@@ -1410,7 +1419,7 @@ pub async fn ask_for_plan(
     if let Some(notes) = crate::brain::prompt::load(&state.db, project_id, Some(agent.id)).await {
         system_prompt = format!("{system_prompt}\n\n{notes}");
     }
-    let app = super::app::load(state, organization_id).await;
+    let app = super::app::load(state, organization_id, None).await;
     system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
 
     let history = vec![ChatMessage::text("user", prompt)];

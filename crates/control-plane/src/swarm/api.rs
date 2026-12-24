@@ -501,6 +501,10 @@ pub async fn get_task(
         .await
         .map_err(ApiError::internal)?
     {
+        if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await
+        {
+            return Err(ApiError::validation("Task not found"));
+        }
         return Ok(Json(card).into_response());
     }
     guards::ensure_task_access(&state, &headers, task_id).await?;
@@ -558,6 +562,10 @@ pub async fn update_task(
         .await
         .map_err(ApiError::internal)?
     {
+        if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await
+        {
+            return Err(ApiError::validation("Task not found"));
+        }
         return Ok(
             crate::project_cards::patch_card_response(&state, &context, card, &payload).await,
         );

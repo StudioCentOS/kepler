@@ -475,10 +475,13 @@ pub async fn list_cards(
         Ok(context) => context,
         Err(_) => return Err(ApiError::unauthorized("Authentication required")),
     };
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, CardRow>(&format!(
-        "SELECT {CARD_COLUMNS} FROM project_task_cards WHERE organization_id = $1 ORDER BY seq DESC"
+        "SELECT {CARD_COLUMNS} FROM project_task_cards WHERE organization_id = $1 \
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY seq DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -534,8 +537,13 @@ pub async fn create_card(
                 Err(error) => return ApiError::internal(error).into_response(),
             };
             match row {
-                Some((id, key, _)) => (id, key),
-                None => return node_error(StatusCode::BAD_REQUEST, "Valid projectId is required"),
+                Some((id, key, _))
+                    if crate::governance::can_access_project_id(&state, &context, Some(id))
+                        .await =>
+                {
+                    (id, key)
+                }
+                _ => return node_error(StatusCode::BAD_REQUEST, "Valid projectId is required"),
             }
         }
         None => return node_error(StatusCode::BAD_REQUEST, "Valid projectId is required"),
@@ -1089,6 +1097,9 @@ pub async fn move_card(
     let Some((project_id, key, _old_parent)) = current else {
         return node_error(StatusCode::NOT_FOUND, "Task not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Task not found");
+    }
     // Moves of one project are serialised, so two moves cannot each look valid and together make a loop.
     if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("card-tree:{project_id}"))
@@ -1239,6 +1250,14 @@ pub async fn delete_card(
     let Ok(uuid) = task_id.parse::<Uuid>() else {
         return node_error(StatusCode::NOT_FOUND, "Task not found");
     };
+    let card = match load_card(&state, context.organization.id, uuid).await {
+        Ok(Some(card)) => card,
+        Ok(None) => return node_error(StatusCode::NOT_FOUND, "Task not found"),
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Task not found");
+    }
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),

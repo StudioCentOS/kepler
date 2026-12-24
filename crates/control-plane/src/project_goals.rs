@@ -135,12 +135,15 @@ pub async fn list_goals(
     let Ok(context) = auth_context(&state, &headers).await else {
         return Err(ApiError::unauthorized("Authentication required"));
     };
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let goals = sqlx::query_as::<_, GoalRecord>(&format!(
         "{GOAL_SELECT} WHERE g.organization_id = $1 AND ($2::uuid IS NULL OR g.project_id = $2) \
+         AND ($3::uuid[] IS NULL OR g.project_id IS NULL OR g.project_id = ANY($3)) \
          ORDER BY g.created_at, g.id"
     ))
     .bind(context.organization.id)
     .bind(query.project_id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -191,7 +194,9 @@ pub async fn create_goal(
             Ok(found) => found,
             Err(error) => return ApiError::internal(error).into_response(),
         };
-    if in_organization.is_none() {
+    if in_organization.is_none()
+        || !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return node_error(StatusCode::BAD_REQUEST, "Valid projectId is required");
     }
     let existing: i64 =
@@ -266,6 +271,9 @@ pub async fn patch_goal(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Goal not found"),
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(current.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Goal not found");
+    }
     let presence = |key: &str| body.as_object().is_some_and(|map| map.contains_key(key));
     let title = if presence("title") {
         let next = str_port(body.get("title"), 200);
@@ -350,6 +358,14 @@ pub async fn delete_goal(
     let Ok(goal_uuid) = goal_id.parse::<Uuid>() else {
         return node_error(StatusCode::NOT_FOUND, "Goal not found");
     };
+    let current = match load_goal(&state, context.organization.id, goal_uuid).await {
+        Ok(Some(goal)) => goal,
+        Ok(None) => return node_error(StatusCode::NOT_FOUND, "Goal not found"),
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !crate::governance::can_access_project_id(&state, &context, Some(current.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "Goal not found");
+    }
     match sqlx::query("DELETE FROM project_goals WHERE id = $1 AND organization_id = $2")
         .bind(goal_uuid)
         .bind(context.organization.id)

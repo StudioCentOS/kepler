@@ -377,11 +377,13 @@ pub async fn list_experiments(
     headers: HeaderMap,
 ) -> Result<Json<Vec<ExperimentRecordDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let items = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut items = state
         .research
         .list_experiments(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    items.retain(|experiment| visible.sees(experiment.project_id));
     Ok(Json(items))
 }
 
@@ -502,11 +504,13 @@ pub async fn list_reports(
     headers: HeaderMap,
 ) -> Result<Json<Vec<DeepResearchReportDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let reports = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut reports = state
         .research
         .list_reports(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    reports.retain(|report| visible.sees(report.project_id));
     Ok(Json(reports))
 }
 
@@ -640,11 +644,13 @@ pub async fn list_contracts(
     headers: HeaderMap,
 ) -> Result<Json<Vec<EvaluationContractDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let contracts = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut contracts = state
         .research
         .list_contracts(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    contracts.retain(|contract| visible.sees(contract.project_id));
     Ok(Json(contracts))
 }
 
@@ -827,13 +833,13 @@ pub async fn list_contract_ledger(
     Path(contract_id): Path<Uuid>,
 ) -> Result<Json<Vec<ContractLedgerEntryDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let exists = state
+    let contract = state
         .research
         .get_contract(context.organization.id, contract_id)
         .await
         .map_err(ApiError::internal)?
-        .is_some();
-    if !exists {
+        .ok_or_else(|| ApiError::validation("Evaluation contract not found"))?;
+    if !crate::governance::can_access_project_id(&state, &context, contract.project_id).await {
         return Err(ApiError::validation("Evaluation contract not found"));
     }
     let entries = state

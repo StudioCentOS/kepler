@@ -2,7 +2,12 @@ use axum::http::HeaderMap;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{auth::AuthContext, error::ApiError, state::AppState};
+use crate::{
+    auth::{AuthContext, Role},
+    error::ApiError,
+    governance::can_access_project_id,
+    state::AppState,
+};
 
 use super::auth::require_auth;
 
@@ -57,11 +62,73 @@ pub async fn ensure_project_access(
             .await
             .map_err(ApiError::internal)?;
 
-    match organization_id {
-        Some(organization_id) if organization_id == context.organization.id => Ok(context),
-        Some(_) => Err(ApiError::validation("Project not found")),
-        None => Err(ApiError::validation("Project not found")),
+    // Somebody who may not open it is told the same as for a project that does not exist.
+    if organization_id == Some(context.organization.id)
+        && can_access_project_id(state, &context, Some(project_id)).await
+    {
+        return Ok(context);
     }
+    Err(ApiError::validation("Project not found"))
+}
+
+/// The projects of the organization a person may open: all of them for an owner or an admin,
+/// otherwise the ones they own or belong to. It is the rule of `can_access_project_id`, for lists.
+pub(crate) struct VisibleProjects(Option<Vec<Uuid>>);
+
+impl VisibleProjects {
+    /// What belongs to no project belongs to the whole organization.
+    pub(crate) fn sees(&self, project_id: Option<Uuid>) -> bool {
+        match (&self.0, project_id) {
+            (None, _) | (_, None) => true,
+            (Some(ids), Some(project_id)) => ids.contains(&project_id),
+        }
+    }
+
+    /// For a query: `NULL` means every project.
+    pub(crate) fn ids(&self) -> Option<Vec<Uuid>> {
+        self.0.clone()
+    }
+}
+
+/// Whether a person may read or continue a conversation: every message of it is in a project they may
+/// open, or in none.
+pub(crate) async fn conversation_open(
+    state: &AppState,
+    context: &AuthContext,
+    conversation_id: &str,
+) -> Result<bool, ApiError> {
+    let Some(ids) = visible_projects(state, context).await?.ids() else {
+        return Ok(true);
+    };
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM orchestrator_turns WHERE organization_id = $1 \
+         AND conversation_id = $2 AND project_id IS NOT NULL AND NOT (project_id = ANY($3)))",
+    )
+    .bind(context.organization.id)
+    .bind(conversation_id)
+    .bind(ids)
+    .fetch_one(&state.db)
+    .await
+    .map_err(ApiError::internal)
+}
+
+pub(crate) async fn visible_projects(
+    state: &AppState,
+    context: &AuthContext,
+) -> Result<VisibleProjects, ApiError> {
+    if matches!(context.role, Role::Owner | Role::Admin) {
+        return Ok(VisibleProjects(None));
+    }
+    let ids = sqlx::query_scalar(
+        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
+         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
+    )
+    .bind(context.organization.id)
+    .bind(context.user.id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(VisibleProjects(Some(ids)))
 }
 
 pub async fn ensure_run_access(

@@ -39,14 +39,18 @@ pub async fn list_projects(
     headers: HeaderMap,
 ) -> Result<Json<ProjectListResponse>, ApiError> {
     let context = require_auth(&state, &headers).await?;
-    let projects = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut projects = state
         .list_projects(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
-    let records = state
+    let mut records = state
         .list_project_records(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+
+    projects.retain(|project| visible.sees(Some(project.id)));
+    records.retain(|project| visible.sees(Some(project.id)));
 
     Ok(Json(ProjectListResponse {
         items: projects,

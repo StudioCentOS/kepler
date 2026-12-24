@@ -875,11 +875,13 @@ pub async fn list_agent_sessions(
     headers: HeaderMap,
 ) -> Result<Json<Vec<AgentSessionRecord>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let sessions = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut sessions = state
         .agents
         .list_sessions(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    sessions.retain(|session| visible.sees(session.project_id));
     Ok(Json(sessions))
 }
 
@@ -1190,6 +1192,10 @@ pub async fn get_agent_session(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+
+    if !crate::governance::can_access_project_id(&state, &context, session.project_id).await {
+        return Err(ApiError::validation("Agent session not found"));
+    }
 
     let events = state
         .agents

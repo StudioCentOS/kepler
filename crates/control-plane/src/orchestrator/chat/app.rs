@@ -5,6 +5,7 @@
 
 use uuid::Uuid;
 
+use crate::api::guards::VisibleProjects;
 use crate::state::AppState;
 
 const LISTED: usize = 40;
@@ -67,10 +68,19 @@ pub fn compose(projects: &[String], agents: &[String]) -> String {
     )
 }
 
-/// The same block with the organization's current names. A read that fails leaves its list empty.
-pub async fn load(state: &AppState, organization_id: Uuid) -> String {
+/// The same block with the current names, only those of the projects `visible` when a person asks. A read that fails leaves its list empty.
+pub async fn load(
+    state: &AppState,
+    organization_id: Uuid,
+    visible: Option<&VisibleProjects>,
+) -> String {
+    let sees = |project| visible.is_none_or(|visible| visible.sees(project));
     let projects = match state.list_projects(organization_id).await {
-        Ok(projects) => projects.into_iter().map(|project| project.name).collect(),
+        Ok(projects) => projects
+            .into_iter()
+            .filter(|project| sees(Some(project.id)))
+            .map(|project| project.name)
+            .collect(),
         Err(error) => {
             tracing::warn!(%error, "failed to read the projects");
             Vec::new()
@@ -79,7 +89,7 @@ pub async fn load(state: &AppState, organization_id: Uuid) -> String {
     let agents = match state.agents.list(organization_id, None).await {
         Ok(agents) => agents
             .into_iter()
-            .filter(|agent| agent.enabled)
+            .filter(|agent| agent.enabled && sees(agent.project_id))
             .map(|agent| agent.name)
             .collect(),
         Err(error) => {

@@ -391,10 +391,13 @@ pub async fn list_routines(
     headers: HeaderMap,
 ) -> Result<Json<RoutineListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, RoutineRow>(&format!(
-        "SELECT {ROUTINE_COLUMNS} FROM routines WHERE organization_id = $1 ORDER BY created_at DESC"
+        "SELECT {ROUTINE_COLUMNS} FROM routines WHERE organization_id = $1 \
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY created_at DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -454,18 +457,23 @@ pub async fn away_report(
         orders: Option<Vec<String>>,
         card_keys: Option<Vec<String>>,
     }
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let run_rows = match sqlx::query_as::<_, AwayRunRow>(
         r#"
         SELECT r.id AS routine_uuid, r.name AS routine_name, r.project_id AS proj,
                rr.id, rr.at, rr.reason, rr.outcome, rr.detail, rr.orders, rr.card_keys
         FROM routine_runs rr
         JOIN routines r ON r.id = rr.routine_id
-        WHERE r.organization_id = $1 AND rr.at > $2
+        WHERE r.organization_id = $1 AND rr.at > $2 AND ($3::uuid[] IS NULL OR r.project_id IS NULL OR r.project_id = ANY($3))
         ORDER BY rr.at DESC
         "#,
     )
     .bind(context.organization.id)
     .bind(since)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     {
@@ -498,11 +506,13 @@ pub async fn away_report(
         FROM project_card_events e
         JOIN project_task_cards c ON c.id = e.card_id
         WHERE c.organization_id = $1 AND e.actor = 'Kepler' AND e.created_at > $2
+          AND ($3::uuid[] IS NULL OR c.project_id IS NULL OR c.project_id = ANY($3))
         ORDER BY e.card_id, e.seq DESC
         "#,
     )
     .bind(context.organization.id)
     .bind(since)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     {
@@ -572,7 +582,11 @@ pub async fn create_routine(
     let project_uuid = str_port(body.get("projectId"), 64).parse::<Uuid>().ok();
     let project_exists = match project_uuid {
         Some(project_id) => match state.get_project_record(project_id).await {
-            Ok(Some(project)) => project.organization_id == context.organization.id,
+            Ok(Some(project)) => {
+                project.organization_id == context.organization.id
+                    && crate::governance::can_access_project_id(&state, &context, Some(project_id))
+                        .await
+            }
             Ok(None) => false,
             Err(error) => return ApiError::internal(error).into_response(),
         },
@@ -671,6 +685,10 @@ pub async fn patch_routine(
     let Some(existing) = existing_opt else {
         return node_error(StatusCode::NOT_FOUND, "Routine not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Routine not found");
+    }
     let paused = body
         .get("paused")
         .and_then(|v| v.as_bool())
@@ -728,6 +746,15 @@ pub async fn delete_routine(
     };
     if let Err(response) = require_writer_node(context.role, "runs:manage") {
         return response;
+    }
+    let existing = match load_routine(&state, context.organization.id, routine_id).await {
+        Ok(Some(row)) => row,
+        Ok(None) => return node_error(StatusCode::NOT_FOUND, "Routine not found"),
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Routine not found");
     }
     match sqlx::query("DELETE FROM routines WHERE id = $1 AND organization_id = $2")
         .bind(routine_id)
@@ -1309,7 +1336,10 @@ pub async fn run_routine_handler(
         Ok(row) => row,
         Err(error) => return ApiError::internal(error).into_response(),
     };
-    if owned.is_none() {
+    let Some(owned) = owned else {
+        return node_error(StatusCode::NOT_FOUND, "Routine not found");
+    };
+    if !crate::governance::can_access_project_id(&state, &context, Some(owned.project_id)).await {
         return node_error(StatusCode::NOT_FOUND, "Routine not found");
     }
     let brain = Arc::new(ControlPlaneBrain);
@@ -1364,6 +1394,9 @@ pub async fn launch_run_handler(
     let Some(routine) = routine else {
         return node_error(StatusCode::NOT_FOUND, "No plan is waiting here.");
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(routine.project_id)).await {
+        return node_error(StatusCode::NOT_FOUND, "No plan is waiting here.");
+    }
     let taken: Option<Vec<String>> = match sqlx::query_scalar(
         "UPDATE routine_runs SET orders = NULL WHERE id = $1 AND routine_id = $2 AND orders IS NOT NULL RETURNING orders",
     )

@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::{
     api::guards,
     audit::{audit_best_effort, NewAudit},
+    auth::AuthContext,
     error::ApiError,
     inbox::{add_notification, NewNotification},
     state::AppState,
@@ -129,6 +130,8 @@ pub struct QuestionFilter {
     pub run_id: Option<Uuid>,
     pub task_id: Option<Uuid>,
     pub limit: Option<i64>,
+    /// The projects the reader may open; `None` for every project of the organization.
+    pub visible: Option<Vec<Uuid>>,
 }
 
 #[derive(Clone)]
@@ -197,6 +200,7 @@ impl QuestionStore {
                AND ($3::uuid IS NULL OR project_id = $3) \
                AND ($4::uuid IS NULL OR run_id = $4) \
                AND ($5::uuid IS NULL OR task_id = $5) \
+               AND ($7::uuid[] IS NULL OR project_id = ANY($7)) \
              ORDER BY created_at DESC, id DESC \
              LIMIT $6"
         ))
@@ -206,6 +210,7 @@ impl QuestionStore {
         .bind(filter.run_id)
         .bind(filter.task_id)
         .bind(limit)
+        .bind(filter.visible.clone())
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(Into::into).collect())
@@ -279,11 +284,13 @@ async fn task_scope(state: &AppState, task_id: Uuid) -> Result<TaskScope, ApiErr
 
 async fn scoped_task(
     state: &AppState,
-    organization_id: Uuid,
+    context: &AuthContext,
     task_id: Uuid,
 ) -> Result<TaskScope, ApiError> {
     let scope = task_scope(state, task_id).await?;
-    if scope.organization_id != organization_id {
+    if scope.organization_id != context.organization.id
+        || !crate::governance::can_access_project_id(state, context, Some(scope.project_id)).await
+    {
         return Err(ApiError::validation("Task not found"));
     }
     Ok(scope)
@@ -326,7 +333,7 @@ pub async fn create_question(
     Json(payload): Json<CreateQuestionPayload>,
 ) -> Result<(StatusCode, Json<TaskQuestionResponse>), ApiError> {
     let context = guards::require_writer(&state, &headers).await?;
-    let scope = scoped_task(&state, context.organization.id, task_id).await?;
+    let scope = scoped_task(&state, &context, task_id).await?;
     let question: String = payload.question.trim().chars().take(4000).collect();
     if question.is_empty() {
         return Err(ApiError::validation("Question is required"));
@@ -430,7 +437,7 @@ pub async fn list_task_questions(
     Query(query): Query<ListTaskQuestionsQuery>,
 ) -> Result<Json<TaskQuestionListResponse>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    scoped_task(&state, context.organization.id, task_id).await?;
+    scoped_task(&state, &context, task_id).await?;
     let status = validate_status_filter(query.status)?;
     let questions = state
         .questions
@@ -494,8 +501,9 @@ pub async fn list_questions(
         guards::ensure_run_access(&state, &headers, run_id).await?;
     }
     if let Some(task_id) = query.task_id {
-        scoped_task(&state, context.organization.id, task_id).await?;
+        scoped_task(&state, &context, task_id).await?;
     }
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let status = validate_status_filter(query.status)?;
     let questions = state
         .questions
@@ -507,6 +515,7 @@ pub async fn list_questions(
                 run_id: query.run_id,
                 task_id: query.task_id,
                 limit: query.limit,
+                visible: visible.ids(),
             },
         )
         .await
@@ -551,6 +560,10 @@ pub async fn answer_question(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Question not found"))?;
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return Err(ApiError::not_found("Question not found"));
+    }
     if existing.status != "open" {
         return Err(ApiError::conflict(format!(
             "Question is already {}",
@@ -645,6 +658,10 @@ pub async fn cancel_question(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Question not found"))?;
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return Err(ApiError::not_found("Question not found"));
+    }
     if existing.status != "open" {
         return Err(ApiError::conflict(format!(
             "Question is already {}",

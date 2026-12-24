@@ -213,11 +213,13 @@ pub async fn list_repositories(
     headers: HeaderMap,
 ) -> Result<Json<RepositoryListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, RepositoryRow>(&format!(
         "SELECT {COLUMNS} FROM repositories r JOIN projects p ON p.id = r.project_id \
-         WHERE p.organization_id = $1 ORDER BY r.created_at DESC"
+         WHERE p.organization_id = $1 AND ($2::uuid[] IS NULL OR r.project_id IS NULL OR r.project_id = ANY($2)) ORDER BY r.created_at DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -334,7 +336,9 @@ pub async fn create_repository(
             "Select an existing project to attach this repository",
         );
     };
-    if project.organization_id != context.organization.id {
+    if project.organization_id != context.organization.id
+        || !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return node_error(
             StatusCode::FORBIDDEN,
             "Access denied: you are not assigned to this project",
@@ -806,6 +810,10 @@ pub async fn sync_repository(
     else {
         return node_error(StatusCode::NOT_FOUND, "Repository not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     if existing.provider != "github" {
         let updated = touch_sync_error(
             &state,
@@ -921,6 +929,11 @@ pub async fn delete_repository(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Repository not found"),
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(repository.project_id))
+        .await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
@@ -1209,7 +1222,9 @@ pub async fn attach_local(
             "Select an existing project to attach this local repository",
         );
     };
-    if project.organization_id != context.organization.id {
+    if project.organization_id != context.organization.id
+        || !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return node_error(
             StatusCode::FORBIDDEN,
             "Access denied: you are not assigned to this project",
@@ -1420,6 +1435,11 @@ pub async fn index_repository(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Repository not found"),
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(repository.project_id))
+        .await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     let Some(local_path) = repository.local_path.clone() else {
         return node_error(
             StatusCode::NOT_IMPLEMENTED,

@@ -279,11 +279,13 @@ pub async fn list_automations(
     headers: HeaderMap,
 ) -> Result<Json<Vec<AutomationRecord>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let list = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut list = state
         .automations
         .list(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    list.retain(|automation| visible.sees(automation.project_id));
     Ok(Json(list))
 }
 
@@ -389,6 +391,9 @@ pub async fn update_automation(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Automation not found"))?;
+    if !crate::governance::can_access_project_id(&state, &context, existing.project_id).await {
+        return Err(ApiError::validation("Automation not found"));
+    }
     if existing.kind == "daily_self_evolve" && payload.prompt.is_some() {
         return Err(ApiError::validation(
             "The daily order is fixed by the server and its prompt cannot be edited",
@@ -454,6 +459,9 @@ pub async fn trigger_automation(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Automation not found"))?;
 
+    if !crate::governance::can_access_project_id(&state, &context, auto.project_id).await {
+        return Err(ApiError::validation("Automation not found"));
+    }
     execute_automation(&state, &auto).await;
 
     let updated = state

@@ -46,6 +46,9 @@ pub async fn take_back(
     if let Err(response) = workspace::require_writer_node(context.role, "runs:manage") {
         return response;
     }
+    if let Err(error) = crate::api::guards::ensure_run_access(&state, &headers, run_id).await {
+        return error.into_response();
+    }
     match undo(&state, context.organization.id, run_id).await {
         Ok(event) => Json(event).into_response(),
         Err(error) => error.into_response(),

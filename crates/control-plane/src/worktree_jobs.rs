@@ -656,13 +656,10 @@ pub async fn start_worktree_job(
             return response;
         }
     }
-    let root =
-        match workspace::resolve_root(&state, context.organization.id, project_id, repository_id)
-            .await
-        {
-            Ok(root) => root,
-            Err(error) => return error.into_response(),
-        };
+    let root = match workspace::resolve_root(&state, &context, project_id, repository_id).await {
+        Ok(root) => root,
+        Err(error) => return error.into_response(),
+    };
     let Some(root) = root else {
         return node_error(
             StatusCode::CONFLICT,

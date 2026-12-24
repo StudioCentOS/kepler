@@ -139,11 +139,13 @@ impl WorkflowStore {
     pub async fn claim_next(
         &self,
         organization_id: Uuid,
+        visible: Option<Vec<Uuid>>,
     ) -> anyhow::Result<Option<WorkflowExecution>> {
         let claimed_id: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE workflow_executions SET status = 'running', attempt = attempt + 1, next_run_at = now() + make_interval(secs => timeout_seconds::double precision), updated_at = now() WHERE id = (SELECT w.id FROM workflow_executions w JOIN runs r ON r.id = w.run_id JOIN projects p ON p.id = r.project_id WHERE p.organization_id = $1 AND w.status = 'queued' AND (w.next_run_at IS NULL OR w.next_run_at <= now()) ORDER BY w.next_run_at ASC LIMIT 1 FOR UPDATE OF w SKIP LOCKED) RETURNING id",
+            "UPDATE workflow_executions SET status = 'running', attempt = attempt + 1, next_run_at = now() + make_interval(secs => timeout_seconds::double precision), updated_at = now() WHERE id = (SELECT w.id FROM workflow_executions w JOIN runs r ON r.id = w.run_id JOIN projects p ON p.id = r.project_id WHERE p.organization_id = $1 AND ($2::uuid[] IS NULL OR p.id = ANY($2)) AND w.status = 'queued' AND (w.next_run_at IS NULL OR w.next_run_at <= now()) ORDER BY w.next_run_at ASC LIMIT 1 FOR UPDATE OF w SKIP LOCKED) RETURNING id",
         )
         .bind(organization_id)
+        .bind(visible)
         .fetch_optional(&self.pool)
         .await?;
 
