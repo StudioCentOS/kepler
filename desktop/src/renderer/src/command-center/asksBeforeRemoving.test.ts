@@ -18,6 +18,7 @@ const ASKED_ELSEWHERE: Record<string, string> = {
   'components/CloudMachines.tsx deleteMachine': 'the owner types the name of the machine',
   'components/ResultActions.tsx removeWorkspaceWorktree': 'the second button says «Yes, throw this work away»',
   'components/LiveWebTerminal.tsx closeWebPtySession x2': 'asks with terminalRemoval when a program is at work in it (LiveWebTerminal.test.ts)',
+  'views/LibraryView.tsx deleteLibrary': 'nothing is lost: the file goes to the trash and UndoBar puts it back',
   'views/MissionControlView.tsx restoreCheckpoint': 'AntigravityThreadView asks with rewindRemoval, and Undo asks when the file changed after the edit (AntigravityThreadView.undo.test.tsx)',
   'views/MissionControlView.tsx deleteStreamSession': 'DeleteItem asks «Delete for good?»',
   'views/MissionControlView.tsx deleteGoal': 'GoalsStrip asks with deleteGoalPrompt',

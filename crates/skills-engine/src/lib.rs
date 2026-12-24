@@ -58,7 +58,7 @@ impl Default for SkillPermissions {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SkillProvenance {
     pub author: String,
     pub license: String,

@@ -37,6 +37,10 @@ pub fn router() -> Router<AppState> {
             get(list_notes).post(create_note),
         )
         .route(
+            "/api/v1/projects/{project_id}/brain-notes/trash",
+            post(trash_notes),
+        )
+        .route(
             "/api/v1/projects/{project_id}/brain-notes/{entry_id}",
             axum::routing::patch(patch_note),
         )
@@ -211,11 +215,113 @@ fn reachable(notes_context: &NotesContext, entry: &ScopedBrainEntry, user_id: Uu
     }
 }
 
+/// A whole folder goes in one request.
+const TRASH_MAX: usize = 2000;
+
+#[derive(Debug, Deserialize)]
+pub struct ListNotesQuery {
+    #[serde(default)]
+    trash: bool,
+}
+
+/// Notes to delete, or to put back.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TrashPayload {
+    pub ids: Vec<Uuid>,
+    /// Put them back instead, each with the status it had.
+    #[serde(default)]
+    pub restore: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TrashResponse {
+    /// The notes that moved, as they are now.
+    pub notes: Vec<BrainNoteRecord>,
+    /// How many stayed where they were, because the caller may not move them.
+    pub refused: usize,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{project_id}/brain-notes/trash",
+    tag = "brain",
+    params(("project_id" = String, Path, description = "Project identifier")),
+    request_body = TrashPayload,
+    responses(
+        (status = 200, description = "The notes that moved", body = TrashResponse),
+        (status = 400, description = "No notes, or too many", body = crate::api::auth::NodeErrorBody),
+        (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
+        (status = 403, description = "Forbidden", body = crate::api::auth::NodeErrorBody),
+        (status = 404, description = "Project or note not found", body = crate::api::auth::NodeErrorBody)
+    )
+)]
+pub async fn trash_notes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(project_id): Path<String>,
+    Json(body): Json<TrashPayload>,
+) -> Response {
+    let context = match auth_or_node_error(&state, &headers).await {
+        Ok(context) => context,
+        Err(response) => return response,
+    };
+    if let Err(response) = require_writer_node(context.role, "projects:write") {
+        return response;
+    }
+    let notes_context = match resolve_context(&state, &context, &project_id).await {
+        Ok(ctx) => ctx,
+        Err(response) => return response,
+    };
+    if body.ids.is_empty() || body.ids.len() > TRASH_MAX {
+        return node_error(StatusCode::BAD_REQUEST, "Name 1 to 2000 notes.");
+    }
+    // Every note is checked before the first one moves: a wrong id changes nothing.
+    for id in &body.ids {
+        if let Err(response) =
+            reachable_entry(&state, &context, &notes_context, &id.to_string()).await
+        {
+            return response;
+        }
+    }
+    let mut notes = Vec::with_capacity(body.ids.len());
+    let mut refused = 0;
+    for id in &body.ids {
+        let moved = state
+            .scoped_brain
+            .set_trashed(
+                context.organization.id,
+                *id,
+                !body.restore,
+                context.user.id,
+                context.role.can_manage_members(),
+            )
+            .await;
+        match moved {
+            Ok(Some(entry)) => notes.push(BrainNoteRecord::from(&entry)),
+            Ok(None) => {}
+            Err(error) if error.is::<crate::brain::scoped::ScopedBrainEditForbidden>() => {
+                refused += 1;
+            }
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
+    if notes.is_empty() && refused > 0 {
+        return node_error(
+            StatusCode::FORBIDDEN,
+            "Members can delete only their own draft notes.",
+        );
+    }
+    Json(TrashResponse { notes, refused }).into_response()
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/projects/{project_id}/brain-notes",
     tag = "brain",
-    params(("project_id" = String, Path, description = "Project identifier")),
+    params(
+        ("project_id" = String, Path, description = "Project identifier"),
+        ("trash" = Option<bool>, Query, description = "Only the notes deleted in the last 30 days")
+    ),
     responses(
         (status = 200, description = "Brain notes view", body = BrainNotesView),
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
@@ -227,6 +333,7 @@ pub async fn list_notes(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(project_id): Path<String>,
+    Query(query): Query<ListNotesQuery>,
 ) -> Response {
     let context = match auth_or_node_error(&state, &headers).await {
         Ok(context) => context,
@@ -287,13 +394,26 @@ pub async fn list_notes(
         }
     }
 
+    let trash = if query.trash {
+        match state.scoped_brain.trash(org).await {
+            Ok(ids) => ids,
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    } else {
+        Default::default()
+    };
     let mut notes: Vec<BrainNoteRecord> = Vec::new();
     let mut unavailable: Vec<String> = Vec::new();
     for (scope_name, target) in &targets {
         match state.scoped_brain.list(org, target, None, None).await {
             Ok(entries) => {
                 for entry in entries {
-                    if entry.status != "archived" {
+                    let shown = if query.trash {
+                        trash.contains(&entry.id)
+                    } else {
+                        entry.status != "archived"
+                    };
+                    if shown {
                         notes.push(BrainNoteRecord::from(&entry));
                     }
                 }
@@ -820,6 +940,10 @@ pub async fn plan_task_statuses(
         Err(response) => return response,
     };
     let org = context.organization.id;
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible.ids(),
+        Err(error) => return error.into_response(),
+    };
     let raw_ids: String = query.ids.unwrap_or_default().chars().take(800).collect();
     let ids: Vec<Uuid> = raw_ids
         .split(',')
@@ -837,10 +961,12 @@ pub async fn plan_task_statuses(
                  COALESCE(EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id), false) AS has_evidence, \
                  COALESCE(EXISTS(SELECT 1 FROM evidence_records e WHERE e.task_id = t.id AND e.passed = true), false) AS passing_evidence \
              FROM project_task_cards c LEFT JOIN tasks t ON t.id = c.control_plane_task_id \
-             WHERE c.organization_id = $1 AND c.id = $2",
+             WHERE c.organization_id = $1 AND c.id = $2 \
+               AND ($3::uuid[] IS NULL OR c.project_id IS NULL OR c.project_id = ANY($3))",
         )
         .bind(org)
         .bind(task_id)
+        .bind(&visible)
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
@@ -882,10 +1008,12 @@ pub async fn plan_task_statuses(
              FROM tasks t \
              JOIN runs r ON r.id = t.run_id \
              JOIN projects p ON p.id = r.project_id \
-             WHERE p.organization_id = $1 AND t.id = $2",
+             WHERE p.organization_id = $1 AND t.id = $2 \
+               AND ($3::uuid[] IS NULL OR p.id = ANY($3))",
         )
         .bind(org)
         .bind(task_id)
+        .bind(&visible)
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);

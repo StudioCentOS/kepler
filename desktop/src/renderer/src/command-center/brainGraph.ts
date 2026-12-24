@@ -92,6 +92,12 @@ export function notesNamed<T extends BrainNote>(notes: readonly T[], title: stri
   return along.length ? along : named;
 }
 
+/** The note a title means when it is written in `from`: its own scope wins. */
+export function noteMeant<T extends BrainNote>(notes: readonly T[], from: BrainNote, title: string): T | undefined {
+  const others = notesNamed(notes, title).filter((other) => other.id !== from.id);
+  return others.find((other) => other.scope === from.scope) ?? others[0];
+}
+
 export function brainLinks(notes: BrainNote[]): BrainLink[] {
   const ids = new Set(notes.map((note) => note.id));
   const seen = new Set<string>();
@@ -105,9 +111,7 @@ export function brainLinks(notes: BrainNote[]): BrainLink[] {
 
   for (const note of notes) {
     for (const title of linksOf(note)) {
-      // The note a title means when written here: its own scope wins.
-      const others = notesNamed(notes, title).filter((other) => other.id !== note.id);
-      const target = others.find((other) => other.scope === note.scope) ?? others[0];
+      const target = noteMeant(notes, note, title);
       if (target) add(note.id, target.id, 'written');
     }
   }

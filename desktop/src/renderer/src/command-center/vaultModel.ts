@@ -1,7 +1,7 @@
 // A Brain seen as vaults of notes: folders from the slashes in a title, blocks to edit one at a
 // time, headings, and who links to whom.
 import type { BrainNoteRecord, BrainNotesView } from '../../../shared/brainNotes';
-import { brainLinks, linksOf, linkTarget, noteName, notesNamed, wikiLinks } from './brainGraph';
+import { brainLinks, linksOf, linkTarget, noteMeant, noteName, notesNamed, wikiLinks } from './brainGraph';
 import { withAdjacency, type GraphData, type GraphLink, type GraphNode } from './forceGraph';
 
 export interface Vault {
@@ -149,21 +149,52 @@ function part(graph: GraphData, keep: ReadonlySet<number>): GraphData {
 /** The graph without the dots that touch nothing. */
 export const linkedOnly = (graph: GraphData): GraphData => part(graph, new Set(graph.nodes.flatMap((node, i) => (node.degree ? [i] : []))));
 
-/** After a rename, points the links that meant the old note at its new name. */
-export function renameLinks(content: string, from: string, to: string): string {
-  const old = from.toLowerCase();
-  const means = (written: string): boolean => {
-    const target = linkTarget(written).toLowerCase();
-    return target !== '' && (old === target || old.endsWith(`/${target}`));
+/**
+ * The text of a note after another one took the name `to`. Every link keeps meaning what it meant: the
+ * ones to the renamed note follow it, and the ones to a note that now shares its name get a longer path.
+ */
+export function renameLinks(note: BrainNoteRecord, notes: readonly BrainNoteRecord[], after: readonly BrainNoteRecord[], renamed: BrainNoteRecord, to: string): string {
+  const old = renamed.title.toLowerCase();
+  const written = (raw: string): string | null => {
+    const target = linkTarget(raw);
+    const meant = target && noteMeant(notes, note, target);
+    if (!meant) return null;
+    const ending = (title: string): boolean => title === target.toLowerCase() || title.endsWith(`/${target.toLowerCase()}`);
+    const still = noteMeant(after, note, target)?.id === meant.id;
+    if (meant.id === renamed.id) {
+      if (!ending(old) || (still && ending(to.toLowerCase()))) return null;
+    } else if (still) return null;
+    // The shortest ending of its path that means this note and no other.
+    const parts = (meant.id === renamed.id ? to : meant.title).split('/').filter(Boolean);
+    for (let from = parts.length - 1; from > 0; from -= 1) {
+      const short = parts.slice(from).join('/');
+      if (noteMeant(after, note, short)?.id === meant.id && notesNamed(after, short).filter((other) => other.id !== note.id).length === 1) return short;
+    }
+    return parts.join('/');
   };
-  return content
+  return note.content
     .split(/(```[\s\S]*?```|`[^`\n]*`)/)
     .map((text, i) =>
       i % 2
         ? text
         : text
-            .replace(/\[\[([^\]|#\n]+?)(#[^\]|\n]*?)?(\\?\|[^\]\n]+)?\]\]/g, (whole, target: string, heading = '', alias = '') => (means(target) ? `[[${noteName(to)}${heading}${alias}]]` : whole))
-            .replace(/\]\((?!\w+:)([^)\s#]+\.md)(#[^)]*)?\)/gi, (whole, target: string, heading = '') => (means(target) ? `](${encodeURIComponent(noteName(to))}.md${heading})` : whole)),
+            .replace(/\[\[([^\]|#\n]+?)(#[^\]|\n]*?)?(\\?\|[^\]\n]+)?\]\]/g, (whole, target: string, heading = '', alias = '') => {
+              const next = written(target);
+              return next === null ? whole : `[[${next}${heading}${alias}]]`;
+            })
+            .replace(/\]\((?!\w+:)([^)\s#]+\.md)(#[^)]*)?\)/gi, (whole, target: string, heading = '') => {
+              const next = written(target);
+              return next === null ? whole : `](${next.split('/').map(encodeURIComponent).join('/')}.md${heading})`;
+            }),
     )
     .join('');
+}
+
+/** What each note has to say after a rename, only the ones that change. */
+export function afterRename(notes: readonly BrainNoteRecord[], renamed: BrainNoteRecord, to: string): Array<{ note: BrainNoteRecord; content: string }> {
+  const after = notes.map((note) => (note.id === renamed.id ? { ...note, title: to } : note));
+  return notes.flatMap((note) => {
+    const content = renameLinks(note, notes, after, renamed, to);
+    return content === note.content ? [] : [{ note, content }];
+  });
 }

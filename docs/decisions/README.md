@@ -44,6 +44,8 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0037](0037-server-backup.md) | Accepted | A backup counts only after it was restored |
 | [0038](0038-cloud-costs.md) | Accepted | A cost is written by a person or read from the bill, and an estimate says so |
 | [0039](0039-one-voice.md) | Accepted | One voice for the computer, in Rust, that asks before what cannot be undone |
+| [0040](0040-a-plan-lives-in-its-answer.md) | Accepted | The Plans page reads the plans of the chat; deleting marks them, and the orders can change until they start |
+| [0041](0041-the-library-is-files.md) | Accepted | Skills and prompts are the files of the machine, never a copy |
 
 
 Template:

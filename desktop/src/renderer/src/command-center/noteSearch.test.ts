@@ -22,3 +22,10 @@ it('finds tags, says how many there are, and nothing for nothing', () => {
   expect(searchNotes(notes, 'judge', 2)).toMatchObject({ total: 4, found: [{}, {}] });
   expect(searchNotes(notes, ' ').total).toBe(0);
 });
+
+it('finds the words in any order, the exact phrase first', () => {
+  const both = [note('apart', 'Log', 'one\nThe judge answers Ada'), note('phrase', 'Notes', 'ada judge')];
+  const { found } = searchNotes(both, 'ada  judge');
+  expect(found.map(({ note: n, line }) => [n.id, line])).toEqual([['phrase', 'ada judge'], ['apart', 'The judge answers Ada']]);
+  expect(searchNotes(both, 'judge nobody').total).toBe(0);
+});

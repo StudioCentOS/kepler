@@ -676,11 +676,14 @@ export function PlanLaunch({
   projectId,
   goal,
   orders,
+  turnId,
   autoLaunch,
   onLaunched,
   onToast,
 }: {
   projectId?: string;
+  /** The answer the plan came from, so that it reads as started from then on. */
+  turnId?: string;
   goal: string;
   orders: string[];
   /** Press the button once by itself: the owner already asked for the work in chat. */
@@ -700,7 +703,7 @@ export function PlanLaunch({
     setBusy(true);
     setRefused(null);
     try {
-      const res = await api.launchPlan({ projectId, goal, orders });
+      const res = await api.launchPlan({ projectId, goal, orders, turnId });
       onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running', runId: res.runId })));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to launch workers';
@@ -896,6 +899,7 @@ export function ArtifactCard({
             <>
               <PlanLaunch
                 projectId={projectId}
+                turnId={/^art-([0-9a-f-]{36})$/.exec(artifact.id)?.[1]}
                 goal={artifact.steps?.[0]?.title ?? artifact.title}
                 orders={artifact.orders}
                 autoLaunch={autoLaunch && launched.length === 0 && !runId}

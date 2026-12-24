@@ -17,6 +17,9 @@ pub struct NearDuplicateSuggestion {
     pub similarity: f64,
 }
 
+const IN_TRASH: &str = "status = 'archived' AND superseded_by_id IS NULL \
+     AND invalidation_reason IS NULL AND updated_at > now() - interval '30 days'";
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ScopedBrainEntry {
     pub id: Uuid,
@@ -737,6 +740,104 @@ impl ScopedBrainStore {
             ..current
         };
         store_embedding(&mut tx, updated.id, &updated.title, &updated.content).await?;
+        insert_version(&mut tx, &updated).await?;
+        tx.commit().await?;
+        Ok(Some(updated))
+    }
+
+    /// What can be put back: deleted in the last 30 days. An entry that a newer one replaced, or that
+    /// was found wrong, is archived for another reason and is not in the trash.
+    pub async fn trash(
+        &self,
+        organization_id: Uuid,
+    ) -> anyhow::Result<std::collections::HashSet<Uuid>> {
+        let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
+            "SELECT id FROM scoped_brain_entries WHERE organization_id = $1 AND {IN_TRASH}"
+        ))
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().collect())
+    }
+
+    /// Puts an entry in the trash, or takes it out with the status it had before. The text is not read
+    /// again by the memory defense: a note that holds a secret must be the easiest one to delete.
+    /// `None` when there is nothing to do: it is not there, or it is already where it should be.
+    pub async fn set_trashed(
+        &self,
+        organization_id: Uuid,
+        entry_id: Uuid,
+        trashed: bool,
+        actor_id: Uuid,
+        can_manage: bool,
+    ) -> anyhow::Result<Option<ScopedBrainEntry>> {
+        let mut tx = self.pool.begin().await?;
+        let sql = format!(
+            "SELECT {ENTRY_COLUMNS} FROM scoped_brain_entries
+             WHERE organization_id = $1 AND id = $2 AND ($3 OR {IN_TRASH}) FOR UPDATE"
+        );
+        let Some(row) = sqlx::query(&sql)
+            .bind(organization_id)
+            .bind(entry_id)
+            .bind(trashed)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let current = map_entry(row)?;
+        if (current.status == "archived") == trashed {
+            return Ok(None);
+        }
+        let before: Option<String> = if trashed {
+            None
+        } else {
+            sqlx::query_scalar(
+                "SELECT status FROM scoped_brain_entry_versions
+                 WHERE entry_id = $1 AND status <> 'archived' ORDER BY version DESC LIMIT 1",
+            )
+            .bind(entry_id)
+            .fetch_optional(&mut *tx)
+            .await?
+        };
+        let next_status = if trashed {
+            "archived".to_string()
+        } else {
+            before.unwrap_or_else(|| "draft".to_string())
+        };
+        // A member moves their own drafts, and takes back only what they threw away themselves.
+        let own_draft = current.created_by == actor_id
+            && if trashed {
+                current.status == "draft"
+            } else {
+                next_status == "draft" && current.updated_by == actor_id
+            };
+        if !can_manage && !own_draft {
+            return Err(ScopedBrainEditForbidden.into());
+        }
+        let updated = ScopedBrainEntry {
+            status: next_status,
+            version: current
+                .version
+                .checked_add(1)
+                .ok_or_else(|| anyhow::anyhow!("Brain entry version limit reached"))?,
+            updated_by: actor_id,
+            updated_at: Utc::now(),
+            ..current
+        };
+        sqlx::query(
+            "UPDATE scoped_brain_entries
+             SET status = $1, version = $2, updated_by = $3, updated_at = $4
+             WHERE id = $5 AND organization_id = $6",
+        )
+        .bind(&updated.status)
+        .bind(updated.version)
+        .bind(actor_id)
+        .bind(updated.updated_at)
+        .bind(entry_id)
+        .bind(organization_id)
+        .execute(&mut *tx)
+        .await?;
         insert_version(&mut tx, &updated).await?;
         tx.commit().await?;
         Ok(Some(updated))

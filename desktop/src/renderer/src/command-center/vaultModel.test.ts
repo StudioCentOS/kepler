@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrainNoteRecord } from '../../../shared/brainNotes';
-import { backlinks, findNote, firstNote, folderTree, frontMatter, headings, linkedOnly, noteGraph, renameLinks } from './vaultModel';
+import { afterRename, backlinks, findNote, firstNote, folderTree, frontMatter, headings, linkedOnly, noteGraph } from './vaultModel';
 import { brainHealth, brainLinks } from './brainGraph';
 
 const note = (id: string, title: string, content = 'x', scope: BrainNoteRecord['scope'] = 'project'): BrainNoteRecord => ({
@@ -73,9 +73,17 @@ describe('vault model', () => {
   });
 
   it('moves links to a renamed note, keeping what they show', () => {
-    expect(renameLinks('[[Palette]] [[design/palette|colors]] [[Other]] `[[Palette]]`', 'design/Palette', 'design/Colors')).toBe(
-      '[[Colors]] [[Colors|colors]] [[Other]] `[[Palette]]`',
-    );
-    expect(renameLinks('[[Palette#Reds\\|r]] [p](../design/Palette.md#x) [[else/Palette]]', 'design/Palette', 'New one')).toBe('[[New one#Reds\\|r]] [p](New%20one.md#x) [[else/Palette]]');
+    const moved = (content: string, to: string, others: BrainNoteRecord[] = [], from = 'design/Palette'): string | undefined => {
+      const renamed = note('p', from);
+      return afterRename([renamed, ...others, note('here', 'Here', content)], renamed, to).find((change) => change.note.id === 'here')?.content;
+    };
+    expect(moved('[[Palette]] [[design/palette|colors]] [[Other]] `[[Palette]]`', 'design/Colors')).toBe('[[Colors]] [[Colors|colors]] [[Other]] `[[Palette]]`');
+    expect(moved('[[Palette#Reds\\|r]] [p](../design/Palette.md#x) [[else/Palette]]', 'New one')).toBe('[[New one#Reds\\|r]] [p](New%20one.md#x) [[else/Palette]]');
+    // Two notes with one name: the link says which.
+    expect(moved('[[a/Home]] [h](a/Home.md)', 'a/Index', [note('w', 'wiki/index')], 'a/Home')).toBe('[[a/Index]] [h](a/Index.md)');
+    expect(moved('[[a/Home]]', 'c/Home', [note('b', 'a2/Home')], 'a/Home')).toBe('[[c/Home]]');
+    // A link to the other one does not start to mean the renamed one.
+    expect(moved('[[Index]]', 'a/Index', [note('w', 'wiki/index')], 'a/Home')).toBe('[[wiki/index]]');
+    expect(moved('[[Palette]]', 'other/Palette')).toBeUndefined();
   });
 });

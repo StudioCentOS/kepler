@@ -19,6 +19,7 @@ pub mod live;
 pub mod model;
 pub mod opencode;
 pub mod options;
+pub mod plans;
 mod roster;
 pub mod store;
 mod terminal;

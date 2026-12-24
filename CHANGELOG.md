@@ -12,20 +12,26 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Plans: every plan the Orchestrator wrote is in one list, in the Brain, with what was asked, how far it got and its orders. Start it, change it in plain fields, follow its swarm, make a workflow of it, or delete it. A plan you started stays started when the window is closed and opened again.
+- Brain: delete a note, several notes or a folder from the list, from the bar of the note or with the Delete key. Undo is on the screen at once, and deleted notes can be put back for 30 days.
+- Library: the skills and the prompts of the machine, in the Brain. Read them, change them, delete them and take them back; write a new one from a sentence, or from a plan that worked. The files stay where your other tools read them (`KEPLER_LIBRARY_DIR`). In the chat, `/` finds them by name or by what they do, and a message that starts with the name of a skill is answered following it.
 - Swarm: the right panel shows the swarm of a run in five tabs. Overview has the goal, where the work ended up and each order with its three steps, handed in, checked and reviewed. Board is what the Orchestrator, the workers, the checks and the reviewers said to each other, with search and a filter. Members, Graph and Raw follow. The graph is a hive that can be played back from the first order, at an even or a real pace. The title opens every swarm and everybody at work. A run records the whole order it sends, never the settings of the worker.
 - Talk to the computer: `kepler-voice` wakes at its name or at a key, understands speech on this machine, acts through one agent and answers aloud. What cannot be undone waits for a yes from the microphone or from the button; secrets and payments are refused. In the Omarchy bar: one line at the bottom of the screen while you talk, and a console with the conversation on the icon ([crates/voice](crates/voice/README.md), [decision 0039](docs/decisions/0039-one-voice.md)).
 - The desktop app opens a page or a project named on the command line, also when it is already running: `kepler-desktop '#board'`, `kepler-desktop '#project=my%20app'`.
 
 ### Changed
 
-- One rule decides who opens a project, for every page and every route. What belongs to no project stays with the whole organization.
-- `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. Agents also give way to the rest of the computer when it is busy.
+- One rule decides who opens a project, for every page and every route, the sessions of its agents and the live events included. What belongs to no project stays with the whole organization.
+- `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. It stops an agent that compiles out of habit, not one that goes round it on purpose by naming the compiler itself; `cargo metadata` works only with `--no-deps`. Agents also give way to the rest of the computer when it is busy.
 - Brain: it opens on the note you read last, or on one named Home, with its folder open and the others closed. The name of a note is its title, the properties at its top read as properties, a list is indented, and search puts names first. Import, export and the check of the notes are in one menu. The graph has a colour for each folder, names on the notes everything points at, and leaves out notes with no links until you ask.
 - Market: the text of a row opens what it is and the button on the right acts on it, also from the keyboard. Descriptions are readable, the sheet of a plugin says each thing once, and Create and Add are in view without opening a section.
 
 ### Fixed
 
-- An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before.
+- A note that holds a secret can be deleted. The check that keeps secrets out of the Brain used to refuse the deletion too.
+- An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before. A session born before a key was changed can still be resumed.
+- Brain: after a rename every link still opens the note it opened before, also when two notes share a name. Search finds the words in any order.
+- Swarm: an accepted order says nothing of the attempts that were refused, and an order with the name of a member is not taken for it.
 - Brain: a large vault no longer freezes the page for seconds each time a note opens. Links are the ones somebody wrote: a note is no longer joined to every note whose name it happens to contain. A link with a path, a heading or a Markdown file finds its note, a picture is not a note to write, and the notes of a project you left never replace the ones on screen.
 - A plugin says the same thing in the list and in its sheet. A search never shows what the last one found.
 - Undo of an edit also takes back, on screen, the edits accepted after it on the same file, and says when it cannot tell if the file changed.

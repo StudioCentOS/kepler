@@ -97,7 +97,8 @@ function SwarmList({ runs, projects, current, onPick }: { runs: AgentRun[]; proj
   );
 }
 
-function Swarm({ run, projects, waiting, onList }: { run: AgentRun; projects: Project[]; waiting: number; onList: () => void }): ReactElement {
+/** One swarm, in five tabs. Without `onList` it stands alone, inside a page that already says which one it is. */
+export function Swarm({ run, projects, waiting = 0, onList }: { run: AgentRun; projects: Project[]; waiting?: number; onList?: () => void }): ReactElement {
   const events = useRunEvents(run.id, runIsLive(run.status));
   // A task changes when the engine says something about it, not at every line.
   const turns = useMemo(() => events.filter((event) => event.kind !== 'swarm_event' || JSON.stringify(event.payload).includes('wave_started')).length, [events]);
@@ -120,6 +121,7 @@ function Swarm({ run, projects, waiting, onList }: { run: AgentRun; projects: Pr
   return (
     <FacesContext.Provider value={faces}>
     <div className="kp-sw">
+      {onList && <>
       <header className="kp-sw-head">
         <button type="button" className="kp-sw-title" onClick={onList} title="All swarms and everybody at work">
           <strong>{scene.title}</strong>
@@ -132,6 +134,7 @@ function Swarm({ run, projects, waiting, onList }: { run: AgentRun; projects: Pr
         <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time>
         {waiting > 0 && <button type="button" onClick={onList}>{waiting} {waiting === 1 ? 'needs' : 'need'} you</button>}
       </p>
+      </>}
       <div className="kp-sw-tabs" role="tablist" aria-label="Swarm">
         {tabs.map((item) => (
           <button

@@ -1,10 +1,17 @@
 // The file explorer of a Brain: one root per vault, folders from the titles, notes to drag around.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from 'react';
-import { ChevronRight, FilePlus, Folder as FolderIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactElement } from 'react';
+import { ChevronRight, FilePlus, Folder as FolderIcon, MoreHorizontal } from 'lucide-react';
 import type { BrainNoteRecord } from '../../../../../shared/brainNotes';
 import { noteName } from '../../brainGraph';
 import { folderTree, vaultOf, type Folder, type Vault } from '../../vaultModel';
 import { VAULT_COLORS } from './GraphPane';
+
+/** What a menu of the tree is about: some notes, or a folder with everything inside it. */
+export interface TreeTarget {
+  name: string;
+  notes: BrainNoteRecord[];
+  folder?: { vault: Vault; path: string };
+}
 
 interface Props {
   vaults: Vault[];
@@ -14,7 +21,15 @@ interface Props {
   onOpen: (id: string) => void;
   onNew: (vault: Vault, folder: string) => void;
   onMove: (note: BrainNoteRecord, title: string) => void;
+  /** The notes chosen together, with Ctrl or Shift. */
+  picked: ReadonlySet<string>;
+  onPick: (ids: ReadonlySet<string>) => void;
+  onMenu: (anchor: HTMLElement, target: TreeTarget) => void;
+  onDelete: (target: TreeTarget) => void;
 }
+
+/** Every note of a folder, at any depth. */
+export const notesIn = (folder: Folder): BrainNoteRecord[] => [...folder.notes, ...folder.folders.flatMap(notesIn)];
 
 /** The rows that must be open for a note to be seen: its vault and every folder above it. */
 function above(note: BrainNoteRecord): string[] {
@@ -23,7 +38,7 @@ function above(note: BrainNoteRecord): string[] {
   return [...(note.scope === 'agent' ? ['agents'] : []), vault, ...folders.map((_, i) => `${vault}/${folders.slice(0, i + 1).join('/')}/`)];
 }
 
-export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, onMove }: Props): ReactElement {
+export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, onMove, picked, onPick, onMenu, onDelete }: Props): ReactElement {
   const list = useRef<HTMLUListElement>(null);
   // Vaults with notes start open and folders closed: eight folders read better than five hundred notes.
   const [clicked, setClicked] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -59,9 +74,40 @@ export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, 
     },
   });
 
+  /** A menu on a chosen note is about all the chosen ones. */
+  const targetOf = (note: BrainNoteRecord): TreeTarget => {
+    const together = picked.has(note.id) && picked.size > 1 ? notes.filter((item) => picked.has(item.id)) : [note];
+    return { name: together.length > 1 ? `${together.length} notes` : noteName(note.title), notes: together };
+  };
+  const last = useRef<string | null>(null);
+  const click = (e: MouseEvent, id: string): void => {
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(picked.size === 0 && current ? [current] : picked);
+      if (!next.delete(id)) next.add(id);
+      onPick(next);
+    } else if (e.shiftKey) {
+      // The rows in the order they are seen.
+      const seen = [...(list.current?.querySelectorAll<HTMLElement>('[data-note]') ?? [])].map((el) => el.dataset.note!);
+      const [from, to] = [seen.indexOf(last.current ?? current ?? id), seen.indexOf(id)].sort((a, b) => a - b) as [number, number];
+      onPick(new Set(seen.slice(Math.max(0, from), to + 1)));
+      return;
+    } else {
+      onPick(new Set());
+      onOpen(id);
+    }
+    last.current = id;
+  };
+
   const row = (vault: Vault, key: string, at: string, label: ReactElement, folder: Folder): ReactElement => (
     <li key={key} role="treeitem" aria-expanded={isOpen(key)} aria-selected={false}>
-      <div className="kp-files-row" {...drop(vault, at)}>
+      <div
+        className="kp-files-row"
+        {...drop(vault, at)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu(e.currentTarget, { name: at.split('/').filter(Boolean).pop() ?? vault.label, notes: notesIn(folder), folder: { vault, path: at } });
+        }}
+      >
         <button type="button" onClick={() => toggle(key)}>
           <ChevronRight size={13} aria-hidden="true" className="kp-files-arrow" />
           {label}
@@ -69,6 +115,16 @@ export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, 
         </button>
         <button type="button" className="kp-files-new" aria-label={`New note in ${at || vault.label}`} title="New note here" onClick={() => onNew(vault, at)}>
           <FilePlus size={13} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="kp-files-new kp-files-more"
+          aria-label={`More about ${at || vault.label}`}
+          title="More"
+          aria-haspopup="menu"
+          onClick={(e) => onMenu(e.currentTarget, { name: at.split('/').filter(Boolean).pop() ?? vault.label, notes: notesIn(folder), folder: { vault, path: at } })}
+        >
+          <MoreHorizontal size={13} aria-hidden="true" />
         </button>
       </div>
       {isOpen(key) && (
@@ -86,19 +142,36 @@ export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, 
             ),
           )}
           {folder.notes.map((note) => (
-            <li key={note.id} role="treeitem" aria-selected={note.id === current}>
-              <button
-                type="button"
-                className="kp-files-note"
-                aria-current={note.id === current || undefined}
-                draggable
-                onDragStart={(e) => e.dataTransfer.setData('text/note', note.id)}
-                onClick={() => onOpen(note.id)}
-                title={note.title}
+            <li key={note.id} role="treeitem" aria-selected={note.id === current || picked.has(note.id)}>
+              <div
+                className="kp-files-row"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  onMenu(e.currentTarget, targetOf(note));
+                }}
               >
-                <span>{noteName(note.title)}</span>
-                {note.status === 'active' && <i title="Agents read this note" />}
-              </button>
+                <button
+                  type="button"
+                  className="kp-files-note"
+                  data-note={note.id}
+                  aria-current={note.id === current || undefined}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('text/note', note.id)}
+                  onClick={(e) => click(e, note.id)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Delete') return;
+                    e.preventDefault();
+                    onDelete(targetOf(note));
+                  }}
+                  title={note.title}
+                >
+                  <span>{noteName(note.title)}</span>
+                  {note.status === 'active' && <i title="Agents read this note" />}
+                </button>
+                <button type="button" className="kp-files-new kp-files-more" aria-label={`More about ${noteName(note.title)}`} title="More" aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget, targetOf(note))}>
+                  <MoreHorizontal size={13} aria-hidden="true" />
+                </button>
+              </div>
             </li>
           ))}
         </ul>

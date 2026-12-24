@@ -1,6 +1,6 @@
 // The Brain of a project as a vault: files on the left, notes in tabs, what connects on the right.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, lazy, Suspense } from 'react';
-import { Code2, FilePlus, FolderInput, FolderOutput, ListChecks, MoreHorizontal, Network, PanelLeft, PanelRight, Search, Trash2, X } from 'lucide-react';
+import { Code2, FilePlus, FolderInput, FolderOutput, ListChecks, MoreHorizontal, Network, PanelLeft, PanelRight, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../../shared/brainNotes';
 import { api } from '../apiClient';
@@ -8,13 +8,15 @@ import { brainCare } from '../brainCare';
 import { saveVault } from '../vaultExport';
 import { AnchoredMenu } from '../components/AnchoredMenu';
 import { SideSheet } from '../components/UiStates';
+import { UndoBar } from '../components/UndoBar';
 import { brainHealth, brainLinks, isFile, linksOf, linkTarget, noteName } from '../brainGraph';
 import { plain, searchNotes } from '../noteSearch';
 import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
-import { backlinks, findNote, firstNote, groupOf, headings, linkedOnly, noteGraph, renameLinks, vaultOf, vaultsOf, type Vault } from '../vaultModel';
+import { afterRename, backlinks, findNote, firstNote, groupOf, headings, linkedOnly, noteGraph, vaultOf, vaultsOf, type Vault } from '../vaultModel';
 import { GraphPane, graphGroups, VAULT_COLORS } from '../components/vault/GraphPane';
 import { Switcher } from '../components/vault/Switcher';
-import { VaultTree } from '../components/vault/VaultTree';
+import { VaultTrash } from '../components/vault/VaultTrash';
+import { VaultTree, type TreeTarget } from '../components/vault/VaultTree';
 import './brainVault.css';
 
 // The editor and its Markdown parser load when a note is first opened.
@@ -73,7 +75,12 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   // Closed until asked for: beside the right panel it squeezed the note to one word a line.
   const [right, setRight] = useState(false);
   const [naming, setNaming] = useState('');
-  const [sure, setSure] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [rowMenu, setRowMenu] = useState<{ anchor: HTMLElement; target: TreeTarget } | null>(null);
+  const closeRowMenu = useCallback(() => setRowMenu(null), []);
+  const [gone, setGone] = useState<{ ids: string[]; name: string } | null>(null);
+  const forget = useCallback(() => setGone(null), []);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const [loose, setLoose] = useState(false);
   const [unwritten, setUnwritten] = useState(false);
@@ -111,6 +118,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     setImporting(false);
     setQuery('');
     setHidden([]);
+    setPicked(new Set());
+    setGone(null);
+    setTrashOpen(false);
     void load();
   }, [load]);
 
@@ -141,14 +151,47 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     });
     if (projectId && id !== GRAPH) remember(projectId, id);
     setActive(id);
-    setSure(false);
     setJump(null);
     if (window.innerWidth <= 760) setLeft(false);
   }, [projectId]);
-  const shut = (id: string): void => {
-    const rest = tabs.filter((t) => t !== id);
+  const shut = (...ids: string[]): void => {
+    const rest = tabs.filter((t) => !ids.includes(t));
     setTabs(rest.length ? rest : [GRAPH]);
-    if (active === id) setActive(rest[rest.length - 1] ?? GRAPH);
+    if (ids.includes(active)) setActive(rest[rest.length - 1] ?? GRAPH);
+  };
+
+  /** Deleting asks nothing, because it can be undone here and for thirty days in the trash. */
+  const remove = async ({ name, notes: chosen }: TreeTarget): Promise<void> => {
+    const ids = chosen.map((n) => n.id);
+    if (ids.length === 0) return;
+    shut(...ids);
+    setPicked(new Set());
+    setData((view) => view && { ...view, notes: view.notes.filter((n) => !ids.includes(n.id)) });
+    try {
+      const { notes: moved, refused } = await api.trashBrainNotes(projectId!, ids);
+      setGone({ ids: moved.map((n) => n.id), name });
+      if (refused > 0) {
+        onToast(`${refused} ${refused === 1 ? 'note was' : 'notes were'} not yours to delete.`);
+        await load();
+      }
+    } catch (cause) {
+      onToast(reason(cause, 'Nothing was deleted.'));
+      await load();
+    }
+  };
+  const putBack = async (ids: string[]): Promise<boolean> => {
+    try {
+      const { notes: back } = await api.trashBrainNotes(projectId!, ids, true);
+      const known = new Set(back.map((n) => n.id));
+      setData((view) => view && { ...view, notes: [...view.notes.filter((n) => !known.has(n.id)), ...back] });
+      setGone(null);
+      if (back.length === 1) open(back[0]!.id);
+      if (back.length < ids.length) onToast('Some notes could not come back.');
+      return back.length === ids.length;
+    } catch (cause) {
+      onToast(reason(cause, 'Not put back.'));
+      return false;
+    }
   };
 
   /** The page shows the change at once; the store's copy replaces it when it answers. */
@@ -166,12 +209,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   const rename = async (target: BrainNoteRecord, title: string): Promise<void> => {
     const next = title.trim().replace(/^\/+|\/+$/g, '');
     if (!next || next === target.title) return;
-    const linked = backlinks(notes, target);
+    const linked = afterRename(notes, target, next);
     await change(target, { title: next });
-    for (const { note: other } of linked) {
-      const content = renameLinks(other.content, target.title, next);
-      if (content !== other.content) await change(other, { content });
-    }
+    for (const { note: other, content } of linked) await change(other.id === target.id ? { ...other, title: next } : other, { content });
   };
 
   const create = async (vault: Pick<Vault, 'scope' | 'agentId'>, title: string): Promise<void> => {
@@ -310,6 +350,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                     <ListChecks size={14} aria-hidden="true" /> Check the notes <small>{toCheck === 0 ? 'all good' : toCheck}</small>
                   </button>
                 )}
+                <button type="button" role="menuitem" onClick={fromMenu(() => setTrashOpen(true))}>
+                  <Trash2 size={14} aria-hidden="true" /> Deleted notes
+                </button>
               </AnchoredMenu>
             )}
             <label className="kp-vault-search">
@@ -334,7 +377,37 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                 </ul>
               </>
             ) : (
-              <VaultTree vaults={vaults} notes={notes} current={note?.id} unavailable={data.unavailable} onOpen={open} onNew={blank} onMove={(target, title) => void rename(target, title)} />
+              <VaultTree vaults={vaults} notes={notes} current={note?.id} unavailable={data.unavailable} onOpen={open} onNew={blank} onMove={(target, title) => void rename(target, title)} picked={picked} onPick={setPicked} onMenu={(anchor, target) => setRowMenu({ anchor, target })} onDelete={(target) => void remove(target)} />
+            )}
+            {picked.size > 1 && (
+              <div className="kp-files-picked" role="status">
+                <span>{picked.size} notes chosen</span>
+                <button type="button" onClick={() => setPicked(new Set())}>Clear</button>
+                <button type="button" className="is-danger" onClick={() => void remove({ name: `${picked.size} notes`, notes: notes.filter((n) => picked.has(n.id)) })}>
+                  <Trash2 size={13} aria-hidden="true" /> Delete
+                </button>
+              </div>
+            )}
+            {rowMenu && (
+              <AnchoredMenu anchor={rowMenu.anchor} onClose={closeRowMenu} label={`More about ${rowMenu.target.name}`} className="kp-vault-menu">
+                {rowMenu.target.folder && (
+                  <button type="button" role="menuitem" onClick={() => { closeRowMenu(); blank(rowMenu.target.folder!.vault, rowMenu.target.folder!.path); }}>
+                    <FilePlus size={14} aria-hidden="true" /> New note here
+                  </button>
+                )}
+                {!rowMenu.target.folder && rowMenu.target.notes.length === 1 && (
+                  <button type="button" role="menuitem" onClick={() => { closeRowMenu(); open(rowMenu.target.notes[0]!.id); setNaming(rowMenu.target.notes[0]!.id); }}>
+                    <Pencil size={14} aria-hidden="true" /> Rename
+                  </button>
+                )}
+                {/* A whole vault is not one press away from the trash. */}
+                {rowMenu.target.folder?.path !== '' && (
+                  <button type="button" role="menuitem" className="is-danger" onClick={() => { closeRowMenu(); void remove(rowMenu.target); }}>
+                    <Trash2 size={14} aria-hidden="true" /> Delete {rowMenu.target.folder ? 'folder' : rowMenu.target.notes.length > 1 ? rowMenu.target.name : ''}
+                    {rowMenu.target.folder && <small>{rowMenu.target.notes.length === 1 ? '1 note' : `${rowMenu.target.notes.length} notes`}</small>}
+                  </button>
+                )}
+              </AnchoredMenu>
             )}
           </aside>
         )}
@@ -364,6 +437,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
             </div>
             {note && (
               <>
+                <button type="button" aria-label="Delete note" title="Delete note" onClick={() => void remove({ name: noteName(note.title), notes: [note] })}>
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
                 <button type="button" aria-label="Source mode" title="Source (Ctrl+E)" aria-pressed={source} onClick={() => setSource(!source)}>
                   <Code2 size={15} aria-hidden="true" />
                 </button>
@@ -537,22 +613,6 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                 onOpen={(node) => (node.kind === 'missing' ? wiki.open(node.label) : open(node.id))}
               />
             )}
-            <button
-              type="button"
-              className="kp-vault-delete"
-              onBlur={() => setSure(false)}
-              onClick={() => {
-                if (!sure) return setSure(true);
-                shut(note.id);
-                setData((view) => view && { ...view, notes: view.notes.filter((n) => n.id !== note.id) });
-                api.updateBrainNote(project.id, note.id, { status: 'archived' }).catch((cause: unknown) => {
-                  onToast(reason(cause, 'The note was not deleted.'));
-                  void load();
-                });
-              }}
-            >
-              <Trash2 size={13} aria-hidden="true" /> {sure ? 'Click again to delete' : 'Delete note'}
-            </button>
           </aside>
         )}
 
@@ -562,6 +622,12 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
         <SideSheet open={importing} title="Import a folder" subtitle="Markdown notes, such as an Obsidian vault." onClose={() => setImporting(false)}>
           <Suspense fallback={null}>{importing && projectId && <VaultImport projectId={projectId} vaults={vaults} notes={notes} onDone={load} onToast={onToast} />}</Suspense>
         </SideSheet>
+        <SideSheet open={trashOpen} title="Deleted notes" subtitle="They stay here for 30 days." onClose={() => setTrashOpen(false)}>
+          {trashOpen && projectId && <VaultTrash projectId={projectId} onRestore={putBack} />}
+        </SideSheet>
+        {gone && gone.ids.length > 0 && (
+          <UndoBar name={gone.name} onUndo={() => void putBack(gone.ids)} onGone={forget} />
+        )}
         <SideSheet open={checking} title="Check the notes" subtitle={toCheck === 0 ? 'Nothing is wrong.' : 'What the agents would read wrong, or not at all.'} onClose={() => setChecking(false)}>
           <div className="kp-care">
             {care.map((group) => (
@@ -579,6 +645,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                           <button type="button" onClick={() => { setChecking(false); open(id); }}>
                             <span>{noteName(item.title)}</span>
                             <small>{detail ? `to ${detail}` : vaultLabel(item)}</small>
+                          </button>
+                          <button type="button" aria-label={`Delete ${noteName(item.title)}`} title="Delete" onClick={() => void remove({ name: noteName(item.title), notes: [item] })}>
+                            <Trash2 size={13} aria-hidden="true" />
                           </button>
                         </li>
                       )

@@ -1958,6 +1958,9 @@ pub struct LaunchPlanPayload {
     pub goal: Option<String>,
     #[serde(default)]
     pub orders: Option<Value>,
+    /// The answer the plan came from: the launch is written there, so the plan reads as started.
+    #[serde(rename = "turnId", default)]
+    pub turn_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -2128,27 +2131,43 @@ pub async fn launch_plan_handler(
     )
     .await
     {
-        Ok((run_id, tasks, _cards)) => (
-            StatusCode::ACCEPTED,
-            Json(LaunchPlanResponse {
-                run_id,
-                tasks: tasks
-                    .into_iter()
-                    .map(|task| {
-                        let stages = crate::evidence_stages::dispatched_stages();
-                        LaunchedTaskRecord {
-                            task_id: task.task_id,
-                            title: task.title,
-                            agent: task.agent,
-                            plan_not_run: stages.plan_not_run,
-                            code_reported_done: stages.code_reported_done,
-                            test_verified: stages.test_verified,
-                        }
-                    })
-                    .collect(),
-            }),
-        )
-            .into_response(),
+        Ok((run_id, tasks, _cards)) => {
+            if let Some(turn_id) = body.turn_id {
+                let started: Vec<_> = tasks
+                    .iter()
+                    .map(|task| (task.task_id, task.title.clone(), task.agent.clone()))
+                    .collect();
+                // The workers are at work either way: a failure here is not a failed launch.
+                if let Err(error) = crate::orchestrator::chat::plans::record_launch(
+                    &state.db, org, project_id, turn_id, run_id, &started,
+                )
+                .await
+                {
+                    tracing::warn!(%error, %turn_id, "the launch was not written on its plan");
+                }
+            }
+            (
+                StatusCode::ACCEPTED,
+                Json(LaunchPlanResponse {
+                    run_id,
+                    tasks: tasks
+                        .into_iter()
+                        .map(|task| {
+                            let stages = crate::evidence_stages::dispatched_stages();
+                            LaunchedTaskRecord {
+                                task_id: task.task_id,
+                                title: task.title,
+                                agent: task.agent,
+                                plan_not_run: stages.plan_not_run,
+                                code_reported_done: stages.code_reported_done,
+                                test_verified: stages.test_verified,
+                            }
+                        })
+                        .collect(),
+                }),
+            )
+                .into_response()
+        }
         Err(message) => node_error(StatusCode::BAD_GATEWAY, message),
     }
 }

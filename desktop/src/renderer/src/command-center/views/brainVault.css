@@ -29,9 +29,25 @@
 .kp-files-note { padding-left: 25px !important; }
 .kp-files .is-empty .kp-files-note { padding-left: 6px !important; }
 .kp-files-row:hover .kp-files-new, .kp-files-new:focus-visible { opacity: 1; }
+.kp-files-new:has(+ .kp-files-more) { right: 24px; }
+.kp-files .kp-files-row:is(:hover, :focus-within) .kp-files-note { padding-right: 26px; }
+.kp-files-more[aria-expanded='true'] { opacity: 1; }
+@media (hover: none) { .kp-files-more { opacity: 0.7; } .kp-files .kp-files-row:has(.kp-files-more) > button:first-child { padding-right: 30px; } .kp-files-new:not(.kp-files-more) { display: none; } .kp-files-row:has(.kp-files-new):is(:hover, :focus-within) small { visibility: visible; } }
+.kp-files-picked { position: sticky; bottom: -10px; display: flex; align-items: center; gap: 4px; margin: auto -10px -10px; padding: 8px 10px; border-top: 1px solid var(--cc-border); background: var(--cc-surface); }
+.kp-files-picked span { flex: 1; }
+.kp-files-picked button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; }
+.kp-files-picked button:hover { background: var(--cc-surface-hover); }
+.kp-vault .is-danger, .kp-vault-menu .is-danger { color: var(--cc-danger); }
+.kp-trash > button { margin-bottom: 8px; }
+.kp-trash ul { margin: 0; padding: 0; list-style: none; }
+.kp-trash li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--cc-border); }
+.kp-trash li > span { flex: 1; min-width: 0; }
+.kp-trash b { display: block; overflow-wrap: anywhere; font-weight: 500; }
+.kp-trash small { color: var(--cc-text-2); }
+.kp-trash button { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .kp-files-note i { flex: none; width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: var(--cc-accent); }
 .kp-files-row > button:hover, .kp-files-note:hover, .kp-vault-results button:hover, .kp-vault-aside > button:hover, .kp-vault-main > header button:hover { background: color-mix(in srgb, var(--cc-text) 8%, transparent); }
-.kp-files li[aria-selected='true'] > .kp-files-note { background: color-mix(in srgb, var(--cc-accent) 20%, transparent); }
+.kp-files li[aria-selected='true'] > .kp-files-row > .kp-files-note { background: color-mix(in srgb, var(--cc-accent) 20%, transparent); }
 .kp-vault-results button, .kp-vault-aside > button { display: grid; width: 100%; padding: 6px; text-align: left; }
 .kp-vault-results span, .kp-vault-results small, .kp-vault-aside button span { font-size: 12px; color: var(--cc-text-3); }
 .kp-vault-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -55,7 +71,6 @@
 .kp-vault-aside label { display: grid; gap: 4px; }
 .kp-vault-aside label.kp-vault-switch { display: flex; align-items: center; gap: 8px; }
 .kp-vault-aside p { margin: 0; font-size: 12px; color: var(--cc-text-3); }
-.kp-vault .kp-vault-delete { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--cc-danger); }
 .kp-vault-graph { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .kp-vault-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; font-size: 12px; color: var(--cc-text-3); }
 .kp-vault-filters button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; color: var(--cc-text-2); }
@@ -146,7 +161,9 @@
 .kp-care summary { cursor: pointer; font-size: var(--cc-fs-sm); color: var(--cc-text); }
 .kp-care p { margin: 4px 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
 .kp-care ul { margin: 0; padding: 0; list-style: none; }
-.kp-care li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 0; border: 0; border-top: 1px solid var(--cc-border); background: none; font: inherit; font-size: var(--cc-fs-sm); text-align: left; color: var(--cc-text); cursor: pointer; }
+.kp-care li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--cc-border); }
+.kp-care li button + button { flex: none; width: auto; color: var(--cc-text-2); }
+.kp-care li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: var(--cc-fs-sm); text-align: left; color: var(--cc-text); cursor: pointer; }
 .kp-care li button span { overflow-wrap: anywhere; }
 .kp-care small { color: var(--cc-text-2); }
 @media (max-width: 767px) { .kp-care li button { min-height: var(--cc-touch-min); align-items: center; } }

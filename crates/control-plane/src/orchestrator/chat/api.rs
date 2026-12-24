@@ -14,7 +14,7 @@ use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
     response::sse::{Event, KeepAlive, Sse},
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 use futures::stream::{Stream, StreamExt};
@@ -81,6 +81,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/orchestrator/pending-actions",
             get(super::actions::list_pending_actions),
+        )
+        .route("/api/v1/orchestrator/plans", get(super::plans::list_plans))
+        .route(
+            "/api/v1/orchestrator/plans/{turn_id}",
+            patch(super::plans::update_plan),
         )
 }
 
@@ -434,6 +439,11 @@ async fn prepare_turn(
 
     let mut instructions = super::why::Instructions::default();
     instructions.add("Agent instructions", Some(agent.system_prompt));
+    let skills = state.skills.for_prompts(context.organization.id).await;
+    instructions.add(
+        "Skill asked for",
+        crate::skills::worker::called(&skills, content),
+    );
     if let Some(project_id) = payload.project_id {
         // The model is told what is in the project, or it invents the paths of its orders.
         instructions.add(
@@ -445,12 +455,7 @@ async fn prepare_turn(
             "Project team",
             super::roster::load(&state.db, project_id).await,
         );
-        instructions.add(
-            "Skills",
-            crate::skills::worker::listing(
-                &state.skills.for_prompts(context.organization.id).await,
-            ),
-        );
+        instructions.add("Skills", crate::skills::worker::listing(&skills, content));
         // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
         instructions.add("Board", super::board::load(&state.db, project_id).await);
         // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
@@ -1110,27 +1115,9 @@ impl BackgroundTurn {
         let mut planned = Vec::with_capacity(texts.len());
         let mut orders = Vec::new();
         for (index, text) in texts.into_iter().enumerate() {
-            match validate_order(&text) {
-                Ok(order) => {
-                    planned.push(PlannedOrder {
-                        index: index + 1,
-                        text,
-                        valid: true,
-                        goal: order.goal.clone(),
-                        files: order.files.clone(),
-                        violations: Vec::new(),
-                    });
-                    orders.push(order);
-                }
-                Err(violations) => planned.push(PlannedOrder {
-                    index: index + 1,
-                    text,
-                    valid: false,
-                    goal: String::new(),
-                    files: Vec::new(),
-                    violations: violations.into_iter().map(ViolationSummary::from).collect(),
-                }),
-            }
+            let (shown, order) = super::plans::read_order(index + 1, text);
+            planned.push(shown);
+            orders.extend(order);
         }
 
         // One order that nobody can read stops the plan: starting only the others would lose it in
@@ -1410,7 +1397,7 @@ pub async fn ask_for_plan(
         system_prompt = format!("{system_prompt}\n\n{team}");
     }
     let skills = state.skills.for_prompts(organization_id).await;
-    if let Some(skills) = crate::skills::worker::listing(&skills) {
+    if let Some(skills) = crate::skills::worker::listing(&skills, prompt) {
         system_prompt = format!("{system_prompt}\n\n{skills}");
     }
     if let Some(examples) = super::examples::load(&state.db, project_id, prompt).await {

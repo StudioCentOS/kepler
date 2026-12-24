@@ -1,6 +1,8 @@
 // The chat composer: where the work runs on top, what is typed in the middle, and below it the
 // pills that decide who answers and how much it may do by itself. Every choice here reaches the engine.
 import { enterSends } from '../enterSends';
+import { asMessage, searchLibrary } from '../librarySearch';
+import type { LibraryEntry } from '../../../../shared/library';
 import {
   lazy,
   Suspense,
@@ -136,6 +138,7 @@ interface Props {
   onOpenModelSettings?: () => void;
   onOpenRepoStudy?: () => void;
   onOpenBrowser?: (url?: string) => void;
+  onToast: (message: string) => void;
 }
 
 export function AntigravityComposer({
@@ -180,6 +183,7 @@ export function AntigravityComposer({
   readAloud,
   onSpawnSquad,
   onProbeCapabilities,
+  onToast,
   onOpenMandateForm,
   onOpenAgentStudio,
   onOpenModelSettings,
@@ -578,11 +582,19 @@ export function AntigravityComposer({
   const trigger = useMemo(() => detectComposerTrigger(dockPrompt), [dockPrompt]);
   const triggerSignature = trigger ? `${trigger.kind}:${trigger.startIndex}:${trigger.query}` : null;
 
-  const slashItems = useMemo(() => {
+  // The skills and the prompts of the machine, read each time the menu opens: the files change outside too.
+  const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const slashOpen = trigger?.kind === '/';
+  useEffect(() => {
+    if (slashOpen) api.library().then((found) => setLibrary(found.entries), () => setLibrary([]));
+  }, [slashOpen]);
+  const slashItems = useMemo((): Array<SlashWorkflowItem | LibraryEntry> => {
     if (trigger?.kind !== '/') return [];
     // `/swarm` belongs to the local engine: the Orchestrator would only read it as text.
-    return filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, 12);
-  }, [trigger]);
+    const own = filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, trigger.query ? 4 : 12);
+    const found = trigger.query ? searchLibrary(library, trigger.query).slice(0, 12) : [];
+    return [...own, ...found];
+  }, [trigger, library]);
 
   const activeSlashMode = useMemo<null | { kind: 'browser' | 'btw'; title: string; subtitle: string }>(() => {
     const trimmed = dockPrompt.trim();
@@ -632,9 +644,19 @@ export function AntigravityComposer({
     setHighlightIdx(0);
   }, [triggerSignature]);
 
-  const applySlashWorkflow = (wf: SlashWorkflowItem) => {
+  const applySlashWorkflow = (wf: SlashWorkflowItem | LibraryEntry) => {
     setDismissedTrigger(null);
     setMenu(null);
+    if ('kind' in wf) {
+      void api.libraryEntry(wf.kind, wf.id).then(
+        (entry) => {
+          onChangePrompt(asMessage(entry.kind, entry.id, entry.text));
+          textareaRef.current?.focus();
+        },
+        (cause) => onToast(cause instanceof Error ? cause.message : 'It did not open.'),
+      );
+      return;
+    }
     if (wf.mode === 'action') {
       if (wf.actionId === 'btw') {
         onChangePrompt('/btw ');
@@ -739,14 +761,14 @@ export function AntigravityComposer({
         >
           <div className="ag-autocomplete-head">
             <span>
-              {trigger.kind === '/' ? 'Slash Workflows' : 'Mention a repo, agent or CLI'}
+              {trigger.kind === '/' ? (library.length > 0 ? 'Actions, skills and prompts: type to search' : 'Actions') : 'Mention a repo, agent or CLI'}
             </span>
             <span className="cc-mono">↑↓ · Enter · Esc</span>
           </div>
           {trigger.kind === '/'
             ? slashItems.map((wf, idx) => (
                 <button
-                  key={wf.command}
+                  key={'kind' in wf ? `${wf.kind}:${wf.id}` : wf.command}
                   type="button"
                   role="option"
                   aria-selected={idx === highlightIdx}
@@ -758,8 +780,8 @@ export function AntigravityComposer({
                   }}
                 >
                   <div className="ag-autocomplete-main">
-                    <span className="ag-autocomplete-cmd">{wf.command}</span>
-                    <span className="ag-autocomplete-title">{wf.title}</span>
+                    <span className="ag-autocomplete-cmd">{'kind' in wf ? `/${wf.id}` : wf.command}</span>
+                    <span className="ag-autocomplete-title">{'kind' in wf ? (wf.kind === 'skill' ? 'Skill' : 'Prompt') : wf.title}</span>
                   </div>
                   <div className="ag-autocomplete-desc">{wf.description}</div>
                 </button>

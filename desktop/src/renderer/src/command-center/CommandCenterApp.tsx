@@ -44,7 +44,8 @@ import { AuthGate } from './AuthGate';
 import { TeamDialog } from './components/TeamDialog';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
-import { BrainView } from './views/BrainView';
+import { LibraryView } from './views/LibraryView';
+import { PlansView } from './views/PlansView';
 import { BrainVault, type BrainFocus } from './views/BrainVault';
 import type { ContextTarget } from './contextMenu';
 import type { TaskFilter } from './taskTree';
@@ -161,7 +162,8 @@ export function CommandCenterApp(): ReactElement {
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [teamOf, setTeamOf] = useState<Project | null>(null);
-  const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
+  const [brainTab, setBrainTab] = useState<'notes' | 'plans' | 'library'>('notes');
+  const [skillSeed, setSkillSeed] = useState('');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
   const [taskFilter, setTaskFilter] = useState<TaskFilter>();
   const [workflowBrief, setWorkflowBrief] = useState<{ projectId: string; text: string }>();
@@ -607,7 +609,7 @@ export function CommandCenterApp(): ReactElement {
 
   const triggerPaletteCommand = (
     action: PaletteQuickAction | 'open_conversation',
-    extra?: { sessionId?: string; projectId?: string; repositoryId?: string },
+    extra?: { sessionId?: string; projectId?: string; repositoryId?: string; prompt?: string },
   ) => {
     setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
   };
@@ -657,38 +659,51 @@ export function CommandCenterApp(): ReactElement {
         <div className="kp-brain-shell">
           <header className="kp-ag-auto-top">
           <h1 className="kp-view-title">Brain</h1>
-          {/* Plans come from the Orchestrator; with none there is only one thing to look at. */}
-          {orchestrationPlans.length > 0 && <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
-            {(['notes', 'plans'] as const).map((tab) => (
+          <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
+            {(['notes', 'plans', 'library'] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
-                {tab === 'notes' ? 'Notes' : 'Plans'}
+                {{ notes: 'Notes', plans: 'Plans', library: 'Library' }[tab]}
               </button>
             ))}
-          </div>}
+          </div>
           </header>
-          {brainTab === 'notes' || orchestrationPlans.length === 0 ? (
+          {brainTab === 'notes' ? (
             <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
+          ) : brainTab === 'library' ? (
+            <LibraryView
+              seed={skillSeed}
+              onSeedUsed={() => setSkillSeed('')}
+              onUse={(prompt) => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('new_conversation', { projectId: focusedProjectId, prompt });
+              }}
+              onToast={showToast}
+            />
           ) : (
-        <BrainView
-          sessions={brainSessions}
-          plans={orchestrationPlans}
-          verticals={verticals}
-          projects={projects}
-          repositories={repositories}
-          agents={agents}
-          approvals={approvals}
-          memoryEntries={memoryEntries}
-          modelRoutes={modelRoutes}
-          currentUser={user}
-          onRefresh={refreshAll}
-          onToast={showToast}
-          onNavigate={(view) => navigateTo(view)}
-          onWorkflowBrief={(projectId, text) => {
-            setFocusedProjectId(projectId);
-            navigateTo('workflows');
-            setWorkflowBrief({ projectId, text });
-          }}
-        />
+            <PlansView
+              projects={projects}
+              runs={runs}
+              verticals={verticals}
+              onOpenConversation={(sessionId) => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('open_conversation', { sessionId });
+              }}
+              onAsk={() => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('new_conversation', { projectId: focusedProjectId });
+              }}
+              onRepeat={(projectId, text) => {
+                setFocusedProjectId(projectId);
+                navigateTo('workflows');
+                setWorkflowBrief({ projectId, text });
+              }}
+              onTeach={(text) => {
+                setSkillSeed(text);
+                setBrainTab('library');
+              }}
+              onStarted={() => void refreshAll()}
+              onToast={showToast}
+            />
           )}
         </div>
       )}

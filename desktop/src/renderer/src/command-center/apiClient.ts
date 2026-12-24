@@ -2,6 +2,8 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
+import type { ChatPlan } from '../../../shared/chatPlans';
+import type { LibraryDocument, LibraryEntry, LibraryKind } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import { completeBrowserAuth } from './desktopAuth';
@@ -642,8 +644,11 @@ export const api = {
     ),
 
   getProjects: () => request<{ projects: Project[] }>('/projects'),
-  getBrainNotes: (projectId: string) =>
-    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
+  getBrainNotes: (projectId: string, trash = false) =>
+    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes${trash ? '?trash=true' : ''}`),
+  /** Deletes notes, or puts them back: they can come back for 30 days. */
+  trashBrainNotes: (projectId: string, ids: string[], restore = false) =>
+    request<{ notes: BrainNoteRecord[]; refused: number }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/trash`, { method: 'POST', body: JSON.stringify({ ids, restore }) }),
   createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
   updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string; tags?: string[] }) =>
@@ -878,11 +883,24 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
-  launchPlan: (body: { projectId: string; goal: string; orders: string[] }) =>
+  launchPlan: (body: { projectId: string; goal: string; orders: string[]; turnId?: string }) =>
     request<{ runId: string; tasks: Array<{ taskId: string; title: string; agent: string }> }>('/brain/launch', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  /** The plans of the chat, newest first. */
+  chatPlans: (deleted = false) => request<{ plans: ChatPlan[] }>(`/orchestrator/plans${deleted ? '?deleted=true' : ''}`),
+  updateChatPlan: (turnId: string, body: { deleted?: boolean; orders?: string[] }) =>
+    request<ChatPlan>(`/orchestrator/plans/${encodeURIComponent(turnId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** The skills and the prompts kept as files on the machine of the server. */
+  library: () => request<{ entries: LibraryEntry[] }>('/library'),
+  libraryEntry: (kind: LibraryKind, id: string) => request<LibraryDocument>(`/library/entry?${new URLSearchParams({ kind, id })}`),
+  saveLibrary: (body: { kind: LibraryKind; id: string; text: string; revision?: string }) =>
+    request<LibraryDocument>('/library/entry', { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLibrary: (kind: LibraryKind, id: string) => request<void>(`/library/entry?${new URLSearchParams({ kind, id })}`, { method: 'DELETE' }),
+  restoreLibrary: (kind: LibraryKind, id: string) => request<LibraryDocument>('/library/restore', { method: 'POST', body: JSON.stringify({ kind, id }) }),
+  /** A first version, written from a sentence and not saved. */
+  draftLibrary: (kind: LibraryKind, ask: string) => request<{ id: string; text: string }>('/library/draft', { method: 'POST', body: JSON.stringify({ kind, ask }) }),
   planTasks: (ids: string[]) =>
     request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getBrainSessions: () => request<{ sessions: BrainSession[] }>('/brain/sessions'),

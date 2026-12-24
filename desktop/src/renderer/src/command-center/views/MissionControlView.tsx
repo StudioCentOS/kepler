@@ -181,6 +181,8 @@ interface Props {
     sessionId?: string;
     projectId?: string;
     repositoryId?: string;
+    /** What the composer of a new conversation starts with. */
+    prompt?: string;
   } | null;
   onNavigate: (view: string, tab?: string) => void;
   onOpenContext: (target: ContextTarget) => void;
@@ -2022,6 +2024,7 @@ export function MissionControlView({
         if (paletteCommand.projectId !== undefined) handleSelectProjectContext(paletteCommand.projectId || null);
         if (paletteCommand.repositoryId !== undefined) setDockRepoId(paletteCommand.repositoryId);
         resetStreamConversation();
+        if (paletteCommand.prompt) setDockPrompt(paletteCommand.prompt);
         setSelectedWorkflowId(null);
         setSelectedPlanId(null);
         onNavigate('mission_control');
@@ -2150,6 +2153,7 @@ export function MissionControlView({
 
   const composerElement = (compact: boolean) => (
     <AntigravityComposer
+      onToast={onToast}
       compact={compact}
       busy={busy || streaming}
       streaming={streaming}

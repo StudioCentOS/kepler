@@ -64,10 +64,40 @@ pub fn block(skills: &[SkillRecord], assigned: &[String], order: &str) -> Option
     Some(out)
 }
 
-/// The skills whoever writes the orders can name, or `None` without any.
-pub fn listing(skills: &[SkillRecord]) -> Option<String> {
-    let lines: Vec<String> = skills
+/// The skill a message starts with, as `/rust fix the build`: the answer follows it.
+pub fn called(skills: &[SkillRecord], message: &str) -> Option<String> {
+    let slug = message.trim_start().strip_prefix('/')?;
+    let slug = slug.split_whitespace().next()?.to_ascii_lowercase();
+    let skill = skills
         .iter()
+        .find(|skill| skill.slug.to_ascii_lowercase() == slug && usable(skill))?;
+    let body: String = skill.body.trim().chars().take(SKILL_BUDGET).collect();
+    Some(format!(
+        "# Skill asked for: {slug}\nThe message starts with its name: follow it for this request. In an \
+         order that needs it write \"Follow the skill `{slug}`\". A file or a script it names may not be \
+         here.\n\n{body}"
+    ))
+}
+
+/// How many words of the request a skill speaks about.
+fn fits(skill: &SkillRecord, words: &HashSet<String>) -> usize {
+    let about = format!("{} {}", skill.slug, skill.description).to_lowercase();
+    words.iter().filter(|word| about.contains(*word)).count()
+}
+
+/// The skills whoever writes the orders can name, or `None` without any. When they are too many, the
+/// ones closest to the request.
+pub fn listing(skills: &[SkillRecord], request: &str) -> Option<String> {
+    let words: HashSet<String> = request
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() > 3)
+        .map(str::to_string)
+        .collect();
+    let mut near: Vec<&SkillRecord> = skills.iter().collect();
+    near.sort_by_cached_key(|skill| std::cmp::Reverse(fits(skill, &words)));
+    let lines: Vec<String> = near
+        .into_iter()
         .filter(|skill| usable(skill) && skill.model_invocable)
         .take(LISTED)
         .map(|skill| {
@@ -121,7 +151,8 @@ fn together(registry: Vec<SkillRecord>, by_hand: &[Value]) -> Vec<SkillRecord> {
 }
 
 impl SkillsStore {
-    /// The skills the prompts can use. Without them the work goes on.
+    /// The skills the prompts can use: the files of the library stand for the ones of the registry with
+    /// the same name. Without them the work goes on.
     pub async fn for_prompts(&self, organization: Uuid) -> Vec<SkillRecord> {
         let by_hand: Result<Vec<Value>, _> =
             sqlx::query_scalar("SELECT document FROM governor_skills WHERE organization_id = $1")
@@ -131,13 +162,24 @@ impl SkillsStore {
         // Not knowing what is paused, nothing is given.
         let read = match by_hand {
             Ok(by_hand) => self
-                .list_records(organization)
+                .with_library(organization)
                 .await
-                .map(|registry| together(registry, &by_hand)),
+                .map(|skills| together(skills, &by_hand)),
             Err(error) => Err(error.into()),
         };
         read.map_err(|error| tracing::warn!(%error, "failed to read the skills"))
             .unwrap_or_default()
+    }
+
+    async fn with_library(&self, organization: Uuid) -> anyhow::Result<Vec<SkillRecord>> {
+        let mut all = match crate::library::of(&self.pool, organization).await? {
+            Some(library) => tokio::task::spawn_blocking(move || library.skills()).await?,
+            None => Vec::new(),
+        };
+        let taken: HashSet<String> = all.iter().map(|skill| skill.slug.clone()).collect();
+        let registry = self.list_records(organization).await?.into_iter();
+        all.extend(registry.filter(|skill| !taken.contains(&skill.slug)));
+        Ok(all)
     }
 }
 
@@ -189,7 +231,7 @@ mod tests {
         let skills = [off, new, hollow];
         let own: Vec<String> = skills.iter().map(|skill| skill.slug.clone()).collect();
         assert!(block(&skills, &own, "the skill off, the skill new").is_none());
-        assert!(listing(&skills).is_none());
+        assert!(listing(&skills, "").is_none());
     }
 
     #[test]
@@ -214,9 +256,33 @@ mod tests {
         let mut command = skill("deploy");
         command.model_invocable = false;
         let skills = [command, skill("api-rules")];
-        let list = listing(&skills).expect("list");
+        let list = listing(&skills, "").expect("list");
         assert!(list.contains("- api-rules: About api-rules") && !list.contains("deploy"));
         assert!(block(&skills, &["deploy".into()], "do it").is_none());
         assert!(block(&skills, &[], "Use the skill deploy.").is_some());
+    }
+
+    #[test]
+    fn a_message_that_starts_with_a_skill_gets_it_whole() {
+        let mut command = skill("deploy");
+        command.model_invocable = false;
+        let skills = [command, skill("api-rules")];
+        let text = called(&skills, "/deploy the site").expect("called");
+        assert!(text.contains("Rule of deploy"), "{text}");
+        for other in ["deploy the site", "/unknown x", "/", "see /deploy"] {
+            assert!(called(&skills, other).is_none(), "{other}");
+        }
+    }
+
+    #[test]
+    fn with_too_many_skills_the_ones_about_the_request_are_listed() {
+        let mut skills: Vec<SkillRecord> = (0..60).map(|n| skill(&format!("s{n:02}"))).collect();
+        let mut last = skill("zebra");
+        last.description = "Draw invoices for customers.".into();
+        skills.push(last);
+        assert!(!listing(&skills, "").expect("list").contains("zebra"));
+        assert!(listing(&skills, "send the invoices")
+            .expect("list")
+            .contains("zebra"));
     }
 }

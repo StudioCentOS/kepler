@@ -162,6 +162,10 @@ parts, or whose `.git` is a link, is never offered. The server must allow host w
 folders, separated like `PATH`, to offer nothing outside them. Pictures attached to a message reach
 Claude as pictures; the other models are told they cannot see them.
 
+The skills and the prompts you keep as files show in the Brain, under Library, when
+`KEPLER_LIBRARY_DIR` names their folder (for example `~/.agents`, with `skills/NAME/SKILL.md` and
+`prompts/`). Only the owner of the server opens them ([decision 0041](docs/decisions/0041-the-library-is-files.md)).
+
 The browser edition runs with `make web`. The Electron app builds with `cd desktop && pnpm build:linux`.
 
 ### Push notifications

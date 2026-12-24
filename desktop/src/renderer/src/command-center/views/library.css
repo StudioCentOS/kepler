@@ -1,0 +1,26 @@
+/* The library has the shape of the plans: a list, and one page. Only the names scroll. */
+.kp-library .kp-plans-list { overflow: hidden; }
+.kp-library .kp-plans-list > div:last-of-type { flex: 1; min-height: 0; margin-inline: -4px; padding-inline: 4px; overflow-y: auto; }
+.kp-library-new { flex: none; width: 100%; justify-content: center; }
+.kp-library .kp-plans-list > .kp-ag-segmented { flex: none; display: grid; grid-template-columns: 1fr 1fr; }
+.kp-library .kp-ag-seg-btn .cc-num { margin-left: 4px; color: var(--cc-text-2); font-weight: 400; }
+.kp-library-row { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.kp-library-row:hover { background: var(--cc-surface-hover); }
+.kp-library-row[aria-current] { background: color-mix(in srgb, var(--cc-accent) 16%, transparent); }
+.kp-library-row strong { display: block; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.kp-library-row small { display: -webkit-box; overflow: hidden; color: var(--cc-text-2); font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-library-head { margin-bottom: 26px !important; }
+.kp-library-head p { margin-bottom: 14px; color: var(--cc-text-2); font-size: 14px; overflow-wrap: anywhere; }
+.kp-library-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.kp-library-head small { color: var(--cc-text-2); font-size: 12px; }
+.kp-library-text { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.kp-library-text pre, .kp-library-text table { max-width: 100%; overflow-x: auto; }
+.kp-library-maker { display: flex; flex-direction: column; gap: 14px; }
+.kp-library-maker > * { width: 100%; }
+.kp-library-maker h1 { margin-block: 6vh 0; }
+.kp-library-maker textarea { height: auto; padding: 14px 16px; font-size: 15px; line-height: 1.5; resize: vertical; }
+.kp-library-maker footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.kp-library-maker p { color: var(--cc-text-2); }
+.kp-library-maker p[role='alert'] { color: var(--cc-danger); }
+.kp-library-edit .kp-plan-tabs { margin-top: 14px; }
+.kp-library-edit textarea.is-code { min-height: 46vh; font-size: 13px; }
