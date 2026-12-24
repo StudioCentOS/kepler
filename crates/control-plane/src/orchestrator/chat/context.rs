@@ -117,21 +117,28 @@ fn read_folder(root: &Path) -> Option<(Vec<String>, String)> {
     Some((files, guide))
 }
 
-/// The project's name and its indexed folder, newest index first.
+/// The project's name and its folder: the newest indexed one, else the newest one attached to it.
+/// Without the second, a project that nobody indexed was planned without seeing one of its files.
 async fn folder(pool: &PgPool, project_id: Uuid) -> Option<(String, String)> {
     sqlx::query_as(
-        "SELECT p.name, r.root_path FROM knowledge_repositories r \
-         JOIN projects p ON p.id = r.project_id \
-         WHERE r.project_id = $1 ORDER BY r.indexed_at DESC LIMIT 1",
+        "SELECT p.name, f.path FROM projects p JOIN ( \
+           SELECT root_path AS path, 0 AS rank, indexed_at AS at \
+             FROM knowledge_repositories WHERE project_id = $1 \
+           UNION ALL \
+           SELECT local_path, 1, created_at FROM repositories \
+             WHERE project_id = $1 AND local_path IS NOT NULL AND $2 \
+         ) f ON TRUE WHERE p.id = $1 ORDER BY f.rank, f.at DESC LIMIT 1",
     )
     .bind(project_id)
+    // A network-bound server keeps the host's disk closed, here as in the route that attaches.
+    .bind(crate::repositories::host_workspace_allowed())
     .fetch_optional(pool)
     .await
     .map_err(|error| tracing::warn!(%error, "failed to find the project's folder"))
     .ok()?
 }
 
-/// The context of one project, or `None` when it has no indexed folder to read.
+/// The context of one project, or `None` when it has no folder to read.
 pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
     let (name, root) = folder(pool, project_id).await?;
     let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
