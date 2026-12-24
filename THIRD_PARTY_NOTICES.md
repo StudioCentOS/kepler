@@ -24,3 +24,7 @@ Kepler is licensed under the **Apache License 2.0** (`LICENSE`). The following o
 
 6. **Glaude cloud platform (internal upstream)** — *Apache-2.0*
    - Usage: Patterns ported into `crates/control-plane/src/cloud.rs`: read-only OVH host status and configuration, Compute Engine machine creation and the ComfyUI startup script (`crates/control-plane/src/cloud/`), GCP service account JWT bearer token flow, Compute Engine aggregated instance listing and redacted provider credential handling, reimplemented natively with `ring`, `reqwest` and `sqlx`.
+
+7. **Speech models and libraries of `kepler-voice`**, loaded at run time from the user's folder and not distributed with Kepler:
+   - Whisper models and `whisper.cpp` (*MIT*), Silero VAD (*MIT*), Kokoro 1.0 (*Apache-2.0*), ONNX Runtime (*MIT*).
+   - `espeak-ng` (*GPL-3.0-or-later*): opened as a shared library that the user installs. A package that shipped it would have to follow its license.

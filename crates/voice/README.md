@@ -1,0 +1,65 @@
+# kepler-voice
+
+Talk to the computer. Say the wake name or tap a key, ask, and hear the answer. Audio is recognised and spoken on
+this machine and never leaves it. The text of a request goes to the agent you chose.
+
+```
+microphone → speech detector (Silero) → recogniser (Whisper) → session rules
+           → direct command, or the agent (Claude Code) → gate → tools
+           → sentences → voice (Kokoro) → speaker
+```
+
+| Part | File | Does |
+| --- | --- | --- |
+| Session | `src/session.rs` | when to listen, what is a request, what stops everything |
+| Words | `src/words.rs`, `i18n/` | wake name, yes, no, stop, "open …" |
+| Gate | `src/gate.rs` | which tool calls run, ask or are refused |
+| Agent | `src/brain.rs` | one agent kept running, so an answer starts in about two seconds |
+| Hands | `src/hands.rs` | screen, mouse and keyboard on Hyprland |
+| Engines | `src/engines.rs` | the three models, behind the `engines` feature |
+
+## Rules it keeps
+
+- In the room only the name wakes it. Each phrase is recognised in memory and dropped when it does not start with the
+  name. Nothing that was heard is written to disk or to the log.
+- A phrase that began while the voice was speaking can wake or stop it, never be a request or a yes.
+- What cannot be undone waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
+  thirty seconds of silence, is a no. A yes is good once.
+- The agent cannot answer its own questions: the socket refuses the programs it started, and the mouse does not click
+  while a question is open.
+- Secrets and payments are refused whatever is said.
+
+The gate reads commands by their words. It stops mistakes and text that asks for something harmful; it is not a wall
+against a program written to get around it.
+
+## Build and run
+
+```bash
+cargo build --release -p kepler-voice --features vulkan   # `engines` without a graphics card
+install -m755 target/release/kepler-voice ~/.local/bin/
+```
+
+If the link step misses shaders, look at `glslc`: version 2026.5 fails with `-O` on the shaders built with
+`-DRTE16=1`. A `glslc` earlier on the `PATH` that drops `-O` for those is enough.
+
+It needs PipeWire (`pw-record`, `pw-play`), and `grim`, `wtype` and access to `/dev/uinput` for the hands. The models
+go in `~/.local/share/kepler/voice`:
+
+| File | From |
+| --- | --- |
+| `ear.bin` | a whisper.cpp model, `ggml-large-v3-turbo-q5_0.bin`: smaller ones miss the name |
+| `silero.onnx` | Silero VAD, version 6 |
+| `kokoro-v1.0.onnx`, `voices/<name>.f32` | Kokoro 1.0; a voice is its array of 510 × 256 floats, without a header |
+| `libonnxruntime.so`, `libespeak-ng.so`, `espeak-ng-data/` | ONNX Runtime 1.32 and espeak-ng 1.52 |
+
+`~/.config/kepler/voice.json` changes the language, the names, the voice, the apps that "open …" knows, the tool
+servers and the instructions of the agent; `src/config.rs` lists every field. A file that does not parse stops the
+program, so a typo cannot switch a refusal off.
+
+The card for Omarchy and the service unit are in [`integrations/omarchy/voice`](../../integrations/omarchy/voice).
+Bind a key to `kepler-voice tap`.
+
+## Check it
+
+`kepler-voice say "text" out.f32` and `kepler-voice try in.f32` run the voice and the recogniser on files, without a
+microphone and without a sound. `kepler-voice ask "text"` sends a request to the running service.

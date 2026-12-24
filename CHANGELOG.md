@@ -6,6 +6,11 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Added
+
+- Talk to the computer: `kepler-voice` wakes at its name or at a key, understands speech on this machine, acts through one agent and answers aloud. What cannot be undone waits for a yes from the microphone or from the button; secrets and payments are refused. With a card for the Omarchy bar ([crates/voice](crates/voice/README.md), [decision 0039](docs/decisions/0039-one-voice.md)).
+- The desktop app opens a page or a project named on the command line, also when it is already running: `kepler-desktop '#board'`, `kepler-desktop '#project=my%20app'`.
+
 ## 0.8.0 - 2026-12-23
 
 ### Added

@@ -46,3 +46,32 @@ export function useAddress(go: (place: Place) => void): void {
     return () => window.removeEventListener('hashchange', follow);
   }, [go]);
 }
+
+const PROJECT = '#project=';
+
+/** The project that an address names by id, key or name: `#project=my%20app`. */
+export function projectOf<P extends { id: string; key: string; name: string }>(hash: string, projects: P[]): P | null {
+  if (!hash.startsWith(PROJECT)) return null;
+  let wanted: string;
+  try {
+    wanted = decodeURIComponent(hash.slice(PROJECT.length)).trim().toLowerCase();
+  } catch {
+    return null;
+  }
+  return projects.find((p) => [p.id, p.key, p.name].some((word) => word.toLowerCase() === wanted)) ?? null;
+}
+
+/** Opens the project of the address, now or as soon as the projects are read, and once. */
+export function useProjectAddress<P extends { id: string; key: string; name: string }>(projects: P[], open: (project: P) => void): void {
+  useEffect(() => {
+    const follow = (): void => {
+      const project = projectOf(window.location.hash, projects);
+      if (!project) return;
+      showAddress('');
+      open(project);
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [projects, open]);
+}

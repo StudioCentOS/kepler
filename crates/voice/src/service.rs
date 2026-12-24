@@ -1,0 +1,865 @@
+//! Joins the pieces: one loop owns the state, and threads own the microphone, the recognisers, the voice,
+//! the agent and the socket.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use kepler_desktop_control as desktop;
+use kepler_voice::audio::{self, Speaker};
+use kepler_voice::brain::{self, Brain, Said};
+use kepler_voice::config::Config;
+use kepler_voice::engines::{self, Recogniser, SpeechDetector, Voice};
+use kepler_voice::gate::{self, Verdict};
+use kepler_voice::kokoro;
+use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
+use kepler_voice::session::{Do, Phase, Session};
+use kepler_voice::speech::Sentences;
+use kepler_voice::words::{self, Language};
+use serde_json::{json, Value};
+
+/// The large models leave the memory after this long without a request.
+const IDLE: Duration = Duration::from_secs(300);
+
+enum Event {
+    PhraseStarted,
+    PhraseEnded(Vec<f32>),
+    Text {
+        addressed: bool,
+        text: String,
+    },
+    /// The voice said everything it was given, up to this silence number.
+    Silence(usize),
+    Brain(usize, Said),
+    Fallback(usize, Option<String>),
+    Command(String, SyncSender<String>),
+    Watch(UnixStream),
+    Problem(String),
+}
+
+// ---- Ears ----
+
+fn start_microphone(
+    config: &Config,
+    environment: &ort::environment::Environment,
+    open: Arc<AtomicBool>,
+    events: Sender<Event>,
+) -> Result<(), String> {
+    let mut detector = SpeechDetector::new(environment, &config.models)?;
+    let mut phrases = Phrases::new(config.end_silence_seconds);
+    audio::listen(config.microphone.clone(), open, move |frame| {
+        let probability = detector.probability(frame).unwrap_or(0.0);
+        let _ = match phrases.push(frame, probability) {
+            Heard::Nothing => Ok(()),
+            Heard::Started => events.send(Event::PhraseStarted),
+            Heard::Phrase(samples) => events.send(Event::PhraseEnded(samples)),
+        };
+    });
+    Ok(())
+}
+
+fn hint(config: &Config) -> String {
+    format!("{}. {}", config.names.join(", "), config.vocabulary)
+}
+
+fn recogniser(config: &Config) -> Result<Recogniser, String> {
+    Recogniser::new(
+        &config.models.join("ear.bin"),
+        &config.language,
+        &hint(config),
+    )
+}
+
+/// A phrase, and whether it was addressed to the assistant without its name.
+type Phrase = (bool, Vec<f32>);
+
+fn start_ear(config: &Config, events: Sender<Event>) -> Result<Sender<Phrase>, String> {
+    let mut ear = recogniser(config)?;
+    let (sender, phrases) = mpsc::channel::<Phrase>();
+    thread::spawn(move || {
+        for (addressed, samples) in phrases {
+            let text = ear.text(&samples).unwrap_or_else(|e| {
+                let _ = events.send(Event::Problem(e));
+                String::new()
+            });
+            if events.send(Event::Text { addressed, text }).is_err() {
+                return;
+            }
+        }
+    });
+    Ok(sender)
+}
+
+// ---- Voice ----
+
+enum Speech {
+    Words(usize, String),
+    Chime(usize, bool),
+    Warm,
+}
+
+struct Mouth {
+    to_voice: Sender<Speech>,
+    speaker: Speaker,
+    /// Goes up at every stop: older sentences are dropped.
+    turn: Arc<AtomicUsize>,
+    waiting: Arc<AtomicUsize>,
+}
+
+impl Mouth {
+    fn start(
+        config: &Config,
+        environment: Arc<ort::environment::Environment>,
+        events: Sender<Event>,
+    ) -> Self {
+        let (to_voice, speeches) = mpsc::channel::<Speech>();
+        let (to_speaker, sounds) = mpsc::sync_channel::<(usize, Vec<f32>)>(2);
+        let mouth = Self {
+            to_voice,
+            speaker: Speaker::default(),
+            turn: Arc::default(),
+            waiting: Arc::default(),
+        };
+        let (turn, config_voice, problems) = (mouth.turn.clone(), config.clone(), events.clone());
+        thread::spawn(move || {
+            let mut voice: Option<Voice> = None;
+            loop {
+                let speech = match speeches.recv_timeout(IDLE) {
+                    Ok(speech) => speech,
+                    Err(RecvTimeoutError::Timeout) => {
+                        voice = None;
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
+                };
+                if voice.is_none() && !matches!(speech, Speech::Chime(..)) {
+                    let c = &config_voice;
+                    match Voice::new(&environment, &c.models, &c.voice, &c.language, c.speed) {
+                        Ok(loaded) => voice = Some(loaded),
+                        Err(e) => drop(problems.send(Event::Problem(e))),
+                    }
+                }
+                let sound = match speech {
+                    Speech::Warm => continue,
+                    Speech::Chime(number, up) => (number, audio::chime(up, kokoro::RATE)),
+                    Speech::Words(number, _) if number != turn.load(Ordering::SeqCst) => {
+                        (number, vec![])
+                    }
+                    Speech::Words(number, words) => {
+                        let spoken = voice.as_mut().map_or(Ok(vec![]), |v| v.speak(&words));
+                        (
+                            number,
+                            spoken.unwrap_or_else(|e| {
+                                let _ = problems.send(Event::Problem(e));
+                                vec![]
+                            }),
+                        )
+                    }
+                };
+                if to_speaker.send(sound).is_err() {
+                    return;
+                }
+            }
+        });
+        let (turn, waiting, speaker) = (
+            mouth.turn.clone(),
+            mouth.waiting.clone(),
+            mouth.speaker.clone(),
+        );
+        let (line, volume) = (config.speaker.clone(), config.volume);
+        thread::spawn(move || {
+            let mut open = None;
+            for (number, sound) in sounds {
+                if number == turn.load(Ordering::SeqCst) && !sound.is_empty() {
+                    if open.as_ref().is_none_or(|(old, _)| *old != number) {
+                        open = speaker
+                            .start(&line)
+                            .map_err(|e| events.send(Event::Problem(e)))
+                            .ok()
+                            .map(|input| (number, input));
+                    }
+                    if let Some((_, input)) = open.as_mut() {
+                        if audio::write_samples(input, &sound, volume).is_err() {
+                            open = None;
+                        }
+                    }
+                }
+                if waiting.fetch_sub(1, Ordering::SeqCst) == 1 {
+                    open = None; // Closes the pipe: the speaker plays the rest and ends.
+                    speaker.finish();
+                    if events.send(Event::Silence(number)).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        mouth
+    }
+
+    fn send(&self, make: impl FnOnce(usize) -> Speech) {
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+        let _ = self.to_voice.send(make(self.turn.load(Ordering::SeqCst)));
+    }
+
+    fn stop(&self) {
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        self.speaker.stop();
+    }
+
+    fn silent(&self, number: usize) -> bool {
+        number == self.turn.load(Ordering::SeqCst) && self.waiting.load(Ordering::SeqCst) == 0
+    }
+}
+
+// ---- Socket ----
+
+/// Whether the program at the other end was started by this service, that is by the agent.
+fn is_ours(socket: &UnixStream) -> bool {
+    let mut peer = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `peer` and `size` are valid for the call and have the type that SO_PEERCRED writes.
+    let read = unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut size,
+        )
+    };
+    let me = std::process::id();
+    let mut process = peer.pid as u32;
+    while read == 0 && process > 1 {
+        if process == me {
+            return true;
+        }
+        let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).unwrap_or_default();
+        let parent = stat
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok());
+        process = parent.unwrap_or(0);
+    }
+    read != 0
+}
+
+fn start_socket(folder: &Path, events: Sender<Event>) -> Result<(), String> {
+    let path = folder.join("socket");
+    if UnixStream::connect(&path).is_ok() {
+        return Err("it is already running".into());
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    thread::spawn(move || {
+        for mut socket in listener.incoming().map_while(Result::ok) {
+            let _ = socket.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut line = String::new();
+            if BufReader::new(&socket).read_line(&mut line).is_err() {
+                continue;
+            }
+            let line = line.trim().to_string();
+            if line == "watch" {
+                let _ = socket.set_write_timeout(Some(Duration::from_millis(200)));
+                if events.send(Event::Watch(socket)).is_err() {
+                    return;
+                }
+                continue;
+            }
+            let answer = if line != "status" && is_ours(&socket) {
+                "the agent cannot command its own voice".to_string()
+            } else {
+                let (reply, wait) = mpsc::sync_channel(1);
+                if events.send(Event::Command(line, reply)).is_err() {
+                    return;
+                }
+                wait.recv_timeout(Duration::from_secs(2))
+                    .unwrap_or_default()
+            };
+            let _ = writeln!(socket, "{answer}");
+        }
+    });
+    Ok(())
+}
+
+// ---- The loop ----
+
+enum Question {
+    Tool { id: String, input: Value },
+    Desktop(Vec<String>),
+}
+
+struct Service {
+    config: Config,
+    language: Language,
+    events: Sender<Event>,
+    /// Cards on the screen: each gets the state at every change.
+    watchers: Vec<UnixStream>,
+    begun: Instant,
+    session: Session,
+    microphone: Arc<AtomicBool>,
+    ear: Sender<Phrase>,
+    mouth: Mouth,
+    brain: Option<Brain>,
+    /// Counts the agents started: the last words of a replaced one are recognised and dropped.
+    brain_number: usize,
+    conversation: Option<String>,
+    /// The agent was given a request and did not say it finished.
+    busy: bool,
+    /// The turn that was stopped still has to end, until then what comes belongs to it.
+    stopping: Option<Instant>,
+    /// A request that waits for the stopped turn to end.
+    next: Option<String>,
+    sentences: Sentences,
+    said: bool,
+    acted: bool,
+    question: Option<Question>,
+    fallback_number: usize,
+    card: Value,
+}
+
+impl Service {
+    fn now(&self) -> u64 {
+        self.begun.elapsed().as_millis() as u64
+    }
+
+    fn show(&mut self, changes: &[(&str, Value)]) {
+        for (key, value) in changes {
+            self.card[*key] = value.clone();
+        }
+        self.card["phase"] = json!(match self.session.phase {
+            Phase::Asleep => "asleep",
+            Phase::Listening => "listening",
+            Phase::Working => "working",
+            Phase::Asking => "asking",
+        });
+        self.card["muted"] = json!(!self.microphone.load(Ordering::Relaxed));
+        self.watchers
+            .retain_mut(|watcher| writeln!(watcher, "{}", self.card).is_ok());
+    }
+
+    fn say(&mut self, sentence: String) {
+        self.said = true;
+        let shown = self.card["answer"].as_str().unwrap_or_default();
+        let shown = format!("{shown} {sentence}").trim().to_string();
+        self.session.speech_started();
+        self.mouth.send(|turn| Speech::Words(turn, sentence));
+        self.show(&[("answer", json!(shown))]);
+    }
+
+    fn chime(&mut self, up: bool) {
+        self.mouth.send(|turn| Speech::Chime(turn, up));
+    }
+
+    fn brain(&mut self) -> Result<&mut Brain, String> {
+        if self.brain.is_none() {
+            self.brain_number += 1;
+            let number = self.brain_number;
+            let own = self
+                .config
+                .agent
+                .instructions
+                .as_ref()
+                .map(std::fs::read_to_string);
+            let own = own
+                .transpose()
+                .map_err(|e| format!("the instructions of the agent: {e}"))?
+                .unwrap_or_default();
+            let rules = brain::instructions(&self.language.prompt, &own);
+            let (agent, old) = (&self.config.agent, self.conversation.as_deref());
+            let wrap = move |said| Event::Brain(number, said);
+            self.brain = Some(Brain::start(
+                agent,
+                &self.config.secrets,
+                &rules,
+                old,
+                self.events.clone(),
+                wrap,
+            )?);
+        }
+        self.brain.as_mut().ok_or_else(|| "no agent".into())
+    }
+
+    fn drop_brain(&mut self) {
+        self.brain = None;
+        self.brain_number += 1;
+        self.busy = false;
+        self.stopping = None;
+    }
+
+    fn submit(&mut self, text: &str) {
+        self.sentences = Sentences::default();
+        (self.said, self.acted) = (false, false);
+        self.show(&[
+            ("heard", json!(text)),
+            ("answer", json!("")),
+            ("doing", json!("")),
+            ("detail", json!("")),
+            ("problem", json!("")),
+        ]);
+        eprintln!("kepler-voice: request of {} letters", text.chars().count());
+        if let Some(name) =
+            words::app_to_open(&self.language, self.config.apps.keys(), text).cloned()
+        {
+            let line = self.config.apps[&name].clone();
+            let done = launch(&line).map(|()| self.language.say_with("opened", &name));
+            return self.finish_direct(done);
+        }
+        let action = if self.language.code == "it" {
+            desktop::parse(text)
+        } else {
+            None
+        };
+        if let Some(action) = action {
+            if action.needs_confirmation() {
+                let line = action.command();
+                return self.ask(
+                    self.language.say("close"),
+                    line.join(" "),
+                    Question::Desktop(line),
+                );
+            }
+            let done = launch(&action.command()).map(|()| self.language.say("done"));
+            return self.finish_direct(done);
+        }
+        if self.stopping.is_some() {
+            self.next = Some(text.to_string());
+            return;
+        }
+        self.send_to_brain(text);
+    }
+
+    fn send_to_brain(&mut self, text: &str) {
+        // A program that died while nobody spoke is started again once.
+        let mut sent = self.brain().and_then(|b| b.ask(text));
+        if sent.is_err() {
+            self.drop_brain();
+            sent = self.brain().and_then(|b| b.ask(text));
+        }
+        match sent {
+            Ok(()) => self.busy = true,
+            Err(e) => self.fall_back(&e),
+        }
+    }
+
+    fn finish_direct(&mut self, done: Result<String, String>) {
+        match done {
+            Ok(sentence) => self.say(sentence),
+            Err(e) => {
+                self.show(&[("problem", json!(e))]);
+                self.say(self.language.say("broken"));
+            }
+        }
+        self.end_turn();
+    }
+
+    fn ask(&mut self, what: String, detail: String, question: Question) {
+        let now = self.now();
+        self.question = Some(question);
+        self.session.ask(now);
+        let sentence = self.language.say_with("confirm", &what);
+        self.show(&[("question", json!(what)), ("detail", json!(detail))]);
+        self.say(sentence);
+    }
+
+    fn answer(&mut self, yes: bool) {
+        self.show(&[
+            ("answer", json!("")),
+            ("question", json!("")),
+            ("detail", json!("")),
+        ]);
+        match self.question.take() {
+            Some(Question::Tool { id, input }) => {
+                let refusal = (!yes).then_some("The owner said no. Do not try another way.");
+                if let Some(Err(e)) = self.brain.as_mut().map(|b| b.permit(&id, &input, refusal)) {
+                    self.fall_back(&e);
+                }
+            }
+            Some(Question::Desktop(line)) => {
+                let done = if yes {
+                    launch(&line).map(|()| self.language.say("done"))
+                } else {
+                    Ok(self.language.say("refused"))
+                };
+                self.finish_direct(done);
+            }
+            None => {}
+        }
+    }
+
+    fn end_turn(&mut self) {
+        let now = self.now();
+        let todo = self.session.turn_ended(self.said, now);
+        self.show(&[("doing", json!(""))]);
+        self.perform(todo);
+    }
+
+    /// The agent failed: a free model answers, and the owner is told.
+    fn fall_back(&mut self, why: &str) {
+        eprintln!("kepler-voice: agent: {why}");
+        self.drop_brain();
+        self.show(&[("problem", json!(why))]);
+        let fallback = self.config.fallback.clone();
+        let Some((program, arguments)) = fallback.split_first() else {
+            self.say(self.language.say("broken"));
+            return self.end_turn();
+        };
+        self.say(self.language.say("fallback"));
+        let request = self.card["heard"].as_str().unwrap_or_default();
+        let mut command = Command::new(program);
+        command
+            .args(arguments)
+            .arg(format!("{} {request}", self.language.prompt))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        let (events, number) = (self.events.clone(), self.fallback_number);
+        thread::spawn(move || {
+            let output = command.output().ok().filter(|o| o.status.success());
+            let answer = output
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .filter(|t| !t.is_empty());
+            let _ = events.send(Event::Fallback(number, answer));
+        });
+    }
+
+    fn stop(&mut self) {
+        self.mouth.stop();
+        self.fallback_number += 1;
+        self.next = None;
+        let refused = "The owner stopped you.";
+        let mut failed = false;
+        let open = std::mem::take(&mut self.busy) && self.stopping.is_none();
+        if let Some(brain) = self.brain.as_mut().filter(|_| open) {
+            if let Some(Question::Tool { id, input }) = self.question.take() {
+                failed |= brain.permit(&id, &input, Some(refused)).is_err();
+            }
+            failed |= brain.interrupt().is_err();
+            self.stopping = Some(Instant::now());
+        }
+        if failed {
+            self.drop_brain();
+        }
+        self.question = None;
+        self.show(&[
+            ("question", json!("")),
+            ("detail", json!("")),
+            ("doing", json!("")),
+        ]);
+    }
+
+    fn perform(&mut self, todo: Vec<Do>) {
+        for step in todo {
+            match step {
+                Do::Listen => {
+                    let _ = self.mouth.to_voice.send(Speech::Warm);
+                    self.chime(true);
+                    self.show(&[
+                        ("heard", json!("")),
+                        ("answer", json!("")),
+                        ("problem", json!("")),
+                    ]);
+                }
+                Do::Submit(text) => self.submit(&text),
+                Do::Answer(yes) => self.answer(yes),
+                Do::AskAgain => self.say(self.language.say("again")),
+                Do::Stop => self.stop(),
+                Do::Sleep => {
+                    self.chime(false);
+                    self.show(&[]);
+                }
+            }
+        }
+    }
+
+    fn brain_said(&mut self, said: Said) {
+        if let Said::Conversation(id) = said {
+            self.conversation = Some(id);
+            return;
+        }
+        if self.stopping.is_some() {
+            if matches!(said, Said::Done { .. } | Said::Gone) {
+                self.stopping = None;
+                self.busy = false;
+                if said == Said::Gone {
+                    self.drop_brain();
+                }
+                if let Some(text) = self.next.take() {
+                    self.send_to_brain(&text);
+                }
+            } else if let Said::Permission { id, input, .. } = said {
+                if let Some(brain) = self.brain.as_mut() {
+                    let _ = brain.permit(&id, &input, Some("The owner stopped you."));
+                }
+            }
+            return;
+        }
+        match said {
+            Said::Conversation(_) => {}
+            Said::Text(piece) => {
+                for sentence in self.sentences.push(&piece) {
+                    self.say(sentence);
+                }
+            }
+            Said::Doing(what) => {
+                self.acted = true;
+                self.show(&[("doing", json!(what))]);
+            }
+            Said::Permission { id, tool, input } => self.permission(id, &tool, input),
+            Said::Done { failed, text } => {
+                self.busy = false;
+                if let Some(last) = self.sentences.finish() {
+                    self.say(last);
+                }
+                if failed && !self.said {
+                    return self.fall_back(&text);
+                }
+                if self.acted && !self.said {
+                    self.say(self.language.say("done"));
+                }
+                self.end_turn();
+            }
+            Said::Gone => {
+                let working =
+                    self.session.phase == Phase::Working || self.session.phase == Phase::Asking;
+                self.drop_brain();
+                if working {
+                    // Perhaps the old conversation cannot be continued: the next one starts clean.
+                    self.conversation = None;
+                    self.question = None;
+                    self.fall_back("the agent ended");
+                }
+            }
+        }
+    }
+
+    fn permission(&mut self, id: String, tool: &str, input: Value) {
+        let refusal = match gate::judge(&self.config, tool, &input) {
+            Verdict::Run => None,
+            Verdict::Refuse(why) => Some(self.language.say(&format!("deny.{why}"))),
+            Verdict::Ask(kind) => {
+                let what = self
+                    .language
+                    .say_with(&format!("action.{kind}"), &gate::subject(tool, &input));
+                let detail = input["command"]
+                    .as_str()
+                    .map_or_else(|| format!("{tool} {input}"), str::to_string);
+                return self.ask(
+                    what,
+                    detail.chars().take(600).collect(),
+                    Question::Tool { id, input },
+                );
+            }
+        };
+        if let Some(Err(e)) = self
+            .brain
+            .as_mut()
+            .map(|b| b.permit(&id, &input, refusal.as_deref()))
+        {
+            self.fall_back(&e);
+        }
+    }
+
+    fn command(&mut self, line: &str) -> String {
+        let now = self.now();
+        let todo = match line {
+            "status" => return self.card.to_string(),
+            "tap" => self.session.tap(now),
+            "stop" => self.session.stop_all(),
+            "yes" => self.session.answer(true),
+            "no" => self.session.answer(false),
+            "mute" | "unmute" => {
+                self.microphone.store(line == "unmute", Ordering::Relaxed);
+                self.show(&[]);
+                vec![]
+            }
+            _ => match line.strip_prefix("ask ") {
+                Some(text) => self.session.typed(text.trim()),
+                None => return format!("unknown command: {line}"),
+            },
+        };
+        self.perform(todo);
+        "ok".into()
+    }
+
+    fn event(&mut self, event: Event) {
+        let now = self.now();
+        match event {
+            Event::PhraseStarted => self.session.phrase_started(now),
+            Event::PhraseEnded(samples) => {
+                let addressed = self.session.phrase_ended();
+                let _ = self.ear.send((addressed, samples));
+            }
+            Event::Text { addressed, text } => {
+                let todo = self.session.heard(&self.language, addressed, &text, now);
+                self.perform(todo);
+            }
+            Event::Silence(number) => {
+                if self.mouth.silent(number) {
+                    self.session.speech_ended(now);
+                }
+            }
+            Event::Brain(number, said) => {
+                if number == self.brain_number {
+                    self.brain_said(said);
+                }
+            }
+            Event::Fallback(number, answer) => {
+                if number == self.fallback_number {
+                    let mut sentences = Sentences::default();
+                    let text = answer.unwrap_or_else(|| self.language.say("broken"));
+                    let mut all = sentences.push(&text);
+                    all.extend(sentences.finish());
+                    all.into_iter().for_each(|s| self.say(s));
+                    self.end_turn();
+                }
+            }
+            Event::Command(line, reply) => {
+                let answer = self.command(&line);
+                let _ = reply.send(answer);
+            }
+            Event::Watch(socket) => {
+                self.watchers.push(socket);
+                self.show(&[]);
+            }
+            Event::Problem(what) => {
+                eprintln!("kepler-voice: {what}");
+                self.show(&[("problem", json!(what))]);
+            }
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = self.now();
+        let todo = self.session.tick(now);
+        self.perform(todo);
+        if self
+            .stopping
+            .is_some_and(|since| since.elapsed() > Duration::from_secs(5))
+        {
+            self.drop_brain();
+            if let Some(text) = self.next.take() {
+                self.send_to_brain(&text);
+            }
+        }
+    }
+}
+
+/// Starts a program that outlives this one.
+fn launch(line: &[String]) -> Result<(), String> {
+    let (program, arguments) = line.split_first().ok_or("an empty command")?;
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    let mut child = command.spawn().map_err(|e| format!("{program}: {e}"))?;
+    thread::spawn(move || child.wait());
+    Ok(())
+}
+
+pub fn run(folder: PathBuf) -> Result<(), String> {
+    let config = Config::load()?;
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let (events, inbox): (Sender<Event>, Receiver<Event>) = mpsc::channel();
+    start_socket(&folder, events.clone())?;
+    let environment = Arc::new(engines::runtime(&config.models)?);
+    let microphone = Arc::new(AtomicBool::new(true));
+    start_microphone(&config, &environment, microphone.clone(), events.clone())?;
+    let mut service = Service {
+        language: Language::load(&config.language),
+        session: Session::new(config.names.clone(), config.follow_up_seconds),
+        ear: start_ear(&config, events.clone())?,
+        mouth: Mouth::start(&config, environment, events.clone()),
+        begun: Instant::now(),
+        events,
+        watchers: vec![],
+        microphone,
+        brain: None,
+        brain_number: 0,
+        conversation: None,
+        busy: false,
+        stopping: None,
+        next: None,
+        sentences: Sentences::default(),
+        said: false,
+        acted: false,
+        question: None,
+        fallback_number: 0,
+        card: json!({ "heard": "", "answer": "", "doing": "", "question": "", "detail": "", "problem": "" }),
+        config,
+    };
+    // Started now, so the first request does not wait for it.
+    if let Err(e) = service.brain().map(|_| ()) {
+        eprintln!("kepler-voice: agent: {e}");
+    }
+    service.show(&[]);
+    eprintln!("kepler-voice: ready");
+    loop {
+        match inbox.recv_timeout(Duration::from_millis(100)) {
+            Ok(event) => service.event(event),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+        service.tick();
+    }
+}
+
+fn read_samples(path: &str) -> Result<Vec<f32>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    Ok(audio::samples(&bytes))
+}
+
+/// Every phrase of a sound file: what was heard, what was asked, and how long it took.
+pub fn try_file(path: &str) -> Result<String, String> {
+    let config = Config::load()?;
+    let language = Language::load(&config.language);
+    let environment = engines::runtime(&config.models)?;
+    let mut detector = SpeechDetector::new(&environment, &config.models)?;
+    let mut phrases = Phrases::new(config.end_silence_seconds);
+    let mut samples = read_samples(path)?;
+    samples.resize(samples.len() + RATE * 2, 0.0);
+    let mut ear = recogniser(&config)?;
+    let mut found = Vec::new();
+    for frame in samples.as_chunks::<FRAME>().0 {
+        if let Heard::Phrase(phrase) = phrases.push(frame, detector.probability(frame)?) {
+            let begun = Instant::now();
+            let text = ear.text(&phrase)?;
+            let ms = begun.elapsed().as_millis();
+            let request = words::after_wake(&language, &config.names, &text);
+            let seconds = phrase.len() as f32 / RATE as f32;
+            found.push(json!({ "seconds": seconds, "text": text, "request": request, "ms": ms }));
+        }
+    }
+    Ok(json!(found).to_string())
+}
+
+pub fn say_to_file(sentence: &str, path: &str) -> Result<String, String> {
+    let config = Config::load()?;
+    let environment = engines::runtime(&config.models)?;
+    let mut voice = Voice::new(
+        &environment,
+        &config.models,
+        &config.voice,
+        &config.language,
+        config.speed,
+    )?;
+    let begun = Instant::now();
+    let sound = voice.speak(sentence)?;
+    let ms = begun.elapsed().as_millis();
+    let mut file = std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?;
+    audio::write_samples(&mut file, &sound, 1.0).map_err(|e| e.to_string())?;
+    let seconds = sound.len() as f32 / kokoro::RATE as f32;
+    Ok(json!({ "phonemes": voice.phonemes(sentence)?, "seconds": seconds, "ms": ms }).to_string())
+}

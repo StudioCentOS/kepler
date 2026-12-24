@@ -17,6 +17,7 @@ members = [
     "crates/host",
     "crates/mcp-server",
     "crates/desktop-control",
+    "crates/voice",
 ]
 
 [workspace.package]

@@ -1,0 +1,12 @@
+{
+  "asleep": "Say the name, or press F8",
+  "listening": "Listening",
+  "working": "Working",
+  "asking": "Shall I?",
+  "speaking": "Answering",
+  "off": "The voice is off: press to turn it on",
+  "muted": "Microphone closed: right click to open it",
+  "yes": "Yes, do it",
+  "no": "No",
+  "stop": "Stop"
+}

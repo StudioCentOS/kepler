@@ -54,7 +54,7 @@ import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
 import { useThemeRequests } from './appRequests';
-import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
+import { hashOf, placeOf, showAddress, useAddress, useProjectAddress, type Place } from './place';
 import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
@@ -385,6 +385,14 @@ export function CommandCenterApp(): ReactElement {
 
   // Domain state fetched strictly from /api/v1/*
   const [projects, setProjects] = useState<Project[]>([]);
+  const openProject = useCallback(
+    (project: Project) => {
+      setFocusedProjectId(project.id);
+      navigateTo('mission_control');
+    },
+    [navigateTo],
+  );
+  useProjectAddress(projects, openProject);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);

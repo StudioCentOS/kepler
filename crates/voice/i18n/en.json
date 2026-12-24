@@ -1,0 +1,82 @@
+{
+  "code": "en",
+  "greetings": [
+    "hey",
+    "hi",
+    "hello",
+    "ok",
+    "okay"
+  ],
+  "yes": [
+    "yes",
+    "yes please",
+    "yeah",
+    "yep",
+    "confirm",
+    "confirmed",
+    "ok",
+    "okay",
+    "go ahead",
+    "yes go ahead",
+    "do it",
+    "yes do it",
+    "sure"
+  ],
+  "no": [
+    "no",
+    "no thanks",
+    "no no",
+    "cancel",
+    "stop",
+    "don't",
+    "leave it",
+    "wait"
+  ],
+  "stop": [
+    "stop",
+    "stop it",
+    "enough",
+    "quiet",
+    "be quiet",
+    "cancel",
+    "stop everything"
+  ],
+  "open": [
+    "open",
+    "start",
+    "launch",
+    "show me"
+  ],
+  "articles": [
+    "the",
+    "a",
+    "an"
+  ],
+  "ghosts": [
+    "thank you",
+    "thanks for watching",
+    "subtitles by the amara org community",
+    "you"
+  ],
+  "say": {
+    "done": "Done.",
+    "opened": "Here is {0}.",
+    "stopped": "Stopping.",
+    "confirm": "{0} Shall I?",
+    "again": "I did not get that. Say yes or no.",
+    "refused": "All right, I will not.",
+    "fallback": "Claude is not available. A free model answers, and it cannot act on the computer.",
+    "broken": "I cannot answer right now.",
+    "close": "I am about to close the window.",
+    "action.delete": "Deletion. {0}.",
+    "action.publish": "Publication. {0}.",
+    "action.stop": "Stopping a program. {0}.",
+    "action.send": "Sending. {0}.",
+    "action.admin": "Administrator rights. {0}.",
+    "action.remote": "Action on another computer. {0}.",
+    "action.other": "Action to check. {0}.",
+    "deny.secret": "I do not read passwords and keys.",
+    "deny.money": "Money and signatures are done in the app only."
+  },
+  "prompt": "Always answer in English."
+}
