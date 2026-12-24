@@ -280,7 +280,8 @@ impl BrainStore {
                 "INSERT INTO lessons (id, project_id, statement, evidence, root_cause, remediation, regression_test, status, version, reviewer, source, rule, file_path, last_seen_at, approved_at, created_at, updated_at) \
                  VALUES ($1, $2, $3, $4, $5, $6, NULL, 'draft', 1, NULL, 'review', $7, $8, now(), NULL, now(), now()) \
                  ON CONFLICT (project_id, file_path, rule) WHERE source IN ('review', 'review_infra') \
-                 DO UPDATE SET last_seen_at = now(), evidence = EXCLUDED.evidence, updated_at = now() \
+                 DO UPDATE SET last_seen_at = now(), evidence = EXCLUDED.evidence, updated_at = now(), \
+                   regression_test = CASE WHEN lessons.status = 'draft' THEN NULL ELSE lessons.regression_test END \
                  RETURNING id",
             )
             .bind(Uuid::new_v4())

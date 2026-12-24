@@ -668,6 +668,13 @@ mod tests {
             };
             assert_eq!(seen[0].status, expected, "time {turn}");
         }
+        let back = Uuid::new_v4();
+        review(back, "fail").execute(&pool).await.expect("back");
+        let seen = store
+            .record_review_lessons(project, "reviewer", run_id, task_id, back, &notes[1..])
+            .await
+            .expect("the defect came back");
+        assert!(seen[0].regression_test.is_none(), "its proof was wrong");
 
         sqlx::query("DELETE FROM task_reviews WHERE run_id = $1")
             .bind(run_id)
