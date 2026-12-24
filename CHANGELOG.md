@@ -36,6 +36,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Plans: an order for a file that does not exist yet starts at once. The Orchestrator used to ask first, also when the owner had named the file.
 - The voice no longer refuses a command as if it read passwords because it names the voice itself: it can look at its own help and hand its own fault to a coding agent, after a yes.
 - Chat: the lines the Orchestrator writes between one step and the next are in the language of the message.
 - Agents: a board card that no agent took is no longer counted as an agent at work.

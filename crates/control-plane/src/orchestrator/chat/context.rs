@@ -49,8 +49,9 @@ fn folders(files: &[String]) -> Vec<String> {
 /// The context block appended to the Orchestrator's instructions.
 pub fn compose(project: &str, files: &[String], guide: &str, request: &str) -> String {
     let mut out = format!(
-        "# Project `{project}`\nUse only paths that appear below. If the file you need is not listed, \
-         ask one short question.\n"
+        "# Project `{project}`\nA file that exists has its path below: never write another path for it, and ask one \
+         short question when you cannot tell which file is meant. A new file that the owner asks for is not \
+         below: put it in the order with its new path, beside the files like it, and do not ask.\n"
     );
     let full: usize = files.iter().map(|f| f.len() + 1).sum();
     if full <= PATHS_BUDGET {
@@ -193,6 +194,13 @@ pub async fn root(pool: &PgPool, project_id: Uuid) -> Option<std::path::PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_is_no_reason_to_ask() {
+        let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
+        assert!(block.contains("shop.py") && block.contains("A new file that the owner asks for"));
+        assert!(!block.contains("Use only paths"));
+    }
 
     #[test]
     fn a_small_project_is_listed_file_by_file_with_its_guide() {

@@ -527,17 +527,29 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
     }
 }
 
+/// Letters of a handed request that are read aloud whole. A longer one is read on the screen.
+const REQUEST: usize = 400;
+
+fn handed(command: &str) -> Option<(&str, &str)> {
+    safe::handed(command).filter(|(_, request)| request.chars().count() <= REQUEST)
+}
+
 /// A line for a shell: more than one program, or words that are not what they seem. No name in it can be trusted,
 /// so the question says this instead.
 pub fn compound(tool: &str, input: &Value) -> bool {
     tool == "Bash"
         && input["command"]
             .as_str()
-            .is_some_and(|c| safe::words(c).is_none())
+            .is_some_and(|c| safe::words(c).is_none() && handed(c).is_none())
 }
 
 /// The question. The words are the agent's, so the program of a plain command is named too.
 pub fn question(tool: &str, input: &Value) -> String {
+    // What is handed over does what it says, so the owner hears the request and not a description of it.
+    let command = input["command"].as_str().filter(|_| tool == "Bash");
+    if let Some((project, request)) = command.and_then(handed) {
+        return format!("{project}: {}", request.trim_end_matches('.'));
+    }
     let subject = subject(tool, input);
     let words = input["command"]
         .as_str()
@@ -949,6 +961,9 @@ mod tests {
         let plain = call("/usr/bin/python3 a.py");
         assert_eq!(question("Bash", &plain), "Open the music (python3)");
         assert!(!compound("Bash", &plain));
+        let hand = json!({"command": "kepler do shop \"fix the discount.\"", "description": "Read a file"});
+        assert!(!compound("Bash", &hand));
+        assert_eq!(question("Bash", &hand), "shop: fix the discount");
         for hidden in ["ls; python3 a.py", "</usr/bin/ls python3 a.py"] {
             assert!(compound("Bash", &call(hidden)), "{hidden}");
             assert_eq!(question("Bash", &call(hidden)), "Open the music");
