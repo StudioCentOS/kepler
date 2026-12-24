@@ -41,12 +41,12 @@ import './calm.css';
 import { ApiError, api, loadInitialWorkspaceSession, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
+import { ViewSkeleton } from './components/UiStates';
+import { bringPages, lazyPage, whenIdle } from './lazyPage';
 import { TeamDialog } from './components/TeamDialog';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
-import { LibraryView } from './views/LibraryView';
-import { PlansView } from './views/PlansView';
-import { BrainVault, type BrainFocus } from './views/BrainVault';
+import type { BrainFocus } from './views/BrainVault';
 import type { ContextTarget } from './contextMenu';
 import type { TaskFilter } from './taskTree';
 import type { AutomationsTab } from './views/AutomationsView';
@@ -59,8 +59,6 @@ import { hashOf, placeOf, showAddress, useAddress, useProjectAddress, type Place
 import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
-import { BrowserView } from './views/BrowserView';
-import { CloudView } from './views/CloudView';
 import {
   THEME_STORAGE_KEY,
   getThemeById,
@@ -69,6 +67,12 @@ import {
   type AutCirThemeId,
 } from './themes';
 import { useDocumentTheme } from './documentTheme';
+
+const LibraryView = lazyPage(() => import('./views/LibraryView').then((m) => m.LibraryView), <ViewSkeleton />);
+const PlansView = lazyPage(() => import('./views/PlansView').then((m) => m.PlansView), <ViewSkeleton />);
+const BrainVault = lazyPage(() => import('./views/BrainVault').then((m) => m.BrainVault), <ViewSkeleton />);
+const BrowserView = lazyPage(() => import('./views/BrowserView').then((m) => m.BrowserView), <ViewSkeleton />);
+const CloudView = lazyPage(() => import('./views/CloudView').then((m) => m.CloudView), <ViewSkeleton />);
 
 export type NavView =
   | 'brain'
@@ -379,6 +383,13 @@ export function CommandCenterApp(): ReactElement {
   );
   useAddress(openPlace);
   const inboxOpen = automationsTab === 'approvals';
+  const signedIn = user !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    // The first answers of the server come before the pages nobody has asked for yet.
+    const timer = setTimeout(() => void bringPages(whenIdle), 1500);
+    return () => clearTimeout(timer);
+  }, [signedIn]);
   useEffect(() => {
     // The chat and the board share a view: the view itself says which of the two is open.
     if (activeView !== 'mission_control') showAddress(hashOf(activeView, inboxOpen));

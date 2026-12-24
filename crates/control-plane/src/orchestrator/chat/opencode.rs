@@ -17,6 +17,7 @@ use tokio::process::{Child, Command};
 use tokio::time::Instant;
 
 use super::{claude, ChatMessage};
+use crate::kept::Kept;
 use crate::processes::ProcessTree;
 use kepler_agent_runtime::opencode_sessions::keep_apart;
 use kepler_terminal_engine::unit::in_unit;
@@ -41,20 +42,20 @@ pub fn binary() -> Option<PathBuf> {
 }
 
 /// Every model the CLI can reach, as `provider/model`, in its own order. Empty when the CLI is missing,
-/// slow or silent: the picker then offers only the CLI's default. The list is kept for a short while,
-/// because the picker asks on every open.
+/// slow or silent: the picker then offers only the CLI's default. The picker asks on every open, so the
+/// last list is given at once and asked for again behind it.
 pub async fn models() -> Vec<String> {
-    const KEEP: Duration = Duration::from_secs(120);
-    const LIMIT: Duration = Duration::from_secs(8);
-    static CACHE: std::sync::Mutex<Option<(Instant, Vec<String>)>> = std::sync::Mutex::new(None);
-    if let Some((at, list)) = CACHE.lock().ok().and_then(|cache| cache.clone()) {
-        if at.elapsed() < KEEP {
-            return list;
-        }
-    }
+    static LISTS: Kept<Vec<String>> = Kept::new(Duration::from_secs(120));
     let Some(binary) = binary() else {
         return Vec::new();
     };
+    let key = binary.to_string_lossy().into_owned();
+    LISTS.get(&key, list_models(binary)).await
+}
+
+/// `None` when nothing came in time.
+async fn list_models(binary: PathBuf) -> Option<Vec<String>> {
+    const LIMIT: Duration = Duration::from_secs(8);
     let output = tokio::time::timeout(
         LIMIT,
         Command::new(binary)
@@ -64,22 +65,17 @@ pub async fn models() -> Vec<String> {
             .kill_on_drop(true)
             .output(),
     )
-    .await;
-    let list: Vec<String> = match output {
-        Ok(Ok(output)) if output.status.success() => String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(str::trim)
-            .filter(|line| line.contains('/'))
-            .map(str::to_string)
-            .collect(),
-        _ => Vec::new(),
-    };
-    if !list.is_empty() {
-        if let Ok(mut cache) = CACHE.lock() {
-            *cache = Some((Instant::now(), list.clone()));
-        }
-    }
-    list
+    .await
+    .ok()?
+    .ok()
+    .filter(|output| output.status.success())?;
+    let list: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains('/'))
+        .map(str::to_string)
+        .collect();
+    (!list.is_empty()).then_some(list)
 }
 
 /// The model spec for `-m`: `provider/model`, with the effort as a `#variant` suffix

@@ -1887,13 +1887,15 @@ fn scan_untrusted_skill_content(content: &str) -> SkillInjectionScan {
             "Skills cannot grant permissions or escalate privileges",
         ),
     ];
+    // Compiled once: the summary scans every skill on each visit, and compiling cost more than the scan.
+    static COMPILED: std::sync::LazyLock<[Option<regex::Regex>; 6]> =
+        std::sync::LazyLock::new(|| {
+            RULES.map(|(_, _, pattern, _)| regex::Regex::new(pattern).ok())
+        });
     let mut findings: Vec<String> = Vec::new();
     let mut risk_score: i64 = 0;
-    for (id, weight, pattern, reason) in RULES {
-        let matched = regex::Regex::new(pattern)
-            .map(|compiled| compiled.is_match(content))
-            .unwrap_or(false);
-        if matched {
+    for ((id, weight, _, reason), compiled) in RULES.into_iter().zip(COMPILED.iter()) {
+        if compiled.as_ref().is_some_and(|rule| rule.is_match(content)) {
             findings.push(format!("[{id}] {reason}"));
             risk_score += weight;
         }

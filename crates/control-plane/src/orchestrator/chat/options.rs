@@ -13,6 +13,7 @@ use super::claude::{self, UsageWindow};
 use super::model::ModelConfig;
 use crate::api::guards;
 use crate::error::ApiError;
+use crate::kept::Kept;
 use crate::state::AppState;
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -170,18 +171,22 @@ fn model_ids(body: &Value) -> Vec<String> {
     ids
 }
 
+/// The menu opens on the last list, and a server that is down makes only the first one wait.
 async fn endpoint_models(config: &ModelConfig) -> Vec<String> {
+    static LISTS: Kept<Vec<String>> = Kept::new(Duration::from_secs(60));
+    let fetch = list_endpoint_models(config.base_url.clone(), config.api_key.clone());
+    LISTS.get(&config.base_url, fetch).await
+}
+
+async fn list_endpoint_models(base_url: String, api_key: Option<String>) -> Option<Vec<String>> {
     let mut request = reqwest::Client::new()
-        .get(format!("{}/models", config.base_url))
+        .get(format!("{base_url}/models"))
         .timeout(LIST_TIMEOUT);
-    if let Some(key) = &config.api_key {
+    if let Some(key) = api_key {
         request = request.bearer_auth(key);
     }
-    let body = match request.send().await {
-        Ok(response) if response.status().is_success() => response.json::<Value>().await.ok(),
-        _ => None,
-    };
-    body.map(|body| model_ids(&body)).unwrap_or_default()
+    let response = request.send().await.ok()?.error_for_status().ok()?;
+    Some(model_ids(&response.json::<Value>().await.ok()?))
 }
 
 #[utoipa::path(

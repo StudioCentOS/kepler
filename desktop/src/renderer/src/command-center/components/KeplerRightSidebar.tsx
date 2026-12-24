@@ -12,11 +12,16 @@ import type { AgentRun, Project } from '../../../../shared/commandCenter';
 import type { AgentRow } from '../agentStatus';
 import { api, streamBrainTurn } from '../apiClient';
 import type { AdaptiveRightContext } from '../workspaceLayout';
-import { SwarmHome } from './swarm/SwarmHome';
+import { lazyPage } from '../lazyPage';
 import { TeamSwarmSection } from './TeamSwarmSection';
 import { useTeamSwarm } from '../useTeamSwarm';
 
 /** The panel shows the swarm; Review and the side question open over it with a way back. */
+const SwarmHome = lazyPage(() => import('./swarm/SwarmHome').then((m) => m.SwarmHome));
+
+/** How long the panel takes to slide away: what it shows leaves with it, not before. */
+const SLIDE_MS = 300;
+
 export type RightPanelView = 'home' | 'review' | 'side_question';
 
 export interface KeplerRightSidebarProps {
@@ -78,6 +83,17 @@ export function KeplerRightSidebar({
   };
 
   const [panelView, setPanelView] = useState<RightPanelView>('home');
+  // A closed panel draws nothing: its faces and its hive cost more than the rest of the first screen.
+  const [sliding, setSliding] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    return () => setSliding(true);
+  }, [open]);
+  useEffect(() => {
+    if (!sliding) return;
+    const timer = setTimeout(() => setSliding(false), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [sliding]);
 
   const fullscreenBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastViewRevRef = useRef<number | undefined>(panelViewRevision);
@@ -307,7 +323,7 @@ export function KeplerRightSidebar({
       </div>
 
       {/* HOME: who is working, for every project */}
-      {panelView === 'home' && (
+      {panelView === 'home' && (open || sliding) && (
         <SwarmHome rows={agentRows} runs={runs} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard}>
           {teamSwarm && <TeamSwarmSection view={teamSwarm} />}
         </SwarmHome>

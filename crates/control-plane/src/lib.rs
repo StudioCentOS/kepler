@@ -33,6 +33,7 @@ pub mod governance;
 pub mod herdr;
 pub mod inbox;
 pub mod integrations;
+mod kept;
 pub mod knowledge;
 pub mod library;
 pub mod openapi;

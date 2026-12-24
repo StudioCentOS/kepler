@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { WorkspaceBrowser } from './WorkspaceBrowser';
 import {
   useCallback,
   useEffect,
@@ -90,9 +89,8 @@ import type {
 } from '../../../../shared/storeCatalog';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { ActiveWorkspaceCanvas } from '../components/ActiveWorkspaceCanvas';
-import { AgentVerticalizerModal, type AgentStudioMode } from '../components/AgentVerticalizerModal';
+import type { AgentStudioMode } from '../components/AgentVerticalizerModal';
 import { AntigravityThreadView, type RewindOutcome } from '../components/AntigravityThreadView';
-import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { pluginPages } from '../ownPlugins';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
@@ -101,23 +99,32 @@ import { needsYouEntries } from '../needsYou';
 import { useReadAloud } from '../useReadAloud';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
-import { LiveWebTerminal } from '../components/LiveWebTerminal';
+import { lazyPage } from '../lazyPage';
 import { isLead, chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
-import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
-import { AgentManagerInspector } from './AgentManagerInspector';
-import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
+import type { AgentsHubTab } from './AgentsHubView';
 import { SwarmBoardView } from './SwarmBoardView';
-import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerAutonomy, type ComposerMode } from './AntigravityComposer';
-import { AutomationsView, type AutomationsTab } from './AutomationsView';
+import type { AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
 import { useOpenOnNewWork } from '../useOpenOnNewWork';
 import { OPEN_SESSION_EVENT } from '../useLiveSessions';
-import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
+import type { CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
-import { SettingsHubView, type SettingsHubTab } from './SettingsHubView';
+import type { SettingsHubTab } from './SettingsHubView';
+
+const AgentVerticalizerModal = lazyPage(() => import('../components/AgentVerticalizerModal').then((m) => m.AgentVerticalizerModal));
+const HerdrXtermSurface = lazyPage(() => import('../components/HerdrXtermSurface').then((m) => m.HerdrXtermSurface));
+const LiveWebTerminal = lazyPage(() => import('../components/LiveWebTerminal').then((m) => m.LiveWebTerminal));
+const WorkspaceOnboardingModal = lazyPage(() => import('../components/WorkspaceOnboardingModal').then((m) => m.WorkspaceOnboardingModal));
+const AgentManagerInspector = lazyPage(() => import('./AgentManagerInspector').then((m) => m.AgentManagerInspector));
+const WorkspaceBrowser = lazyPage(() => import('./WorkspaceBrowser').then((m) => m.WorkspaceBrowser));
+const AgentsHubView = lazyPage(() => import('./AgentsHubView').then((m) => m.AgentsHubView), <ViewSkeleton />);
+const HyperBoard = lazyPage(() => import('./HyperBoard').then((m) => m.HyperBoard), <ViewSkeleton />);
+const AutomationsView = lazyPage(() => import('./AutomationsView').then((m) => m.AutomationsView), <ViewSkeleton />);
+const CustomizationsView = lazyPage(() => import('./CustomizationsView').then((m) => m.CustomizationsView), <ViewSkeleton />);
+const SettingsHubView = lazyPage(() => import('./SettingsHubView').then((m) => m.SettingsHubView), <ViewSkeleton />);
 
 interface Props {
   activeView: string;

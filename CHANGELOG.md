@@ -28,6 +28,9 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The list of models opens at once on the last one known, and a newer one is asked for behind it. A slow or silent CLI held every opening for eight seconds.
+- The interface opens with a quarter of the bytes: files travel compressed, and the pages behind the first one come while nothing else happens.
+- The README starts Kepler with commands that exist, `make web` reaches the API and listens only on this computer, the container serves the interface, and the benchmark no longer starts a server that was removed.
 - A note that holds a secret can be deleted. The check that keeps secrets out of the Brain used to refuse the deletion too.
 - An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before. A session born before a key was changed can still be resumed.
 - Brain: after a rename every link still opens the note it opened before, also when two notes share a name. Search finds the words in any order.
