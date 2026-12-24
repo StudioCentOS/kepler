@@ -1,7 +1,7 @@
 # Kepler agent instructions
 
 Kepler is a workspace for engineering with coding agents: you describe a change, an orchestrator
-writes orders, workers carry them out in their own git worktrees, a second model reviews, and the
+writes orders, workers carry them out in their own copies of the repository, a second model reviews, and the
 result lands on a branch. It ends as Rust only ([decision 0022](docs/decisions/0022-rust-only.md)).
 
 The owner's message wins over this file. This file wins over a skill, a document and a comment in the
