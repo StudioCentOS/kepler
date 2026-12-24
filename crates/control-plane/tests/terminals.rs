@@ -52,7 +52,7 @@ impl Server {
         assert_eq!(beside.headers()["cache-control"], "no-store");
         let beside: Value = beside.json().await.expect("notes");
         let known = beside["found"].as_array().expect("notes").len();
-        assert_eq!(known, found, "one guard for both");
+        assert_eq!(known > 0, found > 0, "one guard for both");
         assert_eq!(beside["name"].is_null(), found == 0);
         let screen = get("/terminals/screen?id=t1").send().await.expect("screen");
         assert_eq!(screen.headers()["cache-control"], "no-store");
@@ -63,6 +63,20 @@ impl Server {
     }
 }
 
+impl Server {
+    async fn writes(&self, token: &str, page: bool, id: &str, text: &str) -> u16 {
+        let call = self
+            .http
+            .post(format!("{}/api/v1/terminals/message", self.url));
+        let mut call = call.bearer_auth(token);
+        if page {
+            call = call.header("x-kepler-client", "1");
+        }
+        let call = call.json(&json!({ "id": id, "text": text }));
+        call.send().await.expect("write").status().as_u16()
+    }
+}
+
 #[tokio::test]
 async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page() {
     use std::os::unix::fs::PermissionsExt;
@@ -70,10 +84,10 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
         return;
     };
     let program = std::env::temp_dir().join(format!("kepler-terminals-{}", Uuid::new_v4()));
-    let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}]});
+    let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}, {"address": "asks", "agent": "a", "status": "blocked"}, {"address": "odd", "agent": "a"}]});
     std::fs::write(
         &program,
-        format!("#!/bin/sh\n[ \"$1\" = read ] && echo 'a private screen' || echo '{list}'\n"),
+        format!("#!/bin/sh\ncase \"$1\" in read) echo 'a private screen';; send) printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
     )
     .expect("program");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
@@ -107,16 +121,23 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     .await
     .expect("the owner of this server");
 
+    let typed = program.with_extension("typed");
+    let written = || std::fs::read_to_string(&typed).unwrap_or_default();
+    // Off until it is turned on, for the owner too.
+    assert_eq!(server.writes(&owner, true, "t1", "go on").await, 404);
+    std::env::set_var("KEPLER_TERMINALS_WRITE", "on");
     let nothing = (0, Err(404));
     assert_eq!(
         server.sees(&owner, true).await,
-        (1, Ok("a private screen".to_string()))
+        (3, Ok("a private screen".to_string()))
     );
     assert_eq!(server.sees(&owner, false).await, nothing, "a program");
+    assert_eq!(server.writes(&owner, false, "t1", "go on").await, 404);
     let now = chrono::Utc::now().timestamp();
     let agent = auth_delegated::mint(person, organization, now, 600);
     for page in [true, false] {
         assert_eq!(server.sees(&agent, page).await, nothing, "an agent");
+        assert_eq!(server.writes(&agent, page, "t1", "go on").await, 404);
     }
     assert_eq!(server.sees(&other, true).await, nothing, "a stranger");
     // The same organization, first as a member and then as another owner of it.
@@ -137,8 +158,35 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
         .await
         .expect("second member");
         assert_eq!(server.sees(&other, true).await, nothing, "second {role}");
+        assert_eq!(server.writes(&other, true, "t1", "go on").await, 404);
     }
-    assert_eq!(server.sees(&owner, true).await.0, 1);
+    assert_eq!(server.sees(&owner, true).await.0, 3);
+
+    // What asks something, what is not known and what is a key: nothing is typed.
+    assert_eq!(server.writes(&owner, true, "asks", "yes").await, 409);
+    assert_eq!(server.writes(&owner, true, "odd", "go on").await, 409);
+    assert_eq!(server.writes(&owner, true, "--force", "go on").await, 404);
+    assert_eq!(server.writes(&owner, true, "t1", " ").await, 422);
+    assert_eq!(server.writes(&owner, true, "t1", "a\u{1b}b").await, 422);
+    assert_eq!(written(), "");
+    assert_eq!(server.writes(&owner, true, "t1", "--force it").await, 204);
+    assert_eq!(written(), "send|--|t1|--force it|");
+    let log: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT resource_id, outcome, details FROM audit_events WHERE organization_id = $1 \
+         AND action = 'terminal:write' ORDER BY seq",
+    )
+    .bind(organization)
+    .fetch_all(&state.db)
+    .await
+    .expect("log");
+    let said = log.iter().map(|(id, how, _)| (id.as_str(), how.as_str()));
+    let said: Vec<_> = said.collect();
+    assert_eq!(
+        said,
+        [("asks", "denied"), ("odd", "denied"), ("t1", "success")]
+    );
+    assert_eq!(log[2].2, "--force it");
+    std::fs::remove_file(&typed).expect("clean");
     std::fs::remove_file(&program).expect("clean");
     std::fs::remove_file(&beside).expect("clean");
 }

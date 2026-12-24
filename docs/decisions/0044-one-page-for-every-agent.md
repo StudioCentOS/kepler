@@ -17,8 +17,10 @@ a program that was no longer the one that kept them, so it said that there were 
   screen at a time, only while the page is in view, and stores nothing.
 - Only the person who set the server up sees them, from the page or the app: not an agent, not a program that
   carries the token of their session, not another member. For everybody else there are none.
-- The page reads. Nothing is typed into a terminal from Kepler: words there run on the machine, so that comes
-  with its own rules and a record of who wrote what.
+- The page reads. Writing to a terminal is a setting of its own, `KEPLER_TERMINALS_WRITE=on`, because words there run
+  on the machine. The same person writes, from the page. What was written, by whom and where to is in the audit log
+  before it is typed. Nothing is typed into a terminal that asks something, so a message is never the yes to a
+  permission; `hc` checks it again, and Kepler never tells it to force.
 - Without the setting nothing changes. It is for the owner's own computer: never set it on a server, on a node of a
   customer or on a Kepler that is reached from outside, because the program joins other machines and shows their
   screens too.

@@ -905,7 +905,8 @@ export const api = {
   /** What another Brain knows, asked now and kept nowhere. No name when there is none for who asks. */
   askBrainBeside: (q: string) => request<{ name: string | null; problem: string | null; found: Array<{ title: string; text: string; when: string | null }> }>(`/brain/beside?${new URLSearchParams({ q })}`),
   /** The agents in terminals of the machine of the server, for who set it up. */
-  terminals: () => request<{ available: boolean; terminals: AgentTerminal[] }>('/terminals'),
+  terminals: () => request<{ available: boolean; writable: boolean; terminals: AgentTerminal[] }>('/terminals'),
+  writeTerminal: (id: string, text: string) => request<void>('/terminals/message', { method: 'POST', body: JSON.stringify({ id, text }) }),
   terminalScreen: (id: string) => request<{ text: string }>(`/terminals/screen?${new URLSearchParams({ id })}`),
   /** The skills and the prompts kept as files on the machine of the server. */
   library: () => request<{ entries: LibraryEntry[] }>('/library'),

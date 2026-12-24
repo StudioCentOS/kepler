@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowUp } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { AgentTerminal } from '../../../../shared/terminals';
 import { ATTENTION_STATES, type AgentRow } from '../agentStatus';
@@ -71,6 +71,44 @@ function TerminalScreen({ terminal }: { terminal: AgentTerminal }): ReactElement
   );
 }
 
+/** A line to the agent. What it asks is answered in its own terminal: a yes from here could be for something else. */
+function WriteToTerminal({ terminal }: { terminal: AgentTerminal }): ReactElement {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const asks = terminal.status === 'blocked';
+  const name = terminal.name || terminal.id;
+  const send = (): void => {
+    if (!text.trim() || busy || asks) return;
+    setBusy(true);
+    setError('');
+    api.writeTerminal(terminal.id, text)
+      .then(() => setText(''), (failure) => setError(reason(failure)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="kp-now-write" onSubmit={(event) => { event.preventDefault(); send(); }}>
+      {error && <p className="kp-now-error" role="alert">{error}</p>}
+      <textarea
+        rows={2}
+        value={text}
+        disabled={asks}
+        aria-label={`Write to ${name}`}
+        placeholder={asks ? 'It is asking something. Answer it in its own terminal.' : `Write to ${name}`}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          send();
+        }}
+      />
+      <button type="submit" className="ag-icon-btn" aria-label="Send" disabled={asks || busy || !text.trim()}>
+        <ArrowUp size={16} aria-hidden="true" />
+      </button>
+    </form>
+  );
+}
+
 interface AgentsNowProps {
   rows: AgentRow[];
   projects: Project[];
@@ -80,12 +118,15 @@ interface AgentsNowProps {
 /** Who is working, who waits for you and what is finished, in one place: Kepler's agents and the ones in terminals. */
 export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactElement {
   const [terminals, setTerminals] = useState<AgentTerminal[]>([]);
+  const [writable, setWritable] = useState(false);
   const [read, setRead] = useState(false);
   const [error, setError] = useState('');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      setTerminals((await api.terminals()).terminals);
+      const told = await api.terminals();
+      setTerminals(told.terminals);
+      setWritable(told.writable);
       setError('');
     } catch (failure) {
       setError(reason(failure));
@@ -156,6 +197,7 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
               <AttentionBadge state={open.state} />
             </header>
             <TerminalScreen key={open.key} terminal={open.terminal} />
+            {writable && <WriteToTerminal key={`write-${open.key}`} terminal={open.terminal} />}
           </>
         ) : (
           <div className="kp-now-empty">

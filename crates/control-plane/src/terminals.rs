@@ -2,7 +2,10 @@
 //!
 //! `KEPLER_TERMINALS` names the program that keeps them (`hc`). Kepler asks it at every reading and keeps nothing.
 //! What a terminal shows is private, so only the person who set the server up reads it, from the page or the app:
-//! never an agent, and never a program with the token of a session. Nothing is typed into them from here.
+//! never an agent, and never a program with the token of a session.
+//!
+//! Words typed into a terminal become commands there. So writing is a setting of its own, `KEPLER_TERMINALS_WRITE`,
+//! off until it is `on`, and what is written is in the audit log before it is typed.
 
 use std::{
     path::Path,
@@ -13,15 +16,19 @@ use std::{
 
 use axum::{
     extract::{Query, State},
-    http::HeaderMap,
-    routing::get,
+    http::{HeaderMap, StatusCode},
+    routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use tokio::{process::Command, sync::Mutex};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::{error::ApiError, state::AppState};
+use crate::{
+    audit::{append_audit, NewAudit},
+    error::ApiError,
+    state::AppState,
+};
 
 const PATIENCE: Duration = Duration::from_secs(8);
 /// How long a list is good. Every reading of a screen needs it, and the program asks every machine for it.
@@ -50,6 +57,8 @@ pub struct Terminal {
 pub struct TerminalsResponse {
     /// Whether this Kepler shows terminals to who asks.
     pub available: bool,
+    /// Whether who asks may write in one.
+    pub writable: bool,
     pub terminals: Vec<Terminal>,
 }
 
@@ -196,6 +205,7 @@ pub async fn list_terminals(
     };
     Ok(Json(TerminalsResponse {
         available: terminals.is_some(),
+        writable: terminals.is_some() && writing_is_on(),
         terminals: terminals.unwrap_or_default(),
     }))
 }
@@ -223,10 +233,106 @@ pub async fn read_terminal(
     Ok(Json(TerminalScreen { text }))
 }
 
+/// The most letters of one message.
+const MESSAGE: usize = 4_000;
+
+fn writing_is_on() -> bool {
+    std::env::var("KEPLER_TERMINALS_WRITE").is_ok_and(|value| value.trim() == "on")
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TerminalMessage {
+    pub id: String,
+    pub text: String,
+}
+
+/// Why a message is not typed, from what the program says of the terminal at that moment.
+fn refusal(terminal: Option<&Terminal>) -> Option<&'static str> {
+    match terminal?.status.as_deref() {
+        Some("idle" | "done" | "working") => None,
+        // An answer to its question could be a yes to a permission.
+        Some("blocked") => Some("It is asking something. Answer it in its own terminal."),
+        _ => Some("It is not known what it is doing, so nothing was written."),
+    }
+}
+
+/// Writes to an agent in a terminal, as its owner would.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terminals/message",
+    tag = "terminals",
+    request_body = TerminalMessage,
+    responses(
+        (status = 204, description = "Typed and submitted"),
+        (status = 422, description = "Empty, too long, or with keys in it"),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "No such terminal, or writing is off"),
+        (status = 409, description = "It asks something, or the program refused"),
+    ),
+    security(("bearer_token" = []))
+)]
+pub async fn write_terminal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(message): Json<TerminalMessage>,
+) -> Result<StatusCode, ApiError> {
+    let context = crate::api::guards::require_auth_context(&state, &headers).await?;
+    let program = for_the_owner(&state, &headers, "KEPLER_TERMINALS").await?;
+    let program = program
+        .filter(|_| writing_is_on())
+        .ok_or_else(|| ApiError::not_found("No such terminal."))?;
+    let text = message.text.trim();
+    // A control letter is a key: Escape and Ctrl+C do more than write.
+    let key = |letter: char| letter.is_control() && letter != '\n';
+    if text.is_empty() || text.chars().count() > MESSAGE || text.contains(key) {
+        return Err(ApiError::validation(format!(
+            "Write up to {MESSAGE} letters, with no control characters."
+        )));
+    }
+    // Asked now, not taken from the list that is kept: it may have begun to ask something a second ago.
+    let all = ask_list(&program).await?;
+    let terminal = all.iter().find(|t| t.id == message.id);
+    if terminal.is_none() {
+        return Err(ApiError::not_found("No such terminal."));
+    }
+    let entry = |outcome: &'static str, details: String| NewAudit {
+        actor_user_id: Some(context.user.id),
+        actor_email: context.user.email.clone(),
+        actor_role: context.role.as_str().to_string(),
+        action: "terminal:write".to_string(),
+        resource_type: "terminal".to_string(),
+        resource_id: Some(message.id.clone()),
+        outcome,
+        details,
+    };
+    let organization = context.organization.id;
+    if let Some(why) = refusal(terminal) {
+        append_audit(&state.db, organization, entry("denied", why.to_string()))
+            .await
+            .map_err(ApiError::internal)?;
+        return Err(ApiError::conflict(why));
+    }
+    // First the log, then the terminal: nothing is typed that nobody can find again.
+    append_audit(&state.db, organization, entry("success", text.to_string()))
+        .await
+        .map_err(ApiError::internal)?;
+    // The program looks again and refuses a terminal that asks something. It is never told to force.
+    if let Err(error) = run(&program, &["send", "--", &message.id, text]).await {
+        // One that is late may still type it, so the log does not say that it was not typed.
+        let details = format!("The program said: {}", error.message);
+        append_audit(&state.db, organization, entry("error", details))
+            .await
+            .map_err(ApiError::internal)?;
+        return Err(error);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/terminals", get(list_terminals))
         .route("/api/v1/terminals/screen", get(read_terminal))
+        .route("/api/v1/terminals/message", post(write_terminal))
 }
 
 #[cfg(all(test, unix))]

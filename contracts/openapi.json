@@ -23934,6 +23934,47 @@
         ]
       }
     },
+    "/api/v1/terminals/message": {
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Writes to an agent in a terminal, as its owner would.",
+        "operationId": "write_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Typed and submitted"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal, or writing is off"
+          },
+          "409": {
+            "description": "It asks something, or the program refused"
+          },
+          "422": {
+            "description": "Empty, too long, or with keys in it"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/terminals/screen": {
       "get": {
         "tags": [
@@ -47709,6 +47750,21 @@
           }
         }
       },
+      "TerminalMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "TerminalScreen": {
         "type": "object",
         "required": [
@@ -47724,6 +47780,7 @@
         "type": "object",
         "required": [
           "available",
+          "writable",
           "terminals"
         ],
         "properties": {
@@ -47736,6 +47793,10 @@
             "items": {
               "$ref": "#/components/schemas/Terminal"
             }
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether who asks may write in one."
           }
         }
       },
