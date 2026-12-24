@@ -590,26 +590,13 @@ pub async fn create_card(
 
     let source = card_source(&body);
     if let Some(source) = &source {
-        let known: Option<Uuid> = match sqlx::query_scalar(
-            "SELECT id FROM project_task_cards WHERE project_id = $1 AND organization_id = $2 \
-             AND source_provider = $3 AND source_ref = $4",
-        )
-        .bind(project_id)
-        .bind(context.organization.id)
-        .bind(&source.provider)
-        .bind(&source.reference)
-        .fetch_optional(&state.db)
-        .await
-        {
-            Ok(known) => known,
-            Err(error) => return ApiError::internal(error).into_response(),
-        };
-        if let Some(id) = known {
-            return match load_card(&state, context.organization.id, id).await {
-                Ok(Some(card)) => patch_card(&state, &context, card, &body, Origin::Source).await,
-                Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
-                Err(error) => ApiError::internal(error).into_response(),
+        let known =
+            match card_from_source(&state.db, context.organization.id, project_id, source).await {
+                Ok(known) => known,
+                Err(error) => return ApiError::internal(error).into_response(),
             };
+        if let Some(id) = known {
+            return patch_from_source(&state, &context, id, &body).await;
         }
     }
 
@@ -697,6 +684,17 @@ pub async fn create_card(
         Ok(key) => key,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    // The key holds the project's lock: a second request with the same work finds the first card here.
+    if let Some(source) = &source {
+        match card_from_source(&mut *tx, context.organization.id, project_id, source).await {
+            Ok(Some(id)) => {
+                drop(tx);
+                return patch_from_source(&state, &context, id, &body).await;
+            }
+            Ok(None) => {}
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
     // A parent is a card of this same project; the new card goes last among its siblings.
     let parent_id: Option<Uuid> = match parent_uuid {
         None => None,
@@ -908,6 +906,38 @@ pub(crate) async fn patch_card_response(
     patch_card(state, context, card, body, Origin::Board).await
 }
 
+/// The card that already holds this work of another product: the oldest, when the owner linked a second one.
+async fn card_from_source<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    organization_id: Uuid,
+    project_id: Uuid,
+    source: &CardSource,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM project_task_cards WHERE project_id = $1 AND organization_id = $2 \
+         AND source_provider = $3 AND source_ref = $4 ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(project_id)
+    .bind(organization_id)
+    .bind(&source.provider)
+    .bind(&source.reference)
+    .fetch_optional(db)
+    .await
+}
+
+async fn patch_from_source(
+    state: &AppState,
+    context: &AuthContext,
+    id: Uuid,
+    body: &Value,
+) -> Response {
+    match load_card(state, context.organization.id, id).await {
+        Ok(Some(card)) => patch_card(state, context, card, body, Origin::Source).await,
+        Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
+        Err(error) => ApiError::internal(error).into_response(),
+    }
+}
+
 async fn patch_card(
     state: &AppState,
     context: &AuthContext,
@@ -953,7 +983,9 @@ async fn patch_card(
     if let Some(raw_title) = body.get("title").and_then(|v| v.as_str()) {
         if raw_title.trim().chars().count() >= 2 {
             title = str_port(Some(&Value::String(raw_title.to_string())), 200);
-            changes.push("title".to_string());
+            if title != current.title {
+                changes.push("title".to_string());
+            }
         }
     }
     let description = match body.get("description") {
