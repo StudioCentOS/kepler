@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
@@ -18,7 +19,10 @@ BarWidget {
   property bool consoleOpen: false
   readonly property bool opened: consoleOpen
   readonly property bool off: voice.phase === "off"
-  readonly property bool talking: Model.strip(voice).kind !== "" && !consoleOpen
+  // One bar for each screen: the line shows only on the one in use.
+  readonly property var barScreen: button.QsWindow.window ? button.QsWindow.window.screen : null
+  readonly property bool here: barScreen !== null && Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === barScreen.name
+  readonly property bool talking: here && !consoleOpen && Model.strip(voice).kind !== ""
   readonly property string program: Quickshell.env("HOME") + "/.local/bin/kepler-voice"
 
   implicitWidth: vertical ? barSize : button.implicitWidth
@@ -88,7 +92,7 @@ BarWidget {
   // A layer that never takes the keyboard: one goes on typing while it answers.
   PanelWindow {
     id: layer
-    screen: root.bar && root.bar.screen ? root.bar.screen : Quickshell.screens[0]
+    screen: root.barScreen || Quickshell.screens[0]
     visible: root.talking || strip.opacity > 0
     anchors.bottom: true
     margins.bottom: Math.max(Style.space(24), Math.round((screen ? screen.height : 1080) * 0.15) - implicitHeight)
