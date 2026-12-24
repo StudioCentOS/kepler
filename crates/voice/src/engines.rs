@@ -91,14 +91,23 @@ pub struct Recogniser {
 impl Recogniser {
     pub fn new(model: &Path, language: &str, hint: &str) -> Result<Self, String> {
         whisper_rs::install_logging_hooks();
+        // A graphics card that is full ends the whole program inside the library, where nothing can be caught. So a
+        // start that did not get past this point leaves a mark, and the next one uses the processor.
+        let mark = model.with_extension("loading");
+        let died = mark.exists();
+        if died {
+            eprintln!("kepler-voice: the last start ended while loading the recogniser, so this one uses the processor");
+        }
+        let _ = std::fs::write(&mark, "");
         let options = WhisperContextParameters {
-            use_gpu: true,
+            use_gpu: !died,
             flash_attn: true,
             ..Default::default()
         };
         let context = WhisperContext::new_with_params(model, options)
             .map_err(|e| format!("{}: {e}", model.display()))?;
         let state = context.create_state().map_err(text)?;
+        let _ = std::fs::remove_file(&mark);
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
         let mut new = Self {
             state,

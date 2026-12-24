@@ -31,6 +31,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The voice no longer says "done" when the program it started failed at once.
+- The voice starts on the processor when the graphics card is full. It ended and tried again every five seconds.
 - No browser and no proxy keeps an answer of the API that does not say how long it is good.
 - An agent that starts waiting for you is announced as waiting. The message said that it had finished, and the number in the title counted queued work.
 - The voice looks nothing up outside once a conversation has read something private, refuses to send what does not say who gets it, and asks before a tool whose name it does not know.

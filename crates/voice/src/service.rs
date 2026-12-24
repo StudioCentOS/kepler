@@ -860,7 +860,7 @@ impl Service {
     }
 }
 
-/// Starts a program that outlives this one.
+/// Starts a program that outlives this one. One that fails at once did not do it, and "done" would be a lie.
 fn launch(line: &[String]) -> Result<(), String> {
     let (program, arguments) = line.split_first().ok_or("an empty command")?;
     let mut command = Command::new(program);
@@ -871,6 +871,13 @@ fn launch(line: &[String]) -> Result<(), String> {
         .stderr(Stdio::null())
         .process_group(0);
     let mut child = command.spawn().map_err(|e| format!("{program}: {e}"))?;
+    for _ in 0..15 {
+        match child.try_wait() {
+            Ok(Some(end)) if end.success() => return Ok(()),
+            Ok(Some(end)) => return Err(format!("{program}: {end}")),
+            _ => thread::sleep(Duration::from_millis(20)),
+        }
+    }
     thread::spawn(move || child.wait());
     Ok(())
 }
@@ -981,4 +988,18 @@ pub fn say_to_file(sentence: &str, path: &str) -> Result<String, String> {
     audio::write_samples(&mut file, &sound, 1.0).map_err(|e| e.to_string())?;
     let seconds = sound.len() as f32 / kokoro::RATE as f32;
     Ok(json!({ "phonemes": voice.phonemes(sentence)?, "seconds": seconds, "ms": ms }).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::launch;
+
+    #[test]
+    fn a_program_that_fails_at_once_is_not_done() {
+        let line = |words: &str| words.split(' ').map(str::to_string).collect::<Vec<_>>();
+        assert!(launch(&line("false")).is_err());
+        assert!(launch(&line("no-such-program-here")).is_err());
+        assert!(launch(&line("true")).is_ok());
+        assert!(launch(&line("sleep 1")).is_ok(), "still at work");
+    }
 }
