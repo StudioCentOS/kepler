@@ -75,6 +75,7 @@
     "action.send": "Sending. {0}.",
     "action.admin": "Administrator rights. {0}.",
     "action.remote": "Action on another computer. {0}.",
+    "action.write": "Change of a file. {0}.",
     "action.other": "Action to check. {0}.",
     "deny.secret": "I do not read passwords and keys.",
     "deny.money": "Money and signatures are done in the app only."

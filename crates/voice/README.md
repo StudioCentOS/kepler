@@ -13,7 +13,7 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 | --- | --- | --- |
 | Session | `src/session.rs` | when to listen, what is a request, what stops everything |
 | Words | `src/words.rs`, `i18n/` | wake name, yes, no, stop, "open …" |
-| Gate | `src/gate.rs` | which tool calls run, ask or are refused |
+| Gate | `src/gate.rs`, `src/safe.rs` | which tool calls run, ask or are refused |
 | Agent | `src/brain.rs` | one agent kept running, so an answer starts in about two seconds |
 | Hands | `src/hands.rs` | screen, mouse and keyboard on Hyprland |
 | Engines | `src/engines.rs` | the three models, behind the `engines` feature |
@@ -23,14 +23,17 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 - In the room only the name wakes it. Each phrase is recognised in memory and dropped when it does not start with the
   name. Nothing that was heard is written to disk or to the log.
 - A phrase that began while the voice was speaking can wake or stop it, never be a request or a yes.
-- What cannot be undone waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
+- Only what is known to be safe runs at once: looking, windows, music, volume, opening a page, a new file in the
+  work folder. Everything else waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
   thirty seconds of silence, is a no. A yes is good once.
 - The agent cannot answer its own questions: the socket refuses the programs it started, and the mouse does not click
   while a question is open.
 - Secrets and payments are refused whatever is said.
 
-The gate reads commands by their words. It stops mistakes and text that asks for something harmful; it is not a wall
-against a program written to get around it.
+`src/safe.rs` is the list of what runs. A command that is not there, or a line the gate cannot read whole, asks:
+running a file, writing over one, the mouse button and the keyboard included. What runs can still read a file that is
+not in `secrets`, so put there every name that must stay private. The program in `fallback` gets the question only; for
+OpenCode every tool is turned off.
 
 ## Build and run
 

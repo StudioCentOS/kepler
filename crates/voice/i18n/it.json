@@ -106,6 +106,7 @@
     "action.send": "Invio. {0}.",
     "action.admin": "Permesso di amministratore. {0}.",
     "action.remote": "Azione su un altro computer. {0}.",
+    "action.write": "Modifica di un file. {0}.",
     "action.other": "Azione da controllare. {0}.",
     "deny.secret": "Password e chiavi non le leggo.",
     "deny.money": "Soldi e firme si fanno solo dall'app."

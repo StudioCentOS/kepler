@@ -8,9 +8,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,11 +21,12 @@ use kepler_voice::config::Config;
 use kepler_voice::engines::{self, Recogniser, SpeechDetector, Voice};
 use kepler_voice::gate::{self, Verdict};
 use kepler_voice::kokoro;
-use kepler_voice::phrase::{FRAME, Heard, Phrases, RATE};
+use kepler_voice::peer;
+use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
 use kepler_voice::session::{Do, Phase, Session};
 use kepler_voice::speech::Sentences;
 use kepler_voice::words::{self, Language};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The large models leave the memory after this long without a request.
 const IDLE: Duration = Duration::from_secs(300);
@@ -245,19 +246,7 @@ fn is_ours(socket: &UnixStream) -> bool {
             &raw mut size,
         )
     };
-    let me = std::process::id();
-    let mut process = peer.pid as u32;
-    while read == 0 && process > 1 {
-        if process == me {
-            return true;
-        }
-        let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).unwrap_or_default();
-        let parent = stat
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.split_whitespace().nth(1)?.parse().ok());
-        process = parent.unwrap_or(0);
-    }
-    read != 0
+    read != 0 || peer::started_by(peer.pid as u32, std::process::id())
 }
 
 fn start_socket(folder: &Path, events: Sender<Event>) -> Result<(), String> {
@@ -556,6 +545,11 @@ impl Service {
         command
             .args(arguments)
             .arg(format!("{} {request}", self.language.prompt))
+            // It answers and does not act: its calls would not pass through the gate.
+            .env(
+                "OPENCODE_CONFIG_CONTENT",
+                r#"{"permissions":[{"action":"*","resource":"*","effect":"deny"}]}"#,
+            )
             .stdin(Stdio::null())
             .stderr(Stdio::null());
         let (events, number) = (self.events.clone(), self.fallback_number);
@@ -684,9 +678,10 @@ impl Service {
             Verdict::Run => None,
             Verdict::Refuse(why) => Some(self.language.say(&format!("deny.{why}"))),
             Verdict::Ask(kind) => {
-                let what = self
-                    .language
-                    .say_with(&format!("action.{kind}"), &gate::subject(tool, &input));
+                let what = self.language.say_with(
+                    &format!("action.{kind}"),
+                    &gate::question(&self.config, tool, &input),
+                );
                 let detail = input["command"]
                     .as_str()
                     .map_or_else(|| format!("{tool} {input}"), str::to_string);
