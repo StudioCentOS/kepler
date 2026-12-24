@@ -5,7 +5,7 @@
 //! never an agent, and never a program with the token of a session.
 //!
 //! Words typed into a terminal become commands there. So writing is a setting of its own, `KEPLER_TERMINALS_WRITE`,
-//! off until it is `on`, and what is written is in the audit log before it is typed.
+//! off until it is `on`. The audit log says who wrote, where and when before it is typed, and never the words.
 
 use std::{
     path::Path,
@@ -21,6 +21,7 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::{process::Command, sync::Mutex};
 use utoipa::{IntoParams, ToSchema};
 
@@ -31,6 +32,7 @@ use crate::{
 };
 
 const PATIENCE: Duration = Duration::from_secs(8);
+const LATE: &str = "The program did not answer in time.";
 /// How long a list is good. Every reading of a screen needs it, and the program asks every machine for it.
 const GOOD_FOR: Duration = Duration::from_secs(4);
 
@@ -106,7 +108,7 @@ pub(crate) async fn run(program: &str, args: &[&str]) -> Result<String, ApiError
         .output();
     let output = tokio::time::timeout(PATIENCE, run)
         .await
-        .map_err(|_| ApiError::provider("The program did not answer in time."))?
+        .map_err(|_| ApiError::provider(LATE))?
         .map_err(|error| {
             tracing::warn!(%error, "a program of the owner did not start");
             ApiError::provider("The program did not start.")
@@ -312,18 +314,43 @@ pub async fn write_terminal(
             .map_err(ApiError::internal)?;
         return Err(ApiError::conflict(why));
     }
-    // First the log, then the terminal: nothing is typed that nobody can find again.
-    append_audit(&state.db, organization, entry("success", text.to_string()))
+    // First the log, then the terminal: nothing is typed that nobody can find again. The words stay out of it, because
+    // more people read the log than the screen: who has them can prove with the digest that these are the ones.
+    let mark = format!(
+        "{} letters, sha256 {:x}",
+        text.chars().count(),
+        Sha256::digest(text.as_bytes())
+    );
+    append_audit(
+        &state.db,
+        organization,
+        entry("success", format!("asked: {mark}")),
+    )
+    .await
+    .map_err(ApiError::internal)?;
+    // The program looks again and refuses a terminal that asks something. It is never told to force. It types only if
+    // the terminal still does what the list said; for one that is done it has no such word, and refuses the asking alone.
+    let status = terminal.and_then(|t| t.status.as_deref());
+    let only_if = status.filter(|status| matches!(*status, "idle" | "working"));
+    let mut args = vec!["send"];
+    args.extend(only_if.iter().flat_map(|status| ["--if", status]));
+    args.extend(["--", &message.id, text]);
+    if let Err(error) = run(&program, &args).await {
+        // Its own words may repeat the message, so the log only says which of the two happened.
+        let late = error.message == LATE;
+        let how = if late { "no answer in time" } else { "refused" };
+        append_audit(
+            &state.db,
+            organization,
+            entry("error", format!("{how}: {mark}")),
+        )
         .await
         .map_err(ApiError::internal)?;
-    // The program looks again and refuses a terminal that asks something. It is never told to force.
-    if let Err(error) = run(&program, &["send", "--", &message.id, text]).await {
-        // One that is late may still type it, so the log does not say that it was not typed.
-        let details = format!("The program said: {}", error.message);
-        append_audit(&state.db, organization, entry("error", details))
-            .await
-            .map_err(ApiError::internal)?;
-        return Err(error);
+        return Err(if late {
+            ApiError::provider("It may have arrived. Look at the screen before you send it again.")
+        } else {
+            error
+        });
     }
     Ok(StatusCode::NO_CONTENT)
 }

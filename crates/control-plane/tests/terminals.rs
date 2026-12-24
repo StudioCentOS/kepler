@@ -7,6 +7,7 @@
 
 use kepler_control_plane::{api, auth_delegated, state::AppState};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 struct Server {
@@ -84,10 +85,10 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
         return;
     };
     let program = std::env::temp_dir().join(format!("kepler-terminals-{}", Uuid::new_v4()));
-    let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}, {"address": "asks", "agent": "a", "status": "blocked"}, {"address": "odd", "agent": "a"}]});
+    let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}, {"address": "asks", "agent": "a", "status": "blocked"}, {"address": "odd", "agent": "a"}, {"address": "rest", "agent": "a", "status": "done"}, {"address": "no", "agent": "a", "status": "idle"}, {"address": "slow", "agent": "a", "status": "idle"}]});
     std::fs::write(
         &program,
-        format!("#!/bin/sh\ncase \"$1\" in read) echo 'a private screen';; send) printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
+        format!("#!/bin/sh\ncase \"$1\" in read) echo 'a private screen';; send) case \"$*\" in *' no '*) echo \"refused: $*\" >&2; exit 9;; *' slow '*) exec sleep 60;; esac; printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
     )
     .expect("program");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
@@ -129,9 +130,10 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     let nothing = (0, Err(404));
     assert_eq!(
         server.sees(&owner, true).await,
-        (3, Ok("a private screen".to_string()))
+        (6, Ok("a private screen".to_string()))
     );
     assert_eq!(server.sees(&owner, false).await, nothing, "a program");
+    // The voice asks like this too: its tools carry the token of the owner and nothing more.
     assert_eq!(server.writes(&owner, false, "t1", "go on").await, 404);
     let now = chrono::Utc::now().timestamp();
     let agent = auth_delegated::mint(person, organization, now, 600);
@@ -160,7 +162,7 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
         assert_eq!(server.sees(&other, true).await, nothing, "second {role}");
         assert_eq!(server.writes(&other, true, "t1", "go on").await, 404);
     }
-    assert_eq!(server.sees(&owner, true).await.0, 3);
+    assert_eq!(server.sees(&owner, true).await.0, 6);
 
     // What asks something, what is not known and what is a key: nothing is typed.
     assert_eq!(server.writes(&owner, true, "asks", "yes").await, 409);
@@ -170,7 +172,13 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     assert_eq!(server.writes(&owner, true, "t1", "a\u{1b}b").await, 422);
     assert_eq!(written(), "");
     assert_eq!(server.writes(&owner, true, "t1", "--force it").await, 204);
-    assert_eq!(written(), "send|--|t1|--force it|");
+    assert_eq!(written(), "send|--if|working|--|t1|--force it|");
+    assert_eq!(server.writes(&owner, true, "rest", "aubergine").await, 204);
+    let rest = "send|--|rest|aubergine|";
+    assert!(written().ends_with(rest), "no word for done: {}", written());
+    assert_eq!(server.writes(&owner, true, "no", "aubergine").await, 409);
+    assert_eq!(server.writes(&owner, true, "slow", "aubergine").await, 502);
+    assert!(written().ends_with(rest), "nothing more was typed");
     let log: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT resource_id, outcome, details FROM audit_events WHERE organization_id = $1 \
          AND action = 'terminal:write' ORDER BY seq",
@@ -183,9 +191,32 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     let said: Vec<_> = said.collect();
     assert_eq!(
         said,
-        [("asks", "denied"), ("odd", "denied"), ("t1", "success")]
+        [
+            ("asks", "denied"),
+            ("odd", "denied"),
+            ("t1", "success"),
+            ("rest", "success"),
+            ("no", "success"),
+            ("no", "error"),
+            ("slow", "success"),
+            ("slow", "error")
+        ]
     );
-    assert_eq!(log[2].2, "--force it");
+    let digest = format!("{:x}", Sha256::digest(b"aubergine"));
+    assert_eq!(log[3].2, format!("asked: 9 letters, sha256 {digest}"));
+    assert_eq!(log[5].2, format!("refused: 9 letters, sha256 {digest}"));
+    assert_eq!(
+        log[7].2,
+        format!("no answer in time: 9 letters, sha256 {digest}")
+    );
+    // The words themselves are in no column: more people read the log than the screen.
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events a WHERE to_jsonb(a)::text LIKE '%aubergine%'",
+    )
+    .fetch_one(&state.db)
+    .await
+    .expect("words");
+    assert_eq!(told, 0, "the words are in the log");
     std::fs::remove_file(&typed).expect("clean");
     std::fs::remove_file(&program).expect("clean");
     std::fs::remove_file(&beside).expect("clean");
