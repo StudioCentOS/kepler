@@ -63,6 +63,7 @@ const FORMS: &[(&str, &[Word])] = &[
         &[Is("dispatch"), One(&["fullscreen", "togglefloating"])],
     ),
     ("~/.local/bin/kepler-voice", &[Is("status")]),
+    ("~/.local/bin/kepler-voice", &[Is("--help")]),
     ("~/.local/bin/kepler-voice", &[Is("hands"), Is("screen")]),
     ("~/.local/bin/kepler-desktop", &[]),
     ("~/.local/bin/kepler-desktop", &[Page]),

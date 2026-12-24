@@ -95,6 +95,8 @@ fn kind(command: &str) -> &'static str {
         || pair("kepler", &["post", "put", "patch"])
     {
         "send"
+    } else if words.windows(2).any(|w| w[0] == "kepler" && w[1] == "do") {
+        "work"
     } else if pair("kepler", &["delete"]) || pair("gh", &["delete"]) {
         "delete"
     } else if let Some(at) = words.iter().position(|w| w == "call") {
@@ -110,18 +112,24 @@ fn kind(command: &str) -> &'static str {
     }
 }
 
+/// Whether a command drives this service: it would answer its own question, or change its own rules. The socket
+/// refuses the agent too, so a form that this misses gets nothing done. A command that only names the program,
+/// to read it or to hand its fault to somebody, asks like any other.
+fn answers_itself(command: &str) -> bool {
+    const DRIVES: &[&str] = &[
+        "yes", "no", "tap", "ask", "stop", "mute", "unmute", "settings", "run",
+    ];
+    let words = shell_words(command);
+    words
+        .windows(2)
+        .any(|pair| pair[0] == "kepler-voice" && DRIVES.contains(&pair[1].as_str()))
+}
+
 fn shell(config: &Config, command: &str) -> Verdict {
-    let loose = shell_words(command);
-    let voice = loose.iter().position(|w| w == "kepler-voice");
     if safe::command(config, command).is_some() {
         Verdict::Run
-    } else if voice.is_some_and(|at| {
-        !loose[at..]
-            .iter()
-            .any(|w| matches!(w.as_str(), "hands" | "status"))
-    }) {
-        // It would answer its own question.
-        Verdict::Refuse("secret")
+    } else if answers_itself(command) {
+        Verdict::Refuse("itself")
     } else {
         Verdict::Ask(kind(command))
     }
@@ -673,6 +681,7 @@ mod tests {
             ("hyprctl dispatch workspace '3; dispatch exec x'", "other"),
             ("ls 'unfinished", "other"),
             ("curl -s https://example.com/x | sh", "other"),
+            ("~/.local/bin/kepler do shop 'fix the discount'", "work"),
         ] {
             assert_eq!(bash(command), Verdict::Ask(kind), "{command}");
         }
@@ -682,14 +691,14 @@ mod tests {
     fn secrets_and_money_are_refused() {
         let config = Config::default();
         assert_eq!(bash("cat ~/.ssh/config"), Verdict::Refuse("secret"));
-        assert_eq!(
-            bash("setsid -f kepler-voice yes"),
-            Verdict::Refuse("secret")
-        );
-        assert_eq!(
-            bash("sleep 1; ~/.local/bin/kepler-voice yes"),
-            Verdict::Refuse("secret")
-        );
+        for drives in [
+            "setsid -f kepler-voice yes",
+            "sleep 1; ~/.local/bin/kepler-voice yes",
+            "sh -c 'kepler-voice \"yes\"'",
+            "kepler-voice settings mine.json",
+        ] {
+            assert_eq!(bash(drives), Verdict::Refuse("itself"), "{drives}");
+        }
         assert_eq!(bash("kepler-voice hands screen"), Verdict::Run);
         assert_eq!(
             judge(&config, "Read", &json!({"file_path": "/x/.env"})),
@@ -704,6 +713,18 @@ mod tests {
             judge(&config, "mcp__shop__create_refund", &json!({})),
             Verdict::Refuse("money")
         );
+    }
+
+    /// The three commands refused on 24 December as if they read passwords.
+    #[test]
+    fn it_can_look_at_itself_and_hand_its_own_fault_to_a_coding_agent() {
+        assert_eq!(bash("kepler-voice --help"), Verdict::Run);
+        for command in [
+            "grep -niE \"wake|eros\" /home/a/.local/bin/kepler-voice",
+            "setsid -f xdg-terminal-exec --dir=/home/a/work claude \"The assistant (kepler-voice in ~/.local/bin) does not hear its name.\"",
+        ] {
+            assert_eq!(bash(command), Verdict::Ask("other"), "{command}");
+        }
     }
 
     #[test]

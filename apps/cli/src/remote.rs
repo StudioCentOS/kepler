@@ -21,6 +21,7 @@ Against a running control plane (after `kepler login`, or with KEPLER_API_URL an
 \tkepler team <project>
 \tkepler brain <project>
 \tkepler ask <project> <message...> [--model <id>] [--json]    the Orchestrator answers; a plan is shown, never started
+\tkepler do <project> <message...> [--model <id>]     hands the work to the chat of the project, where Claude Code does it; it goes on by itself
 \tkepler tools [filter]                          one tool per operation of the contract
 \tkepler call <tool> [<json>|-]                  run a tool with JSON arguments
 \tkepler get|post|put|patch|delete <path> [<json>|-]    any /api/v1 path
@@ -39,6 +40,7 @@ pub fn is_remote(word: &str) -> bool {
             | "team"
             | "brain"
             | "ask"
+            | "do"
             | "tools"
             | "call"
             | "get"
@@ -101,6 +103,7 @@ pub async fn run(args: &[String]) -> Result<()> {
             )
         }
         "ask" => ask(&server, Client::new(config)?, rest).await,
+        "do" => hand_over(&server, Client::new(config)?, rest).await,
         "tools" => {
             let filter = rest.first().map(|f| f.to_lowercase());
             for tool in server.tools() {
@@ -355,6 +358,70 @@ async fn ask(server: &Server, client: Client, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// How long to wait for the chat to say that the work began.
+const BEGINS: Duration = Duration::from_secs(8);
+
+/// What the page sends when the owner writes in a project with Claude Code chosen.
+fn work_for_the_chat(project: &str, message: &str, model: Option<&str>) -> Value {
+    json!({
+        "prompt": message,
+        "projectId": project,
+        "cliId": "claude-code",
+        "modelId": model.unwrap_or("claude:sonnet"),
+        "direct": true,
+    })
+}
+
+/// The conversation that a stream opened, or why there is none.
+fn conversation_of(events: &[(String, Value)]) -> Result<String> {
+    if let Some((_, data)) = events.iter().find(|(kind, _)| kind == "error") {
+        bail!("Kepler did not take it: {}", text(data, "error"));
+    }
+    events
+        .iter()
+        .find(|(kind, _)| kind == "turn_start")
+        .map(|(_, data)| text(data, "sessionId").to_string())
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| anyhow!("Kepler did not say that the work began: look in its chat"))
+}
+
+/// Unlike `ask`, this gives the work to the conversation the owner sees, and does not wait for its end.
+async fn hand_over(server: &Server, client: Client, args: &[String]) -> Result<()> {
+    let (mut model, mut words, mut rest) = (None, Vec::new(), args.iter());
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--model" => model = rest.next().map(String::as_str),
+            word => words.push(word),
+        }
+    }
+    let (project, message) = match words.split_first() {
+        Some((project, message)) if !message.is_empty() => (*project, message.join(" ")),
+        _ => bail!("usage: kepler do <project> <message...>"),
+    };
+    let project = project_id(server, Some(project)).await?;
+    let body = work_for_the_chat(&project, &message, model);
+    let reply = client
+        .call(&Call {
+            method: reqwest::Method::POST,
+            segments: ["api", "v1", "brain", "stream"].map(String::from).to_vec(),
+            query: Vec::new(),
+            body: Some(&body),
+            stream_for: Some(BEGINS),
+            last_event_id: None,
+        })
+        .await?;
+    if !reply.ok {
+        bail!(
+            "HTTP {}: {}",
+            reply.status,
+            kepler_mcp::client::clip(&reply.body, 600)
+        );
+    }
+    let conversation = conversation_of(&parse_sse(&reply.body))?;
+    println!("Started in Kepler, conversation {conversation}. It goes on by itself.");
+    Ok(())
+}
+
 /// Where `kepler login` keeps the address and the session, like `gh` does: one file, owner only.
 fn profile_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -549,6 +616,23 @@ mod tests {
     }
 
     #[test]
+    fn handed_work_goes_to_the_chat_and_a_refusal_is_not_a_start() {
+        let body = work_for_the_chat("p", "fix it", None);
+        assert_eq!(
+            (&body["direct"], &body["modelId"]),
+            (&json!(true), &json!("claude:sonnet"))
+        );
+        let started = parse_sse("event: turn_start\ndata: {\"sessionId\":\"c1\"}\n\nevent: toke");
+        assert_eq!(conversation_of(&started).unwrap(), "c1");
+        let refused = parse_sse("event: turn_start\ndata: {\"sessionId\":\"c1\"}\n\nevent: error\ndata: {\"error\":\"no folder\"}\n\n");
+        assert!(conversation_of(&refused)
+            .unwrap_err()
+            .to_string()
+            .contains("no folder"));
+        assert!(conversation_of(&[]).is_err());
+    }
+
+    #[test]
     fn a_list_may_be_bare_or_wrapped_in_a_key() {
         assert_eq!(list(&json!([1, 2])).len(), 2);
         assert_eq!(list(&json!({"agents": [1, 2, 3]})).len(), 3);
@@ -585,7 +669,7 @@ mod tests {
 
     #[test]
     fn only_the_remote_words_are_routed_here() {
-        assert!(is_remote("ask") && is_remote("get") && is_remote("login"));
+        assert!(is_remote("ask") && is_remote("do") && is_remote("get") && is_remote("login"));
         assert!(!is_remote("agents"));
     }
 

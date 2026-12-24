@@ -220,7 +220,7 @@ pub async fn chat_options(
         .iter()
         .map(|(id, name)| ModelOption {
             id: (*id).to_string(),
-            label: (*name).to_string(),
+            label: claude::label(id, name),
             source: "claude".into(),
             available: installed,
         })

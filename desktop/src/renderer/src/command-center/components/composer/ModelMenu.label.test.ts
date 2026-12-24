@@ -4,6 +4,7 @@ import { cliModelLabel, openCodeParts, openCodeProviders } from './ModelMenuPane
 describe('model labels in the menu', () => {
   it('writes the Claude Code families as names', () => {
     expect(cliModelLabel({ id: 'claude-code' }, 'sonnet')).toBe('Sonnet');
+    expect(cliModelLabel({ id: 'claude-code' }, 'opus', [{ id: 'claude:opus', label: 'Claude Opus 5.6' }])).toBe('Opus 5.6');
   });
 
   it('leaves other CLIs model ids as they are', () => {

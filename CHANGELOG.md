@@ -12,6 +12,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- `kepler do <project> <message>` hands work to the chat of a project, where Claude Code does it in its own copy. The voice uses it.
+- Models: the menu says which version of Opus, Sonnet and Haiku answers, once one has answered.
 - A project can take the defects its product finds in itself: Kepler reads them, repairs what is in the code on the usual path and tells the product which commit repairs them. The repair is pushed beside the working branch, never on it, and the product closes the defect after its own release. Off until the owner of the server switches it on ([decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md)).
 - Agents: the owner of the server can write to an agent in a terminal, with `KEPLER_TERMINALS_WRITE=on`. The audit log says who, where and when, with the digest of the message and never its words. It never goes to one that asks something.
 - Brain: a search can ask a second Brain that lives elsewhere, a company's for example, and shows its answer under the notes. `KEPLER_BRAIN_BESIDE` names it. Nothing of it is copied.
@@ -34,6 +36,8 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The voice no longer refuses a command as if it read passwords because it names the voice itself: it can look at its own help and hand its own fault to a coding agent, after a yes.
+- Chat: the lines the Orchestrator writes between one step and the next are in the language of the message.
 - Agents: a board card that no agent took is no longer counted as an agent at work.
 - Interface: one scale for text, corners, spaces and the size of what you press, written in `DESIGN.md` and kept by a test. The title of every page starts on the same line.
 - A window made narrow no longer closes the sidebar for good: it comes back when there is room.

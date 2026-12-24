@@ -43,6 +43,7 @@ secret store. A runner service token does not work here: those are for runners o
 | `kepler team <project>` | The team of a project: members, roles, budgets. |
 | `kepler brain <project>` | The Brain notes of a project and of its agents. |
 | `kepler ask <project> <message...> [--model <id>] [--json]` | Sends a message to the Orchestrator and prints the answer. A plan is shown, never started. |
+| `kepler do <project> <message...> [--model <id>]` | Hands the work to the chat of the project, where Claude Code does it in its own copy. Returns as soon as it began; the work is in the chat of Kepler |
 | `kepler tools [filter]` | One tool per operation of `contracts/openapi.json`. |
 | `kepler call <tool> [<json>\|-]` | Runs a tool with JSON arguments. `-` reads them from stdin. |
 | `kepler get\|post\|put\|patch\|delete <path> [<json>\|-]` | Any `/api/v1` path. |
