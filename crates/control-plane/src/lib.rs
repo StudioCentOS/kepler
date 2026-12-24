@@ -36,6 +36,7 @@ pub mod integrations;
 mod kept;
 pub mod knowledge;
 pub mod library;
+pub mod library_trial;
 pub mod openapi;
 pub mod orchestrator;
 pub mod plugins;

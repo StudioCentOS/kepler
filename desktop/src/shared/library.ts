@@ -16,3 +16,13 @@ export interface LibraryDocument extends LibraryEntry {
   text: string;
   revision: string;
 }
+
+/** One request a skill was tried on, answered with it and without it. */
+export interface SkillTrialCase {
+  ask: string;
+  expected: string;
+  withSkill: string;
+  without: string;
+  verdict: 'better' | 'same' | 'worse' | 'unknown';
+  why: string;
+}

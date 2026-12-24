@@ -23,6 +23,8 @@ missing in the other, and a copy went stale the day after.
 - A message that starts with `/name` is answered following that skill, also one only a person may start.
   Whoever writes the orders sees at most 40 names, the closest to the request.
 - A model can write the first version. Nothing is saved before a person has read it.
+- A skill can be tried on three requests, answered with it and without it. The judge does not know which answer
+  had the skill, and no tool runs.
 
 ## Consequences
 

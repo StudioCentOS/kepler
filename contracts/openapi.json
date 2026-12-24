@@ -14042,6 +14042,86 @@
         }
       }
     },
+    "/api/v1/library/trial": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "try_skill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Three requests, answered with the skill and without it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a skill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library, or no model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model did not write the requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memory": {
       "get": {
         "tags": [
@@ -47466,6 +47546,73 @@
             "minimum": 0
           }
         }
+      },
+      "TrialCase": {
+        "type": "object",
+        "required": [
+          "ask",
+          "expected",
+          "withSkill",
+          "without",
+          "verdict",
+          "why"
+        ],
+        "properties": {
+          "ask": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "description": "What a good answer must contain."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/TrialVerdict"
+          },
+          "why": {
+            "type": "string"
+          },
+          "withSkill": {
+            "type": "string"
+          },
+          "without": {
+            "type": "string"
+          }
+        }
+      },
+      "TrialPayload": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The whole SKILL.md, saved or not."
+          }
+        }
+      },
+      "TrialResponse": {
+        "type": "object",
+        "required": [
+          "cases"
+        ],
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrialCase"
+            }
+          }
+        }
+      },
+      "TrialVerdict": {
+        "type": "string",
+        "enum": [
+          "better",
+          "same",
+          "worse",
+          "unknown"
+        ]
       },
       "Turn": {
         "type": "object",

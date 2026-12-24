@@ -4,7 +4,7 @@ import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import type { ChatPlan } from '../../../shared/chatPlans';
-import type { LibraryDocument, LibraryEntry, LibraryKind } from '../../../shared/library';
+import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import { completeBrowserAuth } from './desktopAuth';
@@ -909,6 +909,7 @@ export const api = {
   restoreLibrary: (kind: LibraryKind, id: string) => request<LibraryDocument>('/library/restore', { method: 'POST', body: JSON.stringify({ kind, id }) }),
   /** A first version, written from a sentence and not saved. */
   draftLibrary: (kind: LibraryKind, ask: string) => request<{ id: string; text: string }>('/library/draft', { method: 'POST', body: JSON.stringify({ kind, ask }) }),
+  trySkill: (text: string) => request<{ cases: SkillTrialCase[] }>('/library/trial', { method: 'POST', body: JSON.stringify({ text }) }),
   planTasks: (ids: string[]) =>
     request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getBrainSessions: () => request<{ sessions: BrainSession[] }>('/brain/sessions'),

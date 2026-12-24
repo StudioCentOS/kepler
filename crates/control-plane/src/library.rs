@@ -396,6 +396,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/library/restore", post(restore_library))
         .route("/api/v1/library/draft", post(draft_library))
+        .route(
+            "/api/v1/library/trial",
+            post(crate::library_trial::try_skill),
+        )
 }
 
 /// The library, for the organization that set this Kepler up: the ones that sign up later have none.
@@ -414,7 +418,7 @@ pub(crate) async fn of(
 }
 
 /// The files are of who runs this machine: only an owner opens them, and an agent never does.
-async fn open(state: &AppState, headers: &HeaderMap) -> Result<Library, ApiError> {
+pub(crate) async fn open(state: &AppState, headers: &HeaderMap) -> Result<Library, ApiError> {
     let context = guards::require_auth_context(state, headers).await?;
     if context.role != Role::Owner || crate::api::auth::is_agent(headers) {
         return Err(ApiError::forbidden("Only the owner opens the library."));

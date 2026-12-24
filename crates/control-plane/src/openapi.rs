@@ -3,10 +3,10 @@ use utoipa::OpenApi;
 use crate::{
     agent_places, agents, api, audit, auth, automations, autonomous, billing, brain, cloud,
     code_map, creative, documents, domain, error, github_app, github_connector, google_auth,
-    governance, herdr, inbox, integrations, knowledge, library, orchestrator, production,
-    project_cards, project_checks, project_goals, project_messages, push, questions, realtime,
-    repositories, research, routines, skills, speech, store_core, swarm, swarm_boards, teams,
-    visual_workflows, webhooks, workflow, workspace,
+    governance, herdr, inbox, integrations, knowledge, library, library_trial, orchestrator,
+    production, project_cards, project_checks, project_goals, project_messages, push, questions,
+    realtime, repositories, research, routines, skills, speech, store_core, swarm, swarm_boards,
+    teams, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -389,6 +389,7 @@ use crate::{
         library::delete_library,
         library::restore_library,
         library::draft_library,
+        library_trial::try_skill,
         skills::list_skills,
         skills::import_skill,
         skills::review_skill,
@@ -823,6 +824,10 @@ use crate::{
         library::SaveLibraryPayload,
         library::DraftPayload,
         library::DraftResponse,
+        library_trial::TrialPayload,
+        library_trial::TrialVerdict,
+        library_trial::TrialCase,
+        library_trial::TrialResponse,
         skills::SkillDto,
         skills::ImportSkillPayload,
         skills::ReviewSkillPayload,

@@ -4,6 +4,7 @@ import { ArrowLeft, Copy, MessageSquare, Pencil, Plus, Search, Sparkles, Trash2 
 import type { LibraryDocument, LibraryEntry, LibraryKind } from '../../../../shared/library';
 import { api, ApiError } from '../apiClient';
 import { MarkdownView } from '../MarkdownView';
+import { SkillTrial } from '../components/SkillTrial';
 import { sinceLabel } from '../components/SwarmPanel';
 import { UndoBar } from '../components/UndoBar';
 import { asMessage, blankText, fileName, searchLibrary, withoutHead } from '../librarySearch';
@@ -202,6 +203,7 @@ function Page({ entry, onBack, onUse, onEdit, onDelete, onToast }: PageProps): R
           <small>{entry.byHand ? 'Only when you call it by name' : kind === 'skill' ? `Agents pick it up by themselves, or you type /${id}` : `Type / in the chat to find it`} · changed {sinceLabel(updatedAt)} ago</small>
         </div>
       </div>
+      {kind === 'skill' && document && <SkillTrial text={document.text} />}
       {failed ? <p role="alert">{failed}</p> : document ? <div className="kp-library-text"><MarkdownView markdown={withoutHead(document.text)} /></div> : <p aria-busy="true">Opening…</p>}
     </article>
   );
@@ -260,6 +262,7 @@ function Editor({ draft, onSave, onCancel }: { draft: Draft; onSave: (draft: Dra
         <button type="button" role="tab" aria-selected={preview} className={`kp-ag-seg-btn ${preview ? 'active' : ''}`} onClick={() => setPreview(true)}>Read</button>
       </div>
       {preview ? <div className="kp-library-text"><MarkdownView markdown={withoutHead(text)} /></div> : <textarea className="cc-input is-code" aria-label="Text" rows={24} value={text} spellCheck={false} onChange={(event) => setText(event.target.value)} />}
+      {draft.kind === 'skill' && <SkillTrial text={text} />}
       <footer>
         <button type="button" className="cc-btn" onClick={onCancel}>Cancel</button>
         <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !id || !text.trim() || (!fresh && text === draft.text)}>{busy ? 'Saving…' : fresh ? 'Add to the library' : 'Save'}</button>
