@@ -13565,7 +13565,7 @@
         ],
         "responses": {
           "200": {
-            "description": "How often the rule recurs per review, before and after approval. A frequency, not proof: no verified lesson changes an agent yet",
+            "description": "How often the rule recurs per review, before and after approval. A frequency, not proof",
             "content": {
               "application/json": {
                 "schema": {
@@ -38894,7 +38894,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When a person verified the lesson. The effect metric splits on this instant."
+            "description": "When the lesson was verified."
           },
           "created_at": {
             "type": "string",
@@ -38972,7 +38972,7 @@
       },
       "LessonEffect": {
         "type": "object",
-        "description": "Whether a lesson holds: the same rule, per review, before and after a person approved it.\n\nThis is a frequency, not proof. A verified lesson does not change a worker's behaviour yet, so a\nfall after approval can be regression to the mean or a hand-written fix. The next step is to put\nthe verified lessons in the mandate and compare against a control window.",
+        "description": "Whether a lesson holds: the same rule, per review, before and after a person approved it.\n\nThis is a frequency, not proof: a fall after approval can also be regression to the mean or a\nfix written by hand.",
         "required": [
           "lesson_id",
           "project_id",
@@ -47946,11 +47946,12 @@
           "status"
         ],
         "properties": {
-          "reviewer": {
+          "check": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "How to tell that the defect is gone. Needed to keep a lesson no review has proved."
           },
           "status": {
             "type": "string"

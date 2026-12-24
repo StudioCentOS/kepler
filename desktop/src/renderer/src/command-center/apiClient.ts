@@ -1,3 +1,4 @@
+import type { Lesson } from '../../../shared/lessons';
 import type { PushDevice, PushPreferences } from '../../../shared/push';
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
@@ -910,6 +911,8 @@ export const api = {
   /** A first version, written from a sentence and not saved. */
   draftLibrary: (kind: LibraryKind, ask: string) => request<{ id: string; text: string }>('/library/draft', { method: 'POST', body: JSON.stringify({ kind, ask }) }),
   trySkill: (text: string) => request<{ cases: SkillTrialCase[] }>('/library/trial', { method: 'POST', body: JSON.stringify({ text }) }),
+  lessons: (projectId: string) => request<Lesson[]>(`/projects/${encodeURIComponent(projectId)}/lessons`),
+  decideLesson: (id: string, status: Lesson['status'], check?: string) => request<Lesson>(`/lessons/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status, check }) }),
   planTasks: (ids: string[]) =>
     request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getBrainSessions: () => request<{ sessions: BrainSession[] }>('/brain/sessions'),

@@ -1,6 +1,6 @@
 # 0018: A failed review writes a draft lesson, a person makes it a rule
 
-- **Status:** Accepted
+- **Status:** Accepted, points 1 to 3 amended by [0042](0042-a-lesson-is-proved-by-a-review.md)
 - **Date:** 2026-12-12
 - **Related:** `0015_create_task_reviews.sql` (reviews), `0019_memory_governance.sql` (status, version,
   reviewer), `0022_lesson_occurrences.sql` (the occurrence table), `0019-migrations-gate.md`,

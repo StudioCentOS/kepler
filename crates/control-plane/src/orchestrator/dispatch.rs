@@ -1525,8 +1525,8 @@ async fn finalize_task(
         )
         .await;
 
-    // A failed review writes a draft lesson, never a rule: a person verifies it and gives it a
-    // regression test before the Brain search can return it. The notes are untrusted text. The
+    // A failed review writes a draft lesson, never a rule: a later review of the same file proves it,
+    // or a person does. The notes are untrusted text. The
     // occurrence is keyed by the review row, so re-processing this review cannot count it twice.
     if !review.verdict.ok {
         match review_id {
@@ -1564,6 +1564,15 @@ async fn finalize_task(
             latest_review_ok: false,
         });
     let done = may_complete(&gate);
+    if let (true, false, Some(review_id)) = (done, report_only, review_id) {
+        if let Err(error) = state
+            .brain
+            .prove_lessons(project_id, review_id, &result.changed_files)
+            .await
+        {
+            tracing::warn!(%error, task = %dispatched.task_id, "failed to prove the lessons of the files");
+        }
+    }
     let cost = add_money(result.cost_usd, review.cost_usd);
     let mut summary = summary_for(result);
     summary.push_str(&format!(

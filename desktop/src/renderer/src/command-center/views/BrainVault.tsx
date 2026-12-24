@@ -1,6 +1,6 @@
 // The Brain of a project as a vault: files on the left, notes in tabs, what connects on the right.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, lazy, Suspense } from 'react';
-import { Code2, FilePlus, FolderInput, FolderOutput, ListChecks, MoreHorizontal, Network, PanelLeft, PanelRight, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Code2, FilePlus, FolderInput, FolderOutput, GraduationCap, ListChecks, MoreHorizontal, Network, PanelLeft, PanelRight, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../../shared/brainNotes';
 import { api } from '../apiClient';
@@ -15,6 +15,7 @@ import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
 import { afterRename, backlinks, findNote, firstNote, groupOf, headings, linkedOnly, noteGraph, vaultOf, vaultsOf, type Vault } from '../vaultModel';
 import { GraphPane, graphGroups, VAULT_COLORS } from '../components/vault/GraphPane';
 import { Switcher } from '../components/vault/Switcher';
+import { VaultLessons } from '../components/vault/VaultLessons';
 import { VaultTrash } from '../components/vault/VaultTrash';
 import { VaultTree, type TreeTarget } from '../components/vault/VaultTree';
 import './brainVault.css';
@@ -81,6 +82,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
   const [gone, setGone] = useState<{ ids: string[]; name: string } | null>(null);
   const forget = useCallback(() => setGone(null), []);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [lessonsOpen, setLessonsOpen] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const [loose, setLoose] = useState(false);
   const [unwritten, setUnwritten] = useState(false);
@@ -121,6 +123,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
     setPicked(new Set());
     setGone(null);
     setTrashOpen(false);
+    setLessonsOpen(false);
     void load();
   }, [load]);
 
@@ -350,6 +353,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                     <ListChecks size={14} aria-hidden="true" /> Check the notes <small>{toCheck === 0 ? 'all good' : toCheck}</small>
                   </button>
                 )}
+                <button type="button" role="menuitem" onClick={fromMenu(() => setLessonsOpen(true))}>
+                  <GraduationCap size={14} aria-hidden="true" /> What the reviews taught
+                </button>
                 <button type="button" role="menuitem" onClick={fromMenu(() => setTrashOpen(true))}>
                   <Trash2 size={14} aria-hidden="true" /> Deleted notes
                 </button>
@@ -621,6 +627,9 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
         )}
         <SideSheet open={importing} title="Import a folder" subtitle="Markdown notes, such as an Obsidian vault." onClose={() => setImporting(false)}>
           <Suspense fallback={null}>{importing && projectId && <VaultImport projectId={projectId} vaults={vaults} notes={notes} onDone={load} onToast={onToast} />}</Suspense>
+        </SideSheet>
+        <SideSheet open={lessonsOpen} title="What the reviews taught" subtitle={`In ${project.name}.`} onClose={() => setLessonsOpen(false)}>
+          {lessonsOpen && projectId && <VaultLessons projectId={projectId} onToast={onToast} />}
         </SideSheet>
         <SideSheet open={trashOpen} title="Deleted notes" subtitle="They stay here for 30 days." onClose={() => setTrashOpen(false)}>
           {trashOpen && projectId && <VaultTrash projectId={projectId} onRestore={putBack} />}

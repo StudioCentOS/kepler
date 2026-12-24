@@ -192,3 +192,13 @@
   .kp-vault.has-right:not(.has-left) { grid-template-columns: minmax(0, 1fr); }
   .kp-vault-aside { position: absolute; inset: 37px 0 0 auto; z-index: 12; width: 280px; background: var(--cc-bg); box-shadow: var(--cc-elevation-menu); }
 }
+.kp-lessons h3 { margin: 16px 0 4px; font-size: 13px; font-weight: 550; }
+.kp-lessons section > p { margin: 0 0 8px; color: var(--cc-text-2); }
+.kp-lessons ul { margin: 0; padding: 0; list-style: none; }
+.kp-lessons li { display: grid; gap: 8px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--cc-border); }
+.kp-lessons b { display: block; overflow-wrap: anywhere; font-weight: 500; }
+.kp-lessons small { display: block; color: var(--cc-text-2); overflow-wrap: anywhere; }
+.kp-lessons form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.kp-lessons form input { flex: 1 1 100%; min-width: 0; }
+.kp-lessons b::first-letter { text-transform: uppercase; }
+.kp-lessons button:disabled { opacity: 0.45; cursor: default; }

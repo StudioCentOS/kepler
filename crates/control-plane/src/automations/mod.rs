@@ -581,7 +581,7 @@ async fn daily_self_evolve_report(pool: &PgPool, organization_id: Uuid) -> (RunO
     let drafts: Result<(i64, i64), sqlx::Error> = sqlx::query_as(
         "SELECT count(*)::bigint, count(*) FILTER (WHERE (SELECT count(*) FROM lesson_occurrences lo WHERE lo.lesson_id = l.id) >= 2)::bigint \
          FROM lessons l JOIN projects p ON p.id = l.project_id \
-         WHERE p.organization_id = $1 AND l.status = 'draft' AND l.source IN ('review', 'review_infra')",
+         WHERE p.organization_id = $1 AND l.status = 'draft' AND l.source = 'review'",
     )
     .bind(organization_id)
     .fetch_one(pool)
@@ -626,7 +626,7 @@ async fn daily_self_evolve_report(pool: &PgPool, organization_id: Uuid) -> (RunO
     (
         RunOutcome::Triggered,
         format!(
-            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A person verifies a rule before it can reach an agent; this order changes nothing."
+            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A rule reaches an agent when a later review proves it or a person keeps it; this order changes nothing."
         ),
     )
 }
