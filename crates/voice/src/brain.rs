@@ -172,6 +172,7 @@ impl Brain {
         for name in ["ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] {
             command.env_remove(name);
         }
+        ends_with_us(&mut command);
         let mut child = command
             .current_dir(&agent.folder)
             .stdin(Stdio::piped())
@@ -214,6 +215,27 @@ impl Brain {
     }
 }
 
+/// The program ends when the voice does, stopped or fallen: an agent that has read the mail never stays on alone.
+/// The kernel ties it to the thread that starts it, so that must be the one of the service.
+pub(crate) fn ends_with_us(command: &mut Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: one system call that touches no memory, allowed between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == 0 {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::last_os_error())
+                }
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
+}
+
 impl Drop for Brain {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -224,6 +246,23 @@ impl Drop for Brain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_ends_with_the_one_that_started_it() {
+        use std::os::unix::process::ExitStatusExt;
+        let begun = std::time::Instant::now();
+        let starts = || {
+            let mut command = Command::new("sleep");
+            command.arg("20");
+            ends_with_us(&mut command);
+            command.spawn().expect("sleep")
+        };
+        let mut child = thread::spawn(starts).join().expect("thread");
+        let end = child.wait().expect("end");
+        assert_eq!(end.signal(), Some(libc::SIGKILL));
+        assert!(begun.elapsed().as_secs() < 10);
+    }
 
     #[test]
     fn lines_become_events() {

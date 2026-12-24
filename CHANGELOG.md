@@ -31,6 +31,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The agent of the voice ends with it, also when it falls. After a stop it could stay on with what it had read.
 - The voice no longer says "done" when the program it started failed at once.
 - The voice starts on the processor when the graphics card is full. It ended and tried again every five seconds.
 - No browser and no proxy keeps an answer of the API that does not say how long it is good.
