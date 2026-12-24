@@ -125,11 +125,17 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     .expect("answer");
     assert_eq!(lead::cut_off_note(&state.db, project).await, None);
 
-    sqlx::query("DELETE FROM organizations WHERE id = $1")
-        .bind(organization)
-        .execute(&state.db)
-        .await
-        .expect("clean up");
+    // The project goes first: an organization that still has one cannot be deleted.
+    for clean in [
+        "DELETE FROM projects WHERE organization_id = $1",
+        "DELETE FROM organizations WHERE id = $1",
+    ] {
+        sqlx::query(clean)
+            .bind(organization)
+            .execute(&state.db)
+            .await
+            .expect("clean up");
+    }
     let _ = std::fs::remove_dir_all(&copies);
 }
 
