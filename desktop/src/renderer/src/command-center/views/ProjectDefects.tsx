@@ -39,7 +39,7 @@ export function DefectRows({ defects, busy, onStart }: { defects: DefectRecord[]
   return (
     <ul className="kp-sf-rows">
       {defects.map((defect) => {
-        const [pill, said] = STATES[defect.state];
+        const [pill, said] = STATES[defect.state] ?? ['plain', defect.state];
         return (
           <SurfaceRow key={defect.id} title={defect.subject} note={describeDefect(defect)} wrap>
             <StatePill state={pill}>{said}</StatePill>
@@ -60,7 +60,8 @@ export function ProjectDefects({ projectId, onToast }: { projectId: string; onTo
 
   const load = useCallback(async () => {
     const answer = await api.projectDefects(projectId).catch(() => null);
-    if (answer) setList(answer);
+    // An engine of another version may answer something else: the panel stays away, the page stays up.
+    if (Array.isArray(answer?.defects)) setList(answer);
   }, [projectId]);
 
   useEffect(() => {
