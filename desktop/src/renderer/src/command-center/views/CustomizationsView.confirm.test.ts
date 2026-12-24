@@ -137,7 +137,10 @@ it('opens every row with the keyboard and has no button that can never be presse
   for (const name of ['Files', 'Review', 'Lens']) expect(body(name).tagName).toBe('BUTTON');
   expect(body('Database').parentElement!.textContent).toContain('Installed');
   expect(host.querySelectorAll('.kp-ag-cust-item button:disabled')).toHaveLength(0);
-  expect(body('Database').parentElement!.querySelector('button')).toBeNull();
+  // One that is installed has nothing to press but its text, which opens what it is.
+  expect([...body('Database').parentElement!.querySelectorAll('button')]).toEqual([body('Database')]);
+  await act(async () => body('Database').click());
+  expect(document.querySelector('dialog[open]')!.textContent).toContain('Installed in this workspace');
 });
 
 it('does not list what the last search found under other words', async () => {

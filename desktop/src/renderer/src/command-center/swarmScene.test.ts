@@ -58,6 +58,39 @@ describe('swarmScene', () => {
     expect(scene.orders[0]).toMatchObject({ model: 'first', files: ['form.css'], state: 'waiting' });
   });
 
+  it('says of an accepted order nothing of the attempts that were refused', () => {
+    const one = [task('1', 'The form fits')];
+    const events = [
+      engine('task_started', { task_id: 'form', attempt: 1 }),
+      engine('task_finished', { task_id: 'form', succeeded: true }),
+      event('order_sent', { task_id: '1', name: 'form', goal: 'The form fits', worker: 'a/b' }),
+      event('evidence', { task_id: '1', passed: false, commands: ['make test'] }),
+      engine('task_started', { task_id: 'form', attempt: 2 }),
+      engine('task_finished', { task_id: 'form', succeeded: true }),
+      event('evidence', { task_id: '1', passed: true, commands: ['make test'] }),
+      event('review', { task_id: '1', passed: false, reviewer: 'x/first', notes: ['Too wide'] }),
+      event('review', { task_id: '1', passed: true, reviewer: 'x/second', notes: [] }),
+      event('task_dispatched', { task_id: '1', status: 'done', changed_files: ['form.css'], models: [], summary: '' }),
+    ];
+    const at = (upTo: number) => swarmScene(run, one, events, upTo).orders[0]!;
+    expect(at(4).why).toBe('The check failed');
+    expect([at(5).why, at(5).steps.map((step) => step.state)]).toEqual(['', ['todo', 'todo', 'todo']]);
+    expect(at(8).why).toBe('Too wide');
+    expect(at(10)).toMatchObject({ state: 'done', why: '', steps: [{ state: 'ok' }, { state: 'ok' }, { state: 'ok' }] });
+  });
+
+  it('keeps an order apart from the members who have its name', () => {
+    const three = [task('1', 'One'), task('2', 'Two'), task('3', 'Three')];
+    const events = [
+      engine('wave_started', { wave: 0, tasks: ['checks', 'orchestrator', 'reader'] }),
+      engine('task_started', { task_id: 'checks', attempt: 1 }),
+      event('evidence', { task_id: '1', passed: true, commands: [] }),
+      event('review', { task_id: '1', passed: true, reviewer: 'x/reader', notes: [] }),
+    ];
+    const names = swarmScene(run, three, events).members.map((member) => member.name);
+    expect(names).toEqual(['orchestrator', 'checks (order)', 'orchestrator (order)', 'reader (order)', 'checks', 'reader']);
+  });
+
   it('does not leave a worker at work in a run that is over', () => {
     const cut = story.slice(0, 3);
     expect(swarmScene({ ...run, status: 'stopped' }, [task('1', 'a', 'in_progress'), task('2', 'b', 'in_progress')], cut).orders.map((order) => order.state)).toEqual(['stopped', 'stopped']);

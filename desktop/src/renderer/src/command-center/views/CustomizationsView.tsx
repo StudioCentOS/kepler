@@ -38,6 +38,7 @@ import {
   type OfficialMarketSource,
 } from '../../../../shared/storeCatalog';
 import { brandTile } from '../components/brandTile';
+import { MarketItemSheet } from '../components/MarketItemSheet';
 import { PluginDetailSheet } from '../components/PluginDetailSheet';
 import { PLUGIN_STAGE_LABELS, pluginStage } from '../../../../shared/pluginPresentation';
 import { api } from '../apiClient';
@@ -166,6 +167,7 @@ export function CustomizationsView({
   // Plugin detail sheet: identity, requirements, diagnostics and every action in one place.
   const [detailPlugin, setDetailPlugin] = useState<InstalledPlugin | null>(null);
   const [detailMarket, setDetailMarket] = useState<LiveMarketplaceItem | null>(null);
+  const [shownItem, setShownItem] = useState<{ item: LiveMarketplaceItem; installed: boolean } | null>(null);
   const [pluginError, setPluginError] = useState<string | null>(null);
   const [pluginBusy, setPluginBusy] = useState(false);
 
@@ -992,7 +994,9 @@ export function CustomizationsView({
             }
           : item && canInstall
             ? () => askInstall(item)
-            : undefined;
+            : card.marketplaceItem
+              ? () => setShownItem({ item: card.marketplaceItem!, installed: Boolean(card.alreadyInstalled) })
+              : undefined;
     const Body = open ? 'button' : 'div';
 
     return (
@@ -1177,6 +1181,7 @@ export function CustomizationsView({
       </SideSheet>
 
       {/* One detail sheet per plugin: identity, requirements, diagnostics, every action. */}
+      <MarketItemSheet item={shownItem?.item ?? null} installed={shownItem?.installed ?? false} onClose={() => setShownItem(null)} />
       <PluginDetailSheet
         key={detailPlugin?.id ?? detailMarket?.id ?? 'none'}
         installed={detailPlugin ? runtime.storePlugins.find((p) => p.id === detailPlugin.id) ?? detailPlugin : null}

@@ -110,18 +110,28 @@ export function splitGoal(goal: string): { title: string; line: string } {
 const LIVE = new Set(['running', 'queued', 'pending', 'in_progress', 'awaiting_approval']);
 export const runIsLive = (status: string): boolean => LIVE.has(status);
 
+/** An order may be called like somebody who is always there, or like its reviewer: it stays an order. */
+function namer(events: RunStreamEvent[]): (engineName: string) => string {
+  const taken = new Set([COORDINATOR, CHECKS, YOU, 'reviewer']);
+  for (const event of events) {
+    const payload = record(event.payload);
+    if (payload.type === 'review' || event.kind === 'review') taken.add(shortModel(text(payload.reviewer) || text(event.agent)));
+  }
+  return (name) => (taken.has(name) ? `${name} (order)` : name);
+}
+
 /** The name the engine gave to each task. Read from every event, so a playback never renames anybody. */
-function namesOf(tasks: SwarmTask[], events: RunStreamEvent[]): Map<string, string> {
+function namesOf(tasks: SwarmTask[], events: RunStreamEvent[], called: (name: string) => string): Map<string, string> {
   const names = new Map<string, string>();
   const waves: string[] = [];
   for (const event of events) {
     const payload = record(event.payload);
-    if (event.kind === 'order_sent') names.set(text(payload.task_id), text(payload.name));
+    if (event.kind === 'order_sent') names.set(text(payload.task_id), called(text(payload.name)));
     if (event.kind === 'task_dispatched') {
       const branch = /\/task-([^"\\/]+)/.exec(text(payload.summary))?.[1];
-      if (branch) names.set(text(payload.task_id), branch);
+      if (branch) names.set(text(payload.task_id), called(branch));
     }
-    if (payload.type === 'wave_started') waves.push(...list(payload.tasks).filter((name) => !waves.includes(name)));
+    if (payload.type === 'wave_started') waves.push(...list(payload.tasks).map(called).filter((name) => !waves.includes(name)));
   }
   // Runs from before orders were recorded: what is left pairs up in the order it was created.
   const free = waves.filter((name) => ![...names.values()].includes(name));
@@ -149,7 +159,8 @@ function orderText(payload: Record<string, unknown>): string {
  */
 export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamEvent[], upTo = events.length): SwarmScene {
   const sorted = [...tasks].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const names = namesOf(sorted, events);
+  const called = namer(events);
+  const names = namesOf(sorted, events, called);
   const orders = new Map<string, SwarmOrder>();
   const reviewers = new Map<string, string>();
   const posts: SwarmPost[] = [];
@@ -178,23 +189,23 @@ export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamE
     posts.push(post);
     return post;
   };
-  const recorded = new Set(events.filter((event) => event.kind === 'order_sent').map((event) => text(record(event.payload).name)));
+  const recorded = new Set(events.filter((event) => event.kind === 'order_sent').map((event) => called(text(record(event.payload).name))));
   const handedIn = new Map<string, SwarmPost>();
 
   events.slice(0, upTo).forEach((event, index) => {
     const payload = record(event.payload);
     const type = event.kind === 'swarm_event' ? text(payload.type) : text(event.kind);
     const taskId = text(payload.task_id);
-    const name = names.get(taskId) ?? taskId;
+    const name = names.get(taskId) ?? called(taskId);
 
     if (type === 'order_sent') {
-      const order = orderOf(text(payload.name));
+      const order = orderOf(called(text(payload.name)));
       order.title = text(payload.goal) || order.title;
       order.files = list(payload.files);
       order.model = shortModel(text(payload.worker));
       say(index, COORDINATOR, order.name, orderText(payload), 'say', order.name);
     } else if (type === 'wave_started') {
-      for (const member of list(payload.tasks)) {
+      for (const member of list(payload.tasks).map(called)) {
         const task = sorted.find((item) => names.get(item.id) === member);
         orderOf(member);
         if (task && !recorded.has(member)) say(index, COORDINATOR, member, [task.title, task.acceptance_criteria].filter(Boolean).join('\n\n'), 'say', member);
@@ -203,6 +214,10 @@ export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamE
       const order = orderOf(name);
       order.attempts = typeof payload.attempt === 'number' ? payload.attempt : order.attempts + 1;
       order.state = 'working';
+      // A new attempt starts clean: what was wrong with the last one is in the messages.
+      order.why = '';
+      for (const step of order.steps) step.state = 'todo';
+      handedIn.delete(order.name);
       if (order.attempts > 1) say(index, order.name, COORDINATOR, `Trying again, attempt ${order.attempts}.`, 'warn', order.name);
     } else if (type === 'model_downgraded') {
       const order = orderOf(name);
@@ -224,7 +239,7 @@ export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamE
       const doubt = passed ? text(payload.unproven) : '';
       checked = true;
       order.steps[1].state = !passed ? 'fail' : doubt ? 'warn' : 'ok';
-      if (doubt || !passed) order.why = doubt || 'The check failed';
+      order.why = passed ? doubt : 'The check failed';
       const ran = list(payload.commands).map((command) => `\`${command}\``).join(', ');
       say(index, CHECKS, order.name, [passed ? (doubt ? `Passes, but proves nothing: ${doubt}` : 'Passed.') : 'Failed.', doubt ? '' : ran].filter(Boolean).join(' '), !passed ? 'fail' : doubt ? 'warn' : 'ok', order.name);
     } else if (type === 'review') {
@@ -235,7 +250,8 @@ export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamE
       reviewers.set(reviewer, model);
       const notes = list(payload.notes);
       order.steps[2].state = passed ? 'ok' : 'fail';
-      if (!passed) order.why = notes[0] ?? 'The review said no';
+      // Approved, only a doubt about the check still stands.
+      order.why = passed ? (order.steps[1].state === 'warn' ? order.why : '') : notes[0] ?? 'The review said no';
       say(index, reviewer, order.name, [passed ? 'Approved.' : payload.answered === false ? 'No verdict.' : 'Rejected.', ...notes].join('\n\n'), passed ? 'ok' : 'fail', order.name);
     } else if (type === 'task_dispatched') {
       const order = orderOf(name);
@@ -248,6 +264,7 @@ export function swarmScene(run: SwarmRun, tasks: SwarmTask[], events: RunStreamE
       const known = handedIn.get(order.name);
       if (known && known.tone === 'ok' && files.length > 0) known.text = `Done, ready for the check.\n\nChanged: ${files.map((file) => `\`${file}\``).join(', ')}`;
       if (!known) handedIn.set(order.name, say(index, order.name, COORDINATOR, good ? 'Done.' : `Not done: ${text(payload.summary).replace(/^failed: /, '').split('; ')[0]}`, good ? 'ok' : 'fail', order.name));
+      if (good && order.state === 'done') order.why = '';
       if (!good && !order.why) order.why = text(payload.summary).replace(/^failed: /, '').split('; ')[0] ?? '';
     } else if (type === 'integrated') {
       const conflicts = list(payload.conflicts);
