@@ -148,6 +148,8 @@
   .kp-vault.has-left, .kp-vault.has-right, .kp-vault.has-left.has-right { grid-template-columns: minmax(0, 1fr); }
   .kp-vault-files { position: absolute; inset: 53px 0 0; z-index: 12; border-right: 0; background: var(--cc-bg); }
   .kp-vault-aside { position: absolute; inset: 53px 0 0; z-index: 12; border-left: 0; background: var(--cc-bg); }
+  /* What a panel covers takes no key and no reader either. */
+  .kp-vault:is(.has-left, .has-right) .kp-vault-main > :not(header) { visibility: hidden; }
   .kp-vault-filters > span { margin-left: 8px; }
   .kp-vault-filters label { min-height: var(--cc-touch-min); }
 }

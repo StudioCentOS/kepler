@@ -6158,10 +6158,15 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
    conversation menu) and history arrows give way, so every remaining button keeps its own place. */
 .kp-topbar .kp-topbar-right { flex-shrink: 0; }
 .kp-topbar .kp-topbar-left { flex: 1 1 0; min-width: 0; }
+@media (max-width: 767px) {
+  .kp-topbar :is([aria-label='Back'], [aria-label='Forward']) { display: none; }
+  .kp-topbar .kp-topbar-left > .kp-context { flex: 0 1 auto; }
+  .kp-topbar .kp-context-value { min-width: 0; }
+  .kp-topbar .kp-context-crumb > :is(svg, .kp-cascade-dot) { flex-shrink: 0; }
+  .kp-topbar .kp-context-crumb.is-team { display: none; }
+}
 @media (max-width: 520px) {
-  .kp-topbar [aria-label='Open Review and Changes'],
-  .kp-topbar [aria-label='Back'],
-  .kp-topbar [aria-label='Forward'] { display: none; }
+  .kp-topbar [aria-label='Open Review and Changes'] { display: none; }
   /* The count stays (its name is in aria-label); the words give way so the project name keeps its place. */
   .kp-topbar-needs-label { display: none; }
   .kp-topbar .kp-context-crumb { gap: 4px; padding: 0 5px; }
@@ -6169,7 +6174,6 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
   .kp-topbar .kp-context-crumb > .kp-cascade-dot { display: none; }
   .kp-topbar { gap: 8px; }
   .kp-topbar .kp-context-value { max-width: 11ch; }
-  .kp-topbar .kp-context-crumb.is-team { display: none; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
   .kp-topbar [aria-label='Toggle agent terminal'],
   .kp-topbar [aria-label='Toggle preview browser'] { display: none; }
