@@ -97,6 +97,8 @@ jobs:
           command: cargo test --workspace
       - run:
           name: Contract is current
+          # After a red step too: the difference is what the next commit needs.
+          when: always
           command: |
             cargo run -q -p kepler-control-plane --bin export-openapi > /tmp/openapi.json
             diff -u contracts/openapi.json /tmp/openapi.json

@@ -40,7 +40,9 @@ the copy, not for the repair.
    the code, waiting for the release*. The product itself closes it, when it runs a version that
    contains the commit and the fault has been gone for a day. If the fault returns, it opens again.
 10. **A failure is said.** A refused plan, a failed run or a question sends `released_back` with a
-    reason from a closed list, and the reason goes to the inbox. Kepler does not try that defect again
+    reason from a closed list, and the reason goes to the inbox with the words of the Orchestrator, which
+    the product never gets. An answer that cannot run is asked once more. `not_in_code` is sent only when
+    the answer says so: no order is not an answer about the code. Kepler does not try that defect again
     until a person says so. When the product is down, Kepler sends the message again later and does not
     repeat the work.
 11. **Off until switched on**, per project, by whoever may manage its integrations.

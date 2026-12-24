@@ -51,14 +51,14 @@ pub async fn keep(
     whole: bool,
 ) -> Result<String, String> {
     if !whole {
-        release(state, id, Some(run), "run_failed").await;
+        release(state, id, Some(run), "run_failed", "").await;
         return Err("Only a part of the repair was accepted.".to_string());
     }
     let put = put_aside(state, id, run, copy).await;
     let (commit, reference, files) = match put {
         Ok(put) => put,
         Err(why) => {
-            release(state, id, Some(run), "run_failed").await;
+            release(state, id, Some(run), "run_failed", "").await;
             return Err(why);
         }
     };

@@ -115,14 +115,20 @@ async fn settle(state: &AppState, project: Uuid, now: DateTime<Utc>) -> Result<(
     .fetch_all(&state.db)
     .await?;
     for defect in &ended {
-        say_released(state, defect).await;
+        say_released(state, defect, "").await;
     }
     Ok(())
 }
 
 /// The defect goes back to the product with `reason`, unless something else happened to it meanwhile, or
 /// `run` is no longer the one that works on it.
-pub(super) async fn release(state: &AppState, id: Uuid, run: Option<Uuid>, reason: &str) {
+pub(super) async fn release(
+    state: &AppState,
+    id: Uuid,
+    run: Option<Uuid>,
+    reason: &str,
+    words: &str,
+) {
     let released: Result<Option<Defect>, _> = sqlx::query_as(&format!(
         "UPDATE product_defects SET state = 'released', reason = $2, owes = 'released_back', \
            next_try_at = NULL, updated_at = now() \
@@ -135,26 +141,37 @@ pub(super) async fn release(state: &AppState, id: Uuid, run: Option<Uuid>, reaso
     .fetch_optional(&state.db)
     .await;
     match released {
-        Ok(Some(defect)) => say_released(state, &defect).await,
+        Ok(Some(defect)) => say_released(state, &defect, words).await,
         Ok(None) => {}
         // It stays at work, and the next round finds that its run ended.
         Err(error) => tracing::error!(%error, %id, "a defect could not be released"),
     }
 }
 
-async fn say_released(state: &AppState, defect: &Defect) {
+/// `words` are of the Orchestrator: a person reads them here, the product never gets them.
+async fn say_released(state: &AppState, defect: &Defect, words: &str) {
     let why = match defect.reason.as_deref() {
         Some("not_in_code") => "The Orchestrator found nothing to change in the code.",
+        Some("needs_person") => "The Orchestrator did not say which files can hold the cause.",
         Some("plan_refused") => "The plan had orders that cannot run.",
         Some("run_failed") => "The repair did not pass its check or its review.",
         _ => "The work was stopped before its end.",
+    };
+    let words = words.trim();
+    let quote = if words.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nIts words: {}",
+            words.chars().take(600).collect::<String>()
+        )
     };
     tell_owner(
         state,
         defect,
         "needs_you",
         "not repaired",
-        &format!("{why} It waits for a person, and Kepler does not try again by itself."),
+        &format!("{why} It waits for a person, and Kepler does not try again by itself.{quote}"),
     )
     .await;
 }
