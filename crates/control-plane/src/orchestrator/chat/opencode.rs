@@ -150,7 +150,7 @@ pub async fn open_stream(
     // A turn that was cut short must never go on in the user's own service: there it would have tools.
     let mut apart = BTreeMap::new();
     let program = binary.to_string_lossy();
-    keep_apart(&program, model, &mut apart)
+    keep_apart(&program, model, None, &mut apart)
         .await
         .map_err(|error| format!("OpenCode could not start: {error}"))?;
     let (program, args) = in_unit(

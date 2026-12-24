@@ -184,11 +184,16 @@ impl AgentRuntimeManager {
 
         let mut agent_env = invocation.env.clone();
         if invocation.runtime == OPENCODE_RUNTIME {
-            let mut args = invocation.args.iter();
-            let model = args.find(|arg| *arg == "-m").and_then(|_| args.next());
+            // Only the flags: a prompt that says "-s" comes after them.
+            let after = |flag: &str| {
+                let mut args = invocation.args.iter();
+                args.find(|arg| *arg == flag)?;
+                args.next().map(String::as_str)
+            };
             opencode_sessions::keep_apart(
                 &invocation.program,
-                model.map(String::as_str),
+                after("-m"),
+                after("-s"),
                 &mut agent_env,
             )
             .await
