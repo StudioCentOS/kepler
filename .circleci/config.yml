@@ -13,6 +13,9 @@ executors:
     docker:
       - image: cimg/rust:1.100.1-node
     resource_class: large
+    # Four compilers of this workspace at once do not fit in the 8 GB of the machine: 24 Dec, signal 9.
+    environment:
+      CARGO_BUILD_JOBS: '3'
 
 parameters:
   full:
