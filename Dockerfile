@@ -1,3 +1,16 @@
+FROM node:24-slim AS web
+
+WORKDIR /app/desktop
+
+RUN npm install -g pnpm@12.26.0
+
+# The browser needs neither Electron nor the programs its packages build at install.
+COPY desktop/package.json desktop/pnpm-lock.yaml desktop/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+COPY desktop ./
+RUN pnpm build
+
 FROM rust:1.99-slim AS builder
 
 WORKDIR /app
@@ -15,6 +28,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/target/release/kepler-api /usr/local/bin/kepler-api
+COPY --from=web /app/desktop/out/web /usr/share/kepler/web
 
 # The server runs as its own user, never as root. The vault key lives in a volume it owns, so sealed secrets
 # survive a container that is replaced.
@@ -23,6 +37,7 @@ RUN useradd --system --create-home --home-dir /var/lib/kepler --shell /usr/sbin/
 
 ENV KEPLER_HOST=0.0.0.0
 ENV KEPLER_PORT=8080
+ENV KEPLER_WEB_DIR=/usr/share/kepler/web
 ENV KEPLER_VAULT_KEY_FILE=/var/lib/kepler/vault.key
 
 USER kepler

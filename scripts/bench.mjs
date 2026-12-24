@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// Start-up time and resident memory of the two server processes, median of 5 runs.
+// Start-up time and resident memory of the server, median of 5 runs. It serves the interface too when
+// desktop/out/web is built.
 //
 //   cargo build --release -p kepler-control-plane --bin kepler-api
 //   DATABASE_URL=postgres://... node scripts/bench.mjs
 //
-// Use an empty, disposable database: the API runs its migrations on it. The interface server writes
-// its state to a temporary directory, so nothing of yours is read or changed.
+// Use an empty, disposable database: the API runs its migrations on it.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { cpus, tmpdir, totalmem } from 'node:os';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { cpus, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const api = process.env.KEPLER_API_BIN ?? join(root, 'target/release/kepler-api');
 const RUNS = 5;
 const API_PORT = 18191;
-const UI_PORT = 3991;
+const web = join(root, 'desktop/out/web');
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL is required (an empty, disposable PostgreSQL database).');
   process.exit(2);
@@ -83,22 +83,9 @@ async function median(label, run) {
   console.log(`| ${label} | ${(middle('ready') / 1000).toFixed(2)} s | ${Math.round(middle('memory'))} MiB |`);
 }
 
-const scratch = mkdtempSync(join(tmpdir(), 'kepler-bench-'));
-try {
-  console.log(`${cpus()[0].model.trim()}, ${Math.round(totalmem() / 2 ** 30)} GB, median of ${RUNS} runs`);
-  console.log(`kepler-api binary: ${(statSync(api).size / 2 ** 20).toFixed(1)} MiB`);
-  console.log('| Process | Ready | Memory after 2 s |\n|---|---|---|');
-  await median('Control plane (`kepler-api`, release)', () =>
-    once(api, [], { env: { ...process.env, KEPLER_HOST: '127.0.0.1', KEPLER_PORT: String(API_PORT), KEPLER_ALLOW_EPHEMERAL_VAULT: '1' } }, `http://127.0.0.1:${API_PORT}/health`),
-  );
-  await median('Interface server (Node, development mode)', () =>
-    once(
-      process.execPath,
-      ['node_modules/tsx/dist/cli.mjs', 'server.ts', '--host', '127.0.0.1', '--port', String(UI_PORT)],
-      { cwd: join(root, 'desktop'), env: { ...process.env, AUTCIR_STATE_FILE: join(scratch, 'state.json') } },
-      `http://127.0.0.1:${UI_PORT}/`,
-    ),
-  );
-} finally {
-  rmSync(scratch, { recursive: true, force: true });
-}
+const env = { ...process.env, KEPLER_HOST: '127.0.0.1', KEPLER_PORT: String(API_PORT), KEPLER_ALLOW_EPHEMERAL_VAULT: '1' };
+if (existsSync(web)) env.KEPLER_WEB_DIR = web;
+console.log(`${cpus()[0].model.trim()}, ${Math.round(totalmem() / 2 ** 30)} GB, median of ${RUNS} runs`);
+console.log(`kepler-api binary: ${(statSync(api).size / 2 ** 20).toFixed(1)} MiB`);
+console.log('| Process | Ready | Memory after 2 s |\n|---|---|---|');
+await median(`\`kepler-api\`, release${env.KEPLER_WEB_DIR ? ', with the interface' : ''}`, () => once(api, [], { env }, `http://127.0.0.1:${API_PORT}/health`));
