@@ -179,6 +179,9 @@ pub struct UpdateProjectPayload {
     /// Where checks that compile Rust run, as `ssh` names it; empty is this computer.
     #[serde(default, rename = "buildHost")]
     pub build_host: Option<String>,
+    /// Only its owner sees it, and no agent does.
+    #[serde(default)]
+    pub private: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -291,6 +294,24 @@ pub async fn update_project(
             .into_response();
         }
     }
+    if payload.private.is_some() {
+        if crate::api::auth::is_agent(&headers) {
+            return node_error(
+                StatusCode::FORBIDDEN,
+                "Only a person makes a project private.",
+            );
+        }
+        match state.get_project_record(project_id).await {
+            Ok(Some(project)) if project.owner_id == Some(context.user.id) => {}
+            Ok(_) => {
+                return node_error(
+                    StatusCode::FORBIDDEN,
+                    "Only the owner of a project makes it private.",
+                )
+            }
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
     match state
         .update_project_record(
             project_id,
@@ -300,6 +321,7 @@ pub async fn update_project(
             environment.as_deref(),
             work_branch.as_deref(),
             build_host.as_deref(),
+            payload.private,
         )
         .await
     {

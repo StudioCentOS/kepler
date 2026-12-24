@@ -220,7 +220,7 @@ async fn standings(
              WHERE o.organization_id = p.organization_id AND o.project_id = p.id \
                AND o.conversation_id = p.id::text AND o.role = 'assistant' \
                AND o.content <> '' AND ($4 OR NOT o.owner_rules) ORDER BY o.created_at DESC LIMIT 1) AS said \
-         FROM projects p WHERE p.organization_id = $1 AND p.status <> 'archived' \
+         FROM projects p WHERE p.organization_id = $1 AND p.status <> 'archived' AND NOT p.private \
          ORDER BY p.updated_at DESC",
     )
     .bind(organization_id)

@@ -123,40 +123,12 @@ pub(crate) async fn can_access_project_id(
     context: &AuthContext,
     project_id: Option<Uuid>,
 ) -> bool {
-    if matches!(context.role, Role::Owner | Role::Admin) {
-        return true;
-    }
     let Some(project_id) = project_id else {
         return true;
     };
-    let row: Option<(Uuid, Option<Uuid>)> =
-        match sqlx::query_as("SELECT organization_id, owner_id FROM projects WHERE id = $1")
-            .bind(project_id)
-            .fetch_optional(&state.db)
-            .await
-        {
-            Ok(row) => row,
-            Err(_) => return false,
-        };
-    let Some((organization_id, owner_id)) = row else {
-        return false;
-    };
-    if organization_id != context.organization.id {
-        return false;
-    }
-    if owner_id == Some(context.user.id) {
-        return true;
-    }
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT user_id FROM project_members WHERE project_id = $1 AND user_id = $2",
-    )
-    .bind(project_id)
-    .bind(context.user.id)
-    .fetch_optional(&state.db)
-    .await
-    .ok()
-    .flatten()
-    .is_some()
+    crate::api::guards::visible_projects(state, context)
+        .await
+        .is_ok_and(|visible| visible.sees(Some(project_id)))
 }
 
 fn str_trunc(value: &str, max_chars: usize) -> String {

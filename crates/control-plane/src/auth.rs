@@ -145,6 +145,8 @@ pub struct AuthContext {
     pub user: User,
     pub organization: Organization,
     pub role: Role,
+    /// A program Kepler started for this person, not the person: it never sees a private project.
+    pub agent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -793,6 +795,7 @@ impl AuthStore {
                 created_at: row.organization_created_at,
             },
             role,
+            agent: true,
         }))
     }
 
@@ -925,6 +928,7 @@ impl AuthStore {
                 created_at: row.organization_created_at,
             },
             role,
+            agent: false,
         }))
     }
 

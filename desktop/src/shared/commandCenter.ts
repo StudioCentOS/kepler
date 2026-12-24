@@ -148,6 +148,8 @@ export interface Project {
   workBranch?: string | null;
   /** The machine where checks that compile Rust run, as ssh names it; nothing means this computer. */
   buildHost?: string | null;
+  /** The owner's alone: no agent sees it. */
+  private?: boolean;
   ownerId: string;
   memberIds: string[];
   repositoryIds?: string[];
@@ -343,6 +345,10 @@ export interface Task {
   blockedBy?: string;
   dueDate?: string;
   linkedPrUrl?: string;
+  /** The product this work lives in, when it is not Kepler, and where to open it. */
+  sourceProvider?: string;
+  sourceUrl?: string;
+  sourceRef?: string;
   linkedRunIds: string[];
   /** Set on cards created from a plan launch: the worker task they follow. */
   controlPlaneTaskId?: string;

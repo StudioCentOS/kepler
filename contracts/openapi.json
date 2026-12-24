@@ -23130,7 +23130,7 @@
         ],
         "operationId": "create_card",
         "requestBody": {
-          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done.",
+          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`, `addEvidence`, `sourceProvider`, `sourceRef`, `sourceUrl`. `status` is one of backlog, todo, in_progress, in_review, blocked, done. Done needs `addEvidence` from an agent. `blockedBy` is `owner` only when a person must decide. The same `sourceProvider` and `sourceRef` update the card that is there.",
           "content": {
             "application/json": {
               "schema": {}
@@ -43652,6 +43652,7 @@
           "description",
           "status",
           "environment",
+          "private",
           "memberIds",
           "createdAt",
           "updatedAt"
@@ -43701,6 +43702,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "The owner's alone: no agent and no other person sees it."
           },
           "status": {
             "type": "string"
@@ -48883,6 +48888,13 @@
               "null"
             ]
           },
+          "private": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only its owner sees it, and no agent does."
+          },
           "status": {
             "type": [
               "string",
@@ -48948,6 +48960,27 @@
           "status"
         ],
         "properties": {
+          "addEvidence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was checked and its result. A card reaches `done` only with one."
+          },
+          "blockedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`owner` puts the card in the column of what waits for a person: money, contracts, releases,\npersonal data. Every other stop is the agents' to clear."
+          },
+          "blockedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a card is `blocked`, in one sentence the person can answer."
+          },
           "result_summary": {
             "type": [
               "string",

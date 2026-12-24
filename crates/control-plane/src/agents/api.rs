@@ -261,17 +261,7 @@ async fn accessible_project_set(
     state: &AppState,
     context: &crate::auth::AuthContext,
 ) -> std::collections::HashSet<Uuid> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
-    )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default()
-    .into_iter()
-    .collect()
+    crate::brain::plans::accessible_project_ids(state, context).await
 }
 
 #[utoipa::path(

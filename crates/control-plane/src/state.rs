@@ -293,12 +293,14 @@ impl AppState {
         environment: Option<&str>,
         work_branch: Option<&str>,
         build_host: Option<&str>,
+        private: Option<bool>,
     ) -> anyhow::Result<ProjectRecord> {
         sqlx::query(
             "UPDATE projects SET name = COALESCE($2, name), description = COALESCE($3, description), \
              status = COALESCE($4, status), environment = COALESCE($5, environment), \
              work_branch = CASE WHEN $6::text IS NULL THEN work_branch ELSE NULLIF($6, '') END, \
              build_host = CASE WHEN $7::text IS NULL THEN build_host ELSE NULLIF($7, '') END, \
+             private = COALESCE($8, private), \
              updated_at = now() \
              WHERE id = $1",
         )
@@ -309,6 +311,7 @@ impl AppState {
         .bind(environment)
         .bind(work_branch)
         .bind(build_host)
+        .bind(private)
         .execute(&self.db)
         .await?;
         self.get_project_record(project_id)
@@ -368,7 +371,7 @@ impl AppState {
 
 const PROJECT_RECORD_SELECT: &str = r#"
     SELECT p.id, p.organization_id, p.key, p.name, p.description, p.status, p.environment,
-           p.work_branch, p.build_host,
+           p.work_branch, p.build_host, p.private,
            p.owner_id, p.created_at, p.updated_at,
            COALESCE((SELECT array_agg(pm.user_id ORDER BY pm.created_at)
                      FROM project_members pm WHERE pm.project_id = p.id), '{}') AS member_ids
@@ -385,6 +388,7 @@ struct ProjectRecordRow {
     environment: String,
     work_branch: Option<String>,
     build_host: Option<String>,
+    private: bool,
     owner_id: Option<Uuid>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -403,6 +407,7 @@ impl From<ProjectRecordRow> for ProjectRecord {
             environment: row.environment,
             work_branch: row.work_branch,
             build_host: row.build_host,
+            private: row.private,
             owner_id: row.owner_id,
             member_ids: row.member_ids,
             created_at: row.created_at,

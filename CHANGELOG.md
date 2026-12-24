@@ -12,6 +12,9 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Task board: it opens on every project at once, in four columns: to do, in progress, waiting for you, done this week. Three decisions a day, the rest waits. The name of a project opens its own board, with its notes beside it ([decision 0049](docs/decisions/0049-one-board-over-every-project.md)).
+- A project can be private: only its owner sees it, and no agent does.
+- Cards: work of another product keeps its address and is one card however often it is brought in, and an agent moves a card to done only with a proof.
 - New project: Kepler chooses the team, or you do. Say what you want and Kepler looks at the folder, picks the
   agents, gives each one the skills and plugins of its work, names a reviewer and says why. Or make every agent
   yourself, with your own instructions, model, skills and plugins, also starting from Kepler's choice. In chat, a

@@ -72,7 +72,8 @@ pub async fn ensure_project_access(
 }
 
 /// The projects of the organization a person may open: all of them for an owner or an admin,
-/// otherwise the ones they own or belong to. It is the rule of `can_access_project_id`, for lists.
+/// otherwise the ones they own or belong to. A private one is there
+/// for its owner in person, never for an agent. It is the rule of `can_access_project_id`, for lists.
 pub(crate) struct VisibleProjects(Option<Vec<Uuid>>);
 
 impl VisibleProjects {
@@ -136,19 +137,26 @@ pub(crate) async fn visible_projects(
     state: &AppState,
     context: &AuthContext,
 ) -> Result<VisibleProjects, ApiError> {
-    if matches!(context.role, Role::Owner | Role::Admin) {
-        return Ok(VisibleProjects(None));
-    }
-    let ids = sqlx::query_scalar(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
+    let every = matches!(context.role, Role::Owner | Role::Admin);
+    let (hidden, ids): (bool, Option<Vec<Uuid>>) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(NOT open), false), array_agg(id) FILTER (WHERE open) FROM ( \
+           SELECT id, (NOT private OR (owner_id = $2 AND NOT $4)) \
+             AND ($3 OR owner_id = $2 OR EXISTS (SELECT 1 FROM project_members pm \
+                  WHERE pm.project_id = projects.id AND pm.user_id = $2)) AS open \
+           FROM projects WHERE organization_id = $1) seen",
     )
     .bind(context.organization.id)
     .bind(context.user.id)
-    .fetch_all(&state.db)
+    .bind(every)
+    .bind(context.agent)
+    .fetch_one(&state.db)
     .await
     .map_err(ApiError::internal)?;
-    Ok(VisibleProjects(Some(ids)))
+    // An owner who sees everything keeps the short answer; one hidden project is enough for a list.
+    if every && !hidden {
+        return Ok(VisibleProjects(None));
+    }
+    Ok(VisibleProjects(Some(ids.unwrap_or_default())))
 }
 
 pub async fn ensure_run_access(

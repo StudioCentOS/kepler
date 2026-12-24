@@ -52,6 +52,8 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0045](0045-a-brain-beside-is-asked.md) | Accepted | A Brain that lives elsewhere is asked at every search and never copied |
 | [0046](0046-a-defect-of-a-product-becomes-an-order.md) | Proposed | Kepler reads the faults a product found in itself, repairs them on the usual path; the product closes them after the release |
 | [0047](0047-the-app-signs-in-as-the-owner.md) | Accepted | The credential of a computer opens the account of the person its server belongs to, so the app and the page are one |
+| [0048](0048-a-worker-is-closed-in.md) | Accepted | A worker runs behind a fence it cannot open |
+| [0049](0049-one-board-over-every-project.md) | Accepted | The task board opens on every project; done needs a proof; a private project is there for no agent |
 
 
 Template:

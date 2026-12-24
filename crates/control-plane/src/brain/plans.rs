@@ -140,25 +140,19 @@ pub(crate) async fn accessible_project_ids(
     state: &AppState,
     context: &AuthContext,
 ) -> HashSet<Uuid> {
-    if matches!(context.role, Role::Owner | Role::Admin) {
-        let rows: Vec<Uuid> =
-            sqlx::query_scalar("SELECT id FROM projects WHERE organization_id = $1")
+    match crate::api::guards::visible_projects(state, context).await {
+        Ok(visible) => match visible.ids() {
+            Some(ids) => ids.into_iter().collect(),
+            None => sqlx::query_scalar("SELECT id FROM projects WHERE organization_id = $1")
                 .bind(context.organization.id)
                 .fetch_all(&state.db)
                 .await
-                .unwrap_or_default();
-        return rows.into_iter().collect();
+                .unwrap_or_default()
+                .into_iter()
+                .collect(),
+        },
+        Err(_) => HashSet::new(),
     }
-    let rows: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
-    )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
-    rows.into_iter().collect()
 }
 
 pub(crate) fn can_see(

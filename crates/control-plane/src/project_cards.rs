@@ -373,6 +373,45 @@ fn sanitize_http_url(raw: &str) -> Option<String> {
     Some(parsed.to_string())
 }
 
+/// The products whose work Kepler shows and never changes: it is done where it lives.
+const READ_ONLY_SOURCES: [&str; 1] = ["er0s"];
+
+/// Where a card comes from: the product and its own name for the work there.
+struct CardSource {
+    provider: String,
+    reference: String,
+    url: Option<String>,
+}
+
+fn card_source(body: &Value) -> Option<CardSource> {
+    Some(CardSource {
+        provider: opt_str_port(body.get("sourceProvider"), 40)?,
+        reference: opt_str_port(body.get("sourceRef"), 200)?,
+        url: body
+            .get("sourceUrl")
+            .and_then(Value::as_str)
+            .and_then(sanitize_http_url),
+    })
+}
+
+/// What stands for "done" when a card gets there. An agent brings something to look at; the word of a
+/// person is a proof, and it is written down as theirs.
+fn proof_of_done(
+    agent: bool,
+    proven: bool,
+    evidence: &mut Vec<String>,
+    actor: &str,
+) -> Result<(), &'static str> {
+    if proven || !evidence.is_empty() {
+        return Ok(());
+    }
+    if agent {
+        return Err("Done needs a proof: send addEvidence with what was checked and its result.");
+    }
+    evidence.push(format!("Accepted by {actor}"));
+    Ok(())
+}
+
 /// The next board key of a project: its prefix and the next number counted inside that project, so
 /// every board starts at 1. The advisory lock makes two cards created at once get two numbers, and
 /// `UNIQUE (project_id, key)` is the backstop.
@@ -494,7 +533,7 @@ pub async fn list_cards(
     post,
     path = "/api/v1/tasks",
     tag = "tasks",
-    request_body(content = serde_json::Value, description = "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done."),
+    request_body(content = serde_json::Value, description = "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`, `addEvidence`, `sourceProvider`, `sourceRef`, `sourceUrl`. `status` is one of backlog, todo, in_progress, in_review, blocked, done. Done needs `addEvidence` from an agent. `blockedBy` is `owner` only when a person must decide. The same `sourceProvider` and `sourceRef` update the card that is there."),
     responses(
         (status = 201, description = "Card created", body = CardResponse),
         (status = 400, description = "Validation error", body = crate::api::auth::NodeErrorBody),
@@ -548,6 +587,31 @@ pub async fn create_card(
         }
         None => return node_error(StatusCode::BAD_REQUEST, "Valid projectId is required"),
     };
+
+    let source = card_source(&body);
+    if let Some(source) = &source {
+        let known: Option<Uuid> = match sqlx::query_scalar(
+            "SELECT id FROM project_task_cards WHERE project_id = $1 AND organization_id = $2 \
+             AND source_provider = $3 AND source_ref = $4",
+        )
+        .bind(project_id)
+        .bind(context.organization.id)
+        .bind(&source.provider)
+        .bind(&source.reference)
+        .fetch_optional(&state.db)
+        .await
+        {
+            Ok(known) => known,
+            Err(error) => return ApiError::internal(error).into_response(),
+        };
+        if let Some(id) = known {
+            return match load_card(&state, context.organization.id, id).await {
+                Ok(Some(card)) => patch_card(&state, &context, card, &body, Origin::Source).await,
+                Ok(None) => node_error(StatusCode::NOT_FOUND, "Task not found"),
+                Err(error) => ApiError::internal(error).into_response(),
+            };
+        }
+    }
 
     let status_raw = str_port(body.get("status"), 40);
     let status = if matches!(
@@ -616,6 +680,14 @@ pub async fn create_card(
         Some(parent_id_raw.parse::<Uuid>().ok())
     };
     let actor = actor_name(&state, context.user.id, &context.user.email).await;
+    let mut evidence: Vec<String> = opt_str_port(body.get("addEvidence"), 500)
+        .into_iter()
+        .collect();
+    if status == "done" {
+        if let Err(why) = proof_of_done(context.agent, false, &mut evidence, &actor) {
+            return node_error(StatusCode::CONFLICT, why);
+        }
+    }
 
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
@@ -664,8 +736,10 @@ pub async fn create_card(
         INSERT INTO project_task_cards
             (id, organization_id, project_id, key, title, description, repository_id, status,
              priority, assignee_user_id, assignee_agent_id, dependency_task_ids, blocked_reason,
-             blocked_by, due_date, linked_pr_url, created_by, goal_id, parent_id, position)
+             blocked_by, due_date, linked_pr_url, created_by, goal_id, parent_id, evidence,
+             source_provider, source_ref, source_url, position)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+                $20, $21, $22, $23,
                 COALESCE((SELECT MAX(position) FROM project_task_cards
                            WHERE project_id = $3 AND parent_id IS NOT DISTINCT FROM $19), 0) + 1024)
         RETURNING id, organization_id, key, project_id, repository_id, title, description, status, priority,
@@ -694,6 +768,10 @@ pub async fn create_card(
     .bind(context.user.id)
     .bind(goal_id)
     .bind(parent_id)
+    .bind(&evidence)
+    .bind(source.as_ref().map(|source| source.provider.as_str()))
+    .bind(source.as_ref().map(|source| source.reference.as_str()))
+    .bind(source.as_ref().and_then(|source| source.url.as_deref()))
     .fetch_one(&mut *tx)
     .await;
     let row = match inserted {
@@ -814,12 +892,40 @@ fn parse_uuid_list(value: Option<&Value>, max: usize) -> Vec<Uuid> {
     }
 }
 
+/// Who changes a card: somebody on the board, or the product the work lives in.
+#[derive(PartialEq)]
+enum Origin {
+    Board,
+    Source,
+}
+
 pub(crate) async fn patch_card_response(
     state: &AppState,
     context: &AuthContext,
     card: CardRecord,
     body: &Value,
 ) -> Response {
+    patch_card(state, context, card, body, Origin::Board).await
+}
+
+async fn patch_card(
+    state: &AppState,
+    context: &AuthContext,
+    card: CardRecord,
+    body: &Value,
+    origin: Origin,
+) -> Response {
+    let elsewhere = card
+        .source_provider
+        .as_deref()
+        .is_some_and(|provider| READ_ONLY_SOURCES.contains(&provider));
+    if elsewhere && origin == Origin::Board {
+        return node_error(
+            StatusCode::CONFLICT,
+            "This work lives in another product. Open it there to change it.",
+        );
+    }
+    let proven = card.test_verified;
     if let Err(response) = require_writer_node(context.role, "tasks:write") {
         return response;
     }
@@ -974,16 +1080,38 @@ pub(crate) async fn patch_card_response(
     if let Some(raw) = body.get("addEvidence").and_then(|v| v.as_str()) {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
-            evidence.push(trimmed.chars().take(500).collect());
-            changes.push("evidence added".to_string());
+            let line: String = trimmed.chars().take(500).collect();
+            // A product that tells the same thing every hour says it once.
+            if !evidence.contains(&line) {
+                evidence.push(line);
+                changes.push("evidence added".to_string());
+            }
         }
     }
+    let actor = actor_name(state, context.user.id, &context.user.email).await;
+    if status == "done" && current.status != "done" {
+        if let Err(why) = proof_of_done(context.agent, proven, &mut evidence, &actor) {
+            return node_error(StatusCode::CONFLICT, why);
+        }
+    }
+    let source_url = body
+        .get("sourceUrl")
+        .and_then(Value::as_str)
+        .filter(|_| origin == Origin::Source)
+        .and_then(sanitize_http_url)
+        .or(current.source_url);
+    // A product read again with nothing new leaves the date alone, or every card would look fresh.
+    let touched = origin == Origin::Board
+        || !changes.is_empty()
+        || description != current.description
+        || blocked_by != current.blocked_by;
 
     if let Err(error) = sqlx::query(
         "UPDATE project_task_cards SET title = $2, description = $3, status = $4, priority = $5, \
          assignee_user_id = $6, assignee_agent_id = $7, dependency_task_ids = $8, \
          blocked_reason = $9, blocked_by = $10, due_date = $11, linked_pr_url = $12, \
-         evidence = $13, goal_id = $15, updated_at = now() \
+         evidence = $13, goal_id = $15, source_url = $16, \
+         updated_at = CASE WHEN $17 THEN now() ELSE updated_at END \
          WHERE id = $1 AND organization_id = $14",
     )
     .bind(current.id)
@@ -1001,13 +1129,14 @@ pub(crate) async fn patch_card_response(
     .bind(&evidence)
     .bind(context.organization.id)
     .bind(goal_id)
+    .bind(source_url.as_deref())
+    .bind(touched)
     .execute(&mut *tx)
     .await
     {
         return ApiError::internal(error).into_response();
     }
     if !changes.is_empty() {
-        let actor = actor_name(state, context.user.id, &context.user.email).await;
         if let Err(error) = sqlx::query(
             "INSERT INTO project_card_events (card_id, actor, summary) VALUES ($1, $2, $3)",
         )

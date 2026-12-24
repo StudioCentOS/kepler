@@ -78,6 +78,16 @@ pub struct ReadyTasksParams {
 pub struct UpdateTaskPayload {
     pub status: String,
     pub result_summary: Option<String>,
+    /// What was checked and its result. A card reaches `done` only with one.
+    #[serde(default, rename = "addEvidence")]
+    pub add_evidence: Option<String>,
+    /// Why a card is `blocked`, in one sentence the person can answer.
+    #[serde(default, rename = "blockedReason")]
+    pub blocked_reason: Option<String>,
+    /// `owner` puts the card in the column of what waits for a person: money, contracts, releases,
+    /// personal data. Every other stop is the agents' to clear.
+    #[serde(default, rename = "blockedBy")]
+    pub blocked_by: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1147,7 +1157,7 @@ async fn create_node_run(state: AppState, headers: HeaderMap, body: Value) -> Re
                 crate::auth::Role::Owner | crate::auth::Role::Admin
             );
             let projects: Vec<Uuid> = match sqlx::query_scalar(
-                "SELECT p.id FROM projects p WHERE p.organization_id = $1 \
+                "SELECT p.id FROM projects p WHERE p.organization_id = $1 AND NOT p.private \
                  AND ($2::bool OR p.owner_id = $3 OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $3)) \
                  ORDER BY p.created_at DESC",
             )

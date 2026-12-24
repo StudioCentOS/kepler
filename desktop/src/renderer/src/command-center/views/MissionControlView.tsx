@@ -933,10 +933,11 @@ export function MissionControlView({
   }, [herdrCatalog]);
 
   // The number beside Inbox is the length of the list one finds there.
-  const attentionCount = useMemo(
-    () => needsYouEntries(approvals, projects, pendingActions).length,
+  const needsYou = useMemo(
+    () => needsYouEntries(approvals, projects, pendingActions),
     [approvals, projects, pendingActions],
   );
+  const attentionCount = needsYou.length;
 
   const pinnedSessionIds = useMemo(
     () => new Set(streamSessionMeta.filter((m) => m.pinned).map((m) => m.sessionId)),
@@ -2880,6 +2881,10 @@ export function MissionControlView({
                   }}
                   onToast={onToast}
                   onNewProject={() => setNewProjectOpen(true)}
+                  asks={needsYou}
+                  onOpenAsks={() => onNavigate('automations', 'approvals')}
+                  onOpenProject={onSelectProject}
+                  onOpenNotes={(projectId) => onProjectAction(projectId, 'brain')}
                   onWorkspaceCreated={async () => {
                     await loadData();
                     await onRefresh();

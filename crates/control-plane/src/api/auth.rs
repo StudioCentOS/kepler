@@ -168,6 +168,7 @@ pub async fn register(
         user,
         organization: organization.clone(),
         role: Role::Owner,
+        agent: false,
     };
     let public = public_user_or_fallback(&state, &context).await?;
 

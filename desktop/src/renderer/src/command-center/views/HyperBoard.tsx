@@ -1,5 +1,5 @@
 import { BorderBeam } from 'border-beam';
-import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, ListPlus, Plus } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Flag, Focus, Folder, FolderOpen, ListFilter, ListPlus, NotebookText, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useTabState } from '../tabMemory';
@@ -8,6 +8,8 @@ import { taskStatusLabel } from '../agentStatus';
 import { AgentFace } from '../components/AgentFace';
 import { CardDrawer, type CardPatch } from '../components/CardDrawer';
 import { AnchoredMenu } from '../components/AnchoredMenu';
+import { EveryProject } from '../components/EveryProject';
+import type { NeedsYouEntry } from '../needsYou';
 import { ListImport } from '../components/ListImport';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
@@ -45,6 +47,13 @@ interface HyperBoardProps {
   onToast?: (msg: string) => void;
   /** Opens the new project dialog: cards live in a project, so an empty workspace starts there. */
   onNewProject?: () => void;
+  /** What needs a yes or a no, over all the projects, and the page that answers it. */
+  asks?: NeedsYouEntry[];
+  onOpenAsks?: () => void;
+  /** Makes a project the one in focus. */
+  onOpenProject?: (projectId: string) => void;
+  /** The notes of the project in focus. */
+  onOpenNotes?: (projectId: string) => void;
 }
 
 const LANES: ReadonlyArray<{ id: LaneBy; label: string }> = [
@@ -74,7 +83,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-const BOARD_VIEWS = ['board', 'tree', 'live', 'whiteboard'] as const;
+const BOARD_VIEWS = ['every', 'board', 'tree', 'live', 'whiteboard'] as const;
 type BoardView = (typeof BOARD_VIEWS)[number];
 const isBoardView = (value: unknown): value is BoardView => BOARD_VIEWS.some((view) => view === value);
 
@@ -107,8 +116,10 @@ const FILTERS: ReadonlyArray<{ id: TreeFilter['kind']; label: string }> = [
   { id: 'late', label: 'Late only' },
 ];
 
-export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onMoveTask, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject }: HyperBoardProps): ReactElement {
-  const [view, setView] = useTabState<BoardView>('board-view', 'board', isBoardView);
+const NO_ASKS: NeedsYouEntry[] = [];
+
+export function HyperBoard({ tasks, projects, agents, members, repositories = [], projectId, goals = [], onCreateGoal, onUpdateGoal, onDeleteGoal, onMove, onMoveTask, onCreate, onUpdate, onDelete, onOpenSession, onWorkspaceCreated, onToast, onNewProject, asks = NO_ASKS, onOpenAsks, onOpenProject, onOpenNotes }: HyperBoardProps): ReactElement {
+  const [view, setView] = useTabState<BoardView>('board-open', 'every', isBoardView);
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null);
   const closeFilter = useCallback(() => setFilterAnchor(null), []);
   const [laneBy, setLaneBy] = useState<LaneBy>('none');
@@ -405,8 +416,14 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
         <h1 className="kp-view-title">Task board</h1>
-        {project && <span className="kp-hb-scope">{projectName(project)}</span>}
+        {project && view !== 'every' && <span className="kp-hb-scope">{projectName(project)}</span>}
+        {project && view !== 'every' && onOpenNotes && (
+          <button type="button" className="kp-hb-btn" onClick={() => onOpenNotes(project)}>
+            <NotebookText size={14} aria-hidden="true" /> Notes
+          </button>
+        )}
         <div className="kp-hb-seg" role="group" aria-label="View">
+          <button type="button" aria-pressed={view === 'every'} onClick={() => setView('every')}>All projects</button>
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
           <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Tree</button>
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
@@ -415,7 +432,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
         {view !== 'whiteboard' && (
-          <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder="Search key or title" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder={view === 'every' ? 'Search every project' : 'Search key or title'} value={query} onChange={(e) => setQuery(e.target.value)} />
         )}
         {(view === 'board' || view === 'tree') && (
           <button
@@ -489,9 +506,27 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
 
       {error && <p className="kp-hb-error" role="alert">{error}</p>}
 
-      {projectGoals.length > 0 && goalsStrip}
+      {view !== 'every' && projectGoals.length > 0 && goalsStrip}
 
-      {view === 'whiteboard' ? (
+      {view === 'every' && projects.length > 0 ? (
+        <EveryProject
+          tasks={tasks}
+          projects={projects}
+          agents={agents}
+          asks={asks}
+          query={query}
+          now={now}
+          projectId={project}
+          onOpenTask={setOpenId}
+          onOpenAsks={onOpenAsks}
+          onOpenProject={(id) => {
+            onOpenProject?.(id);
+            setView('board');
+          }}
+          onAdd={(id, title) => attempt(onCreate(id, title).then(() => undefined))}
+          onGoOn={(id) => attempt(onMove(id, 'todo'))}
+        />
+      ) : view === 'whiteboard' ? (
         project ? (
           <Suspense fallback={<p className="kp-hb-empty">Opening the whiteboard…</p>}>
             <Whiteboard projectId={project} tasks={filterBoard(tasks, { projectId: project })} />

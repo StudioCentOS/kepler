@@ -711,16 +711,10 @@ async fn accessible_ids(state: &AppState, context: &AuthContext) -> (bool, HashS
     if privileged {
         return (true, HashSet::new());
     }
-    let rows: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
+    (
+        false,
+        crate::brain::plans::accessible_project_ids(state, context).await,
     )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
-    (false, rows.into_iter().collect())
 }
 
 fn can_see_project(privileged: bool, accessible: &HashSet<Uuid>, project_id: Option<Uuid>) -> bool {

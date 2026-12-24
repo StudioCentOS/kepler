@@ -50,6 +50,8 @@ pub struct ProjectRecord {
     /// The machine where checks that compile Rust run, as `ssh` names it. Nothing means this computer.
     #[serde(rename = "buildHost")]
     pub build_host: Option<String>,
+    /// The owner's alone: no agent and no other person sees it.
+    pub private: bool,
     #[serde(rename = "ownerId")]
     pub owner_id: Option<Uuid>,
     #[serde(rename = "memberIds")]

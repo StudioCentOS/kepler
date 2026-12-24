@@ -3,6 +3,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { remember } from '../tabMemory';
 import { HyperBoard } from './HyperBoard';
 
 let host: HTMLDivElement;
@@ -12,6 +13,8 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
+  // These are about one project's own board; the page opens on all of them.
+  remember('board-open', 'board');
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
