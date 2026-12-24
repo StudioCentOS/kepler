@@ -1500,7 +1500,8 @@ impl SwarmEngine {
         if let (Some(_), Some(_), Some(folder)) =
             (&self.config.build_host, agent, directory.parent())
         {
-            let stand_in = build_host::no_compiler(folder).map_err(WorktreeError::from)?;
+            let stand_in =
+                kepler_agent_runtime::no_compiler(folder).map_err(WorktreeError::from)?;
             launch
                 .env
                 .insert("RUSTC".to_string(), stand_in.display().to_string());

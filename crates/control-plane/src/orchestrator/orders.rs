@@ -1031,6 +1031,8 @@ CHECK:
             "cargo test",
             "cd rust && CARGO_BUILD_JOBS=2 nice cargo +stable --locked check -p a",
             "test -s a.rs; ~/.cargo/bin/cargo clippy",
+            "cargo run -p a -- --help",
+            "cargo doc --no-deps",
         ] {
             assert!(compiles_rust(command), "{command}");
         }

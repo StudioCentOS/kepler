@@ -18,6 +18,11 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Changed
 
 - One rule decides who opens a project, for every page and every route. What belongs to no project stays with the whole organization.
+- `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. Agents also give way to the rest of the computer when it is busy.
+
+### Fixed
+
+- An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before.
 
 ## 0.8.0 - 2026-12-23
 

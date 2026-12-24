@@ -3,6 +3,7 @@
 //! Implements the Unified Execution Protocol:
 //! `spawn`, `send_input`, `stream_output`, `interrupt`, `resume`, `observe`, `terminate`.
 
+pub mod opencode_sessions;
 pub mod places;
 
 use std::collections::HashMap;
@@ -13,8 +14,9 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use kepler_agent_adapters::{
     adapter_for, AdapterError, AdapterInvocation, AgentStructuredEvent, InvocationRequest,
-    ResumeRequest,
+    ResumeRequest, OPENCODE_RUNTIME,
 };
+pub use kepler_terminal_engine::unit::no_compiler;
 use kepler_terminal_engine::{
     unit, CapturedOutput, TerminalError, TerminalManager, TerminalMode, TerminalOutputChunk,
     TerminalSession, TerminalSpawnConfig,
@@ -180,8 +182,24 @@ impl AgentRuntimeManager {
             .clone()
             .or_else(|| invocation.working_directory.as_ref().map(PathBuf::from));
 
+        let mut agent_env = invocation.env.clone();
+        if invocation.runtime == OPENCODE_RUNTIME {
+            let mut args = invocation.args.iter();
+            let model = args.find(|arg| *arg == "-m").and_then(|_| args.next());
+            opencode_sessions::keep_apart(
+                &invocation.program,
+                model.map(String::as_str),
+                &mut agent_env,
+            )
+            .await
+            .map_err(|error| {
+                RuntimeError::PolicyViolation(format!(
+                    "the session of the agent could not be kept apart from yours: {error}"
+                ))
+            })?;
+        }
         let (mut effective_env, effective_inherit) =
-            build_sanitized_env(&invocation.env, policy.inherit_env, policy.sanitize_secrets);
+            build_sanitized_env(&agent_env, policy.inherit_env, policy.sanitize_secrets);
 
         if !effective_inherit {
             effective_env.extend(unit::runtime_dir());

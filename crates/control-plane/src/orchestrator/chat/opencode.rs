@@ -5,6 +5,7 @@
 //! can reach the model here, and it must not be able to act. Leaving out the auto-approval is
 //! not enough, because OpenCode writes files and runs commands without asking.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use tokio::time::Instant;
 
 use super::{claude, ChatMessage};
 use crate::processes::ProcessTree;
+use kepler_agent_runtime::opencode_sessions::keep_apart;
 use kepler_terminal_engine::unit::in_unit;
 
 const TURN_LIMIT: Duration = Duration::from_secs(600);
@@ -145,6 +147,12 @@ pub async fn open_stream(
     history: &[ChatMessage],
 ) -> Result<impl Stream<Item = Result<String, String>>, String> {
     let binary = binary().ok_or("OpenCode is not installed on this machine.")?;
+    // A turn that was cut short must never go on in the user's own service: there it would have tools.
+    let mut apart = BTreeMap::new();
+    let program = binary.to_string_lossy();
+    keep_apart(&program, model, &mut apart)
+        .await
+        .map_err(|error| format!("OpenCode could not start: {error}"))?;
     let (program, args) = in_unit(
         binary.to_string_lossy().into_owned(),
         arguments(model, effort),
@@ -154,6 +162,7 @@ pub async fn open_stream(
         .args(args)
         // Outside any project, so no repository instruction file is picked up.
         .current_dir(std::env::temp_dir())
+        .envs(apart)
         .env(NO_TOOLS.0, NO_TOOLS.1)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
