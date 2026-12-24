@@ -219,13 +219,13 @@ mod tests {
     fn handed_work_is_one_request_in_quotes_and_nothing_else() {
         assert_eq!(
             handed(
-                "~/.config/kepler/voice/bin/kepler do shop \"l'ordine 3 è sbagliato, sistemalo\""
+                "~/.config/kepler/voice/bin/kepler do shop \"the shop's total is wrong, fix it\""
             ),
-            Some(("shop", "l'ordine 3 è sbagliato, sistemalo"))
+            Some(("shop", "the shop's total is wrong, fix it"))
         );
         assert_eq!(
-            handed("kepler do shop \"il totale è sbagliato: sistemalo\""),
-            Some(("shop", "il totale è sbagliato: sistemalo"))
+            handed("kepler do shop \"the café total is wrong: fix it\""),
+            Some(("shop", "the café total is wrong: fix it"))
         );
         for line in [
             "kepler do shop 'a' ; rm x '",
