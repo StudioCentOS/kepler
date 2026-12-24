@@ -998,6 +998,12 @@ impl BackgroundTurn {
                 let servers = crate::store_core::for_agents::claude_file(&servers);
                 direct::mcp_config(&binary, &direct::local_api_url(), &token, servers)
             });
+            if mcp.is_none() {
+                // Without it the chat reads no board, lesson or doctrine, and nothing on the page shows it.
+                tracing::warn!(
+                    "kepler-mcp was not found: set KEPLER_MCP_BIN, or put it beside this server"
+                );
+            }
             let (stream, model) = claude::open_direct(
                 family,
                 effort.as_deref(),
