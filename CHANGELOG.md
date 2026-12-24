@@ -33,6 +33,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Agents: a board card that no agent took is no longer counted as an agent at work.
 - Interface: one scale for text, corners, spaces and the size of what you press, written in `DESIGN.md` and kept by a test. The title of every page starts on the same line.
 - A window made narrow no longer closes the sidebar for good: it comes back when there is room.
 - Library: a description in quotes shows without backslashes.

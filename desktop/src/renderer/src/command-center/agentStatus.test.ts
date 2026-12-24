@@ -22,6 +22,13 @@ test('terminals and tasks fall into the states Herdr uses', () => {
   expect(projectState(rows, 'p')).toBe('needs_you');
 });
 
+test('a card that no agent took is not an agent at work', () => {
+  const card = (id: string, extra: object): Task => ({ id, key: id, title: id, projectId: 'p', status: 'in_progress', updatedAt: '2026-01-02T11:00:00Z', linkedRunIds: [], ...extra }) as unknown as Task;
+  const cards = [card('roadmap', {}), card('closed', { status: 'done' }), card('stuck', { status: 'blocked' }), card('taken', { controlPlaneTaskId: 'x' }), card('given', { assigneeAgentId: 'a' })];
+
+  expect(agentRows([], cards, projects, repositories, [], now).map((r) => r.key).sort()).toEqual(['given', 'stuck', 'taken']);
+});
+
 test('the shared vocabulary covers sessions and maps task statuses without renaming them', () => {
   expect(sessionAttention('awaiting_input')).toBe('needs_you');
   expect(sessionAttention('running')).toBe('working');

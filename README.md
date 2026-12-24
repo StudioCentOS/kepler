@@ -177,6 +177,7 @@ person who set the server up writes from the page or the app, nobody else is in 
 
 The Agents page lists who is working, who waits for you and what is finished. `KEPLER_TERMINALS` names the program
 that keeps your terminals (`hc`): the agents in them are on the same page, with their screens, for you alone.
+`scripts/start-local.sh` runs two services, `api` and `ui`, each with its own settings: the page is served by `ui`, so set it there.
 With
 `KEPLER_TERMINALS_WRITE=on` you can also write to one, except when it asks something. Set it only on your own computer, never on a server
 ([decision 0044](docs/decisions/0044-one-page-for-every-agent.md)).
