@@ -63,10 +63,7 @@ pub async fn round(state: &AppState, now: DateTime<Utc>) -> anyhow::Result<()> {
     .fetch_all(&state.db)
     .await?;
     for source in due {
-        let problem = match ask(state, &source, now).await {
-            Ok(()) => None,
-            Err(problem) => Some(problem),
-        };
+        let problem = ask(state, &source, now).await.err();
         sqlx::query("UPDATE product_defect_sources SET problem = $2 WHERE project_id = $1")
             .bind(source.project_id)
             .bind(problem)
