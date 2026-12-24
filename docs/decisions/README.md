@@ -50,7 +50,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0043](0043-the-owner-s-rules-stay-in-their-files.md) | Accepted | The Orchestrator reads the owner's rules from their files and asks what was decided |
 | [0044](0044-one-page-for-every-agent.md) | Accepted | One page lists who works, who waits for the owner and what is done, terminals included |
 | [0045](0045-a-brain-beside-is-asked.md) | Accepted | A Brain that lives elsewhere is asked at every search and never copied |
-| [0046](0046-a-defect-of-a-product-becomes-an-order.md) | Proposed | Kepler reads the defects a product holds for its code team, repairs them on the usual path and reports the commit |
+| [0046](0046-a-defect-of-a-product-becomes-an-order.md) | Proposed | Kepler reads the faults a product found in itself, repairs them on the usual path; the product closes them after the release |
 
 
 Template:
