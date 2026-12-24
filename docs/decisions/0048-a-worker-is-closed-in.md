@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
-- **Follows:** [0030](0030-orchestrator-per-project.md), [0043](0043-the-owner-s-rules-stay-in-their-files.md)
+- **Follows:** [0030](0030-many-projects-at-once.md), [0043](0043-the-owner-s-rules-stay-in-their-files.md)
 
 ## Context
 
