@@ -199,6 +199,25 @@ pub async fn set_conversation(
     Ok(())
 }
 
+/// The owner's rules were in front of this turn, or of one it goes on from.
+pub async fn mark_owner_rules(pool: &PgPool, turn_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE orchestrator_turns SET owner_rules = true WHERE id = $1")
+        .bind(turn_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Whether the owner's rules were in front of any of these turns.
+pub async fn hold_owner_rules(pool: &PgPool, turns: &[Uuid]) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM orchestrator_turns WHERE id = ANY($1) AND owner_rules)",
+    )
+    .bind(turns)
+    .fetch_one(pool)
+    .await
+}
+
 /// The turns of one conversation, oldest first, whichever agent answered them.
 pub async fn list_conversation_turns(
     pool: &PgPool,

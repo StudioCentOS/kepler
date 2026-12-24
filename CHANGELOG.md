@@ -14,7 +14,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 - Plans: every plan the Orchestrator wrote is in one list, in the Brain, with what was asked, how far it got and its orders. Start it, change it in plain fields, follow its swarm, make a workflow of it, or delete it. A plan you started stays started when the window is closed and opened again.
 - Brain: delete a note, several notes or a folder from the list, from the bar of the note or with the Delete key. Undo is on the screen at once, and deleted notes can be put back for 30 days.
-- The Orchestrator works by the rules its owner keeps in files, and knows what they already decided (`KEPLER_OWNER_RULES`, `KEPLER_OWNER_DECISIONS`).
+- The Orchestrator works by the rules its owner keeps in files, and knows what they already decided (`KEPLER_OWNER_RULES`, `KEPLER_OWNER_DECISIONS`). Only while nobody else is in their organization, only for them in person, and such a conversation stays on Claude.
 - Library: the skills and the prompts of the machine, in the Brain. Read them, change them, delete them and take them back; write a new one from a sentence, or from a plan that worked. The files stay where your other tools read them (`KEPLER_LIBRARY_DIR`). In the chat, `/` finds them by name or by what they do, and a message that starts with the name of a skill is answered following it.
 - Swarm: the right panel shows the swarm of a run in five tabs. Overview has the goal, where the work ended up and each order with its three steps, handed in, checked and reviewed. Board is what the Orchestrator, the workers, the checks and the reviewers said to each other, with search and a filter. Members, Graph and Raw follow. The graph is a hive that can be played back from the first order, at an even or a real pace. The title opens every swarm and everybody at work. A run records the whole order it sends, never the settings of the worker.
 - Talk to the computer: `kepler-voice` wakes at its name or at a key, understands speech on this machine, acts through one agent and answers aloud. What cannot be undone waits for a yes from the microphone or from the button; secrets and payments are refused. In the Omarchy bar: one line at the bottom of the screen while you talk, and a console with the conversation on the icon ([crates/voice](crates/voice/README.md), [decision 0039](docs/decisions/0039-one-voice.md)).
@@ -61,6 +61,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Migrations
 
 - `0085` (additive): the prices of your servers and the last bill read.
+- `0086` (additive): who set the server up, and which answers were written with the owner's rules.
 
 ## 0.7.0 - 2026-12-23
 

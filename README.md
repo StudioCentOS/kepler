@@ -171,8 +171,9 @@ The skills and the prompts you keep as files show in the Brain, under Library, w
 
 The Orchestrator can work by the rules you already keep for your agents. `KEPLER_OWNER_RULES` lists the files,
 separated like `PATH`, and `KEPLER_OWNER_DECISIONS` names a program that gets the request as its last argument
-and prints what you decided about it before. Both are read at every message, only when the owner of the server
-writes and Claude answers ([decision 0043](docs/decisions/0043-the-owner-s-rules-stay-in-their-files.md)).
+and prints what you decided about it before. Both are read at every message, only when the person who set
+the server up writes from the page or the app, nobody else is in their organization, and Claude answers
+([decision 0043](docs/decisions/0043-the-owner-s-rules-stay-in-their-files.md)).
 
 To change the interface, `make web` serves it at http://127.0.0.1:3000 and reloads it as you write; it asks
 the control plane at `KEPLER_CONTROL_PLANE_URL`, `http://127.0.0.1:8080` when it is not set. The Electron app builds with `cd desktop && pnpm build:linux`.

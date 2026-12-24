@@ -15,9 +15,15 @@ worked by other rules than the agents beside it. A copy in the Brain would be ol
   number of characters that went into the answer.
 - `KEPLER_OWNER_DECISIONS` names a program. It gets the request as its last argument, has four seconds and sees
   none of the server's environment. What it prints goes into the answer as things already decided.
-- Only the owner of the organization that set the server up gets them, writing in person: never a member, an
-  agent, or a worker. Only Claude receives them, since the other models may answer from a service that the rules
-  were not written for.
+- Only the person who set the server up gets them. The server writes down who that is the first time an owner
+  appears (`server_owner`), and nobody takes their place when they leave.
+- They write in person, from the page or the app. An agent, a worker, or a program that carries the token of
+  their session does not count.
+- Nobody else may read the answer: the organization has one member and no open invitation. An agent whose
+  instructions a member wrote could otherwise repeat the rules to that member.
+- Only Claude receives them, since the other models may answer from a service that the rules were not written
+  for. A conversation that had them goes on with Claude only, and what its lead said last is left out of what
+  the Orchestrator tells another model.
 - Without the settings nothing changes.
 
 ## Consequences
@@ -25,3 +31,7 @@ worked by other rules than the agents beside it. A copy in the Brain would be ol
 - A rule changed in an editor holds at the next message.
 - An answer carries up to 48,000 characters more. They come early and rarely change, so the provider's cache
   keeps most of their cost away; the decisions come last.
+- An answer may repeat a rule. Somebody who joins the organization later reads the conversations that are
+  already there, and an order that Claude wrote carries its words to the worker that takes it, on any model.
+- A program that has the owner's session and pretends to be the page is not told apart. On the same machine and
+  account it could read the files themselves.

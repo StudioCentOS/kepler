@@ -402,16 +402,15 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// The organization that set this Kepler up. Every database is born with an empty one, whose id is zero.
-pub(crate) async fn host_organization(
+/// The organization and the person that set this server up, as they were written down then. A server whose owner
+/// left has none.
+async fn server_owner(
     db: impl sqlx::PgExecutor<'_>,
-) -> Result<Option<uuid::Uuid>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT id FROM organizations WHERE id <> $1 ORDER BY created_at, id LIMIT 1",
-    )
-    .bind(uuid::Uuid::nil())
-    .fetch_optional(db)
-    .await
+) -> Result<(Option<uuid::Uuid>, Option<uuid::Uuid>), sqlx::Error> {
+    let row = sqlx::query_as("SELECT organization_id, user_id FROM server_owner")
+        .fetch_optional(db)
+        .await?;
+    Ok(row.unwrap_or_default())
 }
 
 /// The library, for the organization that set this Kepler up: the ones that sign up later have none.
@@ -422,18 +421,37 @@ pub(crate) async fn of(
     let Some(library) = Library::from_env() else {
         return Ok(None);
     };
-    let first = host_organization(pool).await?;
-    Ok((first == Some(organization)).then_some(library))
+    let (host, _) = server_owner(pool).await?;
+    Ok((host == Some(organization)).then_some(library))
 }
 
-/// Whether this is the person who runs this machine: an owner of the organization that set it up, never an agent.
+/// Whether the person who set this server up makes this call, from the page or the app. A program that carries
+/// the token of their session does not count, and neither does an agent.
 pub(crate) async fn hosts(state: &AppState, headers: &HeaderMap) -> bool {
     let Ok(context) = guards::require_auth_context(state, headers).await else {
         return false;
     };
+    let owner = (Some(context.organization.id), Some(context.user.id));
     context.role == Role::Owner
         && !crate::api::auth::is_agent(headers)
-        && matches!(host_organization(&state.db).await, Ok(Some(first)) if first == context.organization.id)
+        && crate::api::session_cookie::from_own_page(headers)
+        && matches!(server_owner(&state.db).await, Ok(named) if named == owner)
+}
+
+/// Whether nobody but its one member can read what is written in this organization, now or with an invitation
+/// that is still open.
+pub(crate) async fn has_one_reader(
+    db: impl sqlx::PgExecutor<'_>,
+    organization: uuid::Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM memberships WHERE organization_id = $1) = 1 \
+           AND NOT EXISTS (SELECT 1 FROM team_invites WHERE organization_id = $1 \
+             AND status = 'pending' AND expires_at > now())",
+    )
+    .bind(organization)
+    .fetch_one(db)
+    .await
 }
 
 /// The files are of who runs this machine: only an owner opens them, and an agent never does.
@@ -783,7 +801,7 @@ mod tests {
 
     /// Needs PostgreSQL. Nothing it writes is kept.
     #[tokio::test]
-    async fn the_library_is_of_who_set_kepler_up_not_of_the_empty_organization() {
+    async fn who_set_the_server_up_is_written_down_and_nobody_takes_their_place() {
         let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
             return;
         };
@@ -793,18 +811,58 @@ mod tests {
             .await
             .expect("migrations");
         let mut tx = pool.begin().await.expect("transaction");
-        sqlx::query("UPDATE organizations SET created_at = '1970-01-01' WHERE id = $1")
-            .bind(uuid::Uuid::nil())
+        sqlx::query("DELETE FROM server_owner")
             .execute(&mut *tx)
             .await
-            .expect("the empty one is the oldest");
-        let first: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO organizations (name, created_at) VALUES ('First', '1970-01-02') RETURNING id",
+            .expect("a new server");
+        let mut people = Vec::new();
+        for (name, date) in [("First", "2020-01-01"), ("Older by date", "1970-01-01")] {
+            let (organization, person): (uuid::Uuid, uuid::Uuid) = sqlx::query_as(
+                "WITH o AS (INSERT INTO organizations (name, created_at) VALUES ($1, $2::text::timestamptz) RETURNING id), \
+                 u AS (INSERT INTO users (email, password_hash) VALUES (gen_random_uuid() || '@example.invalid', '!') RETURNING id) \
+                 SELECT o.id, u.id FROM o, u",
+            )
+            .bind(name)
+            .bind(date)
+            .fetch_one(&mut *tx)
+            .await
+            .expect("workspace");
+            sqlx::query(
+                "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'owner')",
+            )
+            .bind(organization)
+            .bind(person)
+            .execute(&mut *tx)
+            .await
+            .expect("owner");
+            people.push((Some(organization), Some(person)));
+            assert_eq!(server_owner(&mut *tx).await.expect("read"), people[0]);
+        }
+        sqlx::query("DELETE FROM organizations WHERE id = $1")
+            .bind(people[0].0)
+            .execute(&mut *tx)
+            .await
+            .expect("the first leaves");
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(people[0].1)
+            .execute(&mut *tx)
+            .await
+            .expect("the first leaves");
+        assert_eq!(server_owner(&mut *tx).await.expect("read"), (None, None));
+        // Another owner arrives while the server has people on it.
+        sqlx::query("UPDATE memberships SET role = 'member' WHERE user_id = $1")
+            .bind(people[1].1)
+            .execute(&mut *tx)
+            .await
+            .expect("member");
+        sqlx::query(
+            "WITH u AS (INSERT INTO users (email, password_hash) VALUES (gen_random_uuid() || '@example.invalid', '!') RETURNING id) \
+             INSERT INTO memberships (organization_id, user_id, role) SELECT $1, u.id, 'owner' FROM u",
         )
-        .fetch_one(&mut *tx)
+        .bind(people[1].0)
+        .execute(&mut *tx)
         .await
-        .expect("organization");
-        let host = host_organization(&mut *tx).await.expect("host");
-        assert_eq!(host, Some(first));
+        .expect("third");
+        assert_eq!(server_owner(&mut *tx).await.expect("read"), (None, None));
     }
 }

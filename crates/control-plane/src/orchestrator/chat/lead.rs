@@ -167,8 +167,14 @@ fn compose(projects: &[(Standing, bool)]) -> String {
 }
 
 /// The Orchestrator's block: its leads and where each project the caller can open stands.
-pub async fn projects_block(state: &AppState, context: &AuthContext) -> Option<String> {
-    let rows = standings(&state.db, context.organization.id)
+///
+/// `claude` is whether Claude reads it: what a lead said by the owner's rules goes to no other model.
+pub async fn projects_block(
+    state: &AppState,
+    context: &AuthContext,
+    claude: bool,
+) -> Option<String> {
+    let rows = standings(&state.db, context.organization.id, claude)
         .await
         .map_err(|error| tracing::warn!(%error, "failed to read where the projects stand"))
         .ok()?;
@@ -186,7 +192,11 @@ pub async fn projects_block(state: &AppState, context: &AuthContext) -> Option<S
     (!projects.is_empty()).then(|| compose(&projects))
 }
 
-async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>, sqlx::Error> {
+async fn standings(
+    pool: &PgPool,
+    organization_id: Uuid,
+    claude: bool,
+) -> Result<Vec<Standing>, sqlx::Error> {
     sqlx::query_as(
         "SELECT p.id, p.name, \
            (SELECT count(*) FROM tasks t JOIN runs r ON r.id = t.run_id \
@@ -208,13 +218,14 @@ async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>
            (SELECT o.content FROM orchestrator_turns o \
              WHERE o.organization_id = p.organization_id AND o.project_id = p.id \
                AND o.conversation_id = p.id::text AND o.role = 'assistant' \
-               AND o.content <> '' ORDER BY o.created_at DESC LIMIT 1) AS said \
+               AND o.content <> '' AND ($4 OR NOT o.owner_rules) ORDER BY o.created_at DESC LIMIT 1) AS said \
          FROM projects p WHERE p.organization_id = $1 AND p.status <> 'archived' \
          ORDER BY p.updated_at DESC",
     )
     .bind(organization_id)
     .bind(UNPROVEN_MARK)
     .bind(LEAD_WINDOW_SECONDS as f64)
+    .bind(claude)
     .fetch_all(pool)
     .await
 }

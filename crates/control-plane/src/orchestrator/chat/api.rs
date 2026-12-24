@@ -415,6 +415,15 @@ async fn prepare_turn(
         _ => None,
     };
     let ids: Vec<Uuid> = turns.iter().map(|turn| turn.id).collect();
+    let on_claude = matches!(backend, Backend::Claude { .. });
+    let mut owner_rules = store::hold_owner_rules(&state.db, &ids)
+        .await
+        .map_err(ApiError::internal)?;
+    if owner_rules && !on_claude {
+        return Err(ApiError::conflict(
+            "Your rules were used in this conversation, so only Claude goes on with it. Choose a Claude model, or start a new conversation.",
+        ));
+    }
     let reports = store::action_reports(&state.db, &ids).await;
     let mut reports = reports.map_err(ApiError::internal)?;
     let mut history: Vec<ChatMessage> = turns
@@ -439,11 +448,17 @@ async fn prepare_turn(
 
     let mut instructions = super::why::Instructions::default();
     instructions.add("Agent instructions", Some(agent.system_prompt));
-    // Theirs alone: not for a member, an agent or a model that answers from somewhere else than Claude.
-    let host =
-        matches!(backend, Backend::Claude { .. }) && crate::library::hosts(state, headers).await;
+    // Theirs alone: not for a member, an agent or a model that answers from somewhere else than Claude, and not
+    // where another person reads the answer.
+    let host = on_claude
+        && crate::library::hosts(state, headers).await
+        && crate::library::has_one_reader(&state.db, context.organization.id)
+            .await
+            .map_err(ApiError::internal)?;
     if host {
-        instructions.add("Rules of the owner", super::owner::rules());
+        let rules = super::owner::rules();
+        owner_rules |= rules.is_some();
+        instructions.add("Rules of the owner", rules);
     }
     let skills = state.skills.for_prompts(context.organization.id).await;
     instructions.add(
@@ -495,7 +510,7 @@ async fn prepare_turn(
     } else {
         instructions.add(
             "Projects and their leads",
-            super::lead::projects_block(state, &context).await,
+            super::lead::projects_block(state, &context, on_claude).await,
         );
     }
     if let Some(persona) = &persona {
@@ -564,10 +579,14 @@ async fn prepare_turn(
     };
     // Last, since it changes with every request: what comes before stays in the cache of the provider.
     if host {
-        instructions.add(
-            "Decisions of the owner",
-            super::owner::decisions(content).await,
-        );
+        let decisions = super::owner::decisions(content).await;
+        owner_rules |= decisions.is_some();
+        instructions.add("Decisions of the owner", decisions);
+    }
+    if owner_rules {
+        store::mark_owner_rules(&state.db, user_turn.id)
+            .await
+            .map_err(ApiError::internal)?;
     }
     // The last message of the history is the one being answered.
     let (system_prompt, turn_context) = instructions.finish(history.len().saturating_sub(1));
@@ -591,6 +610,7 @@ async fn prepare_turn(
             effort: payload.effort.clone(),
         },
         conversation_id,
+        owner_rules,
         user_turn_id: user_turn.id,
         user_id: context.user.id,
         headers: headers.clone(),
@@ -783,6 +803,8 @@ struct BackgroundTurn {
     /// Who writes the answer, for the actions in it.
     asker: super::actions::Asker,
     conversation_id: Option<String>,
+    /// The owner's rules are in front of this answer, or of what it goes on from.
+    owner_rules: bool,
     user_turn_id: Uuid,
     user_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
@@ -825,6 +847,13 @@ impl BackgroundTurn {
             }
         };
         let turn_id = assistant_turn.id;
+        if self.owner_rules {
+            if let Err(error) = store::mark_owner_rules(&self.state.db, turn_id).await {
+                self.fail(turn_id, format!("The turn could not be written: {error}"))
+                    .await;
+                return;
+            }
+        }
         if let Some(conversation) = &self.conversation_id {
             if let Err(error) = store::set_conversation(&self.state.db, turn_id, conversation).await
             {
