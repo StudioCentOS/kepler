@@ -662,6 +662,12 @@ impl Service {
             self.conversation = Some(id);
             return;
         }
+        // Also while a turn is being stopped: what a tool gave back stays in the conversation.
+        match &said {
+            Said::Doing { tools, .. } => tools.iter().for_each(|tool| self.used(tool)),
+            Said::Permission { tool, .. } => self.used(tool),
+            _ => {}
+        }
         if self.stopping.is_some() {
             if matches!(said, Said::Done { .. } | Said::Gone) {
                 self.stopping = None;
@@ -686,11 +692,8 @@ impl Service {
                     self.say(sentence);
                 }
             }
-            Said::Doing { what, tools } => {
+            Said::Doing { what, .. } => {
                 self.acted = true;
-                for tool in &tools {
-                    self.used(tool);
-                }
                 self.show(&[("doing", json!(what))]);
             }
             Said::Permission { id, tool, input } => self.permission(id, &tool, input),
@@ -729,7 +732,6 @@ impl Service {
     }
 
     fn permission(&mut self, id: String, tool: &str, mut input: Value) {
-        self.used(tool);
         let refusal = match gate::judge(&self.config, tool, &input) {
             Verdict::Run => {
                 input = gate::as_judged(&self.config, tool, &input);

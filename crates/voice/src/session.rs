@@ -43,6 +43,8 @@ pub struct Session {
     follow_up: u64,
     until: u64,
     speaking: bool,
+    /// Until when what is heard may still be the voice itself.
+    echo: u64,
     hearing: bool,
     /// The phrase being heard.
     began: Began,
@@ -52,6 +54,8 @@ pub struct Session {
 /// After a tap there is more time to start than after an answer.
 const FIRST_WAIT: u64 = 10_000;
 const ANSWER_WAIT: u64 = 30_000;
+/// The speakers still sound, and the room answers, a moment after the last sample was given to them.
+const ECHO: u64 = 500;
 
 impl Session {
     pub fn new(names: Vec<String>, follow_up_seconds: f32) -> Self {
@@ -61,6 +65,7 @@ impl Session {
             follow_up: (follow_up_seconds * 1000.0) as u64,
             until: 0,
             speaking: false,
+            echo: 0,
             hearing: false,
             began: Began::Unasked,
             asked_again: false,
@@ -77,6 +82,9 @@ impl Session {
 
     fn listen(&mut self, now: u64) -> Vec<Do> {
         let mut out = if self.busy() { vec![Do::Stop] } else { vec![] };
+        if self.speaking {
+            self.echo = now + ECHO;
+        }
         self.speaking = false;
         self.phase = Phase::Listening;
         self.until = now + FIRST_WAIT;
@@ -108,7 +116,7 @@ impl Session {
     /// may be the voice itself, so it can wake or stop but never become a request or a yes.
     pub fn phrase_started(&mut self, now: u64) {
         self.began = match self.phase {
-            _ if self.speaking => Began::OverTheVoice,
+            _ if self.speaking || now < self.echo => Began::OverTheVoice,
             Phase::Listening | Phase::Asking => Began::Awaited,
             _ => Began::Unasked,
         };
@@ -196,6 +204,7 @@ impl Session {
 
     pub fn speech_ended(&mut self, now: u64) {
         self.speaking = false;
+        self.echo = now + ECHO;
         match self.phase {
             Phase::Listening => self.until = now + self.follow_up,
             Phase::Asking => self.until = now + ANSWER_WAIT,
@@ -302,6 +311,7 @@ mod tests {
             "the wait starts when the voice ends"
         );
         room.session.speech_ended(room.now);
+        room.now += ECHO;
         assert_eq!(room.hears("and tomorrow?"), submit("and tomorrow?"));
     }
 
@@ -318,6 +328,11 @@ mod tests {
         let heard = room.session.heard(&room.language, began, "yes", room.now);
         assert!(heard.is_empty());
         assert_eq!(room.session.phase, Phase::Asking);
+        // A question that ends with "yes" is heard again just after the last sample.
+        room.now += ECHO - 1;
+        assert!(room.hears("yes").is_empty());
+        assert_eq!(room.session.phase, Phase::Asking);
+        room.now += 1;
         assert_eq!(room.hears("yes"), [Do::Answer(true)]);
     }
 
@@ -333,6 +348,10 @@ mod tests {
                 room.session.speech_started();
                 assert_eq!(room.hears(text), [Do::Stop, Do::Listen], "{text}");
                 assert!(room.session.answer(true).is_empty(), "{text}");
+                // The room still sounds of it for a moment: that is no request either.
+                room.now += 200;
+                assert!(room.hears("yes, go on").is_empty(), "{text}");
+                room.now += ECHO;
                 // Now the voice is silent, and what is said is the owner's.
                 assert_eq!(room.hears("what time is it"), submit("what time is it"));
             }
