@@ -939,13 +939,12 @@ impl AuthStore {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn issue_desktop_session(&self) -> anyhow::Result<(AuthContext, String)> {
+    async fn local_account(&self) -> anyhow::Result<Uuid> {
         let email = "local-owner@kepler.local";
         let existing: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
             .bind(email)
             .fetch_optional(&self.pool)
             .await?;
-
         let user_id = match existing {
             Some(id) => id,
             None => {
@@ -954,12 +953,29 @@ impl AuthStore {
                 user.id
             }
         };
-
         // The reserved local account greets by role, not by its email prefix.
         sqlx::query("UPDATE users SET name = 'Local' WHERE id = $1 AND name <> 'Local'")
             .bind(user_id)
             .execute(&self.pool)
             .await?;
+        Ok(user_id)
+    }
+
+    /// The app on this computer signs in as the person the server belongs to, so the app and the page show one
+    /// account. Before anybody signed up, or after that person left, it is the reserved local account.
+    pub async fn issue_desktop_session(&self) -> anyhow::Result<(AuthContext, String)> {
+        let owner: Option<Uuid> = sqlx::query_scalar(
+            "SELECT o.user_id FROM server_owner o \
+             JOIN memberships m ON m.organization_id = o.organization_id AND m.user_id = o.user_id \
+             JOIN users u ON u.id = o.user_id \
+             WHERE m.role = 'owner' AND u.status = 'active'",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let user_id = match owner {
+            Some(person) => person,
+            None => self.local_account().await?,
+        };
 
         let token = generate_token();
         let token_hash = hash_token(&token);

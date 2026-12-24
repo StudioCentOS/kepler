@@ -32,6 +32,20 @@ impl Server {
         (token, id("user"), id("organization"))
     }
 
+    /// Who the app of this computer is signed in as.
+    async fn app(&self) -> (String, Uuid) {
+        let call = self
+            .http
+            .post(format!("{}/api/v1/desktop/session", self.url));
+        let call = call.header("x-kepler-desktop-credential", "terminals-app");
+        let made = call.send().await.expect("desktop session");
+        assert_eq!(made.status().as_u16(), 200);
+        let made: Value = made.json().await.expect("session");
+        let id = made["user"]["id"].as_str().expect("id");
+        let token = made["token"].as_str().expect("token").to_string();
+        (token, id.parse().expect("uuid"))
+    }
+
     /// How many terminals the caller is told of, and what one of them shows, or the status of the refusal.
     async fn sees(&self, token: &str, page: bool) -> (usize, Result<String, u16>) {
         let get = |path: &str| {
@@ -121,6 +135,30 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     .execute(&state.db)
     .await
     .expect("the owner of this server");
+
+    // The app and the page are one account: the app is signed in as the person the server belongs to.
+    std::env::set_var("KEPLER_DESKTOP_CREDENTIAL", "terminals-app");
+    let (app, who) = server.app().await;
+    assert_eq!(who, person);
+    assert_eq!(server.sees(&app, true).await.0, 6);
+    let named = |id: Uuid| {
+        sqlx::query_scalar::<_, String>("SELECT name FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(&state.db)
+    };
+    assert_ne!(named(person).await.expect("name"), "Local");
+    let role = |role: &'static str| {
+        sqlx::query("UPDATE memberships SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(person)
+            .execute(&state.db)
+    };
+    // Who no longer owns the organization is not handed out with the credential of the computer.
+    role("member").await.expect("member");
+    let (_, who) = server.app().await;
+    assert_ne!(who, person);
+    assert_eq!(named(who).await.expect("name"), "Local");
+    role("owner").await.expect("owner");
 
     let typed = program.with_extension("typed");
     let written = || std::fs::read_to_string(&typed).unwrap_or_default();
