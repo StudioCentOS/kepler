@@ -25,7 +25,7 @@ export function InstallConfirm({ summary, onConfirm, onCancel }: Props): ReactEl
 
   const verb = 'lost' in summary ? summary.verb : 'Install';
   return (
-    <dialog ref={ref} className="kp-install" aria-labelledby="kp-install-title" onClose={onCancel}>
+    <dialog ref={ref} className="kp-install" aria-labelledby="kp-install-title" onClose={onCancel} onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}>
       <h2 id="kp-install-title">
         {verb} {summary.name}?
       </h2>

@@ -64,6 +64,8 @@
 }
 
 .kp-install footer button {
+  box-sizing: border-box;
+  height: auto;
   min-height: 34px;
   padding: 0 14px;
 }

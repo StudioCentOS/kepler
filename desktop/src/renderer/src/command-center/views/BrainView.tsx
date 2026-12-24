@@ -37,6 +37,8 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { removal } from '../installSummary';
 import { MarkdownView } from '../MarkdownView';
 import { EmptyStateCard, SideSheet, StepStateBadge, ViewSkeleton } from '../components/UiStates';
 
@@ -158,6 +160,7 @@ export function BrainView({
   onNavigate,
   onWorkflowBrief,
 }: BrainViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(initialSessionId ?? null);
   const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId ?? '');
   const [modeHint, setModeHint] = useState<'' | OrchestrationMode>('');
@@ -607,7 +610,7 @@ export function BrainView({
             <button
               type="button"
               className="cc-btn cc-btn-sm cc-btn-ghost"
-              onClick={() => void handleDeleteSession(activeSession.id)}
+              onClick={() => ask(removal('Delete', activeSession.title, 'The conversation and the plans made in it are deleted.'), () => void handleDeleteSession(activeSession.id))}
               title="Delete active session"
               aria-label="Delete active session"
             >
@@ -1142,7 +1145,7 @@ export function BrainView({
                               <FileDiff size={11} /> View Diff
                             </button>
                             {ws.status !== 'cleaned' && (
-                              <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" disabled={actionBusy} onClick={() => void handleCleanupWorkspace(ws)}>
+                              <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" disabled={actionBusy} onClick={() => ask(removal('Delete', `the workspace ${ws.branchName}`, `The branch ${ws.branchName} and its folder are deleted, with all the work in them that was not merged.`), () => void handleCleanupWorkspace(ws))}>
                                 Cleanup
                               </button>
                             )}
@@ -1444,6 +1447,7 @@ export function BrainView({
           </div>
         </div>
       </div>
+      {question}
     </div>
   );
 }

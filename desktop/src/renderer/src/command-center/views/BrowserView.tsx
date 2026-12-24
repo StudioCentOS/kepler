@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactElement } f
 import { Plus, Trash2 } from 'lucide-react';
 import type { BrowserLevel, BrowserPluginState } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { removal } from '../installSummary';
 import { requestPage } from '../appRequests';
 import { BROWSER_PLUGIN, isPluginOn } from '../ownPlugins';
 import { formatRelativeTime } from '../agentManagerHelpers';
@@ -16,6 +18,7 @@ const LEVELS: ReadonlyArray<{ id: BrowserLevel; name: string; note: string }> = 
 const cookieCount = (count: number): string => (count === 1 ? '1 cookie' : `${count} cookies`);
 
 export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement {
+  const { ask, question } = useAsk();
   const [state, setState] = useState<BrowserPluginState | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
   const [off, setOff] = useState(false);
@@ -127,11 +130,11 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
                     <SurfaceRow key={name} title={name} note={kept > 0 ? `Opens signed in, with ${cookieCount(kept)}` : 'Opens signed out'}>
                       <div className="kp-sf-line">
                         {kept > 0 && (
-                          <button type="button" className="cc-btn cc-btn-sm" disabled={locked} onClick={() => void change(async () => { await api.forgetBrowserCookies(name); return `The cookies of ${name} are gone.`; })}>
+                          <button type="button" className="cc-btn cc-btn-sm" disabled={locked} onClick={() => ask(removal('Forget', `the cookies of ${name}`, 'Agents open it signed out until you bring the file again.'), () => void change(async () => { await api.forgetBrowserCookies(name); return `The cookies of ${name} are gone.`; }))}>
                             Forget cookies
                           </button>
                         )}
-                        <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={locked} onClick={() => void save(state.level, state.sites.filter((other) => other !== name))}>
+                        <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={locked} onClick={() => ask(removal('Remove', name, 'Agents can no longer open it.', ...(kept > 0 ? ['Its cookies are deleted.'] : [])), () => void save(state.level, state.sites.filter((other) => other !== name)))}>
                           <Trash2 size={13} aria-hidden="true" />
                         </button>
                       </div>
@@ -169,6 +172,7 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
           </>
         )}
       </div>
+      {question}
     </div>
   );
 }

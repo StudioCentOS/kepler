@@ -1,5 +1,5 @@
 // What an install brings onto this machine and what a removal takes away, read from the item itself. Nothing is inferred beyond it.
-import { CURATED_MCP_CATALOG, CURATED_PLUGIN_CATALOG, type InstalledMcpServer, type InstalledPlugin, type KeplerJsonHook, type LiveMarketplaceItem } from '../../../shared/storeCatalog';
+import { CURATED_MCP_CATALOG, CURATED_OFFICIAL_SKILLS_CATALOG, CURATED_PLUGIN_CATALOG, type InstalledMcpServer, type InstalledPlugin, type KeplerJsonHook, type LiveMarketplaceItem } from '../../../shared/storeCatalog';
 
 export interface InstallSummary {
   name: string;
@@ -11,6 +11,10 @@ export interface InstallSummary {
   can: string[];
 }
 
+const INSTRUCTIONS = 'Add written instructions that agents can load. It is marked approved on install.';
+const skillText = (publisher: string, url: string | undefined): string[] =>
+  url ? [`Download the text as it is now from ${url}`, `That is the public repository of ${publisher}. Kepler has not read this version of the text.`] : [];
+
 export function skillSummary(item: { name: string; requiredCapabilities: string[] }): InstallSummary {
   return {
     name: item.name,
@@ -19,7 +23,7 @@ export function skillSummary(item: { name: string; requiredCapabilities: string[
     source: 'Bundled with this app',
     reviewed: true,
     can: [
-      'Add written instructions that agents can load. It is marked approved on install.',
+      INSTRUCTIONS,
       ...(item.requiredCapabilities.length > 0 ? [`Asks for: ${item.requiredCapabilities.join(', ')}`] : []),
     ],
   };
@@ -127,10 +131,8 @@ export function marketSummary(item: LiveMarketplaceItem): InstallSummary {
     return {
       ...base,
       kind: 'skill',
-      can: [
-        'Add written instructions that agents can load. It is marked approved on install.',
-        ...(item.rawSkillUrl ? [`Download the text as it is now from ${item.rawSkillUrl}`] : []),
-      ],
+      reviewed: base.reviewed && !item.rawSkillUrl,
+      can: [INSTRUCTIONS, ...skillText(item.publisher, item.rawSkillUrl)],
     };
   }
   return { ...base, kind: 'plugin', can: [...pluginBrings(item.companionMcpSlug, item.capabilities), ...secret] };
@@ -153,8 +155,26 @@ export function installLine(name: string): string {
   if (server) return connection(server.transport === 'http' ? server.defaultEndpointUrl : undefined, server.defaultCommand);
   const plugin = CURATED_PLUGIN_CATALOG.find(same);
   if (plugin) return pluginBrings(plugin.companionMcpSlug, plugin.capabilities).filter((line) => line !== STARTS_LATER).join('. ');
-  return 'Add written instructions that agents can load, approved on install.';
+  const skill = CURATED_OFFICIAL_SKILLS_CATALOG.find(same);
+  if (skill) return [INSTRUCTIONS, ...skillText(skill.publisher, skill.rawUrl)].join(' ');
+  return "It is not in Kepler's own catalogue, so this cannot install it. Choose it in the Market.";
 }
+
+/** What starts with an agent that is given these, by name: the servers, and the ones that plugins work through. Skills start nothing. */
+export function startsWith(names: readonly string[], servers: readonly InstalledMcpServer[], plugins: readonly InstalledPlugin[]): string[] {
+  return names.flatMap((name) => {
+    const same = (entry: { name: string }): boolean => entry.name.trim().toLowerCase() === name.trim().toLowerCase();
+    const plugin = plugins.find(same) ?? CURATED_PLUGIN_CATALOG.find(same);
+    const slug = plugin?.companionMcpSlug;
+    const mine = plugin ? servers.find((entry) => entry.slug === slug) : servers.find(same);
+    if (mine) return [`${name}: ${connection(mine.transport === 'http' ? mine.endpointUrl : undefined, mine.command)}`];
+    const listed = CURATED_MCP_CATALOG.find((entry) => (plugin ? entry.slug === slug : same(entry)));
+    return listed ? [`${name}: ${connection(listed.transport === 'http' ? listed.defaultEndpointUrl : undefined, listed.defaultCommand)}`] : [];
+  });
+}
+
+/** A removal that needs no reading of the item: the words are at the door that asks. */
+export const removal = (verb: RemovalSummary['verb'], name: string, ...lost: string[]): RemovalSummary => ({ verb, name, lost });
 
 export function agentSummary(agent: { name: string; description: string }): InstallSummary {
   return {
@@ -169,7 +189,7 @@ export function agentSummary(agent: { name: string; description: string }): Inst
 
 /** What a removal takes away for good. */
 export interface RemovalSummary {
-  verb: 'Remove' | 'Uninstall' | 'Disconnect' | 'Delete';
+  verb: 'Rewind' | 'Remove' | 'Uninstall' | 'Disconnect' | 'Delete' | 'Clear' | 'Revoke' | 'Forget' | 'Stop';
   name: string;
   lost: string[];
 }
@@ -189,6 +209,7 @@ const secretLost = (has: boolean | undefined, name: string | undefined): string[
 export function serverRemoval(server: InstalledMcpServer, plugins: readonly InstalledPlugin[], agents: Users): RemovalSummary {
   // A plugin starts its server from the catalogue when nobody installed it: removing the server does not stop it.
   const through = plugins.filter((plugin) => plugin.enabled && plugin.companionMcpSlug === server.slug);
+  const off = server.enabled === false;
   const goesOn = through.filter((plugin) => !plugin.setupRequired || plugin.hasSecret);
   const stops = through.filter((plugin) => !goesOn.includes(plugin));
   const names = (list: readonly InstalledPlugin[]): string => list.map((plugin) => plugin.name).join(', ');
@@ -200,14 +221,22 @@ export function serverRemoval(server: InstalledMcpServer, plugins: readonly Inst
       ...(address ? [`Kepler forgets ${server.transport === 'http' ? 'its address' : 'its command'}: ${address}`] : []),
       ...secretLost(server.hasSecret, server.secretEnvVar),
       ...users(agents),
-      ...(goesOn.length ? [`It still starts, with its catalogue settings, for agents that have ${names(goesOn)}. Disable that plugin to stop it.`] : []),
+      ...(goesOn.length ? [`${off ? 'It is off now, and it will start again' : 'It still starts'}, with its catalogue settings, for agents that have ${names(goesOn)}. Disable that plugin to ${off ? 'keep it off' : 'stop it'}.`] : []),
       ...(stops.length ? [`${names(stops)} works through it and stops working.`] : []),
     ],
   };
 }
 
+/** A part of Kepler that answers only while its plugin is installed (crates/control-plane/src/plugins.rs). */
+const OWN_PLUGINS: Record<string, string> = {
+  'kepler-cloud': 'The Cloud page leaves the sidebar, and Kepler stops reading and changing your machines. The machines stay on and go on costing. The keys you gave Kepler stay saved.',
+  'kepler-browser': 'The Browser page leaves the sidebar, and no agent can open a site with it. The sites you chose and the cookies you gave it stay saved in Kepler.',
+};
+
 export function pluginRemoval(plugin: InstalledPlugin, servers: readonly InstalledMcpServer[], agents: Users): RemovalSummary {
   const companion = servers.find((server) => server.slug === plugin.companionMcpSlug);
+  const own = OWN_PLUGINS[plugin.slug];
+  if (own) return { verb: 'Remove', name: plugin.name, lost: [own, ...(agents?.length === 0 ? [] : users(agents))] };
   return {
     verb: 'Remove',
     name: plugin.name,
@@ -222,16 +251,33 @@ export function pluginRemoval(plugin: InstalledPlugin, servers: readonly Install
   };
 }
 
-export function agentRemoval(name: string, inCatalog: boolean): RemovalSummary {
+/** `inCatalog` is left out where the page does not know if a file of the agent is on this computer: there the copies made for projects are not deleted either. */
+export function agentRemoval(name: string, inCatalog?: boolean): RemovalSummary {
+  const known = inCatalog !== undefined;
   return {
-    verb: 'Uninstall',
+    verb: known ? 'Uninstall' : 'Delete',
     name,
     lost: [
-      inCatalog ? 'Its instructions are deleted here. The file on this computer stays, so it can be installed again.' : 'Its instructions are deleted, and there is no other copy of them.',
-      'It leaves every team it is on, and the copies made for projects are deleted with it.',
+      inCatalog ? 'Its instructions are deleted here. The file on this computer stays, so it can be installed again.' : known ? 'Its instructions are deleted, and there is no other copy of them.' : 'Its instructions are deleted here. Kepler does not keep another copy of them.',
+      'Its conversations and the notes that only it can read are deleted.',
+      known ? 'It leaves every team it is on, and the copies made for projects are deleted with it.' : 'It leaves every team it is on. The copies made of it for projects stay.',
     ],
   };
 }
+
+export const secretRemoval = (of: string, envVar: string | undefined): RemovalSummary =>
+  removal('Clear', `the secret of ${of}`, ...secretLost(true, envVar), `${of} cannot sign in until you save another one.`);
+
+export const rewindRemoval = (files: readonly { filePath: string }[], messages: boolean): RemovalSummary =>
+  removal(
+    'Rewind',
+    files.length === 1 ? files[0]!.filePath : `${files.length} files`,
+    `Written over with the copy kept before the edit: ${files.map((file) => file.filePath).join(', ')}. What was changed in them since then is lost.`,
+    ...(messages ? ['The messages after that point are deleted from this conversation.'] : []),
+  );
+
+export const verticalRemoval = (vertical: { code: string; name: string }): RemovalSummary =>
+  removal('Delete', `${vertical.code} ${vertical.name}`, 'Its description, instructions and routing words are deleted.', 'The agents and the tasks linked to it stay.');
 
 export function hookRemoval(hook: KeplerJsonHook): RemovalSummary {
   return { verb: 'Delete', name: hook.name, lost: [`The hook on ${hook.event} (${hook.matcher}) stops, and its settings are deleted.`] };

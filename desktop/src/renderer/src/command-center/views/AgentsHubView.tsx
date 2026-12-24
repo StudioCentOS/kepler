@@ -34,6 +34,8 @@ import type {
 import { BUILTIN_DYNAMIC_MODELS } from '../../../../shared/storeCatalog';
 import { humanStatus, toneForStatus } from '../agentManagerHelpers';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { agentRemoval } from '../installSummary';
 import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVerticalizerModal';
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
@@ -97,6 +99,7 @@ export function AgentsHubView({
   const installedCliCount = runtime.herdrCatalog.filter((c) => c.binaryInstalledLocally).length;
 
   // Inline Agent Studio builder state
+  const { ask, question } = useAsk();
   const [studioSearch, setStudioSearch] = useState('');
   const [studioEditingId, setStudioEditingId] = useState<string | null>(null);
   const [studioName, setStudioName] = useState('');
@@ -525,7 +528,7 @@ export function AgentsHubView({
                           className="kp-ag-mini-btn"
                           title="Delete agent"
                           disabled={studioSaving}
-                          onClick={() => void handleStudioDeleteAgent(agent)}
+                          onClick={() => ask(agentRemoval(agent.name), () => void handleStudioDeleteAgent(agent))}
                         >
                           <Trash2 size={11} />
                         </button>
@@ -1320,6 +1323,7 @@ export function AgentsHubView({
           )}
         </div>
       )}
+      {question}
     </div>
   );
 }

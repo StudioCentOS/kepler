@@ -10,6 +10,8 @@ import type {
   Task,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { verticalRemoval } from '../installSummary';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
 
@@ -40,6 +42,7 @@ export function VerticalsView({
   onToast,
   hideHeader = false,
 }: VerticalsViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -367,7 +370,7 @@ export function VerticalsView({
                     </button>
                   </div>
                   {!active.isCore && (
-                    <button type="button" className="cc-btn cc-btn-sm cc-btn-danger" onClick={() => void handleDeleteVertical(active)} aria-label={`Delete ${active.code}`}>
+                    <button type="button" className="cc-btn cc-btn-sm cc-btn-danger" onClick={() => ask(verticalRemoval(active), () => void handleDeleteVertical(active))} aria-label={`Delete ${active.code}`}>
                       <Trash2 size={12} aria-hidden="true" />
                     </button>
                   )}
@@ -576,6 +579,7 @@ export function VerticalsView({
           )}
         </div>
       </div>
+      {question}
     </div>
   );
 }

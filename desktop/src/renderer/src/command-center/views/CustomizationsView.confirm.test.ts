@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   installStorePlugin: vi.fn(async () => ({})),
   deleteStorePlugin: vi.fn(async () => ({ ok: true })),
   deleteStoreMcpServer: vi.fn(async () => ({ ok: true })),
+  clearStorePluginSecret: vi.fn(async () => ({})),
 }));
 vi.mock('../apiClient', () => ({ api }));
 vi.mock('../components/SkillsMarketplaceView', () => ({ SkillsMarketplaceView: () => null }));
@@ -115,4 +116,17 @@ it('uninstalls a server only after naming its command and the agents that lose i
   expect(question().textContent).toContain('QA');
   await press(button('Uninstall', question()));
   expect(api.deleteStoreMcpServer).toHaveBeenCalledWith('m1');
+});
+
+it('clears a saved secret only after saying that it cannot be shown first', async () => {
+  await press(button('Details for Mine'));
+  await press(button('Configure'));
+  await press(button('Clear secret'));
+  expect(api.clearStorePluginSecret).not.toHaveBeenCalled();
+  expect(question().textContent).toContain('The saved secret MINE_KEY is deleted');
+  await press(button('Cancel', question()));
+  expect(api.clearStorePluginSecret).not.toHaveBeenCalled();
+  await press(button('Clear secret'));
+  await press(button('Clear', question()));
+  expect(api.clearStorePluginSecret).toHaveBeenCalledWith('p1');
 });

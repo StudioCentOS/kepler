@@ -3,6 +3,8 @@ import { useState, type FormEvent, type ReactElement } from 'react';
 import type { CloudCosts as Costs } from '../../../../shared/commandCenter';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { api } from '../apiClient';
+import { useAsk } from './InstallConfirm';
+import { removal } from '../installSummary';
 import { StatePill, Surface, SurfaceRow } from './Surface';
 
 export const money = (cents: number, currency: string): string => new Intl.NumberFormat('en', { style: 'currency', currency }).format(cents / 100);
@@ -16,6 +18,7 @@ export function centsOf(text: string): number | null {
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function CloudCosts({ costs, servers }: { costs: Costs; servers: readonly string[] }): ReactElement {
+  const { ask, question } = useAsk();
   const [now, setNow] = useState(costs);
   const [given, setGiven] = useState(costs);
   const [busy, setBusy] = useState(false);
@@ -32,10 +35,10 @@ export function CloudCosts({ costs, servers }: { costs: Costs; servers: readonly
   const cents = centsOf(price);
   const { google } = now;
 
-  const act = (ask: () => Promise<Costs>, after?: () => void): void => {
+  const act = (change: () => Promise<Costs>, after?: () => void): void => {
     setBusy(true);
     setError('');
-    ask()
+    change()
       .then((answer) => {
         setNow(answer);
         after?.();
@@ -63,7 +66,7 @@ export function CloudCosts({ costs, servers }: { costs: Costs; servers: readonly
         {now.servers.map((one) => (
           <SurfaceRow key={one.name} title={one.name} note={`Fixed price, written ${formatRelativeTime(one.entered_at)}`}>
             <strong>{money(one.monthly_cents, one.currency)} a month</strong>
-            <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Remove the price of ${one.name}`} onClick={() => act(() => api.removeServerPrice(one.name))}>Remove</button>
+            <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Remove the price of ${one.name}`} onClick={() => ask(removal('Remove', `the price of ${one.name}`, 'The price you wrote is deleted. The machine is not touched.'), () => act(() => api.removeServerPrice(one.name)))}>Remove</button>
           </SurfaceRow>
         ))}
         {google?.spent.map((one) => (
@@ -76,7 +79,7 @@ export function CloudCosts({ costs, servers }: { costs: Costs; servers: readonly
           <SurfaceRow title="Billing export" note={google.export_table}>
             {google.spent.length === 0 && <StatePill state="off">Not known</StatePill>}
             <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => act(() => api.connectBillingExport(google.export_table))}>Read again</button>
-            <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => act(() => api.disconnectBillingExport())}>Disconnect the bill</button>
+            <button type="button" className="cc-btn cc-btn-sm" disabled={busy} onClick={() => ask(removal('Disconnect', 'the bill of Google', 'Kepler stops reading what was spent. The export on Google stays.'), () => act(() => api.disconnectBillingExport()))}>Disconnect the bill</button>
           </SurfaceRow>
         )}
       </ul>
@@ -110,6 +113,7 @@ export function CloudCosts({ costs, servers }: { costs: Costs; servers: readonly
           <button type="submit" className="cc-btn cc-btn-sm" disabled={busy || !table.trim()}>Connect the bill</button>
         </form>
       )}
+      {question}
     </Surface>
   );
 }

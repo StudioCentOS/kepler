@@ -11,6 +11,8 @@ import type {
   Task,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { agentRemoval } from '../installSummary';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { AgentFace } from '../components/AgentFace';
 import { useCommandCenterMode } from '../../affectui';
@@ -44,6 +46,7 @@ export function AgentsRunsView({
   onToast,
   hideHeader = false,
 }: AgentsRunsViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [showRegister, setShowRegister] = useState(false);
@@ -431,7 +434,7 @@ export function AgentsRunsView({
                 <button
                   type="button"
                   className="cc-btn cc-btn-sm cc-btn-danger"
-                  onClick={() => void handleDeleteAgent(activeAgent)}
+                  onClick={() => ask(agentRemoval(activeAgent.name), () => void handleDeleteAgent(activeAgent))}
                   title="Remove agent"
                 >
                   <Trash2 size={12} aria-hidden="true" /> Remove
@@ -489,6 +492,7 @@ export function AgentsRunsView({
             )}
           </div>
         </div>
+        {question}
       </div>
     );
   }

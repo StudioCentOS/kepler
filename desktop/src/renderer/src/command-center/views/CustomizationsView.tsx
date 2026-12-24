@@ -1,5 +1,5 @@
 import { installFromMarket } from '../marketInstall';
-import { hookRemoval, integrationRemoval, marketSummary, pluginRemoval } from '../installSummary';
+import { hookRemoval, integrationRemoval, marketSummary, pluginRemoval, secretRemoval } from '../installSummary';
 import { useAsk, usersOf } from '../components/InstallConfirm';
 import { takeMarketSearch } from '../appRequests';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
@@ -1284,7 +1284,7 @@ export function CustomizationsView({
           detailPlugin ? handleSavePluginConfig(detailPlugin, input) : Promise.resolve(false)
         }
         onClearSecret={() => {
-          if (detailPlugin) void handleClearPluginSecret(detailPlugin);
+          if (detailPlugin) ask(secretRemoval(detailPlugin.name, detailPlugin.secretEnvVar), () => void handleClearPluginSecret(detailPlugin));
         }}
       />
 

@@ -34,6 +34,8 @@ import {
   type InstalledPlugin,
 } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { useAsk } from './InstallConfirm';
+import { agentRemoval, verticalRemoval } from '../installSummary';
 
 export type AgentStudioMode = 'agent' | 'vertical';
 
@@ -126,6 +128,7 @@ export function AgentVerticalizerModal({
   onRefreshAll,
   onToast,
 }: AgentVerticalizerModalProps): ReactElement | null {
+  const { ask, question } = useAsk();
   const [mode, setMode] = useState<AgentStudioMode>(initialMode);
   const [submitting, setSubmitting] = useState(false);
 
@@ -636,7 +639,7 @@ export function AgentVerticalizerModal({
                         className="kp-ag-head-icon"
                         title={`Delete ${a.name}`}
                         disabled={submitting}
-                        onClick={() => void handleDeleteAgent(a)}
+                        onClick={() => ask(agentRemoval(a.name), () => void handleDeleteAgent(a))}
                       >
                         <Trash2 size={11} />
                       </button>
@@ -1030,7 +1033,7 @@ export function AgentVerticalizerModal({
                         className="kp-ag-head-icon"
                         title={`Delete custom vertical ${v.code}`}
                         disabled={submitting}
-                        onClick={() => void handleDeleteVertical(v)}
+                        onClick={() => ask(verticalRemoval(v), () => void handleDeleteVertical(v))}
                       >
                         <Trash2 size={11} />
                       </button>
@@ -1189,7 +1192,7 @@ export function AgentVerticalizerModal({
                   className="cc-btn"
                   style={{ marginRight: 'auto', color: 'var(--cc-danger)' }}
                   disabled={submitting}
-                  onClick={() => void handleDeleteVertical(editingVerticalObj)}
+                  onClick={() => ask(verticalRemoval(editingVerticalObj), () => void handleDeleteVertical(editingVerticalObj))}
                 >
                   <Trash2 size={12} /> Delete Vertical
                 </button>
@@ -1215,6 +1218,7 @@ export function AgentVerticalizerModal({
           </form>
         )}
       </div>
+      {question}
     </div>
   );
 }

@@ -17,6 +17,8 @@ import {
 import type { MemoryEntry, MemoryType, Project, Repository } from '../../../../shared/commandCenter';
 import type { RepoStudyInsightRecord, RepoStudyReportRecord } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { useAsk } from './InstallConfirm';
+import { removal } from '../installSummary';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet } from './UiStates';
 
 export interface RepoStudyKnowledgeHubProps {
@@ -70,6 +72,7 @@ export function RepoStudyKnowledgeHub({
   hideHeader = false,
   hideMemorySection = false,
 }: RepoStudyKnowledgeHubProps) {
+  const { ask, question } = useAsk();
   const [selectedRepoId, setSelectedRepoId] = useState<string>('');
   const [githubUrl, setGithubUrl] = useState('');
   const [autoIngest, setAutoIngest] = useState(true);
@@ -425,7 +428,7 @@ export function RepoStudyKnowledgeHub({
                   type="button"
                   className="cc-btn cc-btn-sm"
                   aria-label="Delete study report"
-                  onClick={() => void handleDeleteReport(activeReport.id)}
+                  onClick={() => ask(removal('Delete', 'this study report', 'The report and its findings are deleted.', 'What was already added to the Brain stays.'), () => void handleDeleteReport(activeReport.id))}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -699,6 +702,7 @@ export function RepoStudyKnowledgeHub({
         )}
       </section>
       ) : null}
+      {question}
     </div>
   );
 }

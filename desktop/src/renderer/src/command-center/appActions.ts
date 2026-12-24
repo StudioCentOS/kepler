@@ -7,7 +7,7 @@ import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { requestPage, requestTheme } from './appRequests';
 import { installFromMarket } from './marketInstall';
-import { installLine } from './installSummary';
+import { installLine, startsWith } from './installSummary';
 import { placeOf } from './place';
 import { teamMembers } from './teamChoice';
 
@@ -340,6 +340,18 @@ async function equipAgent(name: string, give: string[], take: string[]): Promise
   given.forEach(({ of, id }) => of.add(id));
   taken.forEach(({ of, id }) => of.delete(id));
   await api.updateAgent(agent.id, { assignedSkillSlugs: [...has.skills], assignedPluginIds: [...has.plugins], assignedMcpServerIds: [...has.servers] });
+}
+
+/** The programs and addresses that start with the agent once it has what it is given. Not read: it says so, and the owner still decides. */
+export async function whatStarts(action: AppAction): Promise<string[]> {
+  if (action.do !== 'equip_agent' || action.give.length === 0) return [];
+  try {
+    const [store, tools] = await Promise.all([api.getStorePlugins(), api.getStoreMcpServers()]);
+    const lines = startsWith(action.give, tools.servers, store.plugins);
+    return lines.length > 0 ? [`From then on this starts each time ${action.agent} works, with the permissions of your account.`, ...lines] : [];
+  } catch {
+    return [`Kepler could not read what starts when ${action.agent} has it.`];
+  }
 }
 
 /** Runs one owner-authorized action. Returns the project it touched. */

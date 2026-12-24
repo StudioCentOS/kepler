@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { removal } from '../installSummary';
 import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -68,6 +70,7 @@ export function ProjectsReposView({
   onToast,
   hideHeader = false,
 }: ProjectsReposViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(focusedProjectId ?? null);
   const [projectSubView, setProjectSubView] = useState<'overview' | 'map'>('overview');
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
@@ -594,7 +597,7 @@ export function ProjectsReposView({
                         <option value="paused">Paused</option>
                         <option value="archived">Archived</option>
                       </select>
-                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => void handleDeleteProject(activeProject)}>
+                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => ask(removal('Delete', activeProject.name, 'Its Brain notes, team, runs, task cards, goals, routines and documents are deleted.', 'The folder of the code on this computer stays.'), () => void handleDeleteProject(activeProject))}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
@@ -688,7 +691,7 @@ export function ProjectsReposView({
                           {activeProject.ownerId === uid ? (
                             <StatePill state="plain">owner</StatePill>
                           ) : (
-                            <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} onClick={() => void handleRemoveProjectMember(activeProject.id, uid)}>Remove</button>
+                            <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} onClick={() => ask(removal('Remove', name, `They leave the people of ${activeProject.name}. You can add them again.`), () => void handleRemoveProjectMember(activeProject.id, uid))}>Remove</button>
                           )}
                         </SurfaceRow>
                       );
@@ -757,6 +760,7 @@ export function ProjectsReposView({
           )}
         </>
         )}
+        {question}
       </div>
     );
   }
@@ -922,7 +926,7 @@ export function ProjectsReposView({
                       <button
                         type="button"
                         className="cc-btn cc-btn-sm"
-                        onClick={() => void handleDisconnectRepo(repo.id, repo.fullName)}
+                        onClick={() => ask(removal('Disconnect', repo.fullName, 'Kepler forgets it, its code map and the GitHub requests it kept for it.', 'The code stays where it is.'), () => void handleDisconnectRepo(repo.id, repo.fullName))}
                         aria-label={`Disconnect ${repo.fullName}`}
                         title="Disconnect repository"
                       >
@@ -1063,6 +1067,7 @@ export function ProjectsReposView({
           )}
         </div>
       </div>
+      {question}
     </div>
   );
 }

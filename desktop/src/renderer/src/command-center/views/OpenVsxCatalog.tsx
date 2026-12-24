@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { removal } from '../installSummary';
 import { ConfirmDialog } from '../components/UiStates';
 import type { OpenVsxExtension } from '../../../../shared/workspaceTools';
 
 export function OpenVsxCatalog() {
   const bridge = window.kepler?.workspaceEditor;
+  const { ask, question } = useAsk();
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<OpenVsxExtension[]>();
   const [installed, setInstalled] = useState<string[]>();
@@ -86,10 +89,10 @@ export function OpenVsxCatalog() {
                   type="button"
                   className="cc-btn cc-btn-sm"
                   disabled={busy || !bridge}
-                  onClick={() => void run(async () => {
+                  onClick={() => ask(removal('Remove', entry.split('@')[0]!, 'It leaves the VSCodium profile of Kepler. You can install it again from here.'), () => void run(async () => {
                     await bridge?.compatibleEditor({ action: 'remove', id: entry.split('@')[0] });
                     await list();
-                  })}
+                  }))}
                 >
                   Remove
                 </button>
@@ -144,6 +147,7 @@ export function OpenVsxCatalog() {
           });
         }}
       />
+      {question}
     </section>
   );
 }

@@ -10,7 +10,8 @@ vi.mock('../appActions', async (orig) => {
 });
 
 const reportAppChanges = vi.hoisted(() => vi.fn(async (_turn: string, _state: string) => ({ first: true })));
-vi.mock('../apiClient', () => ({ api: { reportAppChanges } }));
+const getStoreMcpServers = vi.hoisted(() => vi.fn(async () => ({ servers: [{ slug: 'db', name: 'Database', transport: 'stdio', command: 'npx db-mcp' }] })));
+vi.mock('../apiClient', () => ({ api: { reportAppChanges, getStoreMcpServers, getStorePlugins: async () => ({ plugins: [] }) } }));
 
 const { AppActionCard } = await import('./AppActionCard');
 
@@ -142,5 +143,30 @@ describe('AppActionCard', () => {
       ),
     );
     expect(host.textContent).toContain('3 more changes were left out');
+  });
+
+  const equip = (give: string[]) => ({ ...page, turnId: give.join() + 'x', actions: [{ do: 'equip_agent' as const, agent: 'QA', give, take: [] }] });
+
+  it('asks before an agent gets a server, and names the program that will start', async () => {
+    act(() => root.render(createElement(AppActionCard, equip(['Database']))));
+    await settle();
+    expect(runAction).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('npx db-mcp');
+    expect(host.querySelector('button')?.textContent).toBe('Confirm');
+    act(() => host.querySelector('button')!.click());
+    await settle();
+    expect(runAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a skill at once, and asks when it cannot read what starts', async () => {
+    act(() => root.render(createElement(AppActionCard, equip(['PR Review']))));
+    await settle();
+    await settle();
+    expect(runAction).toHaveBeenCalledTimes(1);
+    getStoreMcpServers.mockRejectedValueOnce(new Error('down'));
+    act(() => root.render(createElement(AppActionCard, { ...equip(['Other']), key: 'other' })));
+    await settle();
+    expect(runAction).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('could not read what starts');
   });
 });

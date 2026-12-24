@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useAsk } from './InstallConfirm';
+import { rewindRemoval } from '../installSummary';
 import { AttachmentChip } from './AttachmentChip';
 import {
   AlertTriangle,
@@ -1612,6 +1614,15 @@ export function AntigravityThreadView({
   const [shellOutput, setShellOutput] = useState<string>('');
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [rewindingCpId, setRewindingCpId] = useState<string | null>(null);
+  const { ask, question } = useAsk();
+  const rewind = async (checkpointId: string, truncateThread: boolean): Promise<void> => {
+    setRewindingCpId(checkpointId);
+    try {
+      await onRewindCheckpoint?.(checkpointId, truncateThread);
+    } finally {
+      setRewindingCpId(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -1735,14 +1746,7 @@ export function AntigravityThreadView({
                       className="kp-ag-rewind-btn"
                       disabled={rewindingCpId === turnCheckpoint.id}
                       title={`Time-Travel Rewind: restore ${turnCheckpoint.files.map((f) => f.filePath).join(', ')}`}
-                      onClick={async () => {
-                        setRewindingCpId(turnCheckpoint.id);
-                        try {
-                          await onRewindCheckpoint(turnCheckpoint.id, true);
-                        } finally {
-                          setRewindingCpId(null);
-                        }
-                      }}
+                      onClick={() => ask(rewindRemoval(turnCheckpoint.files, true), () => void rewind(turnCheckpoint.id, true))}
                     >
                       <RotateCcw size={10} />
                       <span>{rewindingCpId === turnCheckpoint.id ? 'Rewinding…' : 'Rewind'}</span>
@@ -1916,14 +1920,7 @@ export function AntigravityThreadView({
                 className="kp-ag-rewind-btn"
                 disabled={rewindingCpId === cp.id}
                 title={`Restore pre-edit snapshot: ${cp.files.map((f) => f.filePath).join(', ')}`}
-                onClick={async () => {
-                  setRewindingCpId(cp.id);
-                  try {
-                    await onRewindCheckpoint(cp.id, false);
-                  } finally {
-                    setRewindingCpId(null);
-                  }
-                }}
+                onClick={() => ask(rewindRemoval(cp.files, false), () => void rewind(cp.id, false))}
               >
                 <RotateCcw size={10} />
                 <span className="kp-ag-truncate" style={{ maxWidth: 160 }}>{cp.label}</span>
@@ -2011,6 +2008,7 @@ export function AntigravityThreadView({
           </div>
         )}
       </div>
+      {question}
     </div>
   );
 }

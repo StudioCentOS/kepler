@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, pluginRemoval, serverRemoval } from '../installSummary';
+import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, pluginRemoval, secretRemoval, serverRemoval } from '../installSummary';
 import { useAsk, usersOf } from './InstallConfirm';
 import {
   Activity,
@@ -1146,7 +1146,7 @@ export function SkillsMarketplaceView({
                             className="cc-btn cc-btn-sm"
                             style={{ marginRight: 'auto', color: 'var(--cc-danger)' }}
                             disabled={busy}
-                            onClick={() => void handleClearMcpSecret(srv)}
+                            onClick={() => ask(secretRemoval(srv.name, srv.secretEnvVar), () => void handleClearMcpSecret(srv))}
                           >
                             Clear Vault
                           </button>
