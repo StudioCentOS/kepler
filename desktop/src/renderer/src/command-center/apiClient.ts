@@ -939,7 +939,7 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
-  launchPlan: (body: { projectId: string; goal: string; orders: string[]; turnId?: string }) =>
+  launchPlan: (body: { projectId: string; goal: string; orders: string[]; turnId?: string; save?: boolean }) =>
     request<{ runId: string; tasks: Array<{ taskId: string; title: string; agent: string }> }>('/brain/launch', {
       method: 'POST',
       body: JSON.stringify(body),

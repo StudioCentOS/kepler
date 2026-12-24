@@ -107,6 +107,17 @@ pub async fn keep_apart(
     Ok(())
 }
 
+/// The `bwrap` arguments that show an agent the OpenCode folder of the user.
+pub(crate) fn theirs_open(env: &BTreeMap<String, String>) -> Vec<String> {
+    let set = |name: &str| env.get(name).cloned().or_else(|| std::env::var(name).ok());
+    let data = set("XDG_DATA_HOME").filter(|value| !value.is_empty());
+    let Some(data) = data.or_else(|| set("HOME").map(|home| format!("{home}/.local/share"))) else {
+        return Vec::new();
+    };
+    let folder = format!("{data}/opencode");
+    vec!["--bind-try".to_string(), folder.clone(), folder]
+}
+
 /// The databases of Kepler's agents with the time each was last written, the newest first.
 fn databases(folder: &Path) -> Vec<(PathBuf, SystemTime)> {
     let mut found: Vec<_> = std::fs::read_dir(folder)
@@ -216,6 +227,20 @@ mod tests {
         ]
     }
 
+    /// Writes a program for a test. Another process makes the file: a test that starts one of its own
+    /// meanwhile would inherit it open for writing, and running it would fail with "Text file busy".
+    fn stand_in(home: &Path, script: &str) -> PathBuf {
+        let (text, program) = (home.join("opencode.sh"), home.join("opencode"));
+        std::fs::write(&text, script).expect("text");
+        std::fs::set_permissions(&text, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let copied = std::process::Command::new("cp")
+            .arg("-p")
+            .args([&text, &program])
+            .status();
+        assert!(copied.expect("cp").success());
+        program
+    }
+
     #[test]
     fn a_login_that_renews_itself_is_never_copied() {
         let copied = keys(saved(), Some("one/m")).expect("keys");
@@ -231,13 +256,10 @@ mod tests {
         let home = std::env::temp_dir().join(format!("kepler-sessions-{}", uuid::Uuid::new_v4()));
         let data = home.join("data/opencode");
         std::fs::create_dir_all(&data).expect("folder");
-        let program = home.join("opencode");
-        std::fs::write(
-            &program,
+        let program = stand_in(
+            &home,
             "#!/bin/sh\nif [ \"$2\" = export ]; then cat \"$OPENCODE_DB\"; else cat > \"$OPENCODE_DB\"; fi\n",
-        )
-        .expect("program");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        );
         let program = program.display().to_string();
         let start = || {
             let place = |name: &str| home.join(name).display().to_string();
@@ -288,17 +310,14 @@ mod tests {
         let home = std::env::temp_dir().join(format!("kepler-resume-{}", uuid::Uuid::new_v4()));
         let data = home.join("data/opencode");
         std::fs::create_dir_all(&data).expect("folder");
-        let program = home.join("opencode");
-        std::fs::write(
-            &program,
+        let program = stand_in(
+            &home,
             "#!/bin/sh\ncase \"$1 $2\" in\n\
              'auth export') cat \"$OPENCODE_DB\" ;;\n\
              'auth import') cat > /dev/null; touch \"$OPENCODE_DB\" ;;\n\
              'session export') grep -x \"ses $4\" \"$OPENCODE_DB\" ;;\n\
              'session import') cat \"$4\" >> \"$OPENCODE_DB\" ;;\nesac\n",
-        )
-        .expect("program");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        );
         let program = program.display().to_string();
         let theirs = data.join("opencode.db");
         let start = async |key: &str, resume: Option<&str>| {

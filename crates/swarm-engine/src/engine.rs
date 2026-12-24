@@ -150,8 +150,9 @@ fn global_npm_configs(home: &str) -> Vec<String> {
 /// again before any command: without a network that never ends, and with one it writes in the shared folder.
 const PNPM_NO_INSTALL: &str = "pnpm_config_verify_deps_before_run";
 
-/// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
-fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
+/// The `bwrap` arguments that hide this machine: the system read-only, no home, no sockets of other
+/// programs, and of the home only the installed tools.
+pub(crate) fn hidden_host(home: &str) -> Vec<String> {
     let mut args: Vec<String> = [
         "--unshare-all",
         "--die-with-parent",
@@ -175,6 +176,10 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
     .map(|arg| arg.to_string())
     .collect();
     let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
+    // A home that is somewhere else is hidden too.
+    if !["/home/", "/tmp/"].iter().any(|at| home.starts_with(at)) && home != "/root" {
+        push(&["--tmpfs", home]);
+    }
     // Only the installed tools: no shell profile, configuration or credential comes with them.
     for tool in [
         ".rustup",
@@ -196,6 +201,13 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
     for config in global_npm_configs(home) {
         push(&["--ro-bind", "/dev/null", &config]);
     }
+    args
+}
+
+/// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
+fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
+    let mut args = hidden_host(home);
+    let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
     let worktree = worktree.to_string_lossy();
     push(&["--bind", &worktree, &worktree]);
     // The host runs git here afterwards: what runs inside must not be able to point git elsewhere.
@@ -1506,7 +1518,8 @@ impl SwarmEngine {
                 .env
                 .insert("RUSTC".to_string(), stand_in.display().to_string());
         }
-        let (snapshot, signs) = spawn_agent(&self.manager, &launch, prompt, directory).await?;
+        let (snapshot, signs) =
+            spawn_agent(&self.manager, &launch, prompt, directory, agent.is_some()).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
         }

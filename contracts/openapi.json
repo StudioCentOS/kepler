@@ -39428,6 +39428,10 @@
               "null"
             ]
           },
+          "save": {
+            "type": "boolean",
+            "description": "Work that passes its check and its review goes on the working branch, as for the lead of a project.\nWithout it the work waits in its own copy: two models compared on one plan must not both land."
+          },
           "turnId": {
             "type": [
               "string",

@@ -1030,6 +1030,8 @@ pub async fn spawn_agent_session(
                     TerminalMode::Pipe
                 },
                 close_stdin,
+                // A person opened this session and sits in front of it.
+                fence: Vec::new(),
             },
         })
         .await

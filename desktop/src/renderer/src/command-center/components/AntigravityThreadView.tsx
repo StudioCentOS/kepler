@@ -703,7 +703,7 @@ export function PlanLaunch({
     setBusy(true);
     setRefused(null);
     try {
-      const res = await api.launchPlan({ projectId, goal, orders, turnId });
+      const res = await api.launchPlan({ projectId, goal, orders, turnId, save: true });
       onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running', runId: res.runId })));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to launch workers';

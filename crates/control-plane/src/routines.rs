@@ -886,6 +886,8 @@ pub(crate) async fn launch_plan_core(
     orders: &[String],
     routine_id: Option<Uuid>,
     defect_id: Option<Uuid>,
+    // Work that passes its check and its review goes on the working branch by itself.
+    save: bool,
 ) -> Result<
     (
         Uuid,
@@ -971,6 +973,14 @@ pub(crate) async fn launch_plan_core(
     // Boxed: dispatch records outcomes that can start routines, which launch through
     // here again; the box keeps that recursion out of the future-size computation.
     let tasks = match defect_id {
+        None if save => Box::pin(crate::orchestrator::dispatch::dispatch_for_lead(
+            state,
+            run.id,
+            parsed_orders,
+            None,
+        ))
+        .await
+        .map_err(|error| error.message.clone()),
         None => Box::pin(crate::orchestrator::dispatch::dispatch_run(
             state,
             run.id,
@@ -1047,6 +1057,7 @@ async fn launch_plan(
         orders,
         Some(routine.id),
         None,
+        false,
     )
     .await
 }

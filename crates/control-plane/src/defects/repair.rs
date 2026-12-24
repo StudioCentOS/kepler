@@ -88,6 +88,7 @@ async fn plan_and_launch(state: &AppState, defect: &Defect) -> Result<(), Back> 
         &plan.orders,
         None,
         Some(defect.id),
+        true,
     )
     .await
     .map(|_| ())

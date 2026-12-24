@@ -1961,6 +1961,10 @@ pub struct LaunchPlanPayload {
     /// The answer the plan came from: the launch is written there, so the plan reads as started.
     #[serde(rename = "turnId", default)]
     pub turn_id: Option<Uuid>,
+    /// Work that passes its check and its review goes on the working branch, as for the lead of a project.
+    /// Without it the work waits in its own copy: two models compared on one plan must not both land.
+    #[serde(default)]
+    pub save: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -2134,6 +2138,7 @@ pub async fn launch_plan_handler(
         &orders,
         None,
         None,
+        body.save,
     )
     .await
     {

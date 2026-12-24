@@ -121,6 +121,8 @@ fn replace(path: &Path, text: &str) -> io::Result<()> {
 fn without_rules(text: &str) -> Option<String> {
     let mut settings: Map<String, Value> = serde_json::from_str(&plain(text)).ok()?;
     settings.remove("instructions");
+    // The tools the owner connected act as the owner: their browser, their mail. A project names its own.
+    settings.remove("mcp");
     if let Some(old) = settings
         .get_mut("permission")
         .and_then(Value::as_object_mut)
@@ -186,11 +188,13 @@ mod tests {
         let text = r#"{
             // the owner's own rules
             "instructions": ["~/rules.md",],
+            "mcp": { "servers": { "browser": { "type": "local", "command": ["browser"] } } },
             "provider": { "a": { "options": { "baseURL": "http://localhost:1/v1" } } }, /* one */
             "permissions": [{ "action": "shell", "resource": "rm *", "effect": "deny" }],
         }"#;
         let kept: Value = serde_json::from_str(&without_rules(text).expect("settings")).unwrap();
         assert!(kept.get("instructions").is_none());
+        assert!(kept.get("mcp").is_none());
         assert_eq!(
             kept["provider"]["a"]["options"]["baseURL"],
             "http://localhost:1/v1"

@@ -59,6 +59,9 @@ pub struct ExecutionPolicy {
     /// Close stdin after spawn. One-shot agents (swarm workers, reviews) must not wait for input.
     #[serde(default)]
     pub close_stdin: bool,
+    /// The `bwrap` arguments that close the agent in, up to its program. Empty: it runs open.
+    #[serde(default)]
+    pub fence: Vec<String>,
 }
 
 impl Default for ExecutionPolicy {
@@ -70,6 +73,7 @@ impl Default for ExecutionPolicy {
             timeout_secs: Some(600),
             terminal_mode: TerminalMode::Pipe,
             close_stdin: false,
+            fence: Vec::new(),
         }
     }
 }
@@ -209,7 +213,19 @@ impl AgentRuntimeManager {
         if !effective_inherit {
             effective_env.extend(unit::runtime_dir());
         }
-        let (program, args) = unit::in_unit(invocation.program.clone(), invocation.args.clone());
+        let (program, args) = if policy.fence.is_empty() {
+            (invocation.program.clone(), invocation.args.clone())
+        } else {
+            let mut args = policy.fence.clone();
+            // A login that renews itself lives only in the database of the user: that one agent sees it.
+            if invocation.runtime == OPENCODE_RUNTIME && !agent_env.contains_key("OPENCODE_DB") {
+                args.extend(opencode_sessions::theirs_open(&agent_env));
+            }
+            args.extend(["--".to_string(), invocation.program.clone()]);
+            args.extend(invocation.args.clone());
+            ("bwrap".to_string(), args)
+        };
+        let (program, args) = unit::in_unit(program, args);
         let terminal = self
             .terminals
             .spawn(TerminalSpawnConfig {
