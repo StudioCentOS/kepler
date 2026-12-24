@@ -306,7 +306,7 @@ pub async fn update_lesson(
         .update_lesson_status(
             lesson_id,
             payload.status,
-            Some(context.user.name),
+            Some(context.user.id.to_string()),
             payload.check,
         )
         .await

@@ -22,8 +22,9 @@ The text of a lesson is still written by a model and still reaches every later a
   money, sending, publishing or deleting, or talk to an agent instead of naming a defect. Those keep the proof
   and wait for a person.
 - A lesson learned by itself is let go when its defect comes back three times.
-- A person sees them all in the Brain, keeps one with a line on how to check it, or stops one. The name on the
-  decision is the one of the account, and an agent cannot decide.
+- A person sees them all in the Brain, keeps one with a line on how to check it, or stops one. The
+  decision is signed with the id of the account, never its address, because the signature reaches the models.
+  An agent cannot decide.
 
 ## Consequences
 
