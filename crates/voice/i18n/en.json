@@ -59,6 +59,7 @@
     "you"
   ],
   "say": {
+    "calls": "Hey {0}, what time is it? {0}, write an email. Hey {0}.",
     "done": "Done.",
     "opened": "Here is {0}.",
     "stopped": "Stopping.",

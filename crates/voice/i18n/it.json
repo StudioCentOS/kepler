@@ -90,6 +90,7 @@
     "iscriviti al canale"
   ],
   "say": {
+    "calls": "Ehi {0}, che ore sono? {0}, scrivi una mail. Ehi {0}.",
     "done": "Fatto.",
     "opened": "Ecco {0}.",
     "stopped": "Mi fermo.",

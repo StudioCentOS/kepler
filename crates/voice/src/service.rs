@@ -8,9 +8,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,11 +21,11 @@ use kepler_voice::config::Config;
 use kepler_voice::engines::{self, Recogniser, SpeechDetector, Voice};
 use kepler_voice::gate::{self, Verdict};
 use kepler_voice::kokoro;
-use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
+use kepler_voice::phrase::{FRAME, Heard, Phrases, RATE};
 use kepler_voice::session::{Do, Phase, Session};
 use kepler_voice::speech::Sentences;
 use kepler_voice::words::{self, Language};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The large models leave the memory after this long without a request.
 const IDLE: Duration = Duration::from_secs(300);
@@ -76,15 +76,11 @@ fn start_microphone(
     Ok(())
 }
 
-fn hint(config: &Config) -> String {
-    format!("{}. {}", config.names.join(", "), config.vocabulary)
-}
-
 fn recogniser(config: &Config) -> Result<Recogniser, String> {
     Recogniser::new(
         &config.models.join("ear.bin"),
         &config.language,
-        &hint(config),
+        &Language::load(&config.language).hint(&config.names, &config.vocabulary),
     )
 }
 
