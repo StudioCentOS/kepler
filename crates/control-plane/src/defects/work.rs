@@ -148,21 +148,21 @@ pub(super) async fn release(
     }
 }
 
-/// `words` are of the Orchestrator: a person reads them here, the product never gets them.
+/// `words` are of the Orchestrator, or say what stopped the work: a person reads them here, the product never gets them.
 async fn say_released(state: &AppState, defect: &Defect, words: &str) {
     let why = match defect.reason.as_deref() {
         Some("not_in_code") => "The Orchestrator found nothing to change in the code.",
         Some("needs_person") => "The Orchestrator did not say which files can hold the cause.",
         Some("plan_refused") => "The plan had orders that cannot run.",
         Some("run_failed") => "The repair did not pass its check or its review.",
-        _ => "The work was stopped before its end.",
+        _ => "The work stopped before its end.",
     };
     let words = words.trim();
     let quote = if words.is_empty() {
         String::new()
     } else {
         format!(
-            "\n\nIts words: {}",
+            "\n\nWhat it said: {}",
             words.chars().take(600).collect::<String>()
         )
     };

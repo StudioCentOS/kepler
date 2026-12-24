@@ -1221,7 +1221,7 @@ pub(super) async fn save_work(
         Ok(None) => {}
         Ok(Some(defect)) => {
             let whole = !partial && !uncompiled;
-            let kept = crate::defects::keep::keep(state, defect, run_id, copy, whole).await;
+            let kept = crate::defects::keep::keep(state, defect, run_id, root, copy, whole).await;
             let _ = state
                 .swarm
                 .append_event(

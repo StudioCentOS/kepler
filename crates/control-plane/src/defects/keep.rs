@@ -47,6 +47,7 @@ pub async fn keep(
     state: &AppState,
     id: Uuid,
     run: Uuid,
+    project: &Path,
     copy: &Path,
     whole: bool,
 ) -> Result<String, String> {
@@ -54,11 +55,13 @@ pub async fn keep(
         release(state, id, Some(run), "run_failed", "").await;
         return Err("Only a part of the repair was accepted.".to_string());
     }
-    let put = put_aside(state, id, run, copy).await;
+    let put = put_aside(state, id, run, project, copy).await;
     let (commit, reference, files) = match put {
         Ok(put) => put,
         Err(why) => {
-            release(state, id, Some(run), "run_failed", "").await;
+            // The work is good and is still in its copy: a person can push it from there.
+            let words = format!("{why} The work is in {}.", copy.display());
+            release(state, id, Some(run), "stopped", &words).await;
             return Err(why);
         }
     };
@@ -112,6 +115,7 @@ async fn put_aside(
     state: &AppState,
     id: Uuid,
     run: Uuid,
+    root: &Path,
     copy: &Path,
 ) -> Result<(String, String, Vec<String>), String> {
     let (project, name): (Uuid, Uuid) =
@@ -124,6 +128,7 @@ async fn put_aside(
     let working = chosen.as_deref().unwrap_or(work_branch::DEFAULT);
     let again = format!("-{}", &run.simple().to_string()[..8]);
     safekeeping::put_aside(
+        root,
         copy,
         working,
         &format!("refs/salvataggio/kepler-{name}"),

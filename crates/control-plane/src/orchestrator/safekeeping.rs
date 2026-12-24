@@ -71,26 +71,33 @@ async fn push_with(root: &Path, branch: &str, working: &str, scanner: &str) -> R
         .map_err(|error| said("The remote refused the push", &error))
 }
 
-/// Pushes the commit of `copy` beside the branches, as `reference`, and says which commit it is and which
+/// Pushes the commit of `copy` to the remote of `project`, beside the branches, as `reference`, and says which commit it is and which
 /// files it changes against the `working` branch. When the name already holds other work, `again` is
-/// added to it: nothing is overwritten.
+/// added to it: nothing is overwritten. The address comes from the project: the copies of workers have no
+/// remote, and one that a worker wrote there is not followed.
 pub(crate) async fn put_aside(
+    project: &Path,
     copy: &Path,
     working: &str,
     reference: &str,
     again: &str,
 ) -> Result<(String, String, Vec<String>), String> {
-    put_aside_with(copy, working, reference, again, SCANNER).await
+    put_aside_with(project, copy, working, reference, again, SCANNER).await
 }
 
 async fn put_aside_with(
+    project: &Path,
     copy: &Path,
     working: &str,
     reference: &str,
     again: &str,
     scanner: &str,
 ) -> Result<(String, String, Vec<String>), String> {
-    let listed = git_output(copy, &["ls-remote", "origin"], NETWORK)
+    let remote = git_output(project, &["remote", "get-url", "origin"], LOCAL)
+        .await
+        .map_err(|_| "The project has no remote to push to.".to_string())?;
+    let remote = remote.trim();
+    let listed = git_output(copy, &["ls-remote", remote], NETWORK)
         .await
         .map_err(|error| said("The remote did not answer", &error))?;
     let on_remote = |name: &str| {
@@ -102,7 +109,7 @@ async fn put_aside_with(
     };
     let branch = format!("refs/heads/{working}");
     let tip = on_remote(&branch).ok_or_else(|| missing(working))?;
-    git_output(copy, &["fetch", "-q", "origin", &branch], NETWORK)
+    git_output(copy, &["fetch", "-q", remote, &branch], NETWORK)
         .await
         .map_err(|error| said("The remote branch could not be read", &error))?;
     let read = |error: String| said("The repair could not be read", &error);
@@ -132,7 +139,7 @@ async fn put_aside_with(
     };
     scan(copy, &format!("{base}..{commit}"), scanner).await?;
     let what = format!("{commit}:{reference}");
-    git_output(copy, &["push", "-q", "origin", &what], NETWORK)
+    git_output(copy, &["push", "-q", remote, &what], NETWORK)
         .await
         .map_err(|error| said("The remote refused the push", &error))?;
     Ok((commit, reference, files))
@@ -250,6 +257,14 @@ mod tests {
         );
         let start = commit(&work, "start");
         git(&work, &["push", "-q", "origin", "dev"]);
+        // Like the copy of a worker: no remote of its own, or one that the worker wrote.
+        let (project, work) = (work, base.join("copy"));
+        let (from, to) = (
+            project.to_str().expect("path"),
+            work.to_str().expect("path"),
+        );
+        git(&base, &["clone", "-q", from, to]);
+        git(&work, &["remote", "remove", "origin"]);
         let clean = |code: u8| {
             let scanner = base.join(format!("scan{code}"));
             let text = format!("#!/bin/sh\n[ \"$1\" = version ] || exit {code}\n");
@@ -261,8 +276,8 @@ mod tests {
         let (passes, finds) = (clean(0), clean(1));
         let name = "refs/salvataggio/kepler-a";
         let put = |scanner: String| {
-            let work = work.clone();
-            async move { put_aside_with(&work, "dev", name, "-again", &scanner).await }
+            let (project, work) = (project.clone(), work.clone());
+            async move { put_aside_with(&project, &work, "dev", name, "-again", &scanner).await }
         };
         assert!(put(passes.clone()).await.is_err(), "nothing changed");
         let first = commit(&work, "fix.rs");
@@ -282,6 +297,7 @@ mod tests {
         );
         assert_eq!(put(passes.clone()).await, Ok(done), "twice is once");
         let second = commit(&work, "more.rs");
+        git(&work, &["remote", "add", "origin", "/nowhere/remote"]);
         let done = put(passes).await.expect("aside");
         assert_eq!(done.1, format!("{name}-again"));
         assert_eq!(
