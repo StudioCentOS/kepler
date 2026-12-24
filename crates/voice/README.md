@@ -39,8 +39,11 @@ The list does not grow by programs: add your own exact command to `safe` in the 
 - Nothing is looked up outside after a private reading. A page, a web search or a catalogue gets words of the agent,
   so once a conversation has read a file, a mail, the calendar or the screen they are refused until a new one.
   Before that each one asks, and the question says the whole address or the whole search: a longer one is refused.
+  A tool of a server that gets an address in any field counts as a page.
+- A file that instructs an agent, such as `CLAUDE.md`, is never written: the next conversation would know what it says
+  without having read it.
 - A tool of a server runs without asking only when its name starts or ends with a word of reading and has none of
-  doing. One that sends is refused unless the call says who gets it, and the question says it too.
+  doing. One that sends is refused unless the call says who gets it, and the question names everybody, copies too.
 - What it says stays on this machine, unless you set `voice_program`. That program gets only sentences of
   conversations that used no tool outside `open_tools`; the local voice says the rest, and whatever it fails to say.
   It gets at most 400 letters at a time and 6,000 in ten minutes. The agent may repeat what is in its

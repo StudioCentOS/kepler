@@ -113,7 +113,8 @@
     "deny.money": "Soldi e firme si fanno solo dall'app.",
     "deny.outside": "In questa conversazione ho letto cose private, quindi non cerco e non apro niente fuori. Riprova in una conversazione nuova.",
     "deny.long": "È troppo lungo per dirtelo tutto a voce, quindi non lo apro.",
-    "deny.blind": "Non si vede a chi va, quindi non lo mando."
+    "deny.blind": "Non si vede a chi va, quindi non lo mando.",
+    "deny.instructs": "Quel file dà istruzioni a un agente, quindi non lo scrivo da qui."
   },
   "prompt": "Rispondi sempre in italiano, dando del tu."
 }

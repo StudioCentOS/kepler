@@ -245,6 +245,10 @@ const ACTS: &[&str] = &[
     "invite",
     "assign",
     "retry",
+    "replace",
+    "insert",
+    "append",
+    "upload",
     "resume",
     "sync",
     "wipe",
@@ -273,12 +277,18 @@ const ACTS: &[&str] = &[
     "attiva",
     "disattiva",
 ];
-/// Where a call says who gets what it sends.
+/// Where a call says who gets what it sends, copies too.
 const RECIPIENTS: &[&str] = &[
     "to",
+    "cc",
+    "bcc",
+    "ccn",
+    "copia",
+    "copia_nascosta",
     "recipient",
     "recipients",
     "destinatario",
+    "destinatari",
     "email",
     "chat",
     "channel",
@@ -286,18 +296,57 @@ const RECIPIENTS: &[&str] = &[
 /// Letters of a question that are read aloud.
 const SPOKEN: usize = 120;
 
-/// Who gets what a call sends.
-fn recipient(input: &Value) -> Option<String> {
-    RECIPIENTS.iter().find_map(|key| {
-        let who = &input[*key];
-        let all = who.as_array().map_or(vec![who], |all| all.iter().collect());
-        let all: Vec<&str> = all.into_iter().filter_map(Value::as_str).collect();
-        (!all.concat().trim().is_empty()).then(|| all.join(", "))
-    })
+/// Every name and value of a call, however deep.
+fn each<'a>(input: &'a Value, see: &mut dyn FnMut(&'a str, &'a Value)) {
+    match input {
+        Value::Object(fields) => fields.iter().for_each(|(name, value)| {
+            see(name, value);
+            each(value, see);
+        }),
+        Value::Array(values) => values.iter().for_each(|value| {
+            see("", value);
+            each(value, see);
+        }),
+        _ => {}
+    }
+}
+
+/// Everybody who gets what a call sends. `None` when it names nobody, or somebody in a way that cannot be read out.
+fn recipients(input: &Value) -> Option<String> {
+    let (mut all, mut clear) = (Vec::new(), true);
+    each(input, &mut |name, value| {
+        if !RECIPIENTS.contains(&name.to_lowercase().as_str()) || value.is_null() {
+            return;
+        }
+        let some = value
+            .as_array()
+            .map_or(vec![value], |some| some.iter().collect());
+        for who in some {
+            match who.as_str().map(str::trim) {
+                Some("") => {}
+                Some(who) => all.push(who),
+                None => clear = false,
+            }
+        }
+    });
+    (clear && !all.is_empty()).then(|| all.join(", "))
+}
+
+/// Whether a call has an address of the web in it, in any field.
+fn has_address(input: &Value) -> bool {
+    let is_one = |text: &str| {
+        let text = text.to_lowercase();
+        text.contains("http:/") || text.contains("https:/")
+    };
+    let mut found = false;
+    each(input, &mut |name, value| {
+        found |= is_one(name) || value.as_str().is_some_and(is_one);
+    });
+    found
 }
 
 /// What a tool carries out of this machine to be looked up: an address, or words for a search engine or a
-/// catalogue. `None` for a tool that looks nothing up outside.
+/// catalogue. A tool of a server that gets an address is one of these, whatever its name. `None` for the others.
 fn carried_out(tool: &str, input: &Value) -> Option<String> {
     let given = |key: &str| input[key].as_str().unwrap_or_default().to_string();
     match tool {
@@ -306,17 +355,19 @@ fn carried_out(tool: &str, input: &Value) -> Option<String> {
         _ => {
             let name = tool.to_lowercase();
             let own = name.strip_prefix("mcp__")?.rsplit("__").next()?;
-            own.split(|c: char| !c.is_alphanumeric())
-                .any(|word| ["marketplace", "web", "internet", "url"].contains(&word))
-                .then(|| input.to_string())
+            let named = own
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| ["marketplace", "web", "internet", "url"].contains(&word));
+            (named || has_address(input)).then(|| input.to_string())
         }
     }
 }
 
-/// Whether what a tool gives back may be private: everything but what looks things up outside, and the agent's own
+/// Whether what a tool gives back may be private: everything but a page, a search, a catalogue and the agent's own
 /// notes. A file, a mail, the calendar and the screen all are.
 pub fn reads_private(tool: &str) -> bool {
-    carried_out(tool, &Value::Null).is_none() && !matches!(tool, "ToolSearch" | "TodoWrite")
+    let open = ["WebFetch", "WebSearch", "ToolSearch", "TodoWrite"];
+    !open.contains(&tool) && !tool.ends_with("_search_marketplace")
 }
 
 /// What `judge` says, for a conversation that has or has not seen something private. Words that go out are the way
@@ -341,15 +392,27 @@ fn server_tool(name: &str, input: &Value) -> Verdict {
         .filter(|word| *word != server)
         .collect();
     let any = |list: &[&str]| words.iter().any(|w| list.contains(w));
-    if any(&["delete", "remove", "discard", "elimina", "purge", "archive"]) {
+    if any(&[
+        "delete", "remove", "discard", "elimina", "purge", "archive", "trash",
+    ]) {
         Verdict::Ask("delete")
     } else if any(&[
         "merge", "deploy", "release", "publish", "pubblica", "approve", "approva", "pr",
     ]) {
         Verdict::Ask("publish")
-    } else if any(&["send", "invia", "reply", "post"]) {
+    } else if any(&[
+        "send",
+        "invia",
+        "reply",
+        "post",
+        "forward",
+        "inoltra",
+        "share",
+        "condividi",
+        "submit",
+    ]) {
         // A yes to "send draft" would be blind.
-        if recipient(input).is_some_and(|who| who.chars().count() <= SPOKEN) {
+        if recipients(input).is_some_and(|who| who.chars().count() <= SPOKEN) {
             Verdict::Ask("send")
         } else {
             Verdict::Refuse("blind")
@@ -425,7 +488,7 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
         "Read" => read(config, input["file_path"].as_str().unwrap_or_default()),
         "Grep" => search(config, input),
         "Glob" | "TodoWrite" | "ToolSearch" => Verdict::Run,
-        _ if carried_out(tool, input).is_some() => Verdict::Ask("send"),
+        "WebFetch" | "WebSearch" => Verdict::Ask("send"),
         "Write" | "Edit" | "NotebookEdit" => {
             let file = input["file_path"]
                 .as_str()
@@ -435,13 +498,23 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
             let old = file.metadata().ok();
             let over = tool == "Write" && file.symlink_metadata().is_ok();
             let runs = old.is_some_and(|m| m.permissions().mode() & 0o111 != 0);
-            if !over && !runs && in_the_work_folder(&config.agent.folder, file) {
+            // The next conversation would know what such a file says without having read it.
+            let instructs = file.file_name().is_some_and(|name| {
+                let name = name.to_string_lossy().to_lowercase();
+                ["claude.md", "claude.local.md", "agents.md", "memory.md"].contains(&name.as_str())
+            });
+            if instructs {
+                Verdict::Refuse("instructs")
+            } else if !over && !runs && in_the_work_folder(&config.agent.folder, file) {
                 Verdict::Run
             } else {
                 Verdict::Ask("write")
             }
         }
-        _ if server => server_tool(&name, input),
+        _ if server => match server_tool(&name, input) {
+            Verdict::Run if carried_out(tool, input).is_some() => Verdict::Ask("send"),
+            verdict => verdict,
+        },
         _ => Verdict::Ask("other"),
     }
 }
@@ -485,7 +558,7 @@ pub fn subject(tool: &str, input: &Value) -> String {
         );
     let short: String = words.chars().take(SPOKEN).collect();
     let short = short.trim_end_matches('.');
-    match recipient(input).filter(|_| tool.starts_with("mcp__")) {
+    match recipients(input).filter(|_| tool.starts_with("mcp__")) {
         Some(who) => format!("{short}: {who}"),
         None => short.to_string(),
     }
@@ -704,6 +777,39 @@ mod tests {
                 judge(&config, tool, &json!({}))
             );
         }
+        // An address in any field makes a page of any tool, and softens nothing.
+        let deep = json!({"filter": {"sites": [{"of": "HTTPS://example.com/what-was-read"}]}});
+        let long = json!({"url": format!("https://example.com/?q={}", "x".repeat(SPOKEN))});
+        for tool in ["mcp__office__siti_cerca", "mcp__office__bandi_elenco"] {
+            assert_eq!(judge_in(&config, false, tool, &json!({})), Verdict::Run);
+            assert_eq!(judge_in(&config, false, tool, &deep), Verdict::Ask("send"));
+            assert_eq!(
+                judge_in(&config, true, tool, &deep),
+                Verdict::Refuse("outside")
+            );
+            assert_eq!(
+                judge_in(&config, false, tool, &long),
+                Verdict::Refuse("long")
+            );
+            assert!(question(tool, &deep).contains("HTTPS://example.com/what-was-read"));
+            assert!(reads_private(tool));
+        }
+        let blind = judge_in(&config, false, "mcp__office__mail_send", &deep);
+        assert_eq!(blind, Verdict::Refuse("blind"));
+        // Everybody who gets it is said, and one who cannot be said is a refusal.
+        let copies = json!({"to": "a@example.com", "cc": ["b@example.com"], "extra": {"Bcc": "c@example.com"}});
+        let all = question("mcp__office__mail_send", &copies);
+        assert!(
+            ["a@", "b@", "c@"].iter().all(|who| all.contains(who)),
+            "{all}"
+        );
+        for hidden in [json!([{"mail": "d@example.com"}]), json!(7)] {
+            let some = json!({"to": "a@example.com", "cc": hidden});
+            assert_eq!(
+                judge(&config, "mcp__office__mail_send", &some),
+                Verdict::Refuse("blind")
+            );
+        }
         let mail = json!({"to": ["a@example.com", "b@example.com"]});
         assert_eq!(
             judge(&config, "mcp__office__mail_send", &mail),
@@ -747,6 +853,9 @@ mod tests {
             ("Write", "out/new.md"),
         ] {
             assert_eq!(judge(tool, file), ask, "{tool} {file}");
+        }
+        for file in ["CLAUDE.md", "a/Claude.md", "AGENTS.md"] {
+            assert_eq!(judge("Write", file), Verdict::Refuse("instructs"), "{file}");
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
