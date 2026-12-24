@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus, SkipBack } from 'lucide-react';
 import type { RunStreamEvent } from '../../../../../shared/runActivity';
 import { acceptedOrders, COORDINATOR, hive, orderLabel, swarmScene, type SwarmOrder, type SwarmRun, type SwarmScene, type SwarmTask } from '../../swarmScene';
@@ -26,7 +26,7 @@ export function pause(events: RunStreamEvent[], index: number, real: boolean, sp
   return Math.min(3000, Math.max(120, Number.isNaN(gap) ? 700 : gap / 20)) / speed;
 }
 
-export function SwarmGraph({ run, tasks, events, onRead }: { run: SwarmRun; tasks: SwarmTask[]; events: RunStreamEvent[]; onRead: (name: string) => void }): ReactElement {
+export function SwarmGraph({ run, live, tasks, events, onRead }: { run: SwarmRun; live: boolean; tasks: SwarmTask[]; events: RunStreamEvent[]; onRead: (name: string) => void }): ReactElement {
   /** How many events are shown; null follows the work live. */
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -58,7 +58,7 @@ export function SwarmGraph({ run, tasks, events, onRead }: { run: SwarmRun; task
         <button type="button" className="is-play" onClick={play} disabled={events.length === 0} aria-label={playing ? 'Pause' : 'Play what happened'}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>
         <button type="button" onClick={() => { setPlaying(false); go(at + 1); }} disabled={cursor === null} aria-label="One step forward"><ChevronRight size={17} /></button>
         <input type="range" min={0} max={events.length} value={at} onChange={(event) => { setPlaying(false); go(Number(event.target.value)); }} aria-label="Moment of the work" />
-        <button type="button" className={cursor === null ? 'is-now' : ''} onClick={() => { setPlaying(false); setCursor(null); }}><i className={`kp-sw-dot is-${cursor === null ? 'live' : 'waiting'}`} />{run.status === 'running' ? 'Live' : 'Now'}</button>
+        <button type="button" className={cursor === null ? 'is-now' : ''} onClick={() => { setPlaying(false); setCursor(null); }}><i className={`kp-sw-dot is-${cursor !== null ? 'waiting' : live ? 'live' : 'stopped'}`} />{live ? 'Live' : 'End'}</button>
       </div>
       <div className="kp-sw-controls">
         <span><b className="cc-num">{scene.posts.length} {scene.posts.length === 1 ? 'post' : 'posts'}</b> over {spanLabel(run.startedAt, events[Math.max(0, at - 1)]?.created_at) || '0s'}</span>
@@ -97,7 +97,7 @@ function Stage({ width, height, zoom, children }: { width: number; height: numbe
   return (
     <div className="kp-sw-stage" ref={box}>
       <div style={{ width: width * scale, height: height * scale }}>
-        <div className="kp-sw-draw" style={{ width, height, transform: `scale(${scale})` }}>{children}</div>
+        <div className={scale < 0.85 ? 'kp-sw-draw is-small' : 'kp-sw-draw'} style={{ width, height, transform: `scale(${scale})`, '--sw-type': Math.min(1.35, Math.max(1, 1 / scale)) } as CSSProperties}>{children}</div>
       </div>
     </div>
   );
@@ -153,7 +153,7 @@ function Hive({ scene, zoom, onRead }: { scene: SwarmScene; zoom: number; onRead
           return (
             <button key={order.name} type="button" className={`kp-sw-cell is-${order.state}`} style={{ left: spot.x, top: spot.y }} onClick={() => onRead(order.name)} title={order.title.replace(/`/g, '')}>
               <strong>{order.name}</strong>
-              <small className="cc-num">{waitsFor(order).length > 0 ? `After ${waitsFor(order)[0]}` : `${orderLabel(order.state)} · ${passed}/${order.steps.length}`}</small>
+              <small className="cc-num">{waitsFor(order).length > 0 ? `After ${waitsFor(order)[0]}` : orderLabel(order.state)}<i> · {passed}/{order.steps.length}</i></small>
               <span>
                 <SwarmFace name={order.name} size={44} status={order.state === 'working' ? 'running' : order.state === 'waiting' ? 'offline' : undefined} />
                 {reviewer && <SwarmFace name={reviewer} size={28} />}

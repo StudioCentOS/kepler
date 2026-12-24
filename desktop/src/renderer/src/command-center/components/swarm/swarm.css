@@ -148,8 +148,12 @@ button.kp-sw-team { padding: 12px 14px; text-align: left; }
 .kp-sw-hex.is-working { stroke: var(--cc-accent); stroke-dasharray: 10 6; animation: kp-sw-march 1.2s linear infinite; }
 @keyframes kp-sw-march { to { stroke-dashoffset: -32; } }
 .kp-sw-cell { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 132px; height: 128px; padding: 0; border: 0; background: none; line-height: 1.25; text-align: center; transform: translate(-50%, -50%); }
-.kp-sw-cell strong { display: -webkit-box; overflow: hidden; max-width: 112px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.kp-sw-cell small { font-size: 11px; }
+.kp-sw-cell strong { display: -webkit-box; overflow: hidden; max-width: 118px; font-size: calc(13px * var(--sw-type, 1)); font-weight: 600; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-sw-cell small { font-size: calc(11px * var(--sw-type, 1)); white-space: nowrap; }
+.kp-sw-cell small i { font-style: normal; }
+.kp-sw-draw.is-small .kp-sw-cell small i { display: none; }
+/* A creature at work hops: it needs the room, or it covers its own name. */
+.kp-sw-cell.is-working > span { margin-top: 14px; }
 .kp-sw-cell > span { display: flex; align-items: flex-end; justify-content: center; margin-top: 4px; }
 button.kp-sw-cell:hover strong { text-decoration: underline; }
 .kp-sw-wait { stroke: var(--cc-warn); stroke-width: 2; stroke-dasharray: 5 4; }

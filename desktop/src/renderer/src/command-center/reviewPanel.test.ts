@@ -22,6 +22,7 @@ const panel = (open: boolean) =>
     context: {} as never,
     projects: [],
     agentRows: [],
+    runs: [],
     selectedVerticalId: '',
     inspectorContent: createElement('div', { id: 'review' }),
     browserContent: null,

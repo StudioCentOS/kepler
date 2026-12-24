@@ -153,7 +153,7 @@ function Swarm({ run, projects, waiting, onList }: { run: AgentRun; projects: Pr
         {tab === 'overview' && <Overview scene={scene} runId={run.id} onRead={read} onMembers={() => setTab('members')} />}
         {tab === 'board' && <Board scene={scene} who={who} onWho={setWho} />}
         {tab === 'members' && <Members scene={scene} onRead={read} />}
-        {tab === 'graph' && <SwarmGraph run={goal} tasks={tasks} events={events} onRead={read} />}
+        {tab === 'graph' && <SwarmGraph run={goal} live={scene.live} tasks={tasks} events={events} onRead={read} />}
         {tab === 'raw' && <Raw events={events} />}
       </div>
     </div>
