@@ -42,7 +42,7 @@ impl Language {
 
     /// What the recogniser reads before listening. It imitates the text it is given, so the name comes inside
     /// sentences a person says, not only in a list. Measured on 20 phrases, from 13 dB over the noise of a room
-    /// to 3 dB under it: the name heard 19 times instead of 11, never in 14 sentences and noises without it.
+    /// to 3 dB under it: the name heard 18 times instead of 11, never in 14 sentences and noises without it.
     pub fn hint(&self, names: &[String], vocabulary: &str) -> String {
         let name = names.first().map_or("", String::as_str);
         format!(
