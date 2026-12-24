@@ -1,0 +1,144 @@
+//! The terminals, and the Brain beside this one, are for the person who set the server up, from the page or the
+//! app, and for nobody else.
+//!
+//! Runs only with `KEPLER_TEST_DATABASE_URL`. It is its own test binary because it points the process at a
+//! stand-in for the program that keeps the terminals.
+#![cfg(unix)]
+
+use kepler_control_plane::{api, auth_delegated, state::AppState};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+struct Server {
+    http: reqwest::Client,
+    url: String,
+}
+
+impl Server {
+    async fn account(&self) -> (String, Uuid, Uuid) {
+        let account = json!({
+            "email": format!("terminals-{}@example.invalid", Uuid::new_v4()),
+            "password": "kepler-test-pass"
+        });
+        let call = self.http.post(format!("{}/api/v1/auth/register", self.url));
+        let made = call.json(&account).send().await.expect("register");
+        let made: Value = made.json().await.expect("account");
+        let id = |kind: &str| -> Uuid {
+            let found = made[kind]["id"].as_str().expect("id");
+            found.parse().expect("uuid")
+        };
+        let token = made["token"].as_str().expect("token").to_string();
+        (token, id("user"), id("organization"))
+    }
+
+    /// How many terminals the caller is told of, and what one of them shows, or the status of the refusal.
+    async fn sees(&self, token: &str, page: bool) -> (usize, Result<String, u16>) {
+        let get = |path: &str| {
+            let call = self.http.get(format!("{}/api/v1{path}", self.url));
+            let call = call.bearer_auth(token);
+            if page {
+                call.header("x-kepler-client", "1")
+            } else {
+                call
+            }
+        };
+        let list = get("/terminals").send().await.expect("list");
+        assert_eq!(list.status().as_u16(), 200);
+        assert_eq!(list.headers()["cache-control"], "no-store");
+        let list: Value = list.json().await.expect("terminals");
+        let found = list["terminals"].as_array().expect("terminals").len();
+        assert_eq!(list["available"], json!(found > 0));
+        let beside = get("/brain/beside?q=price").send().await.expect("beside");
+        assert_eq!(beside.headers()["cache-control"], "no-store");
+        let beside: Value = beside.json().await.expect("notes");
+        let known = beside["found"].as_array().expect("notes").len();
+        assert_eq!(known, found, "one guard for both");
+        assert_eq!(beside["name"].is_null(), found == 0);
+        let screen = get("/terminals/screen?id=t1").send().await.expect("screen");
+        assert_eq!(screen.headers()["cache-control"], "no-store");
+        let status = screen.status().as_u16();
+        let screen: Value = screen.json().await.expect("text");
+        let text = screen["text"].as_str().map(|text| text.trim().to_string());
+        (found, text.ok_or(status))
+    }
+}
+
+#[tokio::test]
+async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page() {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(database_url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+        return;
+    };
+    let program = std::env::temp_dir().join(format!("kepler-terminals-{}", Uuid::new_v4()));
+    let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}]});
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\n[ \"$1\" = read ] && echo 'a private screen' || echo '{list}'\n"),
+    )
+    .expect("program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    std::env::set_var("KEPLER_TERMINALS", &program);
+    let beside = program.with_extension("beside");
+    let note = json!({"found": [{"title": "Prices", "text": "A private price"}]});
+    std::fs::write(&beside, format!("#!/bin/sh\necho '{note}'\n")).expect("program");
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    std::env::set_var("KEPLER_BRAIN_BESIDE", format!("Shop={}", beside.display()));
+
+    let state = AppState::new(&database_url).await.expect("database");
+    let router = api::router(state.clone()).with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+    let server = Server {
+        http: reqwest::Client::new(),
+        url,
+    };
+    let (owner, person, organization) = server.account().await;
+    let (other, second, _) = server.account().await;
+    sqlx::query(
+        "INSERT INTO server_owner (organization_id, user_id) VALUES ($1, $2) \
+         ON CONFLICT (id) DO UPDATE SET organization_id = $1, user_id = $2",
+    )
+    .bind(organization)
+    .bind(person)
+    .execute(&state.db)
+    .await
+    .expect("the owner of this server");
+
+    let nothing = (0, Err(404));
+    assert_eq!(
+        server.sees(&owner, true).await,
+        (1, Ok("a private screen".to_string()))
+    );
+    assert_eq!(server.sees(&owner, false).await, nothing, "a program");
+    let now = chrono::Utc::now().timestamp();
+    let agent = auth_delegated::mint(person, organization, now, 600);
+    for page in [true, false] {
+        assert_eq!(server.sees(&agent, page).await, nothing, "an agent");
+    }
+    assert_eq!(server.sees(&other, true).await, nothing, "a stranger");
+    // The same organization, first as a member and then as another owner of it.
+    sqlx::query("DELETE FROM memberships WHERE user_id = $1")
+        .bind(second)
+        .execute(&state.db)
+        .await
+        .expect("left");
+    for role in ["member", "owner"] {
+        sqlx::query(
+            "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3) \
+             ON CONFLICT (organization_id, user_id) DO UPDATE SET role = $3",
+        )
+        .bind(organization)
+        .bind(second)
+        .bind(role)
+        .execute(&state.db)
+        .await
+        .expect("second member");
+        assert_eq!(server.sees(&other, true).await, nothing, "second {role}");
+    }
+    assert_eq!(server.sees(&owner, true).await.0, 1);
+    std::fs::remove_file(&program).expect("clean");
+    std::fs::remove_file(&beside).expect("clean");
+}

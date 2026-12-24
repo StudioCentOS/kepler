@@ -4,7 +4,12 @@
 //! What a terminal shows is private, so only the person who set the server up reads it, from the page or the app:
 //! never an agent, and never a program with the token of a session. Nothing is typed into them from here.
 
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{
+    path::Path,
+    process::Stdio,
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 use axum::{
     extract::{Query, State},
@@ -13,12 +18,14 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use tokio::process::Command;
+use tokio::{process::Command, sync::Mutex};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{error::ApiError, state::AppState};
 
 const PATIENCE: Duration = Duration::from_secs(8);
+/// How long a list is good. Every reading of a screen needs it, and the program asks every machine for it.
+const GOOD_FOR: Duration = Duration::from_secs(4);
 
 /// One terminal with an agent in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -56,14 +63,24 @@ pub struct TerminalScreen {
     pub text: String,
 }
 
-fn program() -> Option<String> {
-    std::env::var("KEPLER_TERMINALS")
-        .ok()
-        .filter(|program| !program.trim().is_empty())
+/// A setting that names something private of the person who set the server up: `None` for everybody else, and for
+/// an agent or a program that carries their token.
+pub(crate) async fn for_the_owner(
+    state: &AppState,
+    headers: &HeaderMap,
+    setting: &str,
+) -> Result<Option<String>, ApiError> {
+    crate::api::guards::require_auth_context(state, headers).await?;
+    let set = std::env::var(setting).ok();
+    let set = set.filter(|value| !value.trim().is_empty());
+    Ok(match set {
+        Some(value) if crate::library::hosts(state, headers).await => Some(value),
+        _ => None,
+    })
 }
 
 /// What the program prints, or what it says when it refuses.
-async fn run(program: &str, args: &[&str]) -> Result<String, ApiError> {
+pub(crate) async fn run(program: &str, args: &[&str]) -> Result<String, ApiError> {
     let mut command = Command::new(program);
     // It gets nothing of what the server knows.
     command.env_clear();
@@ -80,18 +97,23 @@ async fn run(program: &str, args: &[&str]) -> Result<String, ApiError> {
         .output();
     let output = tokio::time::timeout(PATIENCE, run)
         .await
-        .map_err(|_| ApiError::provider("The terminals did not answer in time."))?
+        .map_err(|_| ApiError::provider("The program did not answer in time."))?
         .map_err(|error| {
-            tracing::warn!(%error, "the program that keeps the terminals did not start");
-            ApiError::provider("The program that keeps the terminals did not start.")
+            tracing::warn!(%error, "a program of the owner did not start");
+            ApiError::provider("The program did not start.")
         })?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     let why = String::from_utf8_lossy(&output.stderr);
-    let why = why.trim();
+    // The program says it as `{"error":{"message":…}}`.
+    let said = serde_json::from_str::<serde_json::Value>(&why).ok();
+    let said = said
+        .as_ref()
+        .and_then(|said| said["error"]["message"].as_str());
+    let why = said.unwrap_or(&why).trim();
     Err(ApiError::conflict(if why.is_empty() {
-        "The terminal refused.".to_string()
+        "The program refused.".to_string()
     } else {
         why.chars().take(400).collect()
     }))
@@ -103,7 +125,24 @@ struct Listed {
     terminals: Vec<Terminal>,
 }
 
+/// When the list was asked, of which program, and what it said.
+type Kept = Option<(Instant, String, Vec<Terminal>)>;
+
+/// The list, asked once for whoever wants it in the same few seconds.
 async fn list(program: &str) -> Result<Vec<Terminal>, ApiError> {
+    static LAST: LazyLock<Mutex<Kept>> = LazyLock::new(Mutex::default);
+    let mut last = LAST.lock().await;
+    if let Some((when, of, terminals)) = last.as_ref() {
+        if of == program && when.elapsed() < GOOD_FOR {
+            return Ok(terminals.clone());
+        }
+    }
+    let terminals = ask_list(program).await?;
+    *last = Some((Instant::now(), program.to_string(), terminals.clone()));
+    Ok(terminals)
+}
+
+async fn ask_list(program: &str) -> Result<Vec<Terminal>, ApiError> {
     let printed = run(program, &["ls", "--json"]).await?;
     let all: Listed = serde_json::from_str(&printed).map_err(ApiError::internal)?;
     // A shell with nobody in it is not an agent.
@@ -116,11 +155,8 @@ async fn list(program: &str) -> Result<Vec<Terminal>, ApiError> {
 
 /// The program and the terminal, only when it is one of those listed: an address is never an option.
 async fn opened(state: &AppState, headers: &HeaderMap, id: &str) -> Result<String, ApiError> {
-    crate::api::guards::require_auth_context(state, headers).await?;
-    let program = match program() {
-        Some(program) if crate::library::hosts(state, headers).await => program,
-        _ => return Err(ApiError::not_found("No such terminal.")),
-    };
+    let program = for_the_owner(state, headers, "KEPLER_TERMINALS").await?;
+    let program = program.ok_or_else(|| ApiError::not_found("No such terminal."))?;
     if list(&program).await?.iter().any(|t| t.id == id) {
         Ok(program)
     } else {
@@ -144,12 +180,9 @@ pub async fn list_terminals(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<TerminalsResponse>, ApiError> {
-    crate::api::guards::require_auth_context(&state, &headers).await?;
-    let terminals = match program() {
-        Some(program) if crate::library::hosts(&state, &headers).await => {
-            Some(list(&program).await?)
-        }
-        _ => None,
+    let terminals = match for_the_owner(&state, &headers, "KEPLER_TERMINALS").await? {
+        Some(program) => Some(list(&program).await?),
+        None => None,
     };
     Ok(Json(TerminalsResponse {
         available: terminals.is_some(),
@@ -196,7 +229,8 @@ mod tests {
         let file = std::env::temp_dir().join(format!("kepler-terminals-{}", uuid::Uuid::new_v4()));
         std::fs::write(
             &file,
-            "#!/bin/sh\n[ \"$1\" = read ] && { echo 'it is gone' >&2; exit 3; }\n\
+            "#!/bin/sh\n[ \"$1\" = read ] && { echo '{\"error\":{\"message\":\"it is gone\"}}' >&2; exit 3; }\n\
+             echo asked >> \"$0.asked\"\n\
              echo '{\"terminals\":[{\"address\":\"far/t1\",\"agent\":\"a\",\"where\":\"shop / 1\",\"cwd\":\"/shop\",\"status\":\"working\",\"turn\":4},{\"address\":\"t2\"}]}'\n",
         )
         .expect("program");
@@ -209,8 +243,12 @@ mod tests {
             serde_json::json!({"id": "far/t1", "name": null, "agent": "a", "place": "shop / 1", "folder": "/shop", "status": "working"})
         );
         let refused = run(program, &["read", "--", "far/t1"]).await;
-        assert!(format!("{:?}", refused.expect_err("refused")).contains("it is gone"));
+        assert_eq!(refused.expect_err("refused").message, "it is gone");
+        list(program).await.expect("the same list");
+        let asked = file.with_extension("asked");
+        assert_eq!(std::fs::read_to_string(&asked).expect("asked"), "asked\n");
+        std::fs::remove_file(&asked).expect("clean");
         std::fs::remove_file(&file).expect("clean");
-        assert!(list(program).await.is_err());
+        assert!(ask_list(program).await.is_err());
     }
 }

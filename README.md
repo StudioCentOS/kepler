@@ -176,8 +176,12 @@ person who set the server up writes from the page or the app, nobody else is in 
 ([decision 0043](docs/decisions/0043-the-owner-s-rules-stay-in-their-files.md)).
 
 The Agents page lists who is working, who waits for you and what is finished. `KEPLER_TERMINALS` names the program
-that keeps your terminals (`hc`): the agents in them are on the same page, with their screens, for you alone
+that keeps your terminals (`hc`): the agents in them are on the same page, with their screens, for you alone.
+Set it only on your own computer, never on a server
 ([decision 0044](docs/decisions/0044-one-page-for-every-agent.md)).
+
+`KEPLER_BRAIN_BESIDE`, as `name=program`, lets the Brain page ask a Brain that lives elsewhere. Its notes are shown under
+yours and never copied ([decision 0045](docs/decisions/0045-a-brain-beside-is-asked.md)).
 
 To change the interface, `make web` serves it at http://127.0.0.1:3000 and reloads it as you write; it asks
 the control plane at `KEPLER_CONTROL_PLANE_URL`, `http://127.0.0.1:8080` when it is not set. The Electron app builds with `cd desktop && pnpm build:linux`.

@@ -10,6 +10,7 @@ import { AnchoredMenu } from '../components/AnchoredMenu';
 import { SideSheet } from '../components/UiStates';
 import { UndoBar } from '../components/UndoBar';
 import { brainHealth, brainLinks, isFile, linksOf, linkTarget, noteName } from '../brainGraph';
+import { BrainBeside } from '../components/BrainBeside';
 import { plain, searchNotes } from '../noteSearch';
 import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
 import { afterRename, backlinks, findNote, firstNote, groupOf, headings, linkedOnly, noteGraph, vaultOf, vaultsOf, type Vault } from '../vaultModel';
@@ -381,6 +382,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
                     </li>
                   ))}
                 </ul>
+                <BrainBeside query={query} />
               </>
             ) : (
               <VaultTree vaults={vaults} notes={notes} current={note?.id} unavailable={data.unavailable} onOpen={open} onNew={blank} onMove={(target, title) => void rename(target, title)} picked={picked} onPick={setPicked} onMenu={(anchor, target) => setRowMenu({ anchor, target })} onDelete={(target) => void remove(target)} />

@@ -19,7 +19,9 @@ a program that was no longer the one that kept them, so it said that there were 
   carries the token of their session, not another member. For everybody else there are none.
 - The page reads. Nothing is typed into a terminal from Kepler: words there run on the machine, so that comes
   with its own rules and a record of who wrote what.
-- Without the setting nothing changes.
+- Without the setting nothing changes. It is for the owner's own computer: never set it on a server, on a node of a
+  customer or on a Kepler that is reached from outside, because the program joins other machines and shows their
+  screens too.
 
 ## Consequences
 

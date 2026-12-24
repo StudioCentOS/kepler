@@ -4949,6 +4949,48 @@
         }
       }
     },
+    "/api/v1/brain/beside": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "summary": "What the Brain beside this one knows.",
+        "operationId": "ask_beside",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its notes, or no name when there is none for who asks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BesideAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "It does not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/brain/capabilities": {
       "get": {
         "tags": [
@@ -29842,6 +29884,45 @@
         ],
         "properties": {
           "benchmarkRun": {}
+        }
+      },
+      "BesideAnswer": {
+        "type": "object",
+        "required": [
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BesideNote"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the other Brain, when there is one for who asks."
+          }
+        }
+      },
+      "BesideNote": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "when": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was written, as that Brain says it."
+          }
         }
       },
       "BillingExportPayload": {

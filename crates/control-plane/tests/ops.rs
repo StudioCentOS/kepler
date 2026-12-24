@@ -37,6 +37,7 @@ async fn ready_checks_the_database_and_every_response_carries_the_headers() {
         let headers = response.headers();
         assert_eq!(headers["x-content-type-options"], "nosniff", "{path}");
         assert_eq!(headers["referrer-policy"], "no-referrer", "{path}");
+        assert_eq!(headers["cache-control"], "no-store", "{path}");
         assert_eq!(
             headers["cross-origin-opener-policy"], "same-origin",
             "{path}"

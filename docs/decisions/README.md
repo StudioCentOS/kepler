@@ -49,6 +49,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0042](0042-a-lesson-is-proved-by-a-review.md) | Accepted | A later review that passes proves a lesson; a person keeps it |
 | [0043](0043-the-owner-s-rules-stay-in-their-files.md) | Accepted | The Orchestrator reads the owner's rules from their files and asks what was decided |
 | [0044](0044-one-page-for-every-agent.md) | Accepted | One page lists who works, who waits for the owner and what is done, terminals included |
+| [0045](0045-a-brain-beside-is-asked.md) | Accepted | A Brain that lives elsewhere is asked at every search and never copied |
 
 
 Template:

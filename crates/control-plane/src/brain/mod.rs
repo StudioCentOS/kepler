@@ -1,5 +1,6 @@
 pub mod api;
 pub mod bench;
+pub mod beside;
 pub mod browser;
 pub mod checkpoints;
 pub mod defense;

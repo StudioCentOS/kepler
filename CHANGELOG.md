@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Brain: a search can ask a second Brain that lives elsewhere, a company's for example, and shows its answer under the notes. `KEPLER_BRAIN_BESIDE` names it. Nothing of it is copied.
 - Agents: one page for who is working, who waits for you and what is finished. With `KEPLER_TERMINALS` it lists the coding agents in your terminals too, on every machine, and shows their screens as they move. It only reads.
 - Plans: every plan the Orchestrator wrote is in one list, in the Brain, with what was asked, how far it got and its orders. Start it, change it in plain fields, follow its swarm, make a workflow of it, or delete it. A plan you started stays started when the window is closed and opened again.
 - Brain: delete a note, several notes or a folder from the list, from the bar of the note or with the Delete key. Undo is on the screen at once, and deleted notes can be put back for 30 days.
@@ -30,6 +31,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- No browser and no proxy keeps an answer of the API that does not say how long it is good.
 - An agent that starts waiting for you is announced as waiting. The message said that it had finished, and the number in the title counted queued work.
 - The voice looks nothing up outside once a conversation has read something private, refuses to send what does not say who gets it, and asks before a tool whose name it does not know.
 - The Brain shows what the reviews taught: a defect found in a file, with its proof when a later review passes. A press keeps it, and every agent of the project follows it.

@@ -185,6 +185,13 @@
 .kp-vault-results b { overflow-wrap: anywhere; font-weight: 600; }
 .kp-vault-results button { gap: 1px; }
 .kp-vault-results button[aria-current] { background: color-mix(in srgb, var(--cc-accent) 20%, transparent); }
+.kp-beside { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--cc-border); }
+.kp-beside h3 { margin: 0 0 4px; padding: 0 6px; font-size: 13px; font-weight: 550; }
+.kp-beside summary { padding: 6px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.kp-beside summary:hover { background: color-mix(in srgb, var(--cc-text) 8%, transparent); }
+.kp-beside summary b { font-weight: 600; }
+.kp-beside summary small { margin-left: 6px; font-size: 12px; color: var(--cc-text-3); }
+.kp-beside details > p { margin: 0; padding: 2px 6px 10px; overflow-wrap: anywhere; white-space: pre-line; color: var(--cc-text-2); }
 @media (max-width: 767px) { .kp-vault-bar button, .kp-vault-menu button, .kp-vault .kp-files button { min-height: var(--cc-touch-min); } .kp-vault-bar button { width: var(--cc-touch-min); } }
 .kp-vault .kp-md-wiki.is-file { color: var(--cc-text-3); text-decoration: none; opacity: 1; }
 .kp-md .cm-line.kp-md-same { height: 0; padding: 0; overflow: hidden; }

@@ -902,6 +902,8 @@ export const api = {
   chatPlans: (deleted = false) => request<{ plans: ChatPlan[] }>(`/orchestrator/plans${deleted ? '?deleted=true' : ''}`),
   updateChatPlan: (turnId: string, body: { deleted?: boolean; orders?: string[] }) =>
     request<ChatPlan>(`/orchestrator/plans/${encodeURIComponent(turnId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** What another Brain knows, asked now and kept nowhere. No name when there is none for who asks. */
+  askBrainBeside: (q: string) => request<{ name: string | null; found: Array<{ title: string; text: string; when: string | null }> }>(`/brain/beside?${new URLSearchParams({ q })}`),
   /** The agents in terminals of the machine of the server, for who set it up. */
   terminals: () => request<{ available: boolean; terminals: AgentTerminal[] }>('/terminals'),
   terminalScreen: (id: string) => request<{ text: string }>(`/terminals/screen?${new URLSearchParams({ id })}`),
