@@ -175,7 +175,8 @@ fn after_name<'a>(language: &Language, names: &[String], text: &'a str) -> Optio
                 return Some(rest(word_after(last.2)));
             }
             // "Ehi, ero scrivi": the last letter went to the next word. Without a greeting it is a sentence.
-            if !before.is_empty() && here[0].2 != last.2 {
+            // Only that letter: in "Ehi, è rosso" three letters are of the next word.
+            if !before.is_empty() && here[..name.len() - 1].iter().all(|l| l.2 < last.2) {
                 return Some(rest(word_start(last.2)));
             }
         }
