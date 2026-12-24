@@ -271,6 +271,11 @@ export function detectComposerTrigger(text: string): ComposerTrigger | null {
       startIndex,
     };
   }
+  // After other words only a skill or a prompt can be called: `look at this /review`.
+  const called = text.match(/\s\/([^\s/]*)$/);
+  if (called) {
+    return { kind: '/', query: called[1].toLowerCase(), startIndex: text.lastIndexOf('/') };
+  }
   const match = text.match(/(?:^|\s)@([^\s]*)$/);
   if (match) {
     const atIndex = text.lastIndexOf('@');

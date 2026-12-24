@@ -10,6 +10,8 @@ use super::SkillsStore;
 
 /// Skills one order reads. More than this and the order itself gets lost.
 const PER_ORDER: usize = 3;
+/// Skills one message can call by name.
+const PER_MESSAGE: usize = 4;
 /// Characters kept from one skill.
 const SKILL_BUDGET: usize = 12_000;
 /// Skills listed to whoever writes the orders.
@@ -64,19 +66,41 @@ pub fn block(skills: &[SkillRecord], assigned: &[String], order: &str) -> Option
     Some(out)
 }
 
-/// The skill a message starts with, as `/rust fix the build`: the answer follows it.
+/// The skills a message calls by name, as `/rust fix the build` or `look at this /review /rust`: the answer
+/// follows them. A name counts only as a word of its own, so a path or an address calls nothing.
 pub fn called(skills: &[SkillRecord], message: &str) -> Option<String> {
-    let slug = message.trim_start().strip_prefix('/')?;
-    let slug = slug.split_whitespace().next()?.to_ascii_lowercase();
-    let skill = skills
-        .iter()
-        .find(|skill| skill.slug.to_ascii_lowercase() == slug && usable(skill))?;
-    let body: String = skill.body.trim().chars().take(SKILL_BUDGET).collect();
-    Some(format!(
-        "# Skill asked for: {slug}\nThe message starts with its name: follow it for this request. In an \
-         order that needs it write \"Follow the skill `{slug}`\". A file or a script it names may not be \
-         here.\n\n{body}"
-    ))
+    let mut slugs: Vec<String> = Vec::new();
+    let mut text = String::new();
+    for word in message.split_whitespace() {
+        let Some(name) = word.strip_prefix('/') else {
+            continue;
+        };
+        let slug = name
+            .trim_end_matches(|c: char| c.is_ascii_punctuation())
+            .to_ascii_lowercase();
+        if slugs.contains(&slug) {
+            continue;
+        }
+        let Some(skill) = skills
+            .iter()
+            .find(|skill| skill.slug.to_ascii_lowercase() == slug && usable(skill))
+        else {
+            continue;
+        };
+        let body: String = skill.body.trim().chars().take(SKILL_BUDGET).collect();
+        text.push_str(&format!("\n\n## Skill: {slug}\n{body}"));
+        slugs.push(slug);
+        if slugs.len() == PER_MESSAGE {
+            break;
+        }
+    }
+    (!slugs.is_empty()).then(|| {
+        format!(
+            "# Skill asked for: {}\nThe message calls it by name: follow it for this request. In an order that \
+             needs one write \"Follow the skill `name`\". A file or a script it names may not be here.{text}",
+            slugs.join(", ")
+        )
+    })
 }
 
 /// How many words of the request a skill speaks about.
@@ -263,15 +287,32 @@ mod tests {
     }
 
     #[test]
-    fn a_message_that_starts_with_a_skill_gets_it_whole() {
+    fn a_message_gets_whole_every_skill_it_calls_by_name() {
         let mut command = skill("deploy");
         command.model_invocable = false;
         let skills = [command, skill("api-rules")];
         let text = called(&skills, "/deploy the site").expect("called");
         assert!(text.contains("Rule of deploy"), "{text}");
-        for other in ["deploy the site", "/unknown x", "/", "see /deploy"] {
+        for other in [
+            "deploy the site",
+            "/unknown x",
+            "/",
+            "read /deploy/now",
+            "a/deploy",
+        ] {
             assert!(called(&skills, other).is_none(), "{other}");
         }
+        // In the middle, at the end, more than one, each once.
+        let text = called(&skills, "why?! /deploy, then\n/API-rules /deploy").expect("called");
+        assert!(
+            text.starts_with("# Skill asked for: deploy, api-rules\n"),
+            "{text}"
+        );
+        assert_eq!(text.matches("## Skill: ").count(), 2, "{text}");
+        assert!(text.contains("Rule of api-rules"), "{text}");
+        let many: Vec<SkillRecord> = (0..9).map(|n| skill(&format!("s{n}"))).collect();
+        let text = called(&many, "/s0 /s1 /s2 /s3 /s4 /s5").expect("called");
+        assert_eq!(text.matches("## Skill: ").count(), PER_MESSAGE);
     }
 
     #[test]

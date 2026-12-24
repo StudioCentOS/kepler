@@ -42,6 +42,10 @@ test('formatRelativeTime formats seconds, minutes, hours, and days cleanly', () 
 test('detectComposerTrigger detects / slash workflows and @ mentions accurately', () => {
   assert.deepEqual(detectComposerTrigger('/sec'), { kind: '/', query: 'sec', startIndex: 0 });
   assert.equal(detectComposerTrigger('/sec with space'), null);
+  assert.deepEqual(detectComposerTrigger('look at this /rev'), { kind: '/', query: 'rev', startIndex: 13 });
+  assert.deepEqual(detectComposerTrigger('/one /two /th'), { kind: '/', query: 'th', startIndex: 10 });
+  assert.equal(detectComposerTrigger('open src/main'), null);
+  assert.equal(detectComposerTrigger('read /home/me'), null);
   assert.deepEqual(detectComposerTrigger('Route to @claud'), { kind: '@', query: 'claud', startIndex: 9 });
   assert.deepEqual(detectComposerTrigger('@v04'), { kind: '@', query: 'v04', startIndex: 0 });
   assert.equal(detectComposerTrigger('normal text without triggers'), null);

@@ -591,10 +591,12 @@ export function AntigravityComposer({
   const slashItems = useMemo((): Array<SlashWorkflowItem | LibraryEntry> => {
     if (trigger?.kind !== '/') return [];
     // `/swarm` belongs to the local engine: the Orchestrator would only read it as text.
-    const own = filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, trigger.query ? 4 : 12);
-    const found = trigger.query ? searchLibrary(library, trigger.query).slice(0, 12) : [];
-    return [...own, ...found];
-  }, [trigger, library]);
+    const first = dockPrompt.slice(0, trigger.startIndex).trim() === '';
+    const own = first ? filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, trigger.query ? 4 : 12) : [];
+    const found = searchLibrary(library, trigger.query);
+    // Whoever types a name wants what carries it; with nothing typed the whole library is there to scroll.
+    return trigger.query ? [...own, ...found.slice(0, 12)] : [...found, ...own];
+  }, [trigger, library, dockPrompt]);
 
   const activeSlashMode = useMemo<null | { kind: 'browser' | 'btw'; title: string; subtitle: string }>(() => {
     const trimmed = dockPrompt.trim();
@@ -644,13 +646,20 @@ export function AntigravityComposer({
     setHighlightIdx(0);
   }, [triggerSignature]);
 
+  // The arrows walk a list longer than its box.
+  const optionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    optionsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [highlightIdx, autocompleteVisible]);
+
   const applySlashWorkflow = (wf: SlashWorkflowItem | LibraryEntry) => {
     setDismissedTrigger(null);
     setMenu(null);
     if ('kind' in wf) {
+      const before = trigger ? dockPrompt.slice(0, trigger.startIndex) : '';
       void api.libraryEntry(wf.kind, wf.id).then(
         (entry) => {
-          onChangePrompt(asMessage(entry.kind, entry.id, entry.text));
+          onChangePrompt(before + asMessage(entry.kind, entry.id, entry.text));
           textareaRef.current?.focus();
         },
         (cause) => onToast(cause instanceof Error ? cause.message : 'It did not open.'),
@@ -755,6 +764,7 @@ export function AntigravityComposer({
       {/* Live / Slash Workflow or @ Mention Autocomplete Menu */}
       {autocompleteVisible && trigger && (
         <div
+          ref={optionsRef}
           className="ag-autocomplete"
           role="listbox"
           aria-label={trigger.kind === '/' ? 'Slash workflows' : 'Context mentions'}
