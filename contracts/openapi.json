@@ -38894,7 +38894,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the lesson was verified."
+            "description": "When the lesson was verified. The effect metric splits on this instant."
           },
           "created_at": {
             "type": "string",
