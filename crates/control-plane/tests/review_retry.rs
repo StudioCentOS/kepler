@@ -192,6 +192,8 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
         "KEPLER_REVIEW_MODEL",
         "opencode/r/edits,opencode/r/chats,opencode/r/clear",
     );
+    // The OpenCode above is a script: it cannot list the keys saved on a machine that has the real one.
+    std::env::set_var("OPENCODE_DB", folder.join("no-opencode.db"));
     std::env::set_var("KEPLER_VERIFY_SANDBOX", "off");
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     std::env::set_var("KEPLER_AGENT_COPY_ROOT", folder.join("copies"));

@@ -121,6 +121,8 @@ impl Brain {
         events: Sender<E>,
         wrap: impl Fn(Said) -> E + Send + 'static,
     ) -> Result<Self, String> {
+        std::fs::create_dir_all(&agent.folder)
+            .map_err(|e| format!("{}: {e}", agent.folder.display()))?;
         let mut command = Command::new(&agent.command);
         command
             .args([

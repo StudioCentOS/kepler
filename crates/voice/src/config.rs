@@ -46,6 +46,7 @@ pub struct Agent {
     pub command: String,
     pub model: String,
     pub effort: String,
+    /// Its own folder. It writes there without asking, so nothing that runs by itself belongs in it.
     pub folder: PathBuf,
     /// Tool servers, in the `mcpServers` format.
     pub servers: Value,
@@ -63,7 +64,7 @@ impl Default for Agent {
             command: "claude".into(),
             model: "sonnet".into(),
             effort: "low".into(),
-            folder: "~".into(),
+            folder: "~/.local/share/kepler/voice-work".into(),
             servers: Value::Object(Default::default()),
             instructions: None,
         }
@@ -112,6 +113,14 @@ impl Default for Config {
                 "secret-tool",
                 "keyring",
                 "credentials",
+                ".netrc",
+                ".git-credentials",
+                ".npmrc",
+                ".pgpass",
+                ".docker",
+                ".aws",
+                ".kube",
+                "hosts.yml",
                 "voice.json",
             ]),
             money: strings(&[

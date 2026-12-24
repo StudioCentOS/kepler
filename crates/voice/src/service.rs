@@ -681,9 +681,12 @@ impl Service {
             }
             Verdict::Refuse(why) => Some(self.language.say(&format!("deny.{why}"))),
             Verdict::Ask(kind) => {
-                let what = self
+                let mut what = self
                     .language
                     .say_with(&format!("action.{kind}"), &gate::question(tool, &input));
+                if gate::compound(tool, &input) {
+                    what = format!("{what} {}", self.language.say("compound"));
+                }
                 let detail = input["command"]
                     .as_str()
                     .map_or_else(|| format!("{tool} {input}"), str::to_string);

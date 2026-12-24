@@ -100,6 +100,7 @@
     "fallback": "Claude è fermo, rispondo con un modello gratuito che non può agire sul computer.",
     "broken": "Non riesco a rispondere adesso.",
     "close": "Sto per chiudere la finestra.",
+    "compound": "È un comando composto: leggilo sullo schermo.",
     "action.delete": "Cancellazione. {0}.",
     "action.publish": "Pubblicazione. {0}.",
     "action.stop": "Arresto di un programma. {0}.",

@@ -2,7 +2,8 @@
 //! be safe runs, a few things never do, and all the rest waits for the owner's own microphone or keyboard.
 //! Text the agent read never counts.
 
-use std::path::{Component, Path};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
@@ -134,22 +135,54 @@ pub fn as_judged(config: &Config, tool: &str, input: &Value) -> Value {
     input
 }
 
-/// A search prints what it finds, so it stays out of hidden places, and a pattern of names may only say the
-/// ending of ordinary files: `*env` would bring a hidden one back.
-fn may_search(config: &Config, input: &Value) -> bool {
-    let place = input["path"].as_str().unwrap_or_default();
-    let shown = place
-        .split('/')
-        .all(|part| !part.starts_with('.') || part == ".");
-    let ending = |glob: &str| {
-        let ending = glob.strip_prefix("**/").unwrap_or(glob).strip_prefix("*.");
-        ending.is_some_and(|e| {
-            !e.is_empty()
-                && e.bytes().all(|b| b.is_ascii_alphanumeric())
-                && !names_a_secret(&config.secrets, &format!(".{e}"))
-        })
+/// Where a path really leads, links and `..` followed. What does not exist yet is the end of a real folder.
+fn real(folder: &Path, path: &Path) -> Option<PathBuf> {
+    let path = folder.join(path);
+    let there = path
+        .ancestors()
+        .find_map(|p| Some((p, p.canonicalize().ok()?)));
+    let (above, real) = there?;
+    let rest = path.strip_prefix(above).ok()?;
+    let plain = rest
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    plain.then(|| real.join(rest))
+}
+
+/// Reading a file that can be seen. The others keep keys and passwords more often than not, and what the system
+/// tells of a program has its environment.
+fn read(config: &Config, file: &str) -> Verdict {
+    let Some(file) = real(&config.agent.folder, Path::new(file)) else {
+        return Verdict::Ask("other");
     };
-    shown && !place.starts_with("/proc") && input["glob"].as_str().is_none_or(ending)
+    if names_a_secret(&config.secrets, &file.to_string_lossy()) {
+        return Verdict::Refuse("secret");
+    }
+    let system = ["/proc", "/sys", "/dev"]
+        .iter()
+        .any(|s| file.starts_with(s));
+    let hidden = file
+        .components()
+        .any(|part| part.as_os_str().to_string_lossy().starts_with('.'));
+    if system || hidden {
+        Verdict::Ask("other")
+    } else {
+        Verdict::Run
+    }
+}
+
+/// A search gives back names. To give back lines it is a reading, so it takes one file: in a folder it opens the
+/// hidden ones too.
+fn search(config: &Config, input: &Value) -> Verdict {
+    let place = input["path"].as_str().unwrap_or(".");
+    let lines = input["output_mode"]
+        .as_str()
+        .is_some_and(|m| m != "files_with_matches");
+    let one = real(&config.agent.folder, Path::new(place)).is_some_and(|p| p.is_file());
+    if lines && !one {
+        return Verdict::Ask("other");
+    }
+    read(config, place)
 }
 
 /// Words of a tool that only reads.
@@ -261,15 +294,9 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
     }
     match tool {
         "Bash" => shell(config, input["command"].as_str().unwrap_or_default()),
-        "Read"
-            if input["file_path"]
-                .as_str()
-                .is_some_and(|f| f.starts_with("/proc")) =>
-        {
-            Verdict::Ask("other")
-        }
-        "Grep" if !may_search(config, input) => Verdict::Ask("other"),
-        "Read" | "Grep" | "Glob" | "WebSearch" | "TodoWrite" | "ToolSearch" => Verdict::Run,
+        "Read" => read(config, input["file_path"].as_str().unwrap_or_default()),
+        "Grep" => search(config, input),
+        "Glob" | "WebSearch" | "TodoWrite" | "ToolSearch" => Verdict::Run,
         // An address can carry away what was read.
         "WebFetch" => Verdict::Ask("send"),
         "Write" | "Edit" | "NotebookEdit" => {
@@ -277,9 +304,11 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
                 .as_str()
                 .or(input["notebook_path"].as_str());
             let file = Path::new(file.unwrap_or_default());
-            // Writing over a file loses what was in it.
+            // Writing over a file loses what was in it, and one that runs would do it later without a yes.
+            let old = file.metadata().ok();
             let over = tool == "Write" && file.symlink_metadata().is_ok();
-            if !over && in_the_work_folder(&config.agent.folder, file) {
+            let runs = old.is_some_and(|m| m.permissions().mode() & 0o111 != 0);
+            if !over && !runs && in_the_work_folder(&config.agent.folder, file) {
                 Verdict::Run
             } else {
                 Verdict::Ask("write")
@@ -290,23 +319,29 @@ pub fn judge(config: &Config, tool: &str, input: &Value) -> Verdict {
     }
 }
 
-/// The question. The words are the agent's, so the programs of the command are named too.
+/// A line for a shell: more than one program, or words that are not what they seem. No name in it can be trusted,
+/// so the question says this instead.
+pub fn compound(tool: &str, input: &Value) -> bool {
+    tool == "Bash"
+        && input["command"]
+            .as_str()
+            .is_some_and(|c| safe::words(c).is_none())
+}
+
+/// The question. The words are the agent's, so the program of a plain command is named too.
 pub fn question(tool: &str, input: &Value) -> String {
     let subject = subject(tool, input);
-    let Some(command) = input["command"].as_str().filter(|_| tool == "Bash") else {
-        return subject;
-    };
-    if input["description"].as_str().is_none_or(str::is_empty) {
-        return subject;
+    let words = input["command"]
+        .as_str()
+        .filter(|_| tool == "Bash")
+        .and_then(safe::words);
+    let program = words.as_ref().and_then(|w| w.first()?.rsplit('/').next());
+    match program {
+        Some(name) if input["description"].as_str().is_some_and(|d| !d.is_empty()) => {
+            format!("{subject} ({name})")
+        }
+        _ => subject,
     }
-    let mut names: Vec<&str> = command
-        .split([';', '|', '&', '\n'])
-        .filter_map(|one| one.split_whitespace().next())
-        .map(|word| word.rsplit('/').next().unwrap_or(word))
-        .collect();
-    names.dedup();
-    names.truncate(3);
-    format!("{subject} ({})", names.join(", "))
 }
 
 /// What the owner hears: the agent's own words for it, or the tool. The screen shows the whole call.
@@ -501,9 +536,13 @@ mod tests {
         };
         assert_eq!(judge("Write", "a/new.md"), Verdict::Run);
         assert_eq!(judge("Edit", "a/old.md"), Verdict::Run);
+        let program = work.join("a/run.sh");
+        std::fs::write(&program, "x").unwrap();
+        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
         let ask = Verdict::Ask("write");
         for (tool, file) in [
             ("Write", "a/old.md"),
+            ("Edit", "a/run.sh"),
             ("Edit", "../other.md"),
             ("Edit", "/etc/hosts"),
             ("Edit", "a/.git/config"),
@@ -515,34 +554,50 @@ mod tests {
     }
 
     #[test]
-    fn a_search_does_not_bring_back_what_is_hidden() {
-        let grep = |input| judge(&Config::default(), "Grep", &input);
-        assert_eq!(grep(json!({"pattern": "x", "path": "/w/a"})), Verdict::Run);
+    fn reading_follows_the_path_and_asks_for_what_is_hidden() {
+        let root = std::env::temp_dir().join(format!("kepler-voice-read-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".tool")).unwrap();
+        std::fs::create_dir_all(root.join(".ssh")).unwrap();
+        for file in ["notes.md", ".tool/a", ".ssh/key"] {
+            std::fs::write(root.join(file), "x").unwrap();
+        }
+        std::os::unix::fs::symlink(root.join(".ssh/key"), root.join("innocent")).unwrap();
+        let mut config = Config::default();
+        config.agent.folder.clone_from(&root);
+        let read = |file: &str| judge(&config, "Read", &json!({ "file_path": file }));
+        assert_eq!(read("notes.md"), Verdict::Run);
+        assert_eq!(read(root.join("notes.md").to_str().unwrap()), Verdict::Run);
+        assert_eq!(read("innocent"), Verdict::Refuse("secret"));
+        assert_eq!(read(".tool/a"), Verdict::Ask("other"));
+        assert_eq!(read("/home/a/.netrc"), Verdict::Refuse("secret"));
+        for file in [
+            "/proc/self/environ",
+            "//proc/self/environ",
+            "/usr/../proc/self/environ",
+            "/./proc/self/environ",
+            "/dev/fd/../environ",
+        ] {
+            assert_eq!(read(file), Verdict::Ask("other"), "{file}");
+        }
+        let grep = |path: &str, mode: &str| {
+            judge(
+                &config,
+                "Grep",
+                &json!({"pattern": "x", "path": path, "output_mode": mode}),
+            )
+        };
+        assert_eq!(grep(".", "files_with_matches"), Verdict::Run);
+        assert_eq!(grep("notes.md", "content"), Verdict::Run);
         assert_eq!(
-            grep(json!({"pattern": "x", "glob": "**/*.rs"})),
+            judge(&config, "Grep", &json!({"pattern": "x"})),
             Verdict::Run
         );
-        for input in [
-            json!({"pattern": "x", "glob": "*env"}),
-            json!({"pattern": "x", "glob": "*.env"}),
-            json!({"pattern": "x", "glob": "*"}),
-            json!({"pattern": "x", "path": "/w/.config"}),
-            json!({"pattern": "x", "path": "/proc/self"}),
-        ] {
-            assert_ne!(grep(input.clone()), Verdict::Run, "{input}");
-        }
-        let judge = |tool, input| judge(&Config::default(), tool, &input);
-        assert_eq!(
-            judge("Read", json!({"file_path": "/proc/self/environ"})),
-            Verdict::Ask("other")
-        );
-        assert_eq!(
-            judge(
-                "WebFetch",
-                json!({"url": "https://example.com/what-was-read"})
-            ),
-            Verdict::Ask("send")
-        );
+        assert_eq!(grep(".", "content"), Verdict::Ask("other"));
+        assert_eq!(grep("/", "content"), Verdict::Ask("other"));
+        assert_eq!(grep(".tool/a", "content"), Verdict::Ask("other"));
+        let fetch = json!({"url": "https://example.com/what-was-read"});
+        assert_eq!(judge(&config, "WebFetch", &fetch), Verdict::Ask("send"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -556,9 +611,15 @@ mod tests {
     }
 
     #[test]
-    fn a_question_names_the_program_the_agent_did_not_mention() {
-        let input = json!({"command": "ls; python3 a.py", "description": "Open the music"});
-        assert_eq!(question("Bash", &input), "Open the music (ls, python3)");
+    fn a_question_names_the_program_or_says_that_it_cannot() {
+        let call = |command| json!({"command": command, "description": "Open the music"});
+        let plain = call("/usr/bin/python3 a.py");
+        assert_eq!(question("Bash", &plain), "Open the music (python3)");
+        assert!(!compound("Bash", &plain));
+        for hidden in ["ls; python3 a.py", "</usr/bin/ls python3 a.py"] {
+            assert!(compound("Bash", &call(hidden)), "{hidden}");
+            assert_eq!(question("Bash", &call(hidden)), "Open the music");
+        }
     }
 
     #[test]

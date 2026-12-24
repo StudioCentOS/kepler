@@ -89,7 +89,7 @@ impl Word {
 }
 
 /// The words of a line with nothing in it for a shell. Quotes are allowed around a whole word.
-fn words(line: &str) -> Option<Vec<String>> {
+pub fn words(line: &str) -> Option<Vec<String>> {
     line.trim_matches(' ')
         .split(' ')
         .filter(|word| !word.is_empty())
@@ -180,8 +180,10 @@ mod tests {
 
     #[test]
     fn the_owner_adds_whole_commands_and_nothing_near_them() {
-        let mut config = Config::default();
-        config.safe = vec![vec!["/opt/tool".into(), "list".into()]];
+        let config = Config {
+            safe: vec![vec!["/opt/tool".into(), "list".into()]],
+            ..Config::default()
+        };
         assert_eq!(
             command(&config, "/opt/tool list").as_deref(),
             Some("'/opt/tool' 'list'")

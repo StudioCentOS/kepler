@@ -24,8 +24,9 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
   name. Nothing that was heard is written to disk or to the log.
 - A phrase that began while the voice was speaking can wake or stop it, never be a request or a yes.
 - A few whole commands run at once: time, music, volume, light, windows, Kepler, the screen, what is in `apps`, and
-  yours in `safe`. So do reading, searching, and a new file in the work folder. Everything else waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
-  thirty seconds of silence, is a no. A yes is good once.
+  yours in `safe`. So do reading a file that is not hidden, a search for names, and a new file in the work folder.
+  Everything else waits for a yes: a short clear answer in the microphone, or the button. Anything else, and thirty
+  seconds of silence, is a no. A yes is good once.
 - The agent cannot answer its own questions: the socket refuses the programs it started, and the mouse does not click
   while a question is open.
 - Secrets and payments are refused whatever is said.

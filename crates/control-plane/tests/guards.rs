@@ -942,6 +942,8 @@ guarded_test! {
 #[tokio::test]
 async fn a_session_of_an_agent_answers_from_the_folder_of_its_project() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    // The program below is not OpenCode: it cannot list the keys saved on a machine that has the real one.
+    std::env::set_var("OPENCODE_DB", std::env::temp_dir().join("kepler-no-opencode.db"));
     let Some(server) = server().await else {
         return;
     };
