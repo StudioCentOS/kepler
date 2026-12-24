@@ -744,6 +744,30 @@
   .kp-team-backdrop { padding: 8px; }
   .kp-team-dialog { max-height: calc(100dvh - 16px); scroll-padding-bottom: 190px; }
 }
+.kp-team-dialog textarea { min-width: 0; padding: 8px 12px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: var(--cc-surface-2); color: var(--cc-text); font: inherit; font-size: var(--cc-fs-md); line-height: 1.5; resize: vertical; }
+.kp-team-folder { display: grid; gap: 8px; align-content: start; min-width: 0; color: var(--cc-text-2); font-size: var(--cc-fs-sm); }
+.kp-team-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.kp-team-ways legend { margin-bottom: 8px; padding: 0; color: var(--cc-text-2); font-size: var(--cc-fs-sm); }
+.kp-team-ways label { display: flex; align-items: start; gap: 12px; padding: 12px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); cursor: pointer; }
+.kp-team-ways label:has(:checked) { border-color: var(--cc-accent); background: var(--cc-surface-2); }
+.kp-team-ways label:has(:focus-visible) { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+.kp-team-ways input { flex: none; width: 16px; min-height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--cc-accent); }
+.kp-team-ways strong { display: block; margin-bottom: 4px; color: var(--cc-text); font-size: var(--cc-fs-md); font-weight: 600; }
+.kp-team-made { display: grid; gap: 16px; }
+.kp-team-made p { margin: 0; font-size: var(--cc-fs-md); overflow-wrap: anywhere; }
+.kp-team-made ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.kp-team-made li { display: flex; align-items: start; gap: 12px; }
+.kp-team-made li > div { display: grid; gap: 4px; min-width: 0; }
+.kp-team-made li p { color: var(--cc-text-2); }
+.kp-team-made small { color: var(--cc-text-3); font-size: var(--cc-fs-sm); overflow-wrap: anywhere; }
+.kp-team-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kp-team-tools > p { flex: 1 1 200px; }
+.kp-team-tools button, .kp-team-draft > button, .kp-team-change { display: inline-flex; align-items: center; justify-self: start; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: none; color: var(--cc-text); font: inherit; font-size: var(--cc-fs-sm); cursor: pointer; }
+.kp-team-tools button:hover:enabled, .kp-team-draft > button:hover:enabled, .kp-team-change:hover { background: var(--cc-surface-hover); }
+.kp-team-tools button:disabled, .kp-team-draft > button:disabled { opacity: 0.5; cursor: default; }
+.kp-team-draft { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); }
+.kp-team-dialog footer > .kp-ws-primary:last-child { margin-left: auto; }
+.kp-team-dialog footer > span + .kp-ws-primary:last-child { margin-left: 0; }
 .kp-team-hint { margin: 0; color: var(--cc-text-2); font-size: var(--cc-fs-md); }
 .kp-team-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .kp-team-agents button {
@@ -791,11 +815,14 @@
 .kp-folders-pick { min-height: var(--cc-control-sm); padding: 0 12px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-sm); background: none; color: var(--cc-text-2); cursor: pointer; }
 
 .kp-team-loadouts { display: grid; gap: 8px; }
-.kp-team-loadouts summary { min-height: var(--cc-control-sm); cursor: pointer; }
+.kp-team-loadouts summary { min-height: var(--cc-control-sm); padding: 8px 0; cursor: pointer; font-size: var(--cc-fs-md); }
+.kp-team-loadouts legend { padding: 0 4px; color: var(--cc-text-2); font-size: var(--cc-fs-sm); }
 .kp-team-loadouts small { color: var(--cc-text-3); }
 .kp-team-loadouts details > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-.kp-team-loadouts fieldset { display: grid; gap: 4px; align-content: start; max-height: 180px; margin: 0; overflow-y: auto; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); }
+.kp-team-loadouts fieldset { display: grid; gap: 4px; align-content: start; max-height: 220px; min-width: 0; margin: 0; padding: 4px 12px 8px; overflow-y: auto; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); }
 .kp-team-loadouts label { display: flex; gap: 8px; align-items: center; min-height: var(--cc-control-sm); }
+.kp-team-loadouts .kp-team-line { display: grid; align-content: start; }
+.kp-team-loadouts .kp-team-line:has(textarea) { grid-column: 1 / -1; }
 .kp-team-loadouts input[type='checkbox'] { width: auto; min-height: 0; margin: 0; }
 
 /* The Market: groups that open in place, as in Antigravity. */

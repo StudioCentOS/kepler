@@ -12,6 +12,10 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- New project: Kepler chooses the team, or you do. Say what you want and Kepler looks at the folder, picks the
+  agents, gives each one the skills and plugins of its work, names a reviewer and says why. Or make every agent
+  yourself, with your own instructions, model, skills and plugins, also starting from Kepler's choice. In chat, a
+  project asked for without naming agents gets its team the same way.
 - `kepler do <project> <message>` hands work to the chat of a project, where Claude Code does it in its own copy. The voice uses it.
 - Models: the menu says which version of Opus, Sonnet and Haiku answers, once one has answered.
 - A project can take the defects its product finds in itself: Kepler reads them, repairs what is in the code on the usual path and tells the product which commit repairs them. The repair is pushed beside the working branch, never on it, and the product closes the defect after its own release. Off until the owner of the server switches it on ([decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md)).
@@ -36,6 +40,11 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Teams: the plugins ticked for an agent are now given to it. Before, only their names were written in its
+  instructions. The skills of your library can be chosen too.
+- Skills of the library are known by the name of their folder everywhere, so `/name` in chat finds one whose file
+  has another title.
+- Projects: the whole home folder is refused as the folder of a project.
 - Plans: an order for a file that does not exist yet starts at once. The Orchestrator used to ask first, also when the owner had named the file.
 - The voice no longer refuses a command as if it read passwords because it names the voice itself: it can look at its own help and hand its own fault to a coding agent, after a yes.
 - Chat: the lines the Orchestrator writes between one step and the next are in the language of the message.

@@ -109,21 +109,28 @@ fn fits(skill: &SkillRecord, words: &HashSet<String>) -> usize {
     words.iter().filter(|word| about.contains(*word)).count()
 }
 
-/// The skills whoever writes the orders can name, or `None` without any. When they are too many, the
-/// ones closest to the request.
-pub fn listing(skills: &[SkillRecord], request: &str) -> Option<String> {
+/// The skills an agent can be given, the ones closest to the request first.
+pub fn nearest<'a>(skills: &'a [SkillRecord], request: &str, most: usize) -> Vec<&'a SkillRecord> {
     let words: HashSet<String> = request
         .to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.chars().count() > 3)
         .map(str::to_string)
         .collect();
-    let mut near: Vec<&SkillRecord> = skills.iter().collect();
-    near.sort_by_cached_key(|skill| std::cmp::Reverse(fits(skill, &words)));
-    let lines: Vec<String> = near
-        .into_iter()
+    let mut near: Vec<&SkillRecord> = skills
+        .iter()
         .filter(|skill| usable(skill) && skill.model_invocable)
-        .take(LISTED)
+        .collect();
+    near.sort_by_cached_key(|skill| std::cmp::Reverse(fits(skill, &words)));
+    near.truncate(most);
+    near
+}
+
+/// The skills whoever writes the orders can name, or `None` without any. When they are too many, the
+/// ones closest to the request.
+pub fn listing(skills: &[SkillRecord], request: &str) -> Option<String> {
+    let lines: Vec<String> = nearest(skills, request, LISTED)
+        .into_iter()
         .map(|skill| {
             let about: String = skill.description.chars().take(160).collect();
             format!("\n- {}: {}", skill.slug, about.replace('\n', " "))

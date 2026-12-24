@@ -24071,6 +24071,66 @@
         }
       }
     },
+    "/api/v1/teams/propose": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "operationId": "propose_team",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The team Kepler would give this project. Nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamProposal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The folder cannot be a project, or there is no agent to choose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teamswarm/state": {
       "get": {
         "tags": [
@@ -43761,6 +43821,55 @@
           }
         }
       },
+      "ProposePayload": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The folder of the project on this computer."
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "What the owner wants from the project, in their own words."
+          }
+        }
+      },
+      "ProposedMember": {
+        "type": "object",
+        "required": [
+          "agent_id",
+          "why",
+          "skills",
+          "plugins"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plugins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
       "PtyInfo": {
         "type": "object",
         "required": [
@@ -47928,6 +48037,39 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TeamRecord"
+            }
+          }
+        }
+      },
+      "TeamProposal": {
+        "type": "object",
+        "required": [
+          "summary",
+          "workers",
+          "by_model"
+        ],
+        "properties": {
+          "by_model": {
+            "type": "boolean",
+            "description": "`false` when no model answered and the files of the project decided."
+          },
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposedMember"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedMember"
             }
           }
         }

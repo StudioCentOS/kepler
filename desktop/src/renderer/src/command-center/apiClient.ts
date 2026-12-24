@@ -13,6 +13,7 @@ import { completeBrowserAuth } from './desktopAuth';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
 import type { SwarmBoardSummary, SwarmBoardView } from '../../../shared/swarmBoard';
+import type { TeamProposal } from './teamBuild';
 import type { RunStreamEvent } from '../../../shared/runActivity';
 import type {
   ChromeDevToolsMcpStatus,
@@ -717,6 +718,15 @@ export const api = {
         command: 'opencode',
       }),
     }).then((agent) => ({ id: agent.id })),
+  /** What the copy of an agent carries on its project. An empty model leaves the choice to Kepler. */
+  equipCopy: (id: string, loadout: { skills: string[]; plugins: string[]; model: string }) =>
+    request<AgentRegistration>(`/agents/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ assigned_skill_slugs: loadout.skills, assigned_plugin_ids: loadout.plugins, model: loadout.model.trim() }),
+    }),
+  /** The team Kepler would give a project. Nothing is saved. */
+  proposeTeam: (body: { name: string; purpose: string; folder: string }) =>
+    request<TeamProposal>('/teams/propose', { method: 'POST', body: JSON.stringify(body) }),
   removeAgent: (agentId: string) => request<{ ok: boolean }>(`/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),

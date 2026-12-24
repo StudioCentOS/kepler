@@ -1121,7 +1121,7 @@ fn parse_remote_github_slug(url: &str) -> Option<String> {
     parse_github_slug(rest).map(|(_, _, full)| full)
 }
 
-fn validate_local_path(input: &str) -> Result<PathBuf, String> {
+pub(crate) fn validate_local_path(input: &str) -> Result<PathBuf, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() || trimmed.contains('\0') {
         return Err("Invalid local repository path".to_string());
@@ -1137,6 +1137,14 @@ fn validate_local_path(input: &str) -> Result<PathBuf, String> {
         .map_err(|_| format!("Path does not exist: {}", resolved.display()))?;
     if !canonical.is_dir() {
         return Err("Local repository path must be a directory".to_string());
+    }
+    // Agents work on every file of a project: the whole home would hand them everything the owner has.
+    let home = home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+    if home.is_some_and(|home| home.starts_with(&canonical)) {
+        return Err(
+            "This is your whole home folder, not a project. Choose the folder of the project inside it."
+                .to_string(),
+        );
     }
     Ok(canonical)
 }

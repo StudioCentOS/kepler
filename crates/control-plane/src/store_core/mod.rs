@@ -1387,6 +1387,16 @@ async fn load_plugin_rows(
     .map_err(anyhow::Error::from)
 }
 
+/// The plugins an agent can be given today: switched on, and connected when they need it.
+pub async fn ready_plugins(
+    state: &AppState,
+    organization_id: Uuid,
+) -> anyhow::Result<Vec<PluginRecord>> {
+    let rows = load_plugin_rows(state, organization_id).await?;
+    let ready = |plugin: &PluginRecord| plugin.enabled && plugin.not_connected.is_none();
+    Ok(rows.into_iter().map(public_plugin).filter(ready).collect())
+}
+
 async fn load_plugin_row(
     state: &AppState,
     organization_id: Uuid,

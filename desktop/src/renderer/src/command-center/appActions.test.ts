@@ -20,7 +20,9 @@ test('action lines leave the answer and fenced or unknown ones stay text', () =>
 });
 
 test('an incomplete action is not offered and a bad schedule is dropped', () => {
-  expect(readAction('{"do":"create_project","name":"shop","agents":[]}')).toBeNull();
+  // Without agents Kepler chooses the team; without a name there is nothing to make.
+  expect(readAction('{"do":"create_project","name":"shop","purpose":"sell bread"}')).toMatchObject({ agents: [], purpose: 'sell bread' });
+  expect(readAction('{"do":"create_project","agents":["Frontend Engineering"]}')).toBeNull();
   expect(readAction('not json')).toBeNull();
   const routine = readAction('{"do":"add_automation","project":"shop","name":"Sweep","prompt":"look","daily":"25:00","every_minutes":1}');
   expect(describeAction(routine!)).toContain('when you press Run');

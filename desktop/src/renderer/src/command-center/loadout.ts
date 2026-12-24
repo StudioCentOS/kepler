@@ -1,12 +1,20 @@
-// The skills and plugins an agent carries on one project. They are written into the instructions of a
-// copy of the agent for that project, so what is ticked on screen is the text the model receives.
-import type { AgentSkill, TeamAssignableAgent } from '../../../shared/commandCenter';
-import type { InstalledPlugin } from '../../../shared/storeCatalog';
+// What an agent carries on one project: skills, plugins, a model and words of the owner. It goes into a copy
+// of the agent made for that project, so the agent of the other projects stays as it is.
+import type { TeamAssignableAgent } from '../../../shared/commandCenter';
 
 export interface Loadout {
   skills: string[];
   plugins: string[];
+  /** Instructions for this project only. */
+  notes: string;
+  /** Empty when Kepler chooses the model of each order. */
+  model: string;
 }
+
+/** A worker reads three skills with an order: a fourth would be ticked and never read. */
+export const SKILLS_MAX = 3;
+export const EMPTY_LOADOUT: Loadout = { skills: [], plugins: [], notes: '', model: '' };
+export const isPlain = (loadout: Loadout): boolean => !loadout.skills.length && !loadout.plugins.length && !loadout.notes.trim() && !loadout.model.trim();
 
 export interface ProjectCopy extends Loadout {
   base: string;
@@ -24,7 +32,7 @@ export function readCopy(agent: Pick<TeamAssignableAgent, 'system_prompt'>): Pro
   try {
     const value = JSON.parse(line) as Partial<ProjectCopy>;
     if (typeof value.base !== 'string' || typeof value.project !== 'string') return null;
-    return { base: value.base, project: value.project, skills: value.skills ?? [], plugins: value.plugins ?? [] };
+    return { base: value.base, project: value.project, skills: value.skills ?? [], plugins: value.plugins ?? [], notes: value.notes ?? '', model: value.model ?? '' };
   } catch {
     return null;
   }
@@ -50,28 +58,18 @@ export function copySlug(base: TeamAssignableAgent, projectId: string): string {
 
 export const agentSlug = (name: string): string => `catalog-my-${clean(name).slice(0, 80)}`;
 
-/** The base agent's instructions, then each chosen skill in full and each plugin by name. */
-export function composeInstructions(
-  base: TeamAssignableAgent,
-  projectId: string,
-  loadout: Loadout,
-  skills: AgentSkill[],
-  plugins: InstalledPlugin[],
-  role = '',
-): string {
-  const chosenSkills = skills.filter((skill) => loadout.skills.includes(skill.slug));
-  const chosenPlugins = plugins.filter((plugin) => loadout.plugins.includes(plugin.id));
+/**
+ * The base agent's instructions, then what the owner adds for this project. Its skills and plugins are not
+ * written here: they are in the profile of the copy, which is what a worker starts with.
+ */
+export function composeInstructions(base: TeamAssignableAgent, projectId: string, loadout: Loadout, role = ''): string {
   const parts = [base.system_prompt?.trim() || `You are ${base.name}. ${role}`.trim()];
-  if (chosenSkills.length) {
-    parts.push('## Skills chosen for this project', ...chosenSkills.map((skill) => `### ${skill.name}\n${skill.markdownBody.trim()}`));
-  }
-  if (chosenPlugins.length) {
-    parts.push('## Plugins chosen for this project', chosenPlugins.map((plugin) => `- ${plugin.name}: ${plugin.description}`).join('\n'));
-  }
-  const marker: ProjectCopy = { base: base.id, project: projectId, skills: chosenSkills.map((s) => s.slug), plugins: chosenPlugins.map((p) => p.id) };
-  const text = `${parts.join('\n\n')}${MARK}${JSON.stringify(marker)} -->`;
+  if (loadout.notes.trim()) parts.push(`## On this project\n${loadout.notes.trim()}`);
+  // `-->` would end the marker early.
+  const marker = JSON.stringify({ base: base.id, project: projectId, ...loadout }).replaceAll('>', '\\u003e');
+  const text = `${parts.join('\n\n')}${MARK}${marker} -->`;
   if (text.length > INSTRUCTIONS_MAX) {
-    throw new Error(`${base.name}: the chosen skills are too long (${text.length} of ${INSTRUCTIONS_MAX} characters). Remove one.`);
+    throw new Error(`${base.name}: the instructions are too long (${text.length} of ${INSTRUCTIONS_MAX} characters).`);
   }
   return text;
 }

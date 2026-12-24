@@ -8,7 +8,7 @@ import { downloadTextArtifact, safeDownloadFilename } from '../uiPrimitives';
 interface TeamFileProps {
   title: string;
   agents: TeamAssignableAgent[];
-  skills: AgentSkill[];
+  skills: Array<Pick<AgentSkill, 'slug'>>;
   /** The team as it is ticked on screen. */
   members: TeamFileMember[];
   onArrived: (members: Array<Arrival & { here: string }>) => Promise<void>;

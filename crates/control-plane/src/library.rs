@@ -298,6 +298,8 @@ impl Library {
                 let document = self.read(LibraryKind::Skill, &id)?;
                 let mut skill =
                     parse_skill_markdown(&document.text, SkillProvenance::default()).ok()?;
+                // The folder is the name the owner sees and writes after `/`; the title in the file may be another.
+                skill.slug = id;
                 skill.description = document.entry.description;
                 skill.review_status = ReviewStatus::Reviewed;
                 skill.enabled = true;
@@ -728,6 +730,18 @@ mod tests {
                 ("video/teaser", "A teaser")
             ]
         );
+    }
+
+    #[test]
+    fn a_skill_is_called_by_its_folder_and_not_by_its_title() {
+        let library = library();
+        let folder = library.root.join("skills/my-review");
+        std::fs::create_dir_all(&folder).unwrap();
+        let text = "---\nname: review\ndescription: Reads a change.\n---\n\nRead every line.\n";
+        std::fs::write(folder.join("SKILL.md"), text).unwrap();
+        let skills = library.skills();
+        assert!(skills.iter().any(|skill| skill.slug == "my-review"));
+        assert!(skills.iter().all(|skill| skill.slug != "review"));
     }
 
     #[test]

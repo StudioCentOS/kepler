@@ -49,7 +49,7 @@ export function FolderPicker({ value, onChange, startOpen = false }: { value: st
           <ArrowUp size={14} aria-hidden="true" />
         </button>
         <code title={list.path}>{list.path}</code>
-        <button type="button" className="kp-ws-primary" onClick={() => choose(list.path)}>Use this folder</button>
+        <button type="button" className="kp-ws-primary" disabled={!list.parent} title={list.parent ? undefined : 'This is your whole home folder. Open the folder of the project.'} onClick={() => choose(list.path)}>Use this folder</button>
       </div>
       <input type="search" value={filter} placeholder="Filter" aria-label="Filter folders" onChange={(event) => setFilter(event.target.value)} />
       <ul>

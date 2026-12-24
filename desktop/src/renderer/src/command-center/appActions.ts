@@ -9,10 +9,11 @@ import { requestPage, requestTheme } from './appRequests';
 import { installFromMarket } from './marketInstall';
 import { installLine, startsWith } from './installSummary';
 import { placeOf } from './place';
+import { buildTeam, leadOf, readShelf, ticksOf } from './teamBuild';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
-  | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string }
+  | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string; purpose?: string }
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
   | { do: 'add_task'; project: string; title: string; text?: string; agent?: string; goal?: string; priority?: 'critical' | 'high' | 'medium' | 'low' }
@@ -66,8 +67,8 @@ export function readAction(json: string): AppAction | null {
   switch (raw.do) {
     case 'create_project': {
       const name = text(raw.name, 100);
-      return name.length >= 2 && names(raw.agents).length > 0
-        ? { do: 'create_project', name, folder: text(raw.folder, 500) || undefined, agents: names(raw.agents), reviewer }
+      return name.length >= 2
+        ? { do: 'create_project', name, folder: text(raw.folder, 500) || undefined, agents: names(raw.agents), reviewer, purpose: text(raw.purpose, 1000) || undefined }
         : null;
     }
     case 'set_team':
@@ -248,7 +249,7 @@ export function describeAction(action: AppAction): string {
       return `Draw on the whiteboard of ${action.project}, ${action.shapes.length} shapes: ${words.join(', ')}`;
     }
     case 'create_project':
-      return `Create the project ${action.name}${action.folder ? ` from ${action.folder}` : ''} with ${team(action.agents, action.reviewer)}`;
+      return `Create the project ${action.name}${action.folder ? ` from ${action.folder}` : ''} with ${action.agents.length > 0 ? team(action.agents, action.reviewer) : 'the team Kepler chooses'}`;
     case 'set_team':
       return `Set the team of ${action.project}: ${team(action.agents, action.reviewer)}`;
     case 'add_note':
@@ -319,6 +320,15 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
   await api.updateProjectTeam(projectId, { members, note: 'Asked to the Orchestrator' });
 }
 
+/** Nobody named the agents: Kepler chooses them, with their skills and plugins. */
+async function kepler(project: Project, purpose: string, folder: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
+  const shelf = await readShelf();
+  const here = folder?.startsWith('/') ? folder : '';
+  const { choice, loadouts } = ticksOf(await api.proposeTeam({ name: project.name, purpose, folder: here }), leadOf(shelf.agents));
+  const { members } = await api.getProjectTeam(project.id);
+  await buildTeam(project, choice, loadouts, shelf, verticals, members, 'Chosen by Kepler');
+}
+
 /** Gives an agent skills, plugins and tool servers of the workspace by name, or takes them back. */
 async function equipAgent(name: string, give: string[], take: string[]): Promise<void> {
   const [{ agents }, governor, store, tools] = await Promise.all([api.getOrganisationAgents(), api.getGovernorSummary(), api.getStorePlugins(), api.getStoreMcpServers()]);
@@ -360,7 +370,8 @@ export async function runAction(action: AppAction, projects: Project[], vertical
   if (action.do === 'create_project') {
     if (find(action.name)) throw new Error(`The project ${action.name} already exists.`);
     const { project } = await api.createProject({ name: action.name, environment: 'development' });
-    await saveTeam(project.id, action.agents, action.reviewer, verticals);
+    if (action.agents.length > 0) await saveTeam(project.id, action.agents, action.reviewer, verticals);
+    else await kepler(project, action.purpose ?? '', action.folder, verticals);
     if (action.folder && /^(https:\/\/|git@)/.test(action.folder)) await api.cloneGitHubWorkspace(action.folder, project.id);
     else if (action.folder) await api.attachLocalRepository({ projectId: project.id, localPath: action.folder });
     return project.id;

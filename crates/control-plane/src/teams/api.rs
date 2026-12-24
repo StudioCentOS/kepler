@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, State},
     http::HeaderMap,
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use uuid::Uuid;
@@ -21,6 +21,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/projects/{project_id}/team/versions",
             get(list_team_versions),
         )
+        .route("/api/v1/teams/propose", post(super::propose::propose_team))
 }
 
 #[utoipa::path(
