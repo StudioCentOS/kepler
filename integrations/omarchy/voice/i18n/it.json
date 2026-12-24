@@ -4,9 +4,14 @@
   "working": "Ci lavoro",
   "asking": "Confermi?",
   "speaking": "Rispondo",
-  "off": "La voce è spenta: premi per accenderla",
-  "muted": "Microfono chiuso: tasto destro per aprirlo",
+  "off": "La voce è spenta",
+  "muted": "Microfono chiuso",
   "yes": "Sì, fallo",
   "no": "No",
-  "stop": "Ferma"
+  "stop": "Ferma",
+  "mute": "Chiudi il microfono",
+  "unmute": "Apri il microfono",
+  "start": "Accendi",
+  "empty": "Qui trovi quello che ci siamo detti. Sparisce quando spegni il computer.",
+  "write": "Scrivi qui e premi Invio"
 }

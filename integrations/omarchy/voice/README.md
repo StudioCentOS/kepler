@@ -1,7 +1,8 @@
 # Kepler Voice for Omarchy
 
-An icon in the bar and a small card: what was understood, what is being done, the question when a yes is needed, and
-Stop. The card never takes the keyboard. Click the icon to talk or stop, right click to close the microphone.
+One line at the bottom of the screen while you talk: it hears, it understood, it asks for a yes. It never takes the
+keyboard, and it leaves when the answer was said. The icon in the bar opens the console: the conversation, a line to
+write, Stop. Right click closes the microphone.
 
 ```bash
 install -Dm644 kepler-voice.service ~/.config/systemd/user/kepler-voice.service

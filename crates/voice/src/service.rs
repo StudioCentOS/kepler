@@ -1,6 +1,7 @@
 //! Joins the pieces: one loop owns the state, and threads own the microphone, the recognisers, the voice,
 //! the agent and the socket.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -29,9 +30,14 @@ use serde_json::{json, Value};
 /// The large models leave the memory after this long without a request.
 const IDLE: Duration = Duration::from_secs(300);
 
+/// Requests kept for the console.
+const PAST: usize = 40;
+
 enum Event {
     PhraseStarted,
     PhraseEnded(Vec<f32>),
+    /// How loud the room is, from 0 to 1, while somebody is expected to speak.
+    Level(f32),
     Text {
         addressed: bool,
         text: String,
@@ -51,12 +57,16 @@ fn start_microphone(
     config: &Config,
     environment: &ort::environment::Environment,
     open: Arc<AtomicBool>,
+    measured: Arc<AtomicBool>,
     events: Sender<Event>,
 ) -> Result<(), String> {
     let mut detector = SpeechDetector::new(environment, &config.models)?;
     let mut phrases = Phrases::new(config.end_silence_seconds);
     audio::listen(config.microphone.clone(), open, move |frame| {
         let probability = detector.probability(frame).unwrap_or(0.0);
+        if measured.load(Ordering::Relaxed) {
+            let _ = events.send(Event::Level(audio::level(frame)));
+        }
         let _ = match phrases.push(frame, probability) {
             Heard::Nothing => Ok(()),
             Heard::Started => events.send(Event::PhraseStarted),
@@ -305,6 +315,10 @@ struct Service {
     events: Sender<Event>,
     /// Cards on the screen: each gets the state at every change.
     watchers: Vec<UnixStream>,
+    /// Asks the microphone for its level: a card is there and it listens.
+    measured: Arc<AtomicBool>,
+    /// What was asked and answered, for the console. In memory only, the last ones.
+    past: VecDeque<Value>,
     begun: Instant,
     session: Session,
     microphone: Arc<AtomicBool>,
@@ -324,6 +338,8 @@ struct Service {
     said: bool,
     acted: bool,
     question: Option<Question>,
+    /// The request on the card is not in the console yet.
+    open: bool,
     fallback_number: usize,
     card: Value,
 }
@@ -344,8 +360,30 @@ impl Service {
             Phase::Asking => "asking",
         });
         self.card["muted"] = json!(!self.microphone.load(Ordering::Relaxed));
+        self.card["speaking"] = json!(self.session.speaking());
+        self.tell(&self.card.to_string());
+        let listening = matches!(self.session.phase, Phase::Listening | Phase::Asking);
+        self.measured
+            .store(listening && !self.watchers.is_empty(), Ordering::Relaxed);
+    }
+
+    fn tell(&mut self, line: &str) {
         self.watchers
-            .retain_mut(|watcher| writeln!(watcher, "{}", self.card).is_ok());
+            .retain_mut(|watcher| writeln!(watcher, "{line}").is_ok());
+    }
+
+    /// Puts the request that ended in the console. A stopped one keeps what was already said.
+    fn remember(&mut self) {
+        if self.card["heard"] == "" || !std::mem::take(&mut self.open) {
+            return;
+        }
+        if self.past.len() == PAST {
+            self.past.pop_front();
+        }
+        self.past
+            .push_back(json!({ "heard": self.card["heard"], "answer": self.card["answer"] }));
+        let line = json!({ "past": self.past }).to_string();
+        self.tell(&line);
     }
 
     fn say(&mut self, sentence: String) {
@@ -399,7 +437,8 @@ impl Service {
 
     fn submit(&mut self, text: &str) {
         self.sentences = Sentences::default();
-        (self.said, self.acted) = (false, false);
+        self.remember();
+        (self.said, self.acted, self.open) = (false, false, true);
         self.show(&[
             ("heard", json!(text)),
             ("answer", json!("")),
@@ -501,6 +540,7 @@ impl Service {
         let now = self.now();
         let todo = self.session.turn_ended(self.said, now);
         self.show(&[("doing", json!(""))]);
+        self.remember();
         self.perform(todo);
     }
 
@@ -549,6 +589,7 @@ impl Service {
         if failed {
             self.drop_brain();
         }
+        self.remember();
         self.question = None;
         self.show(&[
             ("question", json!("")),
@@ -695,6 +736,10 @@ impl Service {
         let now = self.now();
         match event {
             Event::PhraseStarted => self.session.phrase_started(now),
+            Event::Level(level) => {
+                // Two digits are enough for a moving line.
+                self.tell(&format!("{{\"level\":{level:.2}}}"));
+            }
             Event::PhraseEnded(samples) => {
                 let addressed = self.session.phrase_ended();
                 let _ = self.ear.send((addressed, samples));
@@ -706,6 +751,7 @@ impl Service {
             Event::Silence(number) => {
                 if self.mouth.silent(number) {
                     self.session.speech_ended(now);
+                    self.show(&[]);
                 }
             }
             Event::Brain(number, said) => {
@@ -729,6 +775,8 @@ impl Service {
             }
             Event::Watch(socket) => {
                 self.watchers.push(socket);
+                let line = json!({ "past": self.past }).to_string();
+                self.tell(&line);
                 self.show(&[]);
             }
             Event::Problem(what) => {
@@ -776,7 +824,14 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
     start_socket(&folder, events.clone())?;
     let environment = Arc::new(engines::runtime(&config.models)?);
     let microphone = Arc::new(AtomicBool::new(true));
-    start_microphone(&config, &environment, microphone.clone(), events.clone())?;
+    let measured = Arc::new(AtomicBool::new(false));
+    start_microphone(
+        &config,
+        &environment,
+        microphone.clone(),
+        measured.clone(),
+        events.clone(),
+    )?;
     let mut service = Service {
         language: Language::load(&config.language),
         session: Session::new(config.names.clone(), config.follow_up_seconds),
@@ -785,6 +840,8 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
         begun: Instant::now(),
         events,
         watchers: vec![],
+        measured,
+        past: VecDeque::new(),
         microphone,
         brain: None,
         brain_number: 0,
@@ -796,6 +853,7 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
         said: false,
         acted: false,
         question: None,
+        open: false,
         fallback_number: 0,
         card: json!({ "heard": "", "answer": "", "doing": "", "question": "", "detail": "", "problem": "" }),
         config,

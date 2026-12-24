@@ -55,6 +55,10 @@ impl Session {
         }
     }
 
+    pub fn speaking(&self) -> bool {
+        self.speaking
+    }
+
     fn busy(&self) -> bool {
         self.speaking || matches!(self.phase, Phase::Working | Phase::Asking)
     }

@@ -50,6 +50,13 @@ pub fn listen(
     });
 }
 
+/// How loud a frame is, from 0 (silence) to 1 (a loud voice near the microphone), on the scale of the ear.
+pub fn level(frame: &[f32]) -> f32 {
+    let power = frame.iter().map(|s| s * s).sum::<f32>() / frame.len().max(1) as f32;
+    let decibels = 10.0 * power.max(1e-10).log10();
+    ((decibels + 55.0) / 40.0).clamp(0.0, 1.0)
+}
+
 /// One answer at a time. `stop` silences it at once, from any thread.
 #[derive(Clone, Default)]
 pub struct Speaker {
@@ -129,6 +136,20 @@ pub fn chime(up: bool, rate: usize) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_level_follows_the_voice() {
+        let tone = |loud: f32| {
+            (0..512)
+                .map(|i| (i as f32 * 0.3).sin() * loud)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(level(&[]), 0.0);
+        assert_eq!(level(&tone(0.0005)), 0.0);
+        let (low, high) = (level(&tone(0.01)), level(&tone(0.1)));
+        assert!(0.0 < low && low < high && high < 1.0, "{low} {high}");
+        assert_eq!(level(&tone(1.0)), 1.0);
+    }
 
     #[test]
     fn stop_silences_a_long_sound_at_once() {

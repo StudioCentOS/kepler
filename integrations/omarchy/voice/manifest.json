@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "autcir",
   "license": "Apache-2.0",
-  "description": "Talk to the computer: a small card shows what was understood, what is being done, and a button to stop it",
+  "description": "Talk to the computer: one line while you talk, and a console on the icon",
   "homepage": "https://github.com/autcir/kepler",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },

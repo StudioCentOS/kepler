@@ -7,33 +7,47 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// The face of the kepler-voice service: a click talks or stops, a right click closes the microphone.
+// The face of the kepler-voice service. Talking shows one line at the bottom of the screen; the click on the
+// icon opens the console. The right click closes the microphone.
 BarWidget {
   id: root
   moduleName: "autcir.kepler-voice"
   property var voice: Model.EMPTY
-  readonly property bool busy: Model.busy(voice)
+  property var past: []
+  property var levels: []
+  property bool consoleOpen: false
+  readonly property bool opened: consoleOpen
+  readonly property bool off: voice.phase === "off"
+  readonly property bool talking: Model.strip(voice).kind !== "" && !consoleOpen
   readonly property string program: Quickshell.env("HOME") + "/.local/bin/kepler-voice"
-  // Stays a moment after the end, to be read.
-  property bool shown: false
 
   implicitWidth: vertical ? barSize : button.implicitWidth
   implicitHeight: vertical ? button.implicitHeight : barSize
 
-  function send(command) { Quickshell.execDetached([program, command]) }
-  function open() { send("tap") }
-  function close() { shown = false }
-  readonly property bool opened: shown
-  onBusyChanged: if (busy) { goodbye.stop(); shown = true } else goodbye.restart()
+  function send(command) {
+    if (command === "start") Quickshell.execDetached(["systemctl", "--user", "start", "kepler-voice.service"])
+    else Quickshell.execDetached([program, command])
+  }
+  function open() { consoleOpen = true; Qt.callLater(face.ready) }
+  function close() { consoleOpen = false }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
-  Timer { id: goodbye; interval: 4000; onTriggered: root.shown = false }
 
   Process {
     id: watch
     command: [root.program, "watch"]
     running: true
-    stdout: SplitParser { onRead: line => root.voice = Model.parse(line, root.voice) }
+    stdout: SplitParser {
+      onRead: line => {
+        var found = Model.read(line)
+        if (found.level !== undefined) root.levels = Model.pushed(root.levels, found.level, 24)
+        else if (found.past) root.past = found.past
+        else if (found.state) {
+          if (found.state.phase !== "listening") root.levels = []
+          root.voice = found.state
+        }
+      }
+    }
     onExited: { root.voice = Model.EMPTY; again.restart() }
   }
   Timer { id: again; interval: 3000; onTriggered: watch.running = true }
@@ -42,47 +56,63 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.voice.phase === "off" || root.voice.muted ? "\u{F036D}" : "\u{F036C}"
-    active: root.busy
-    activeColor: Commons.Color.accent
-    tooltipText: root.shown ? "" : strings.t(root.voice.phase === "off" ? "off" : root.voice.muted ? "muted" : root.voice.phase)
+    text: root.off || root.voice.muted ? "\u{F036D}" : "\u{F036C}"
+    active: Model.busy(root.voice) || root.consoleOpen
+    activeColor: root.voice.phase === "asking" ? Commons.Color.urgent : Commons.Color.accent
+    tooltipText: root.consoleOpen ? "" : strings.t(root.off ? "off" : root.voice.muted ? "muted" : root.voice.phase)
     onPressed: which => {
-      if (root.voice.phase === "off") Quickshell.execDetached(["systemctl", "--user", "start", "kepler-voice.service"])
-      else if (which === Qt.RightButton) root.send(root.voice.muted ? "unmute" : "mute")
-      else root.send("tap")
+      if (which === Qt.RightButton && !root.off) root.send(root.voice.muted ? "unmute" : "mute")
+      else if (root.consoleOpen) root.close()
+      else root.open()
+    }
+  }
+
+  PopupCard {
+    id: popup
+    anchorItem: button
+    bar: root.bar
+    owner: root
+    open: root.consoleOpen
+    contentWidth: popup.fittedContentWidth(Style.space(480))
+    contentHeight: popup.fittedContentHeight(face.implicitHeight)
+    Console {
+      id: face
+      width: parent.width
+      voice: root.voice
+      past: root.past
+      onPressed: command => root.send(command)
+      onWritten: text => Quickshell.execDetached([root.program, "ask", text])
     }
   }
 
   // A layer that never takes the keyboard: one goes on typing while it answers.
   PanelWindow {
     id: layer
-    screen: root.bar ? root.bar.screen : null
-    visible: root.shown || body.opacity > 0
-    anchors.top: true
-    margins.top: Style.space(8)
-    implicitWidth: Style.space(420)
-    implicitHeight: body.height
+    screen: root.bar && root.bar.screen ? root.bar.screen : Quickshell.screens[0]
+    visible: root.talking || strip.opacity > 0
+    anchors.bottom: true
+    margins.bottom: Math.max(Style.space(24), Math.round((screen ? screen.height : 1080) * 0.15) - implicitHeight)
+    implicitWidth: Style.space(580)
+    implicitHeight: strip.implicitHeight
+    exclusionMode: ExclusionMode.Ignore
     color: "transparent"
+    mask: Region { item: strip }
     WlrLayershell.namespace: "kepler-voice"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    Rectangle {
-      id: body
-      width: parent.width
-      height: card.implicitHeight + Style.space(28)
-      radius: Style.cornerRadius
-      color: Commons.Color.popups.background
-      border { width: 1; color: Commons.Color.popups.border }
-      opacity: root.shown ? 1 : 0
-      Behavior on opacity { NumberAnimation { duration: Style.duration(root.shown ? 180 : 120); easing.type: Easing.OutCubic } }
-      Card {
-        id: card
-        x: Style.space(14); y: Style.space(14)
-        width: parent.width - Style.space(28)
-        voice: root.voice
-        onPressed: command => root.send(command)
-      }
+    Strip {
+      id: strip
+      anchors.centerIn: parent
+      width: implicitWidth
+      height: implicitHeight
+      voice: root.voice
+      levels: root.levels
+      opacity: root.talking ? 1 : 0
+      scale: root.talking ? 1 : 0.97
+      Behavior on opacity { NumberAnimation { duration: Style.duration(root.talking ? 180 : 120); easing.type: Easing.OutCubic } }
+      Behavior on scale { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+      onPressed: command => root.send(command)
     }
   }
 }

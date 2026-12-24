@@ -56,7 +56,7 @@ go in `~/.local/share/kepler/voice`:
 servers and the instructions of the agent; `src/config.rs` lists every field. A file that does not parse stops the
 program, so a typo cannot switch a refusal off.
 
-The card for Omarchy and the service unit are in [`integrations/omarchy/voice`](../../integrations/omarchy/voice).
+The line on the screen, the console for Omarchy and the service unit are in [`integrations/omarchy/voice`](../../integrations/omarchy/voice).
 Bind a key to `kepler-voice tap`.
 
 ## Check it
