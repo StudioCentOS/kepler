@@ -49,6 +49,8 @@ async fn main() {
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "failed to look for browser questions left open"),
     }
+    // The list of models takes seconds to come: asked for now, the first menu opens at once.
+    tokio::spawn(kepler_control_plane::orchestrator::chat::options::warm());
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {

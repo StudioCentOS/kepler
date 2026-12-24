@@ -1525,8 +1525,8 @@ async fn finalize_task(
         )
         .await;
 
-    // A failed review writes a draft lesson, never a rule: a later review of the same file proves it,
-    // or a person does. The notes are untrusted text. The
+    // A failed review writes a draft lesson, never a rule: only a person makes it one. The notes are
+    // untrusted text. The
     // occurrence is keyed by the review row, so re-processing this review cannot count it twice.
     if !review.verdict.ok {
         match review_id {

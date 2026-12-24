@@ -200,7 +200,7 @@ function Page({ entry, onBack, onUse, onEdit, onDelete, onToast }: PageProps): R
         {kind === 'skill' && entry.description && <p>{entry.description}</p>}
         <div>
           <button type="button" className="cc-btn cc-btn-primary" disabled={!document} onClick={() => onUse(asMessage(kind, id, document!.text))}><MessageSquare size={14} aria-hidden="true" /> Use in chat</button>
-          <small>{entry.byHand ? 'Only when you call it by name' : kind === 'skill' ? `Agents pick it up by themselves, or you type /${id}` : `Type / in the chat to find it`} · changed {sinceLabel(updatedAt)} ago</small>
+          <small>{entry.byHand ? 'Only when you call it by name' : kind === 'skill' ? `Agents pick it up by themselves, or you type /${entry.name}` : `Type / in the chat to find it`} · changed {sinceLabel(updatedAt)} ago</small>
         </div>
       </div>
       {kind === 'skill' && document && <SkillTrial text={document.text} />}
@@ -236,7 +236,7 @@ function Maker({ kind, seed, onReady, onCancel }: { kind: LibraryKind; seed: str
         <button type="button" className="cc-btn" disabled={busy} onClick={() => onReady({ kind, id: '', text: blankText(kind) })}>Write it myself</button>
         <button type="button" className="cc-btn" onClick={onCancel}>Cancel</button>
       </footer>
-      {busy && <p aria-live="polite">It can take a minute. You read it before it is saved.</p>}
+      {busy && <p aria-live="polite">It can take a minute. You read it before it is saved. What you write goes to the model set for this Kepler.</p>}
     </form>
   );
 }

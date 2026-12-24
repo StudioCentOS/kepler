@@ -46,7 +46,7 @@ export function VaultLessons({ projectId, onToast }: { projectId: string; onToas
       {waiting.length > 0 && (
         <section aria-label="Waiting">
           <h3>Waiting</h3>
-          <p>No agent reads these yet. One is learned when a later review of the same file passes. What touches access, money or sending waits for you.</p>
+          <p>A model wrote these and no agent reads them yet. Keep one, and every agent of this project follows it.</p>
           <ul>{waiting.map((one) => <Waiting key={one.id} lesson={one} busy={busy} onDecide={decide} />)}</ul>
         </section>
       )}

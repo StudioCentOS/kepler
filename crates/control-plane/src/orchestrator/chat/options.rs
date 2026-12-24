@@ -178,6 +178,16 @@ async fn endpoint_models(config: &ModelConfig) -> Vec<String> {
     LISTS.get(&config.base_url, fetch).await
 }
 
+/// Fetches the lists of the menu before anybody opens it.
+pub async fn warm() {
+    let endpoint = async {
+        if let Some(config) = ModelConfig::from_env() {
+            endpoint_models(&config).await;
+        }
+    };
+    tokio::join!(endpoint, super::opencode::models());
+}
+
 async fn list_endpoint_models(base_url: String, api_key: Option<String>) -> Option<Vec<String>> {
     let mut request = reqwest::Client::new()
         .get(format!("{base_url}/models"))

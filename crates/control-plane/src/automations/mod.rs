@@ -626,7 +626,7 @@ async fn daily_self_evolve_report(pool: &PgPool, organization_id: Uuid) -> (RunO
     (
         RunOutcome::Triggered,
         format!(
-            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A rule reaches an agent when a later review proves it or a person keeps it; this order changes nothing."
+            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A rule reaches an agent when a person keeps it; this order changes nothing."
         ),
     )
 }

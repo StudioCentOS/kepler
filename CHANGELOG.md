@@ -28,7 +28,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
-- Kepler learns from its reviews: a defect found in a file becomes a lesson when a later review of that file passes. What touches access, money or sending waits for a person, and the Brain shows them all.
+- The Brain shows what the reviews taught: a defect found in a file, with its proof when a later review passes. A press keeps it, and every agent of the project follows it.
 - Try a skill before you keep it: three requests answered with it and without it, and a judge that is not told which is which.
 - Notifications while Kepler is closed: Settings turns them on for a device, sends a test and chooses what is worth one. The server could send them and nothing asked for them.
 - The list of models opens at once on the last one known, and a newer one is asked for behind it. A slow or silent CLI held every opening for eight seconds.

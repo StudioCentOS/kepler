@@ -14,7 +14,9 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pages) => {
       const page = pages.find((one) => new URL(one.url).origin === self.location.origin);
-      return page ? page.focus() : self.clients.openWindow('/#inbox');
+      if (!page) return self.clients.openWindow('/#inbox');
+      // A page opened before the notifications were turned on is not ours to move: it only comes forward.
+      return page.focus().then((front) => front.navigate('/#inbox')).catch(() => undefined);
     }),
   );
 });

@@ -44,9 +44,12 @@ pub async fn keep_apart(
     if set(DATABASE).is_some() {
         return Ok(());
     }
-    let Some(home) = set("HOME") else {
-        return Ok(());
-    };
+    let home = set("HOME").ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "HOME is not set, so the agent has no place of its own for its sessions",
+        )
+    })?;
     let under = |name: &str, default: &str| set(name).unwrap_or_else(|| home.join(default));
     let theirs = under("XDG_DATA_HOME", ".local/share").join("opencode/opencode.db");
     let folder = under("XDG_STATE_HOME", ".local/state").join("kepler/opencode-sessions");

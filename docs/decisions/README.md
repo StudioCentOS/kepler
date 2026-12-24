@@ -46,7 +46,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0039](0039-one-voice.md) | Accepted | One voice for the computer, in Rust, that asks before what cannot be undone |
 | [0040](0040-a-plan-lives-in-its-answer.md) | Accepted | The Plans page reads the plans of the chat; deleting marks them, and the orders can change until they start |
 | [0041](0041-the-library-is-files.md) | Accepted | Skills and prompts are the files of the machine, never a copy |
-| [0042](0042-a-lesson-is-proved-by-a-review.md) | Accepted | A later review that passes proves a lesson; what touches access, money or sending waits for a person |
+| [0042](0042-a-lesson-is-proved-by-a-review.md) | Accepted | A later review that passes proves a lesson; a person keeps it |
 
 
 Template:

@@ -42,7 +42,7 @@ export function SkillTrial({ text }: { text: string }): ReactElement {
   return (
     <section className="kp-trial" aria-label="Try the skill" aria-busy={busy}>
       <div className="kp-trial-head">
-        <p role="status">{busy ? 'Three requests, each answered with the skill and without it. It takes a minute or two.' : cases ? trialSummary(cases) : 'Does it help? Three requests, answered with it and without it.'}</p>
+        <p role="status">{busy ? 'Three requests, each answered with the skill and without it. It takes a minute or two.' : cases ? trialSummary(cases) : 'Does it help? The model set for this Kepler reads it and answers three requests, with it and without it.'}</p>
         <button type="button" className="cc-btn" disabled={busy || !text.trim()} onClick={() => void run()}><FlaskConical size={14} aria-hidden="true" /> {busy ? 'Trying it…' : cases ? 'Try again' : 'Try it'}</button>
       </div>
       {failed && <p role="alert">{failed}</p>}

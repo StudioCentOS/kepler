@@ -3,7 +3,6 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use super::defense::{self, DefensePolicy};
-use super::lessons::{may_learn_alone, LEARNED_BY, LET_GO_AFTER};
 use super::models::{
     BrainSearchResult, Decision, Lesson, LessonEffect, OrganizationBrainEntry,
     OrganizationBrainSearchResult,
@@ -220,8 +219,7 @@ impl BrainStore {
     /// no-op.
     ///
     /// The notes are untrusted: `lessons::drafts_from_review` cleans and caps them, and nothing
-    /// here promotes a lesson; `prove_lessons` and a person do. A lesson learned alone whose defect
-    /// keeps coming back is let go here: it takes room in every prompt and helps nobody.
+    /// here promotes a lesson: only a person does.
     #[allow(clippy::too_many_arguments)] // The store boundary mirrors the review it records.
     pub async fn record_review_lessons(
         &self,
@@ -301,17 +299,6 @@ impl BrainStore {
             .bind(review_id)
             .execute(&mut *tx)
             .await?;
-            sqlx::query(
-                "UPDATE lessons SET status = 'superseded', updated_at = now() \
-                 WHERE id = $1 AND status = 'verified' AND reviewer = $2 AND $3 <= \
-                   (SELECT count(*) FROM lesson_occurrences lo JOIN task_reviews tr ON tr.id = lo.task_review_id \
-                    WHERE lo.lesson_id = lessons.id AND tr.created_at >= lessons.approved_at)",
-            )
-            .bind(id)
-            .bind(LEARNED_BY)
-            .bind(LET_GO_AFTER)
-            .execute(&mut *tx)
-            .await?;
             ids.push(id);
         }
         tx.commit().await?;
@@ -325,46 +312,28 @@ impl BrainStore {
         Ok(saved)
     }
 
-    /// A review that passed is the proof of the drafts about the files it read: the defect was there,
-    /// and a cold reader no longer finds it. The ones `may_learn_alone` allows are learned at once;
-    /// the others keep the proof and wait for a person. Returns how many were learned.
+    /// Writes on the drafts about `files` that a later review of a change to them passed. That is what
+    /// a person reads before keeping one: the draft stays a draft, because a model wrote its text and
+    /// every later agent of the project would follow it. Returns how many got their proof.
     pub async fn prove_lessons(
         &self,
         project_id: Uuid,
         review_id: Uuid,
         files: &[String],
-    ) -> anyhow::Result<usize> {
-        let drafts: Vec<(Uuid, String, String)> = sqlx::query_as(
-            "SELECT l.id, l.file_path, l.rule FROM lessons l JOIN task_reviews tr ON tr.id = $2 \
-             WHERE l.project_id = $1 AND l.source = 'review' AND l.status = 'draft' \
-               AND l.file_path = ANY($3) AND l.last_seen_at < tr.created_at AND tr.verdict = 'ok'",
+    ) -> anyhow::Result<u64> {
+        let proved = sqlx::query(
+            "UPDATE lessons l SET updated_at = now(), regression_test = \
+               'A later review of a change to ' || l.file_path || ' passed (review ' || tr.id || ').' \
+             FROM task_reviews tr WHERE tr.id = $2 AND tr.verdict = 'ok' AND l.project_id = $1 \
+               AND l.source = 'review' AND l.status = 'draft' AND l.regression_test IS NULL \
+               AND l.file_path = ANY($3) AND l.last_seen_at < tr.created_at",
         )
         .bind(project_id)
         .bind(review_id)
         .bind(files)
-        .fetch_all(&self.pool)
+        .execute(&self.pool)
         .await?;
-        let mut learned = 0;
-        for (id, file, rule) in drafts {
-            let alone = may_learn_alone(&file, &rule);
-            let changed = sqlx::query(
-                "UPDATE lessons SET regression_test = $2, updated_at = now(), \
-                   status = CASE WHEN $3 THEN 'verified' ELSE status END, \
-                   reviewer = CASE WHEN $3 THEN $4 ELSE reviewer END, \
-                   approved_at = CASE WHEN $3 THEN now() ELSE approved_at END \
-                 WHERE id = $1 AND status = 'draft'",
-            )
-            .bind(id)
-            .bind(format!(
-                "A later review read {file} again and passed (review {review_id})."
-            ))
-            .bind(alone)
-            .bind(LEARNED_BY)
-            .execute(&self.pool)
-            .await?;
-            learned += usize::from(alone && changed.rows_affected() == 1);
-        }
-        Ok(learned)
+        Ok(proved.rows_affected())
     }
 
     /// Whether the lesson holds, read from the review instants: occurrences before and after

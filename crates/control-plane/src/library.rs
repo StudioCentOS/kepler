@@ -402,6 +402,18 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+/// The organization that set this Kepler up. Every database is born with an empty one, whose id is zero.
+async fn host_organization(
+    db: impl sqlx::PgExecutor<'_>,
+) -> Result<Option<uuid::Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM organizations WHERE id <> $1 ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(uuid::Uuid::nil())
+    .fetch_optional(db)
+    .await
+}
+
 /// The library, for the organization that set this Kepler up: the ones that sign up later have none.
 pub(crate) async fn of(
     pool: &sqlx::PgPool,
@@ -410,10 +422,7 @@ pub(crate) async fn of(
     let Some(library) = Library::from_env() else {
         return Ok(None);
     };
-    let first: Option<uuid::Uuid> =
-        sqlx::query_scalar("SELECT id FROM organizations ORDER BY created_at, id LIMIT 1")
-            .fetch_optional(pool)
-            .await?;
+    let first = host_organization(pool).await?;
     Ok((first == Some(organization)).then_some(library))
 }
 
@@ -760,5 +769,32 @@ mod tests {
             "# Launch post, short\nWrite about {{subject}}.",
         );
         assert_eq!(prompt.unwrap().id, "launch-post-short");
+    }
+
+    /// Needs PostgreSQL. Nothing it writes is kept.
+    #[tokio::test]
+    async fn the_library_is_of_who_set_kepler_up_not_of_the_empty_organization() {
+        let Ok(url) = std::env::var("KEPLER_TEST_DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("test database");
+        sqlx::migrate!("../../migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+        let mut tx = pool.begin().await.expect("transaction");
+        sqlx::query("UPDATE organizations SET created_at = '1970-01-01' WHERE id = $1")
+            .bind(uuid::Uuid::nil())
+            .execute(&mut *tx)
+            .await
+            .expect("the empty one is the oldest");
+        let first: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO organizations (name, created_at) VALUES ('First', '1970-01-02') RETURNING id",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .expect("organization");
+        let host = host_organization(&mut *tx).await.expect("host");
+        assert_eq!(host, Some(first));
     }
 }
