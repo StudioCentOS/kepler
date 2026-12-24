@@ -368,8 +368,8 @@ async fn a_defect_is_taken_once_told_once_and_left_to_people_when_it_must_be() {
     // A repair waits for the branch, whatever its author says.
     let work = repository();
     sqlx::query(
-        "INSERT INTO repositories (id, organization_id, project_id, full_name, local_path) \
-         VALUES ($1, $2, $3, 'shop', $4)",
+        "INSERT INTO repositories (id, organization_id, project_id, provider, owner, name, full_name, \
+           url, local_path) VALUES ($1, $2, $3, 'local', 'local', 'shop', 'shop', '', $4)",
     )
     .bind(Uuid::new_v4())
     .bind(place.organization)
