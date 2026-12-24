@@ -22,6 +22,7 @@
 - The recogniser stays in the memory of the graphics card and reads every phrase in the room, a short burst each time.
   A small model that only looked for the name was tried first: it missed five calls out of thirty-three. The voice
   loads at the first answer and leaves after five idle minutes.
-- The gate has a list of what is safe, and everything else asks. The first version listed what is dangerous, and a file
-  written and then run, or a click on Send, passed it. More questions is the price.
+- The gate knows a short list of whole commands, and everything else asks. Two versions before it were passed: a list
+  of dangerous words, by a file written and then run; a list of harmless programs, by what a shell reads between the
+  words. So the line that runs is written again from the words that were judged. More questions is the price.
 - Echo is avoided by rule, not by cancelling it: to interrupt, say the name or "stop".

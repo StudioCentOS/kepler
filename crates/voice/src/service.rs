@@ -673,15 +673,17 @@ impl Service {
         }
     }
 
-    fn permission(&mut self, id: String, tool: &str, input: Value) {
+    fn permission(&mut self, id: String, tool: &str, mut input: Value) {
         let refusal = match gate::judge(&self.config, tool, &input) {
-            Verdict::Run => None,
+            Verdict::Run => {
+                input = gate::as_judged(&self.config, tool, &input);
+                None
+            }
             Verdict::Refuse(why) => Some(self.language.say(&format!("deny.{why}"))),
             Verdict::Ask(kind) => {
-                let what = self.language.say_with(
-                    &format!("action.{kind}"),
-                    &gate::question(&self.config, tool, &input),
-                );
+                let what = self
+                    .language
+                    .say_with(&format!("action.{kind}"), &gate::question(tool, &input));
                 let detail = input["command"]
                     .as_str()
                     .map_or_else(|| format!("{tool} {input}"), str::to_string);

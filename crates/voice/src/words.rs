@@ -174,8 +174,8 @@ fn after_name<'a>(language: &Language, names: &[String], text: &'a str) -> Optio
             if ends_a_word {
                 return Some(rest(word_after(last.2)));
             }
-            // "Ehi, ero scrivi": the last letter went to the next word. Without a greeting it is a sentence.
-            // Only that letter: in "Ehi, è rosso" three letters are of the next word.
+            // The last letter of the name went to the next word. Without a greeting it is a sentence. Only that
+            // letter: a name spread over two whole words is a sentence too.
             if !before.is_empty() && here[..name.len() - 1].iter().all(|l| l.2 < last.2) {
                 return Some(rest(word_start(last.2)));
             }

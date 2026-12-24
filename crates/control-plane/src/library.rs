@@ -403,7 +403,7 @@ pub fn router() -> Router<AppState> {
 }
 
 /// The organization that set this Kepler up. Every database is born with an empty one, whose id is zero.
-async fn host_organization(
+pub(crate) async fn host_organization(
     db: impl sqlx::PgExecutor<'_>,
 ) -> Result<Option<uuid::Uuid>, sqlx::Error> {
     sqlx::query_scalar(

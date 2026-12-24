@@ -29,6 +29,8 @@ pub struct Config {
     pub speaker: Vec<String>,
     /// "open <name>" runs the command.
     pub apps: BTreeMap<String, Vec<String>>,
+    /// Commands of the owner that run without asking, word for word: `["/usr/bin/tool", "list"]`.
+    pub safe: Vec<Vec<String>>,
     pub agent: Agent,
     /// Answers when the agent is not available: gets the request as its last argument, prints the answer.
     pub fallback: Vec<String>,
@@ -98,6 +100,7 @@ impl Default for Config {
             microphone: raw("pw-record", "16000"),
             speaker: raw("pw-play", "24000"),
             apps: BTreeMap::from([("kepler".to_string(), strings(&["kepler-desktop"]))]),
+            safe: Vec::new(),
             agent: Agent::default(),
             fallback: Vec::new(),
             secrets: strings(&[

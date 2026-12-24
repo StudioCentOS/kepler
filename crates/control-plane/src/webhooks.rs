@@ -320,8 +320,7 @@ fn append_buffer_line(
 // ---------------------------------------------------------------------------
 
 async fn oldest_organization(state: &AppState) -> Option<Uuid> {
-    sqlx::query_scalar("SELECT id FROM organizations ORDER BY created_at ASC, id ASC LIMIT 1")
-        .fetch_optional(&state.db)
+    crate::library::host_organization(&state.db)
         .await
         .ok()
         .flatten()

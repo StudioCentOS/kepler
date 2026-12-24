@@ -23,17 +23,20 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 - In the room only the name wakes it. Each phrase is recognised in memory and dropped when it does not start with the
   name. Nothing that was heard is written to disk or to the log.
 - A phrase that began while the voice was speaking can wake or stop it, never be a request or a yes.
-- Only what is known to be safe runs at once: looking, windows, music, volume, opening a page, a new file in the
-  work folder. Everything else waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
+- A few whole commands run at once: time, music, volume, light, windows, Kepler, the screen, what is in `apps`, and
+  yours in `safe`. So do reading, searching, and a new file in the work folder. Everything else waits for a yes: a short clear answer in the microphone, or the button. Anything else, and
   thirty seconds of silence, is a no. A yes is good once.
 - The agent cannot answer its own questions: the socket refuses the programs it started, and the mouse does not click
   while a question is open.
 - Secrets and payments are refused whatever is said.
 
-`src/safe.rs` is the list of what runs. A command that is not there, or a line the gate cannot read whole, asks:
-running a file, writing over one, the mouse button and the keyboard included. What runs can still read a file that is
-not in `secrets`, so put there every name that must stay private. The program in `fallback` gets the question only; for
-OpenCode every tool is turned off.
+`src/safe.rs` is the list of what runs: whole forms, a program by its path and each argument it may have. A character
+that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
+The list does not grow by programs: add your own exact command to `safe` in the settings.
+
+Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A web
+search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every
+tool is turned off.
 
 ## Build and run
 
