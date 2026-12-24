@@ -27,6 +27,7 @@ button.kp-sf-row-main { min-height: 36px; justify-content: center; padding: 0; b
 .kp-sf-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-2); }
 .kp-sf-line > .cc-input { flex: 1 1 140px; min-width: 0; }
 .kp-sf-line > .cc-select { flex: 0 1 auto; width: auto; }
+.kp-sf-check { display: flex; flex: 1 1 auto; align-items: center; gap: var(--cc-space-2); min-height: 44px; }
 .kp-sf-foot > p { flex: 1 0 100%; margin: 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
 .kp-sf-foot { padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
 .kp-sf-head + .kp-sf-foot { border-top: 0; padding-top: 0; }

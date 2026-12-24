@@ -28,7 +28,8 @@ const REASONS: Record<string, string> = {
 const STARTABLE = new Set<DefectRecord['state']>(['person', 'released', 'lost']);
 
 export function describeDefect(defect: DefectRecord): string {
-  const facts = [`${defect.kind.replaceAll('_', ' ')}, ${defect.errorCode.replaceAll('_', ' ')}`, `${defect.times} times`];
+  const what = `${defect.kind}, ${defect.errorCode}`.replaceAll('_', ' ');
+  const facts = [what.charAt(0).toUpperCase() + what.slice(1), defect.times === 1 ? 'once' : `${defect.times} times`];
   if (defect.since) facts.push(`since ${formatRelativeTime(defect.since)}`);
   if (defect.commit) facts.push(defect.commit.slice(0, 7));
   const why = defect.reason && REASONS[defect.reason];
@@ -131,7 +132,7 @@ export function ProjectDefects({ projectId, onToast }: { projectId: string; onTo
             <input id="defects-limit" name="launchesPerDay" type="number" min={1} max={20} required className="cc-input" defaultValue={source?.launchesPerDay ?? 3} />
           </div>
           <div className="kp-sf-line kp-sf-foot">
-            <label><input name="enabled" type="checkbox" defaultChecked={source?.enabled ?? false} /> Take defects without asking me</label>
+            <label className="kp-sf-check"><input name="enabled" type="checkbox" defaultChecked={source?.enabled ?? false} />Take defects without asking me</label>
             <button type="submit" className="cc-btn" disabled={busy}>Save</button>
           </div>
         </form>

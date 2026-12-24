@@ -31,7 +31,11 @@ it('never calls a repair released', () => {
   expect(page).toContain('repaired, not released');
 });
 
+it('counts one as once', () => {
+  expect(describeDefect(defect('new', { times: 1 }))).toBe('Service down, exit code · once');
+});
+
 it('says why before the facts, and the commit by its short name', () => {
   const said = describeDefect(defect('released', { reason: 'run_failed', commit: 'a'.repeat(40) }));
-  expect(said).toBe('The repair did not pass its check or its review. service down, exit code · 3 times · aaaaaaa');
+  expect(said).toBe('The repair did not pass its check or its review. Service down, exit code · 3 times · aaaaaaa');
 });
