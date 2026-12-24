@@ -188,13 +188,17 @@ impl Config {
     /// What holds the agent back, for the log at every start: a guard that was taken away shows there.
     pub fn guards(&self) -> String {
         format!(
-            "agent {}, work folder {}, {} names of secrets, refused in a server's tool: {}, own commands without asking: {}, fallback: {}",
+            "agent {}, work folder {}, {} names of secrets, refused in a server's tool: {}, own commands without asking: {}, fallback: {}, voice: {}",
             self.agent.command,
             self.agent.folder.display(),
             self.secrets.len(),
             self.money.join(" "),
             self.safe.len(),
             if self.fallback.is_empty() { "none" } else { "set" },
+            self.voice_program.first().map_or_else(
+                || "of this machine".to_string(),
+                |program| format!("{program}, tools it may tell of: {}", self.open_tools.join(" "))
+            ),
         )
     }
 

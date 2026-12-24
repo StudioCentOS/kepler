@@ -9,7 +9,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -17,6 +17,36 @@ pub enum Failure {
     Refused,
     /// It did not end in time: the next sentences should not wait for it either.
     Late,
+}
+
+/// The longest sentence that is given away, and how many letters in a stretch of time.
+const SENTENCE: usize = 400;
+const LETTERS: usize = 6_000;
+const STRETCH: Duration = Duration::from_secs(600);
+
+/// How much was given to the program lately. Over the limit the local voice speaks: an agent that talks without end
+/// must not send it all away, nor use up a service.
+#[derive(Default)]
+pub struct Given {
+    begun: Option<Instant>,
+    letters: usize,
+}
+
+impl Given {
+    pub fn allows(&mut self, sentence: &str, now: Instant) -> bool {
+        let letters = sentence.chars().count();
+        if self
+            .begun
+            .is_none_or(|begun| now.duration_since(begun) >= STRETCH)
+        {
+            (self.begun, self.letters) = (Some(now), 0);
+        }
+        if letters > SENTENCE || self.letters + letters > LETTERS {
+            return false;
+        }
+        self.letters += letters;
+        true
+    }
 }
 
 /// Whether what a tool gives back may be said by a program that sends it away. A name ends where the tool's
@@ -77,7 +107,6 @@ pub fn speak(line: &[String], sentence: &str, limit: Duration) -> Result<Vec<f32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     fn shell(script: &str) -> Vec<String> {
         ["sh", "-c", script].map(String::from).to_vec()
@@ -113,6 +142,18 @@ mod tests {
         );
         assert_eq!(slow, Err(Failure::Late));
         assert!(begun.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_long_sentence_and_too_many_of_them_stay_here() {
+        let (mut given, now) = (Given::default(), Instant::now());
+        assert!(!given.allows(&"a".repeat(SENTENCE + 1), now));
+        let sentence = "ü".repeat(SENTENCE);
+        for _ in 0..LETTERS / SENTENCE {
+            assert!(given.allows(&sentence, now));
+        }
+        assert!(!given.allows("a", now));
+        assert!(given.allows("a", now + STRETCH));
     }
 
     #[test]

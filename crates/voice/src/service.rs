@@ -147,6 +147,7 @@ impl Mouth {
         thread::spawn(move || {
             let mut voice: Option<Voice> = None;
             let mut late: Option<Instant> = None;
+            let mut given = program::Given::default();
             loop {
                 let speech = match speeches.recv_timeout(IDLE) {
                     Ok(speech) => speech,
@@ -162,6 +163,7 @@ impl Mouth {
                     if *number == turn.load(Ordering::SeqCst)
                         && !c.voice_program.is_empty()
                         && rested
+                        && given.allows(words, Instant::now())
                     {
                         match program::speak(&c.voice_program, words, PROGRAM_LIMIT) {
                             Ok(sound) => {

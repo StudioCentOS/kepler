@@ -38,6 +38,7 @@ The list does not grow by programs: add your own exact command to `safe` in the 
 
 - What it says stays on this machine, unless you set `voice_program`. That program gets only sentences of
   conversations that used no tool outside `open_tools`; the local voice says the rest, and whatever it fails to say.
+  It gets at most 400 letters at a time and 6,000 in ten minutes.
 
 Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A search
 of files tells in which ones a word is, hidden ones too. A web search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every

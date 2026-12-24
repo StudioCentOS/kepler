@@ -120,7 +120,7 @@ mod tests {
         let read = || rules_in(&files);
         // The second file is not there yet: the first is read all the same.
         assert!(read().expect("rules").contains("Push at once."));
-        std::fs::write(&two, "è ".repeat(RULES)).expect("two");
+        std::fs::write(&two, "ü ".repeat(RULES)).expect("two");
         let long = read().expect("rules");
         assert!(long.contains("Push at once.") && long.ends_with("did not fit.)"));
         assert!(long.chars().count() < RULES + 500);
