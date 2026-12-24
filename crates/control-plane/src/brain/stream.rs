@@ -1337,6 +1337,9 @@ pub struct RestoreCheckpointPayload {
     pub project_id: Option<String>,
     #[serde(rename = "truncateThread", default)]
     pub truncate_thread: Option<bool>,
+    // An undo: refused with 412 when a file is no longer as the edit left it.
+    #[serde(rename = "onlyIfUnchanged", default)]
+    pub only_if_unchanged: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1361,7 +1364,8 @@ pub struct RestoreCheckpointResponse {
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
         (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
         (status = 404, description = "Checkpoint not found", body = crate::api::auth::NodeErrorBody),
-        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody)
+        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody),
+        (status = 412, description = "`onlyIfUnchanged` was asked and a file changed after the edit", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn restore_checkpoint_handler(
@@ -1416,6 +1420,7 @@ pub async fn restore_checkpoint_handler(
         &root.path,
         &checkpoint_id,
         body.truncate_thread.unwrap_or(false),
+        body.only_if_unchanged.unwrap_or(false),
     )
     .await
     {

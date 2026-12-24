@@ -53,6 +53,6 @@ describe('context menus', () => {
   });
 
   it('says what a project delete takes with it', () => {
-    expect(deleteProjectPrompt('Atlas')).toBe('Delete project "Atlas" with its Brain notes, team and task cards? This cannot be undone.');
+    expect(deleteProjectPrompt('Atlas')).toBe('Delete project "Atlas" with its Brain notes, team, agents, runs, task cards, goals, routines, workflows and documents? This cannot be undone.');
   });
 });

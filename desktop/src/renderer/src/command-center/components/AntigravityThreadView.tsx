@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useAsk } from './InstallConfirm';
-import { rewindRemoval } from '../installSummary';
+import { rewindRemoval, undoRemoval } from '../installSummary';
 import { AttachmentChip } from './AttachmentChip';
 import {
   AlertTriangle,
@@ -95,7 +95,7 @@ export interface AntigravityThreadViewProps {
   ) => void;
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
-  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
+  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean, onlyIfUnchanged?: boolean) => Promise<RewindOutcome>;
   onCheckpointCreated?: () => void;
   onOpenFile?: (filePath: string, line?: number) => void;
   onOpenReview?: () => void;
@@ -735,6 +735,9 @@ export function PlanLaunch({
   );
 }
 
+/** How a rewind ended. `changed`: nothing was touched, because a file is no longer as the edit left it. */
+export type RewindOutcome = 'done' | 'changed' | 'failed';
+
 export function ArtifactCard({
   artifact,
   verticals,
@@ -749,7 +752,10 @@ export function ArtifactCard({
   onToast,
   autoLaunch = false,
   attempt,
+  checkpoints = [],
 }: {
+  /** The copies kept before the edits of this conversation. */
+  checkpoints?: ClientBrainCheckpoint[];
   artifact: ClientBrainArtifact;
   verticals: EngineeringVertical[];
   projectId?: string;
@@ -761,11 +767,12 @@ export function ArtifactCard({
   attempt?: { number: number; of: number };
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
-  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
+  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean, onlyIfUnchanged?: boolean) => Promise<RewindOutcome>;
   onCheckpointCreated?: () => void;
   onOpenFile?: (filePath: string, line?: number) => void;
   onToast: (msg: string) => void;
 }): ReactElement {
+  const { ask, question } = useAsk();
   const [stepComments, setStepComments] = useState<Record<string, string>>({});
   const [commentingStepId, setCommentingStepId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
@@ -789,6 +796,28 @@ export function ArtifactCard({
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
   const runId = artifact.runId ?? launched.find((task) => task.runId)?.runId;
+
+  /** Puts the file back as it was before one edit. When it changed after that edit, the owner is asked first. */
+  async function undoHunk(hunk: ClientBrainDiffHunk, checkpointId: string, onlyIfUnchanged: boolean): Promise<void> {
+    if (!onRewindCheckpoint) return;
+    setRewindingId(checkpointId);
+    try {
+      const outcome = await onRewindCheckpoint(checkpointId, false, onlyIfUnchanged);
+      if (outcome === 'changed') {
+        const existed = checkpoints.find((cp) => cp.id === checkpointId)?.files.find((file) => file.filePath === hunk.filePath)?.existed;
+        ask(undoRemoval({ filePath: hunk.filePath, existed }), () => void undoHunk(hunk, checkpointId, false));
+      }
+      if (outcome !== 'done') return;
+      setHunkStates((prev) => ({ ...prev, [hunk.id]: 'pending' }));
+      if (sessionId && turnId) {
+        void api
+          .updateDiffHunkStatus({ sessionId, turnId, artifactId: artifact.id, hunkId: hunk.id, status: 'pending' })
+          .catch(() => undefined);
+      }
+    } finally {
+      setRewindingId(null);
+    }
+  }
 
   async function handleAcceptHunk(hunk: ClientBrainDiffHunk): Promise<void> {
     setApplyingHunkId(hunk.id);
@@ -879,6 +908,7 @@ export function ArtifactCard({
 
   return (
     <div className="kp-ag-artifact-card">
+      {question}
       <div className="kp-ag-artifact-head">
         <div className="kp-ag-artifact-title-row">
           {artifact.kind === 'diff' ? (
@@ -1040,26 +1070,7 @@ export function ArtifactCard({
                             className="kp-ag-mini-btn"
                             title="Undo this edit from Time-Travel Checkpoint"
                             disabled={rewindingId === cpId}
-                            onClick={async () => {
-                              setRewindingId(cpId);
-                              try {
-                                await onRewindCheckpoint(cpId, false);
-                                setHunkStates((prev) => ({ ...prev, [hunk.id]: 'pending' }));
-                                if (sessionId && turnId) {
-                                  void api
-                                    .updateDiffHunkStatus({
-                                      sessionId,
-                                      turnId,
-                                      artifactId: artifact.id,
-                                      hunkId: hunk.id,
-                                      status: 'pending',
-                                    })
-                                    .catch(() => undefined);
-                                }
-                              } finally {
-                                setRewindingId(null);
-                              }
-                            }}
+                            onClick={() => void undoHunk(hunk, cpId, true)}
                           >
                             <RotateCcw size={10} />
                           </button>
@@ -1795,6 +1806,7 @@ export function AntigravityThreadView({
                     onDispatchStepToHerdr={onDispatchStepToHerdr}
                     onSteerWithComment={onSteerWithComment}
                     onRewindCheckpoint={onRewindCheckpoint}
+                    checkpoints={checkpoints}
                     onCheckpointCreated={onCheckpointCreated}
                     onOpenFile={onOpenFile}
                     onToast={onToast}
@@ -1887,6 +1899,7 @@ export function AntigravityThreadView({
                 onDispatchStepToHerdr={onDispatchStepToHerdr}
                 onSteerWithComment={onSteerWithComment}
                 onRewindCheckpoint={onRewindCheckpoint}
+                checkpoints={checkpoints}
                 onCheckpointCreated={onCheckpointCreated}
                 onOpenFile={onOpenFile}
                 onToast={onToast}

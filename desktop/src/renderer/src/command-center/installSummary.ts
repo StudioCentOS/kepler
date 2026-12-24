@@ -189,7 +189,7 @@ export function agentSummary(agent: { name: string; description: string }): Inst
 
 /** What a removal takes away for good. */
 export interface RemovalSummary {
-  verb: 'Rewind' | 'Remove' | 'Uninstall' | 'Disconnect' | 'Delete' | 'Clear' | 'Revoke' | 'Forget' | 'Stop';
+  verb: 'Rewind' | 'Remove' | 'Uninstall' | 'Disconnect' | 'Delete' | 'Clear' | 'Revoke' | 'Forget' | 'Stop' | 'End' | 'Restart';
   name: string;
   lost: string[];
 }
@@ -268,13 +268,36 @@ export function agentRemoval(name: string, inCatalog?: boolean): RemovalSummary 
 export const secretRemoval = (of: string, envVar: string | undefined): RemovalSummary =>
   removal('Clear', `the secret of ${of}`, ...secretLost(true, envVar), `${of} cannot sign in until you save another one.`);
 
-export const rewindRemoval = (files: readonly { filePath: string }[], messages: boolean): RemovalSummary =>
-  removal(
+export const rewindRemoval = (files: readonly { filePath: string; existed?: boolean }[], messages: boolean): RemovalSummary => {
+  const names = (list: typeof files): string => list.map((file) => file.filePath).join(', ');
+  const kept = files.filter((file) => file.existed !== false);
+  const born = files.filter((file) => file.existed === false);
+  return removal(
     'Rewind',
     files.length === 1 ? files[0]!.filePath : `${files.length} files`,
-    `Written over with the copy kept before the edit: ${files.map((file) => file.filePath).join(', ')}. What was changed in them since then is lost.`,
+    ...(kept.length ? [`Written over with the copy kept before the edit: ${names(kept)}. What was changed in them since then is lost.`] : []),
+    ...(born.length ? [`Deleted, because the edit created them: ${names(born)}. What was written in them since then is lost.`] : []),
     ...(messages ? ['The messages after that point are deleted from this conversation.'] : []),
   );
+};
+
+/** Undo of one edit, asked only when the file changed after it: the whole file goes back, later edits included. */
+export const undoRemoval = (file: { filePath: string; existed?: boolean }): RemovalSummary => {
+  const { lost, ...rest } = rewindRemoval([file], false);
+  return { ...rest, lost: ['The file changed after this edit, so the other changes go away with it.', ...lost] };
+};
+
+export const projectRemoval = (name: string): RemovalSummary =>
+  removal(
+    'Delete',
+    name,
+    'Its Brain notes, team, runs, task cards, goals, routines and documents are deleted.',
+    'So are the agents made for it, its workflows and its link to the repositories.',
+    'The folder of the code on this computer stays.',
+  );
+
+export const terminalRemoval = (verb: 'End' | 'Restart', program?: string): RemovalSummary =>
+  removal(verb, 'the terminal', `${program ? `${program} is running in it and stops` : 'The program running in it stops'} at once. What it had not saved is lost.`, 'The text on the screen goes too.');
 
 export const verticalRemoval = (vertical: { code: string; name: string }): RemovalSummary =>
   removal('Delete', `${vertical.code} ${vertical.name}`, 'Its description, instructions and routing words are deleted.', 'The agents and the tasks linked to it stay.');

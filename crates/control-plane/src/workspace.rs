@@ -556,6 +556,7 @@ pub async fn save_file(
         Some(context.user.id),
         &rel,
         &target,
+        content.as_bytes(),
     )
     .await
     {

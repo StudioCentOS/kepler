@@ -1472,7 +1472,7 @@ export const api = {
       `/brain/stream/sessions/${encodeURIComponent(sessionId)}/checkpoints`,
     ),
 
-  restoreCheckpoint: (checkpointId: string, body?: { projectId?: string; truncateThread?: boolean }) =>
+  restoreCheckpoint: (checkpointId: string, body?: { projectId?: string; truncateThread?: boolean; onlyIfUnchanged?: boolean }) =>
     request<{ ok: boolean; restoredFiles: string[]; truncatedTurns: number; checkpoint: ClientBrainCheckpoint }>(
       `/brain/stream/checkpoints/${encodeURIComponent(checkpointId)}/restore`,
       { method: 'POST', body: JSON.stringify(body ?? {}) },

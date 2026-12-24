@@ -3779,6 +3779,38 @@ async fn checkpoints_apply_diff_save_restore_and_truncate() {
         "alpha\nbeta\ngamma\n"
     );
 
+    // Two edits of one file: an undo of the first would take the second away with it.
+    let mut edits = Vec::new();
+    for (before, after) in [("alpha", "ALPHA"), ("gamma", "GAMMA")] {
+        let (status, applied) = server
+            .post(
+                "/api/v1/workspace/file/apply-diff",
+                &owner,
+                json!({ "filePath": "file.txt", "before": before, "after": after, "projectId": project_id, "sessionId": "sess-cp" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        edits.push(text(&applied["checkpointId"]));
+    }
+    for (edit, expected, left) in [
+        (0, StatusCode::PRECONDITION_FAILED, "ALPHA\nbeta\nGAMMA\n"),
+        (1, StatusCode::OK, "ALPHA\nbeta\ngamma\n"),
+        (0, StatusCode::OK, "alpha\nbeta\ngamma\n"),
+    ] {
+        let (status, value) = server
+            .post(
+                &format!("/api/v1/brain/stream/checkpoints/{}/restore", edits[edit]),
+                &owner,
+                json!({ "projectId": project_id, "onlyIfUnchanged": true }),
+            )
+            .await;
+        assert_eq!(status, expected, "{value}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("file.txt")).expect("read back"),
+            left
+        );
+    }
+
     let (status, value) = server
         .post(
             "/api/v1/brain/stream/checkpoints/cp-nope/restore",

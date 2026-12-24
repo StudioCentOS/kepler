@@ -16,7 +16,7 @@ import {
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
 import { useAsk } from '../components/InstallConfirm';
-import { removal } from '../installSummary';
+import { projectRemoval, removal } from '../installSummary';
 import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -597,7 +597,7 @@ export function ProjectsReposView({
                         <option value="paused">Paused</option>
                         <option value="archived">Archived</option>
                       </select>
-                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => ask(removal('Delete', activeProject.name, 'Its Brain notes, team, runs, task cards, goals, routines and documents are deleted.', 'The folder of the code on this computer stays.'), () => void handleDeleteProject(activeProject))}>
+                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => ask(projectRemoval(activeProject.name), () => void handleDeleteProject(activeProject))}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>

@@ -31,6 +31,7 @@ import {
   type StreamBrainDispatch,
   type ClientBrainArtifact,
   type ClientBrainAttachment,
+  ApiError,
   type ClientBrainCheckpoint,
   type ClientBrainSessionSummary,
   type ClientBrainToolTrace,
@@ -90,7 +91,7 @@ import type {
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { ActiveWorkspaceCanvas } from '../components/ActiveWorkspaceCanvas';
 import { AgentVerticalizerModal, type AgentStudioMode } from '../components/AgentVerticalizerModal';
-import { AntigravityThreadView } from '../components/AntigravityThreadView';
+import { AntigravityThreadView, type RewindOutcome } from '../components/AntigravityThreadView';
 import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { pluginPages } from '../ownPlugins';
@@ -1850,19 +1851,24 @@ export function MissionControlView({
   }, []);
 
   const handleRewindCheckpoint = useCallback(
-    async (checkpointId: string, truncateThread: boolean) => {
+    async (checkpointId: string, truncateThread: boolean, onlyIfUnchanged = false): Promise<RewindOutcome> => {
       try {
         const res = await api.restoreCheckpoint(checkpointId, {
           projectId: dockProjectId || focusedProjectId || undefined,
           truncateThread,
+          onlyIfUnchanged,
         });
         if (activeStreamSessionId) {
           await loadPersistedThreadTurns(activeStreamSessionId);
         }
         await Promise.all([loadData(), onRefresh()]);
         onToast(`Rewound ${res.restoredFiles.length} file(s) cleanly.`);
+        return 'done';
       } catch (err) {
+        // An undo of a file that changed after the edit: the thread asks before it goes on.
+        if (onlyIfUnchanged && err instanceof ApiError && err.status === 412) return 'changed';
         onToast(err instanceof Error ? err.message : 'Failed to rewind checkpoint');
+        return 'failed';
       }
     },
     [activeStreamSessionId, dockProjectId, focusedProjectId, loadPersistedThreadTurns, loadData, onRefresh, onToast],

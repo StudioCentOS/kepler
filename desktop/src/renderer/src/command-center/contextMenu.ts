@@ -44,7 +44,7 @@ const ROLES: Array<[string, string]> = [
 
 /** What the browser asks before a project goes: say what goes with it, not only its name. */
 export function deleteProjectPrompt(name: string): string {
-  return `Delete project "${name}" with its Brain notes, team and task cards? This cannot be undone.`;
+  return `Delete project "${name}" with its Brain notes, team, agents, runs, task cards, goals, routines, workflows and documents? This cannot be undone.`;
 }
 
 /**

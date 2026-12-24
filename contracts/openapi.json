@@ -7877,6 +7877,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "`onlyIfUnchanged` was asked and a file changed after the edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -30680,6 +30690,12 @@
           "content"
         ],
         "properties": {
+          "afterSha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content": {
             "type": "string"
           },
@@ -43301,6 +43317,12 @@
       "RestoreCheckpointPayload": {
         "type": "object",
         "properties": {
+          "onlyIfUnchanged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "projectId": {
             "type": [
               "string",
