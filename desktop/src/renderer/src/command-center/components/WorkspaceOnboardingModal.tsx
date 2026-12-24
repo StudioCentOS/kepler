@@ -317,10 +317,10 @@ export function WorkspaceOnboardingModal({
                 return (
                   <div key={cli.id} className={`kp-onboard-cli-row${defaultCliId === cli.id ? ' is-default' : ''}`}>
                     <div className="kp-ag-row-left" style={{ minWidth: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <AttentionGlyph state={cli.binaryInstalledLocally ? 'done' : 'waiting'} />
-                        <strong className="kp-ag-truncate" style={{ fontSize: 12.5 }}>{cli.name}</strong>
-                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>{cli.binary}</span>
+                        <strong className="kp-ag-truncate" style={{ fontSize: 'var(--cc-fs-sm)' }}>{cli.name}</strong>
+                        <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>{cli.binary}</span>
                         {defaultCliId === cli.id && <span className="kp-onboard-default-tag">Default</span>}
                       </div>
                       {!cli.binaryInstalledLocally && (
@@ -328,7 +328,7 @@ export function WorkspaceOnboardingModal({
                       )}
                     </div>
                     {cli.binaryInstalledLocally ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--cc-ok)', flexShrink: 0 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-ok)', flexShrink: 0 }}>
                         <CheckCircle2 size={12} /> Ready
                       </span>
                     ) : (
@@ -422,7 +422,7 @@ export function WorkspaceOnboardingModal({
                       {attachedRepos.slice(0, 4).map((r) => (
                         <div key={r.id} className="kp-ag-kv-row">
                           <span className="cc-mono" style={{ color: 'var(--cc-text)' }}>
-                            <GitBranch size={11} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                            <GitBranch size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                             {r.fullName}
                           </span>
                           <span className="cc-mono kp-ag-truncate" style={{ maxWidth: 260, color: 'var(--cc-text-3)' }}>

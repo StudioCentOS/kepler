@@ -401,7 +401,7 @@ export function ProjectsReposView({
                   <button
                     type="button"
                     className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                     onClick={() => setProjectSubView('map')}
                   >
                     <Network size={13} aria-hidden="true" />
@@ -416,7 +416,7 @@ export function ProjectsReposView({
             </div>
           </header>
         ) : (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             {activeProject ? (
               <div className="cc-tabs">
                 <button
@@ -429,7 +429,7 @@ export function ProjectsReposView({
                 <button
                   type="button"
                   className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   onClick={() => setProjectSubView('map')}
                 >
                   <Network size={13} aria-hidden="true" />
@@ -471,7 +471,7 @@ export function ProjectsReposView({
               <span className="cc-label">Description</span>
               <input className="cc-input" placeholder="What it is for" value={projDesc} onChange={(e) => setProjDesc(e.target.value)} />
             </label>
-            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create the project</button>
               <button type="button" className="cc-btn" onClick={() => setShowProjectForm(false)}>Cancel</button>
             </div>
@@ -479,8 +479,8 @@ export function ProjectsReposView({
         </SideSheet>
 
         {projects.length === 0 && !hasProjectQuery && (
-          <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
-            <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>New project</h2>
+          <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 16 }}>
+            <h2 className="cc-panel-title" style={{ marginBottom: 8 }}>New project</h2>
             <p className="cc-row-meta" style={{ marginBottom: 12 }}>
               Create a project or connect a repository to get started.
             </p>
@@ -749,9 +749,9 @@ export function ProjectsReposView({
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
                 These projects are outside active work.
               </div>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
                 {archivedProjects.map((project) => (
-                  <li key={project.id} style={{ padding: '3px 0' }}>
+                  <li key={project.id} style={{ padding: '4px 0' }}>
                     <span className="cc-mono">{project.key}</span> · {project.name}
                   </li>
                 ))}
@@ -840,7 +840,7 @@ export function ProjectsReposView({
           <p className="cc-row-meta" style={{ margin: 0 }}>
             Public repositories work immediately. Configure GITHUB_TOKEN in Integrations for private repositories.
           </p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || projects.length === 0}>
               {busy ? 'Syncing...' : 'Connect & Sync'}
             </button>
@@ -995,7 +995,7 @@ export function ProjectsReposView({
                       <div className="cc-row-item" key={pr.number} style={{ padding: '8px 0' }}>
                         <div>
                           <div className="cc-row-title">
-                            <GitPullRequest size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                            <GitPullRequest size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
                             <a href={pr.url} target="_blank" rel="noopener noreferrer" className="cc-link">#{pr.number} {pr.title}</a>
                           </div>
                           <div className="cc-row-meta">{pr.state} · {pr.headRef} → {pr.baseRef} · {pr.author}</div>
@@ -1007,7 +1007,7 @@ export function ProjectsReposView({
                       <div className="cc-row-item" key={c.sha} style={{ padding: '8px 0' }}>
                         <div>
                           <div className="cc-row-title">
-                            <GitCommit size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                            <GitCommit size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
                             <a href={c.url} target="_blank" rel="noopener noreferrer" className="cc-link">{c.message}</a>
                           </div>
                           <div className="cc-row-meta"><span className="cc-mono">{c.sha}</span> · {c.author} · {c.date ? new Date(c.date).toLocaleString() : ''}</div>
@@ -1032,7 +1032,7 @@ export function ProjectsReposView({
 
                     {repoTab === 'branches' && (snap.branches.length > 0 ? snap.branches.map((b) => (
                       <div className="cc-row-item" key={b.name} style={{ padding: '8px 0' }}>
-                        <div className="cc-mono"><GitBranch size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />{b.name}</div>
+                        <div className="cc-mono"><GitBranch size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />{b.name}</div>
                         <div className="cc-row-meta cc-mono">{b.sha}{b.protected ? ' · protected' : ''}</div>
                       </div>
                     )) : <div className="cc-empty">No branches returned.</div>)}

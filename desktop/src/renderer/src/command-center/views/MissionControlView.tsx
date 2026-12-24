@@ -71,6 +71,7 @@ import {
   leftIsOverlay,
   matchWorkspaceShortcut,
   parseLayoutPrefs,
+  prefsToKeep,
   rightIsOverlay,
   serializeLayoutPrefs,
   toggleNavGroup,
@@ -395,7 +396,8 @@ export function MissionControlView({
   useEffect(() => hush, [activeStreamSessionId, hush]);
   useEffect(() => {
     try {
-      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(layoutPrefs));
+      const saved = parseLayoutPrefs(window.localStorage.getItem(LAYOUT_STORAGE_KEY));
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(prefsToKeep(layoutPrefs, saved, leftIsOverlay(), rightIsOverlay())));
     } catch {
       // Ignore storage quota restrictions.
     }
@@ -408,16 +410,18 @@ export function MissionControlView({
   useEffect(() => {
     const leftMq = window.matchMedia(`(max-width: ${LEFT_OVERLAY_MAX}px)`);
     const rightMq = window.matchMedia(`(max-width: ${RIGHT_OVERLAY_MAX}px)`);
-    const onLeftChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setLayoutPrefs((prev) => (prev.leftOpen ? { ...prev, leftOpen: false } : prev));
+    // Closed while there is no room, and back as the person left it when there is.
+    const follow = (side: 'leftOpen' | 'rightOpen') => (e: MediaQueryListEvent) => {
+      let open = false;
+      try {
+        open = !e.matches && parseLayoutPrefs(window.localStorage.getItem(LAYOUT_STORAGE_KEY))[side];
+      } catch {
+        // Without storage it stays closed.
       }
+      setLayoutPrefs((prev) => (prev[side] === open ? prev : { ...prev, [side]: open }));
     };
-    const onRightChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setLayoutPrefs((prev) => (prev.rightOpen ? { ...prev, rightOpen: false } : prev));
-      }
-    };
+    const onLeftChange = follow('leftOpen');
+    const onRightChange = follow('rightOpen');
     leftMq.addEventListener('change', onLeftChange);
     rightMq.addEventListener('change', onRightChange);
     return () => {
@@ -3113,7 +3117,7 @@ export function MissionControlView({
                       <div className="ag-dag-strip" aria-label="Parallel execution DAG lanes">
                         <div className="ag-dag-head">
                           <span style={{ fontWeight: 600 }}>Parallel DAG Swimlanes</span>
-                          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                             {activePlanLanes.length} lanes · click node to run on Herdr CLI
                           </span>
                         </div>
@@ -3134,8 +3138,8 @@ export function MissionControlView({
                                         title={`Launch ${step.verticalId} on ${cliName}`}
                                         onClick={() => void handleRunStepOnHerdr(step)}
                                       >
-                                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                                          <span className="cc-mono" style={{ color: 'var(--cc-accent)', fontSize: 11 }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
+                                          <span className="cc-mono" style={{ color: 'var(--cc-accent)', fontSize: 'var(--cc-fs-xs)' }}>
                                             {step.verticalId}
                                           </span>
                                           <StepStateBadge status={step.status} />
@@ -3199,7 +3203,7 @@ export function MissionControlView({
                                     {isOpen && (
                                       <div className="ag-step-body">
                                         <div>{step.summary}</div>
-                                        <div className="ag-mission-sub" style={{ marginTop: 3 }}>
+                                        <div className="ag-mission-sub" style={{ marginTop: 4 }}>
                                           {step.evidenceRef ? `Artifact ${step.evidenceRef} · ` : ''}
                                           {new Date(step.timestamp).toLocaleTimeString()}
                                         </div>
@@ -3265,10 +3269,10 @@ export function MissionControlView({
                           {/* Human Authorization Gate */}
                           {activeWorkflow.currentStage === 'awaiting_authorization' && (
                             <div className="ag-gate-bar" role="region" aria-label="Protected operation authorization gate">
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                                 <ShieldAlert size={18} style={{ color: 'var(--cc-warn)', flexShrink: 0 }} />
                                 <div>
-                                  <div style={{ fontSize: 13, fontWeight: 600 }}>
+                                  <div style={{ fontSize: 'var(--cc-fs-sm)', fontWeight: 600 }}>
                                     Review Policy Gate ({activeWorkflow.approvalId})
                                   </div>
                                   <div className="ag-mission-sub">
@@ -3373,7 +3377,7 @@ export function MissionControlView({
                                         )}
                                         <span
                                           className="cc-mono"
-                                          style={{ fontSize: 11, color: 'var(--cc-accent)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                          style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-accent)', whiteSpace: 'nowrap', flexShrink: 0 }}
                                         >
                                           {step.verticalId}
                                         </span>
@@ -3381,7 +3385,7 @@ export function MissionControlView({
                                           {step.title}
                                         </span>
                                       </span>
-                                      <span className="ag-mission-sub cc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                      <span className="ag-mission-sub cc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                                         <span>{cliProfile?.name || boundCliId}</span>
                                         <StepStateBadge status={step.status} />
                                       </span>
@@ -3395,7 +3399,7 @@ export function MissionControlView({
                                             : ''}
                                           {' · '}Risk {step.riskLevel || 'low'}
                                         </div>
-                                        <div className="ag-mission-sub" style={{ marginTop: 3 }}>
+                                        <div className="ag-mission-sub" style={{ marginTop: 4 }}>
                                           Runtime: {cliProfile?.name || boundCliId} (
                                           {cliProfile?.supportsSessionResume ? 'Session Resume' : 'Terminal State'})
                                         </div>
@@ -3420,7 +3424,7 @@ export function MissionControlView({
                                 </div>
                               </div>
                             </div>
-                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                               <button
                                 type="button"
                                 className="cc-btn cc-btn-primary cc-btn-sm"
@@ -3527,8 +3531,8 @@ export function MissionControlView({
                     </div>
 
                     {terminalTab === 'herdr' && activeSession && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)', marginRight: 4 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
+                        <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)', marginRight: 4 }}>
                           {activeSession.machineLabel ? `@${activeSession.machineLabel} · ` : ''}
                           {activeSession.branchName ? `${activeSession.branchName} · ` : ''}
                           ${(activeSession.costUsd ?? 0).toFixed(4)}
@@ -3610,8 +3614,8 @@ export function MissionControlView({
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 5,
-                            padding: '4px 10px',
+                            gap: 4,
+                            padding: '4px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-bg)',
                             flexWrap: 'wrap',
@@ -3619,7 +3623,7 @@ export function MissionControlView({
                           role="group"
                           aria-label="Herdr interactive pane keys"
                         >
-                          <span className="cc-mono" style={{ fontSize: 10, color: 'var(--cc-text-3)', marginRight: 2 }}>
+                          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)', marginRight: 2 }}>
                             Keys:
                           </span>
                           {(['enter', 'y', 'n', 'esc', 'ctrl+c', 'tab'] as const).map((k) => (
@@ -3627,7 +3631,7 @@ export function MissionControlView({
                               key={k}
                               type="button"
                               className="cc-btn cc-btn-sm cc-mono"
-                              style={{ padding: '1px 7px', fontSize: 10.5 }}
+                              style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)' }}
                               disabled={busy}
                               onClick={() => void handleSendHerdrKey(activeSession.id, k)}
                             >
@@ -3637,7 +3641,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 11, marginLeft: 'auto' }}
+                            style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)', marginLeft: 'auto' }}
                             onClick={() => setHerdrRenderMode((m) => (m === 'xterm' ? 'log' : 'xterm'))}
                           >
                             {herdrRenderMode === 'xterm' ? 'ANSI xterm' : 'Log View'}
@@ -3645,7 +3649,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 10.5 }}
+                            style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)' }}
                             disabled={busy}
                             onClick={() => void handleSplitHerdrPane(activeSession.id)}
                           >
@@ -3658,8 +3662,8 @@ export function MissionControlView({
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 6,
-                            padding: '5px 10px',
+                            gap: 8,
+                            padding: '4px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-surface)',
                           }}
@@ -3671,7 +3675,7 @@ export function MissionControlView({
                           <input
                             aria-label="Worktree commit message"
                             className="cc-input"
-                            style={{ fontSize: 12, flex: 1 }}
+                            style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                             placeholder="feat: commit isolated agent worktree changes..."
                             value={herdrCommitMsg}
                             onChange={(e) => setHerdrCommitMsg(e.target.value)}
@@ -3690,10 +3694,10 @@ export function MissionControlView({
                           style={{
                             maxHeight: 150,
                             overflow: 'auto',
-                            padding: '6px 10px',
+                            padding: '8px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-bg)',
-                            fontSize: 11,
+                            fontSize: 'var(--cc-fs-xs)',
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>

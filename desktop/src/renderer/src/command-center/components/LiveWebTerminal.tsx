@@ -185,7 +185,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
 
     const term = new XTerm({
       scrollback: 2000,
-      fontSize: 12.5,
+      fontSize: 13,
       fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
       cursorBlink: true,
       convertEol: false,
@@ -255,11 +255,11 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
       <div className="kp-web-pty-head">
         <div className="kp-ag-row-left">
           <Terminal size={13} style={{ color: 'var(--cc-accent)' }} />
-          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 12, fontWeight: 500 }}>
+          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 500 }}>
             Terminal · {cwdLabel}
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />
-          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
             {status === 'live' ? (mode === 'pty' ? 'live' : mode) : status}
           </span>
         </div>
@@ -341,7 +341,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
       </div>
 
       {errorMsg && (
-        <div className="kp-ag-banner error" style={{ margin: '6px 10px' }}>
+        <div className="kp-ag-banner error" style={{ margin: '8px 12px' }}>
           <span>{errorMsg}</span>
         </div>
       )}

@@ -322,7 +322,7 @@ export function KeplerLeftSidebar({
           <input
             aria-label="Conversation title"
             className="cc-input"
-            style={{ fontSize: 12, padding: '0 8px', flex: 1 }}
+            style={{ fontSize: 'var(--cc-fs-xs)', padding: '0 8px', flex: 1 }}
             value={renameDraft}
             onChange={(e) => setRenameDraft(e.target.value)}
             autoFocus

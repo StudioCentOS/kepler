@@ -1,20 +1,20 @@
 .kp-first-run {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   margin-top: 16px;
   padding: 16px;
   border: 1px solid var(--cc-border);
-  border-radius: 14px;
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
   color: var(--cc-text);
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
   text-align: left;
 }
 
 .kp-first-run h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--cc-fs-base);
 }
 
 .kp-first-run p {
@@ -29,9 +29,9 @@
 
 .kp-first-run input {
   min-height: 34px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--cc-border-strong);
-  border-radius: 8px;
+  border-radius: var(--cc-radius-md);
   background: var(--cc-bg);
   color: var(--cc-text);
   font: inherit;
@@ -50,7 +50,7 @@
 
 .kp-first-run footer button {
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 16px;
 }
 
 .kp-first-run .kp-first-run-error {
@@ -63,16 +63,16 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin-top: 10px;
-  font-size: 12.5px;
+  margin-top: 12px;
+  font-size: var(--cc-fs-sm);
   color: var(--cc-text-3);
 }
 .kp-first-run-open,
 .kp-first-run-dismiss {
-  min-height: 28px;
+  min-height: var(--cc-control-sm);
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--cc-radius-md);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -81,4 +81,4 @@
 .kp-first-run-open strong { color: var(--cc-text); font-weight: 500; }
 .kp-first-run-open:hover,
 .kp-first-run-dismiss:hover { background: var(--cc-surface-2); color: var(--cc-text); }
-.kp-first-run-dismiss { min-width: 28px; font-size: 16px; line-height: 1; }
+.kp-first-run-dismiss { min-width: 28px; font-size: var(--cc-fs-base); line-height: 1; }

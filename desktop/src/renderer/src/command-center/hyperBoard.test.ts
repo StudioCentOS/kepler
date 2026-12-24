@@ -94,7 +94,7 @@ describe('what a card says and what the Live view lists', () => {
 
 describe('boardColumnWidths', () => {
   it('gives the room of an empty column to the ones with cards, and to the one a card is being added to', () => {
-    expect(boardColumnWidths(['in_review', 'in_review'], null).split(' ')).toEqual(['124px', '124px', '124px', '260px', '124px', '124px']);
+    expect(boardColumnWidths(['in_review', 'in_review'], null).split(' ')).toEqual(['156px', '156px', '156px', '260px', '156px', '156px']);
     expect(boardColumnWidths(['in_review'], 'todo').split(' ')[1]).toBe('260px');
     expect(boardColumnWidths([], null)).toBe('repeat(6, 260px)');
   });

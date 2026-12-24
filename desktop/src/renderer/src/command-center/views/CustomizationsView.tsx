@@ -1240,7 +1240,7 @@ export function CustomizationsView({
       >
         {configIntegration && (
           <form className="cc-stack-md" onSubmit={(e) => void handleSaveIntegration(e)}>
-            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="cc-panel-sub">Endpoint URL (optional)</span>
               <input
                 className="cc-input cc-mono"
@@ -1249,7 +1249,7 @@ export function CustomizationsView({
                 onChange={(e) => setEndpointDraft(e.target.value)}
               />
             </label>
-            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label className="cc-stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span className="cc-panel-sub">
                 API Key / Token {configIntegration.hasSecret ? '(already configured — enter new to replace)' : ''}
               </span>

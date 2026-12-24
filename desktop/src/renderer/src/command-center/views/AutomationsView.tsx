@@ -188,7 +188,7 @@ export function AutomationsView({
       {/* Tab 2: Continuous Mandates & Continuity Daemon */}
       {activeTab === 'mandates' && (
         <div className="kp-ag-auto-scroll">
-          <div className="kp-view-page" style={{ paddingTop: 18 }}>
+          <div className="kp-view-page" style={{ paddingTop: 20 }}>
             {runtime.daemonState && (
               <Surface
                 title="Background work"

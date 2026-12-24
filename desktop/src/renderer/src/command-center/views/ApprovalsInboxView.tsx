@@ -405,7 +405,7 @@ export function ApprovalsInboxView({
                       </div>
                     </div>
                     {(apr.context || apr.rationale) && (
-                      <div style={{ fontSize: 12, color: 'var(--cc-text-2)' }}>
+                      <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                         {apr.context && <div><strong>Context:</strong> {apr.context}</div>}
                         {apr.rationale && <div><strong>Rationale:</strong> {apr.rationale}</div>}
                       </div>

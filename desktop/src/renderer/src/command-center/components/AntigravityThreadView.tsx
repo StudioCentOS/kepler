@@ -1032,7 +1032,7 @@ export function ArtifactCard({
                         {hunk.filePath}
                       </button>
                     ) : (
-                      <span className="cc-mono" style={{ fontSize: 11.5 }}>{hunk.filePath}</span>
+                      <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)' }}>{hunk.filePath}</span>
                     )}
                     <span className="kp-ag-tile-sub">· {hunk.summary}</span>
                   </div>
@@ -1173,7 +1173,7 @@ export function ArtifactCard({
                     <MessageSquarePlus size={12} style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />
                     <input
                       className="cc-input"
-                      style={{ fontSize: 12, flex: 1 }}
+                      style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                       placeholder={`Comment on ${hunk.filePath}:${diffLineCommentTarget.lineNum} to steer the agent…`}
                       value={diffLineDraft}
                       onChange={(e) => setDiffLineDraft(e.target.value)}
@@ -1200,7 +1200,7 @@ export function ArtifactCard({
                     <Brain size={12} style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />
                     <input
                       className="cc-input"
-                      style={{ fontSize: 12, flex: 1 }}
+                      style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                       value={learningHunk.ruleDraft}
                       onChange={(e) => setLearningHunk({ ...learningHunk, ruleDraft: e.target.value })}
                       aria-label="Preference rule for Central Brain"
@@ -1447,10 +1447,10 @@ function AssistantTurnActions({
 
       {lessonOpen && (
         <div className="kp-ag-reprompt-panel" role="region" aria-label="Save lesson or best practice to Brain">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
               className="cc-input"
-              style={{ flex: 1, minWidth: 200, fontSize: 12 }}
+              style={{ flex: 1, minWidth: 200, fontSize: 'var(--cc-fs-xs)' }}
               value={lessonTitle}
               onChange={(e) => setLessonTitle(e.target.value)}
               placeholder="Best practice or lesson title"
@@ -1468,11 +1468,11 @@ function AssistantTurnActions({
           <textarea
             className="cc-textarea"
             rows={2}
-            style={{ fontSize: 12 }}
+            style={{ fontSize: 'var(--cc-fs-xs)' }}
             value={lessonBody}
             onChange={(e) => setLessonBody(e.target.value)}
           />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="cc-btn cc-btn-sm" onClick={() => setLessonOpen(false)}>
               Cancel
             </button>

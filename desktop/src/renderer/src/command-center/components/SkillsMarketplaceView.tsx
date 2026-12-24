@@ -1074,7 +1074,7 @@ export function SkillsMarketplaceView({
                 <div key={srv.id} className="kp-market-card">
                   <div className="kp-market-card-head">
                     <div style={{ minWidth: 0 }}>
-                      <div className="kp-market-card-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="kp-market-card-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span>{srv.name}</span>
                         {srv.hasSecret && (
                           <span
@@ -1082,10 +1082,10 @@ export function SkillsMarketplaceView({
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 3,
-                              fontSize: 10,
-                              padding: '1px 5px',
-                              borderRadius: 4,
+                              gap: 4,
+                              fontSize: 'var(--cc-fs-xs)',
+                              padding: '1px 4px',
+                              borderRadius: 'var(--cc-radius-sm)',
                               background: 'color-mix(in srgb, var(--cc-ok) 15%, transparent)',
                               color: 'var(--cc-ok)',
                             }}
@@ -1106,7 +1106,7 @@ export function SkillsMarketplaceView({
                     {srv.endpointUrl || srv.command || srv.slug}
                   </div>
                   {srv.lastError && (
-                    <div style={{ fontSize: 11, color: 'var(--cc-danger)' }}>{srv.lastError}</div>
+                    <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-danger)' }}>{srv.lastError}</div>
                   )}
                   {vaultServerId === srv.id && canGovern && (
                     <form
@@ -1114,10 +1114,10 @@ export function SkillsMarketplaceView({
                       style={{
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 6,
+                        gap: 8,
                         padding: 8,
                         marginTop: 4,
-                        borderRadius: 6,
+                        borderRadius: 'var(--cc-radius-sm)',
                         border: '1px solid var(--cc-border)',
                         background: 'var(--cc-bg)',
                       }}
@@ -1139,7 +1139,7 @@ export function SkillsMarketplaceView({
                         value={vaultEnvVar}
                         onChange={(e) => setVaultEnvVar(e.target.value)}
                       />
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
                         {srv.hasSecret && (
                           <button
                             type="button"
@@ -1165,7 +1165,7 @@ export function SkillsMarketplaceView({
                       {srv.tools.slice(0, 3).join(', ')}
                     </span>
                     {canGovern && (
-                      <div style={{ display: 'flex', gap: 5 }}>
+                      <div style={{ display: 'flex', gap: 4 }}>
                         <button
                           type="button"
                           className="cc-btn cc-btn-sm"
@@ -1272,7 +1272,7 @@ export function SkillsMarketplaceView({
             </div>
             {mcpRegistryNote && <div className="cc-row-meta">{mcpRegistryNote}</div>}
             {mcpRegistryEntries.length > 0 && (
-              <div className="kp-market-grid" style={{ marginTop: 10 }}>
+              <div className="kp-market-grid" style={{ marginTop: 12 }}>
                 {mcpRegistryEntries.map((entry) => (
                   <div key={entry.name} className="kp-market-card">
                     <div className="kp-market-card-head">
@@ -1456,7 +1456,7 @@ export function SkillsMarketplaceView({
                     <span className="cc-row-meta cc-mono" style={{ marginTop: 0 }}>
                       {plg.capabilities.slice(0, 3).join(', ')}
                     </span>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 4 }}>
                       <button
                         type="button"
                         className="cc-btn cc-btn-sm"
@@ -1549,7 +1549,7 @@ export function SkillsMarketplaceView({
             </div>
             {vsxNote && <div className="cc-row-meta">{vsxNote}</div>}
             {vsxEntries.length > 0 && (
-              <div className="kp-market-grid" style={{ marginTop: 10 }}>
+              <div className="kp-market-grid" style={{ marginTop: 12 }}>
                 {vsxEntries.map((ext) => (
                   <div key={`${ext.namespace}.${ext.name}`} className="kp-market-card">
                     <div className="kp-market-card-head">
@@ -1606,9 +1606,9 @@ export function SkillsMarketplaceView({
                       ? 'require_approval'
                       : 'allow';
                   return (
-                    <div key={tool.name} className="kp-market-card-foot" style={{ paddingTop: 6 }}>
+                    <div key={tool.name} className="kp-market-card-foot" style={{ paddingTop: 8 }}>
                       <div style={{ minWidth: 0 }}>
-                        <div className="cc-mono" style={{ fontSize: 12, color: 'var(--cc-text)' }}>
+                        <div className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text)' }}>
                           {tool.name}
                         </div>
                         <div className="cc-row-meta" style={{ marginTop: 1 }}>

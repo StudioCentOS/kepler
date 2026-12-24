@@ -163,19 +163,19 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                 {latestCapabilities.checks.map((chk) => (
                   <div key={chk.id} className="ag-inspector-block">
                     <div className="ag-inspector-row">
-                      <strong style={{ fontSize: 12 }}>{chk.name}</strong>
+                      <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>{chk.name}</strong>
                       <span className={`ag-status ${toneForStatus(chk.status)}`}>{humanStatus(chk.status)}</span>
                     </div>
-                    <div className="cc-row-meta cc-mono" style={{ marginTop: 0, fontSize: 11 }}>
+                    <div className="cc-row-meta cc-mono" style={{ marginTop: 0, fontSize: 'var(--cc-fs-xs)' }}>
                       {chk.endpointOrBinary} · cred={chk.credentialSource} · {chk.latencyMs}ms
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)' }}>{chk.detail}</div>
+                    <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{chk.detail}</div>
                   </div>
                 ))}
               </>
             ) : (
               <div className="ag-inspector-block">
-                <div style={{ fontSize: 12, color: 'var(--cc-text-2)' }}>
+                <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                   Run a live probe to verify Inkling vLLM/SGLang, OSV-Scanner, Trivy, OTLP Collector, Herdr, EROS, GitHub, and OpenHands.
                 </div>
               </div>
@@ -184,11 +184,11 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
             {canGovern && (
               <>
                 <form className="ag-inspector-block" onSubmit={(e) => void saveModelCreds(e)}>
-                  <strong style={{ fontSize: 12 }}>Connect Remote vLLM / SGLang Endpoint</strong>
+                  <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>Connect Remote vLLM / SGLang Endpoint</strong>
                   <select
                     aria-label="Model route to configure"
                     className="cc-select"
-                    style={{ fontSize: 11.5 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)' }}
                     value={routeId}
                     onChange={(e) => setCredRouteId(e.target.value)}
                   >
@@ -201,7 +201,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                   <input
                     aria-label="Remote vLLM endpoint URL"
                     className="cc-input"
-                    style={{ fontSize: 11.5 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)' }}
                     placeholder="https://vllm.autcir.internal:8000"
                     value={credEndpoint}
                     onChange={(e) => setCredEndpoint(e.target.value)}
@@ -210,7 +210,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                     aria-label="Remote inference API key"
                     type="password"
                     className="cc-input"
-                    style={{ fontSize: 11.5 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)' }}
                     placeholder="Bearer API key (sealed server-side)"
                     value={credApiKey}
                     onChange={(e) => setCredApiKey(e.target.value)}
@@ -221,14 +221,14 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                 </form>
 
                 <form className="ag-inspector-block" onSubmit={(e) => void saveOtlpCreds(e)}>
-                  <strong style={{ fontSize: 12 }}>OpenTelemetry OTLP Collector</strong>
+                  <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>OpenTelemetry OTLP Collector</strong>
                   <div className="cc-row-meta" style={{ marginTop: 0 }}>
                     Credential source: {otlpConfig.credentialSource}
                   </div>
                   <input
                     aria-label="OTLP collector endpoint URL"
                     className="cc-input"
-                    style={{ fontSize: 11.5 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)' }}
                     placeholder="https://otel.autcir.internal/v1/traces"
                     value={otlpEndpointInput}
                     onChange={(e) => setOtlpEndpointInput(e.target.value)}
@@ -237,7 +237,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                     aria-label="OTLP authorization header"
                     type="password"
                     className="cc-input"
-                    style={{ fontSize: 11.5 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)' }}
                     placeholder="Optional OTLP Authorization header"
                     value={otlpHeaderInput}
                     onChange={(e) => setOtlpHeaderInput(e.target.value)}
@@ -249,7 +249,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
               </>
             )}
             <div className="ag-inspector-block">
-              <strong style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <strong style={{ fontSize: 'var(--cc-fs-xs)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 <FlaskConical size={13} />
                 5-Dimension Model Comparison
               </strong>
@@ -259,7 +259,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
               <select
                 aria-label="Target model role for comparison"
                 className="cc-select"
-                style={{ fontSize: 12 }}
+                style={{ fontSize: 'var(--cc-fs-xs)' }}
                 value={compareRole}
                 onChange={(e) => setCompareRole(e.target.value as ModelRole)}
               >
@@ -270,7 +270,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                 <option value="evaluator">Evaluator</option>
                 <option value="vision">Vision</option>
               </select>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
                   className="cc-btn cc-btn-primary cc-btn-sm"
@@ -293,10 +293,10 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
 
             {showAddCandidate && (
               <form className="ag-inspector-block" onSubmit={(e) => void addCandidate(e)}>
-                <strong style={{ fontSize: 12 }}>Add Competing Candidate ({compareRole})</strong>
+                <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>Add Competing Candidate ({compareRole})</strong>
                 <input
                   className="cc-input"
-                  style={{ fontSize: 11.5 }}
+                  style={{ fontSize: 'var(--cc-fs-xs)' }}
                   placeholder="Display name (e.g. Qwen3-Coder 32B)"
                   value={candName}
                   onChange={(e) => setCandName(e.target.value)}
@@ -304,7 +304,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                 />
                 <input
                   className="cc-input"
-                  style={{ fontSize: 11.5 }}
+                  style={{ fontSize: 'var(--cc-fs-xs)' }}
                   placeholder="Model ID (e.g. Qwen/Qwen3-Coder-32B)"
                   value={candModelId}
                   onChange={(e) => setCandModelId(e.target.value)}
@@ -312,7 +312,7 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
                 />
                 <input
                   className="cc-input"
-                  style={{ fontSize: 11.5 }}
+                  style={{ fontSize: 'var(--cc-fs-xs)' }}
                   placeholder="Optional OpenAI-compatible endpoint URL"
                   value={candEndpoint}
                   onChange={(e) => setCandEndpoint(e.target.value)}
@@ -331,24 +331,24 @@ export function ModelTools({ canGovern, onToast }: { canGovern: boolean; onToast
               modelComparisons.slice(0, 4).map((rep) => (
                 <div key={rep.id} className="ag-inspector-block">
                   <div className="ag-inspector-row">
-                    <strong style={{ fontSize: 12 }}>{rep.targetRole}</strong>
+                    <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>{rep.targetRole}</strong>
                     <span className={`ag-status ${toneForStatus(rep.selectionDecision)}`}>
                       {humanStatus(rep.selectionDecision)}
                     </span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)' }}>{rep.rationale}</div>
+                  <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{rep.rationale}</div>
                   {rep.candidates.map((c) => (
-                    <div key={c.routeId} style={{ paddingTop: 7, borderTop: '1px solid var(--cc-border)', fontSize: 11.5 }}>
+                    <div key={c.routeId} style={{ paddingTop: 8, borderTop: '1px solid var(--cc-border)', fontSize: 'var(--cc-fs-xs)' }}>
                       <div className="ag-inspector-row">
-                        <strong className="cc-mono" style={{ fontSize: 11 }}>{c.modelId}</strong>
-                        <span className="cc-num" style={{ fontSize: 11, color: 'var(--cc-text-2)' }}>
+                        <strong className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)' }}>{c.modelId}</strong>
+                        <span className="cc-num" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                           {c.weightedScore}/100 · Policy {c.policyComplianceRate}%
                         </span>
                       </div>
                       <div className="cc-mc-score-bar">
                         <div className="cc-mc-score-fill" style={{ width: `${c.weightedScore}%` }} />
                       </div>
-                      <div className="cc-row-meta cc-num" style={{ marginTop: 3 }}>
+                      <div className="cc-row-meta cc-num" style={{ marginTop: 4 }}>
                         Plan {c.dimensions.planning} · Code {c.dimensions.coding} · Sec {c.dimensions.security} · Tools{' '}
                         {c.dimensions.toolCalling} · Eval {c.dimensions.evaluation}
                       </div>
@@ -375,14 +375,14 @@ export function AutonomyGate({ onToast }: { onToast: (message: string) => void }
     <div className="kp-model-tools">
                 <div className="ag-inspector-block">
                   <div className="ag-inspector-row">
-                    <strong style={{ fontSize: 12 }}>Portfolio Autonomy Gate</strong>
+                    <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>Portfolio Autonomy Gate</strong>
                     <span className={`ag-status ${toneForStatus(readiness?.status || 'not_yet_proven')}`}>
                       {humanStatus(readiness?.status || 'not_yet_proven')}
                     </span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)' }}>{readiness?.summary}</div>
+                  <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{readiness?.summary}</div>
                   {readiness?.criteria.map((c) => (
-                    <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 11.5, paddingTop: 4 }}>
+                    <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 'var(--cc-fs-xs)', paddingTop: 4 }}>
                       {c.met ? (
                         <CheckCircle2 size={13} style={{ color: 'var(--cc-ok)', flexShrink: 0, marginTop: 2 }} />
                       ) : (
@@ -397,7 +397,7 @@ export function AutonomyGate({ onToast }: { onToast: (message: string) => void }
                 </div>
 
                 <div className="ag-inspector-block">
-                  <strong style={{ fontSize: 12 }}>Recent Portfolio Signals ({signals.length})</strong>
+                  <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>Recent Portfolio Signals ({signals.length})</strong>
                   {signals.length === 0 ? (
                     <span className="cc-row-meta" style={{ marginTop: 0 }}>
                       No repository signals detected yet.
@@ -407,7 +407,7 @@ export function AutonomyGate({ onToast }: { onToast: (message: string) => void }
                       {signals.slice(0, 6).map((s) => (
                         <div key={s.id} className="ag-kv-row">
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--cc-text)' }}>
+                            <div style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 500, color: 'var(--cc-text)' }}>
                               {s.title.slice(0, 44)}
                             </div>
                             <div className="cc-row-meta" style={{ marginTop: 0 }}>

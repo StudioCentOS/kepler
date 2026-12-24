@@ -92,7 +92,7 @@ function renderBlocks(tokens: Token[], keyPrefix: string): ReactNode[] {
         );
       case 'blockquote':
         return (
-          <blockquote key={k} style={{ margin: '0 0 10px', paddingLeft: 12, borderLeft: '2px solid var(--cc-border-strong)' }}>
+          <blockquote key={k} style={{ margin: '0 0 12px', paddingLeft: 12, borderLeft: '2px solid var(--cc-border-strong)' }}>
             {renderBlocks((token as Tokens.Blockquote).tokens ?? [], k)}
           </blockquote>
         );

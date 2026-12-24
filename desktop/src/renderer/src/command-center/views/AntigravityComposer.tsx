@@ -917,7 +917,7 @@ export function AntigravityComposer({
 
       <div className="kp-composer-input">
       {attachments.length > 0 && (
-        <div className="kp-ag-attach-row" style={{ padding: '0 4px 6px' }}>
+        <div className="kp-ag-attach-row" style={{ padding: '0 4px 8px' }}>
           {attachments.map((att, idx) => (
             <AttachmentChip key={`${att.name}-${idx}`} attachment={att} onRemove={() => onChangeAttachments?.(attachments.filter((_, i) => i !== idx))} />
           ))}

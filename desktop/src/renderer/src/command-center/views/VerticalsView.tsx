@@ -267,7 +267,7 @@ export function VerticalsView({
             <span className="cc-label">Routing Keywords (comma separated)</span>
             <input className="cc-input" placeholder="finops, billing, cost, metrics" value={newKeywords} onChange={(e) => setNewKeywords(e.target.value)} />
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--cc-fs-xs)', minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={newCanBlock} onChange={(e) => setNewCanBlock(e.target.checked)} />
             Grant blocking authority on high-risk operations (Security Gate)
           </label>
@@ -315,7 +315,7 @@ export function VerticalsView({
                   >
                     <div style={{ minWidth: 0 }}>
                       <div className="cc-row-title">
-                        <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 6 }}>{v.code}</span>
+                        <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 8 }}>{v.code}</span>
                         {v.name}
                       </div>
                       <div className="cc-row-meta">
@@ -345,7 +345,7 @@ export function VerticalsView({
               <div className="cc-panel-head" style={{ flexWrap: 'wrap' }}>
                 <div>
                   <h2 className="cc-panel-title">
-                    <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 6 }}>{active.code}</span>
+                    <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 8 }}>{active.code}</span>
                     {active.name}
                   </h2>
                   <span className="cc-panel-sub">
@@ -379,7 +379,7 @@ export function VerticalsView({
 
               <div className="cc-panel-body">
                 {detailTab === 'overview' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {active.canBlockHighRisk && (
                       <div className="cc-alert warn" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 0 }}>
                         <ShieldAlert size={15} aria-hidden="true" />
@@ -389,59 +389,59 @@ export function VerticalsView({
                       </div>
                     )}
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Mission</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Mission</div>
                       <p style={{ margin: 0, color: 'var(--cc-text-2)' }}>{active.mission}</p>
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Capabilities ({active.capabilities.length})</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Capabilities ({active.capabilities.length})</div>
                       {active.capabilities.map((cap) => (
-                        <div key={cap.id} style={{ padding: '7px 0', borderBottom: '1px solid var(--cc-border)' }}>
+                        <div key={cap.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)' }}>
                           <div style={{ fontWeight: 500 }}>{cap.name}</div>
                           <div className="cc-row-meta">{cap.description}</div>
                         </div>
                       ))}
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Brain Routing Keywords</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Brain Routing Keywords</div>
                       <div className="cc-row-meta cc-mono">{active.routingKeywords.join(' · ') || 'None configured'}</div>
                     </div>
                     <div className="cc-grid-2">
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Assigned Agents</div>
-                        <div className="cc-kpi-value" style={{ fontSize: 20 }}>{linkedAgents.length}</div>
+                        <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Assigned Agents</div>
+                        <div className="cc-kpi-value" style={{ fontSize: 'var(--cc-fs-lg)' }}>{linkedAgents.length}</div>
                       </div>
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Brain Plans &amp; Tasks</div>
-                        <div className="cc-kpi-value" style={{ fontSize: 20 }}>{linkedPlans.length} / {linkedTasks.length}</div>
+                        <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Brain Plans &amp; Tasks</div>
+                        <div className="cc-kpi-value" style={{ fontSize: 'var(--cc-fs-lg)' }}>{linkedPlans.length} / {linkedTasks.length}</div>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {detailTab === 'rules' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Operating Instructions</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Operating Instructions</div>
                       <p style={{ margin: 0, color: 'var(--cc-text-2)' }}>{active.operatingInstructions}</p>
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Authorized Tools</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Authorized Tools</div>
                       <div className="cc-row-meta cc-mono">{active.authorizedTools.join(' · ') || 'None'}</div>
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Completion Criteria</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Completion Criteria</div>
                       {active.completionCriteria.map((c, i) => (
                         <div key={i} className="cc-row-meta" style={{ padding: '2px 0', color: 'var(--cc-text-2)' }}>• {c}</div>
                       ))}
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Escalation Rules</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Escalation Rules</div>
                       {active.escalationRules.map((r, i) => (
                         <div key={i} className="cc-row-meta" style={{ padding: '2px 0', color: 'var(--cc-warn)' }}>• {r}</div>
                       ))}
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Accessible Repositories ({active.accessibleRepositoryIds.length || repositories.length})</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Accessible Repositories ({active.accessibleRepositoryIds.length || repositories.length})</div>
                       <div className="cc-row-meta">
                         {active.accessibleRepositoryIds.length === 0
                           ? 'All authorized project repositories (inherits user and project RBAC scope).'
@@ -452,14 +452,14 @@ export function VerticalsView({
                 )}
 
                 {detailTab === 'activity' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Linked Agents ({linkedAgents.length})</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Linked Agents ({linkedAgents.length})</div>
                       {linkedAgents.length === 0 ? (
                         <div className="cc-row-meta">No agents specifically pinned to {active.code}. Assign agents in Agents Registry.</div>
                       ) : (
                         linkedAgents.map((a) => (
-                          <div key={a.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between' }}>
+                          <div key={a.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between' }}>
                             <span><strong>{a.name}</strong> · <span className="cc-mono">{a.provider}</span> ({a.model})</span>
                             <span className="cc-row-meta">{a.availability} · {a.totalRuns} runs</span>
                           </div>
@@ -467,12 +467,12 @@ export function VerticalsView({
                       )}
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Eligible Configured Model Routes ({linkedRoutes.length})</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Eligible Configured Model Routes ({linkedRoutes.length})</div>
                       {linkedRoutes.length === 0 ? (
                         <div className="cc-row-meta">No configured routes in Governance Model Router yet.</div>
                       ) : (
                         linkedRoutes.map((r) => (
-                          <div key={r.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between' }}>
+                          <div key={r.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between' }}>
                             <span>{r.name} (<span className="cc-mono">{r.provider}/{r.modelId}</span>)</span>
                             <span className="cc-row-meta">{r.configured ? 'configured' : 'unconfigured'} · {r.totalRequests} reqs</span>
                           </div>
@@ -480,13 +480,13 @@ export function VerticalsView({
                       )}
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Orchestration Plans Involving {active.code} ({linkedPlans.length})</div>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Orchestration Plans Involving {active.code} ({linkedPlans.length})</div>
                       {linkedPlans.length === 0 ? (
                         <div className="cc-row-meta">No Brain plans have engaged this vertical yet.</div>
                       ) : (
                         linkedPlans.slice(0, 8).map((p) => (
-                          <div key={p.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                            <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 6 }}>{p.id}</span>{p.title}</span>
+                          <div key={p.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 8 }}>{p.id}</span>{p.title}</span>
                             <StepStateBadge status={p.stage} detail={p.riskLevel} />
                           </div>
                         ))
@@ -497,7 +497,7 @@ export function VerticalsView({
 
                 {detailTab === 'memory' && (
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8 }}>Vertical Technical Memory ({linkedMemory.length})</div>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Vertical Technical Memory ({linkedMemory.length})</div>
                     {linkedMemory.length === 0 ? (
                       <EmptyStateCard
                         title={`No memory for ${active.code}`}
@@ -507,7 +507,7 @@ export function VerticalsView({
                       linkedMemory.map((m) => (
                         <div key={m.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)' }}>
                           <div style={{ fontWeight: 500 }}>{m.title} <span className="cc-row-meta cc-mono">v{m.version} · {m.type}</span></div>
-                          <div className="cc-row-meta" style={{ color: 'var(--cc-text-2)', marginTop: 3 }}>{m.content}</div>
+                          <div className="cc-row-meta" style={{ color: 'var(--cc-text-2)', marginTop: 4 }}>{m.content}</div>
                           <div className="cc-row-meta">Source: {m.source} · Author: {m.author}</div>
                         </div>
                       ))

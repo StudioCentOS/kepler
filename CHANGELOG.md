@@ -32,6 +32,9 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Interface: one scale for text, corners, spaces and the size of what you press, written in `DESIGN.md` and kept by a test. The title of every page starts on the same line.
+- A window made narrow no longer closes the sidebar for good: it comes back when there is room.
+- Library: a description in quotes shows without backslashes.
 - The agent of the voice ends with it, also when it falls. After a stop it could stay on with what it had read.
 - The voice no longer says "done" when the program it started failed at once.
 - The voice starts on the processor when the graphics card is full. It ended and tried again every five seconds.

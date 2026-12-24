@@ -341,12 +341,16 @@ fn prompt_ids(folder: &Path, above: &str, depth: usize, found: &mut Vec<String>)
     }
 }
 
-/// A description written on several lines (`description: >`), which the head of many skills uses.
+/// A description on several lines (`description: >`), or in quotes with marks inside (`\"`).
 fn folded(text: &str) -> Option<String> {
     let mut lines = text
         .lines()
         .skip_while(|line| !line.starts_with("description:"));
     let mark = lines.next()?.trim_start_matches("description:").trim();
+    if mark.starts_with('"') {
+        // What YAML writes between double quotes reads the same as in JSON.
+        return serde_json::from_str(mark).ok();
+    }
     if !matches!(mark, ">" | "|" | ">-" | "|-" | ">+" | "|+" | "") {
         return None;
     }
@@ -784,6 +788,8 @@ mod tests {
             "---\nname: x\ndescription: >\n  First part\n  and the rest.\nversion: 1\n---\nbody";
         assert_eq!(folded(text).as_deref(), Some("First part and the rest."));
         assert_eq!(folded(RUST), None);
+        let quoted = "---\nname: a\ndescription: \"Say \\\"go\\\" first.\"\n---\n";
+        assert_eq!(folded(quoted).as_deref(), Some("Say \"go\" first."));
     }
 
     #[test]
