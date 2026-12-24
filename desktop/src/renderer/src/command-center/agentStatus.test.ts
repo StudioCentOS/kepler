@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Agent, AgentRun, HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
-import { attentionRank, agentNews, agentRows, projectState, sessionAttention, taskAttention } from './agentStatus';
+import { attentionRank, agentNews, agentRows, newsText, projectState, sessionAttention, taskAttention } from './agentStatus';
 
 const now = Date.parse('2026-01-02T12:00:00Z');
 const projects = [{ id: 'p', name: 'shop' }] as Project[];
@@ -84,4 +84,11 @@ test('a run that a board card already lists is not shown twice, and a run outsid
     agents: orchestrator,
   });
   expect(rows.map((r) => r.key)).toEqual(['t']);
+});
+
+test('an agent that waits for its owner is not announced as finished', () => {
+  const row = (state: string) => agentRows([session('a', state)], [], projects, repositories, [], now);
+  const working = new Map(row('running').map((r) => [r.key, r.state] as const));
+  expect(newsText(agentNews(working, row('awaiting_input')))).toBe('Needs your answer is waiting for you');
+  expect(newsText(agentNews(working, row('running')))).toBeNull();
 });

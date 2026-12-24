@@ -199,3 +199,12 @@ export function projectState(rows: AgentRow[], projectId: string): AttentionStat
 export function agentNews(before: Map<string, AttentionState>, rows: AgentRow[]): AgentRow[] {
   return rows.filter((row) => (row.state === 'needs_you' || row.state === 'done') && before.has(row.key) && before.get(row.key) !== row.state);
 }
+
+/** The one line that says it. */
+export function newsText(news: AgentRow[]): string | null {
+  const [first, ...rest] = news;
+  if (!first) return null;
+  const label = first.detail.trim() || first.name;
+  const what = first.state === 'needs_you' ? 'is waiting for you' : 'has finished';
+  return `${label.length > 64 ? `${label.slice(0, 63)}…` : label} ${what}${rest.length ? `, and ${rest.length} more` : ''}`;
+}

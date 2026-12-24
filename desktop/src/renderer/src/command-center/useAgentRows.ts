@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Agent, AgentRun, EngineeringVertical, Project, Repository, Task } from '../../../shared/commandCenter';
-import { agentNews, agentRows, type AgentRow, type AgentState } from './agentStatus';
+import { agentNews, agentRows, newsText, type AgentRow, type AgentState } from './agentStatus';
 import { useLiveSessions } from './useLiveSessions';
 
 export function useAgentRows(
@@ -23,14 +23,10 @@ export function useAgentAlerts(rows: AgentRow[], onToast: (message: string) => v
   const before = useRef(new Map<string, AgentState>());
   const title = useRef(document.title);
   useEffect(() => {
-    const [first, ...rest] = agentNews(before.current, rows);
-    if (first) {
-      const what = first.state === 'waiting' ? 'is waiting for you' : 'has finished';
-      const label = first.detail.trim() || first.name;
-      onToast(`${label.length > 64 ? `${label.slice(0, 63)}…` : label} ${what}${rest.length ? `, and ${rest.length} more` : ''}`);
-    }
+    const news = newsText(agentNews(before.current, rows));
+    if (news) onToast(news);
     before.current = new Map(rows.map((row) => [row.key, row.state]));
-    const waiting = rows.filter((row) => row.state === 'waiting').length;
+    const waiting = rows.filter((row) => row.state === 'needs_you').length;
     document.title = waiting ? `(${waiting}) ${title.current}` : title.current;
   }, [rows, onToast]);
 }
