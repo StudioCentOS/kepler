@@ -998,6 +998,17 @@ async fn run_workers(
         state.run_engines.unregister(run_id, engine_token);
         return;
     }
+    for assignment in &tasks {
+        let _ = state
+            .swarm
+            .append_event(
+                run_id,
+                "orchestrator".to_string(),
+                "order_sent".to_string(),
+                order_sent(assignment),
+            )
+            .await;
+    }
     let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
     let needs: BTreeMap<String, Vec<String>> = plan
         .tasks
@@ -1891,6 +1902,22 @@ async fn ask_reviewer(
     outcome
 }
 
+/// What the board of a run shows of an order: what was asked and of whom. Never the launch settings of
+/// the worker: they hold keys.
+fn order_sent(assignment: &Assignment) -> serde_json::Value {
+    let order = &assignment.order;
+    serde_json::json!({
+        "task_id": assignment.dispatched.task_id,
+        "name": assignment.plan_id,
+        "worker": launch_label(&assignment.worker),
+        "goal": order.goal,
+        "files": order.files,
+        "read": order.read,
+        "steps": order.steps,
+        "check": order.check,
+    })
+}
+
 /// Persists the engine's events on the run stream. The review forwards only downgrades: its
 /// worker lifecycle is already reported by the review event.
 fn forward_swarm_events(
@@ -2332,6 +2359,33 @@ mod tests {
             role: None,
             vertical: None,
         }
+    }
+
+    #[test]
+    fn the_board_shows_the_order_and_never_the_settings_of_the_worker() {
+        let mut worker = launch_for_model("opencode/x/y").expect("launch");
+        worker.env.insert("PROVIDER_KEY".into(), "hidden".into());
+        let sent = order_sent(&Assignment {
+            dispatched: DispatchedTask {
+                task_id: Uuid::from_u128(1),
+                order_index: 0,
+                title: "Do the thing.".into(),
+                agent: "auto".into(),
+                plan_not_run: true,
+                code_reported_done: false,
+                test_verified: false,
+            },
+            plan_id: "a".into(),
+            order: order("auto", &["a.rs"]),
+            worker,
+            attempt_id: None,
+            save: false,
+        });
+        assert_eq!(sent["name"], "a");
+        assert_eq!(sent["worker"], "opencode/x/y");
+        assert_eq!(sent["files"], serde_json::json!(["a.rs"]));
+        assert_eq!(sent["task_id"], Uuid::from_u128(1).to_string());
+        assert!(!sent.to_string().contains("hidden"));
     }
 
     #[test]

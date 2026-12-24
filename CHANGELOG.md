@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Swarm: the right panel shows the swarm of a run in five tabs. Overview has the goal, where the work ended up and each order with its three steps, handed in, checked and reviewed. Board is what the Orchestrator, the workers, the checks and the reviewers said to each other, with search and a filter. Members, Graph and Raw follow. The graph is a hive that can be played back from the first order, at an even or a real pace. The title opens every swarm and everybody at work. A run records the whole order it sends, never the settings of the worker.
 - Talk to the computer: `kepler-voice` wakes at its name or at a key, understands speech on this machine, acts through one agent and answers aloud. What cannot be undone waits for a yes from the microphone or from the button; secrets and payments are refused. In the Omarchy bar: one line at the bottom of the screen while you talk, and a console with the conversation on the icon ([crates/voice](crates/voice/README.md), [decision 0039](docs/decisions/0039-one-voice.md)).
 - The desktop app opens a page or a project named on the command line, also when it is already running: `kepler-desktop '#board'`, `kepler-desktop '#project=my%20app'`.
 

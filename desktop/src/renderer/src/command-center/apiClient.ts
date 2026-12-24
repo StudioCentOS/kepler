@@ -1,4 +1,5 @@
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
+import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
 import type { AwayReport, Routine } from '../../../shared/routines';
@@ -761,6 +762,8 @@ export const api = {
     request<{ ok: boolean }>(`/agents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getRuns: () => request<{ runs: AgentRun[] }>('/runs'),
+  projectTree: (projectId: string) =>
+    request<{ runs: { run: { id: string }; agents: { tasks: SwarmTask[] }[] }[] }>(`/projects/${encodeURIComponent(projectId)}/tree`),
   dispatchRun: (body: Record<string, unknown>) =>
     request<{ run: AgentRun }>('/runs', { method: 'POST', body: JSON.stringify(body) }),
   /** What answers in chat proposed and wait for a person, from every project. */

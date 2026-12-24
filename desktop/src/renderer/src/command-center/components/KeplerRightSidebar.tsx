@@ -8,11 +8,11 @@ import {
   type ReactNode,
 } from 'react';
 import { ArrowLeft, ArrowUp, Loader2, Maximize2, MessageSquarePlus, Minimize2, PanelRightClose } from 'lucide-react';
-import type { Project } from '../../../../shared/commandCenter';
+import type { AgentRun, Project } from '../../../../shared/commandCenter';
 import type { AgentRow } from '../agentStatus';
 import { api, streamBrainTurn } from '../apiClient';
 import type { AdaptiveRightContext } from '../workspaceLayout';
-import { SwarmPanel } from './SwarmPanel';
+import { SwarmHome } from './swarm/SwarmHome';
 import { TeamSwarmSection } from './TeamSwarmSection';
 import { useTeamSwarm } from '../useTeamSwarm';
 
@@ -27,6 +27,7 @@ export interface KeplerRightSidebarProps {
   projects: Project[];
   /** Every agent worth a row, for all projects: the same rows the project dots are drawn from. */
   agentRows: AgentRow[];
+  runs: AgentRun[];
   selectedVerticalId: string;
   fullscreen?: boolean;
   requestedPanelView?: RightPanelView;
@@ -55,6 +56,7 @@ export function KeplerRightSidebar({
   context,
   projects,
   agentRows,
+  runs,
   selectedVerticalId,
   fullscreen: controlledFullscreen,
   requestedPanelView,
@@ -306,11 +308,9 @@ export function KeplerRightSidebar({
 
       {/* HOME: who is working, for every project */}
       {panelView === 'home' && (
-        <div className="kp-ag-launcher-scroll">
-          <SwarmPanel rows={agentRows} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard}>
-            {teamSwarm && <TeamSwarmSection view={teamSwarm} />}
-          </SwarmPanel>
-        </div>
+        <SwarmHome rows={agentRows} runs={runs} projects={projects} onOpenAgents={onOpenAgents} onOpenBoard={onOpenBoard}>
+          {teamSwarm && <TeamSwarmSection view={teamSwarm} />}
+        </SwarmHome>
       )}
 
       {/* REVIEW & ARTIFACTS INSPECTOR */}

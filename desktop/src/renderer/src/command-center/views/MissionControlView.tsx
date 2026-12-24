@@ -3778,6 +3778,7 @@ export function MissionControlView({
             context={adaptiveContext}
             projects={projects}
             agentRows={agentStates}
+            runs={runs}
             selectedVerticalId={selectedVerticalId}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {

@@ -1334,6 +1334,10 @@ fn event_message(event: &SwarmEvent) -> String {
                 _ => format!("Evidence {}", if passed { "passed" } else { "failed" }),
             }
         }
+        "order_sent" => {
+            let said = |key| event.payload.get(key).and_then(Value::as_str).unwrap_or("");
+            format!("Order to {}: {}", said("name"), said("goal"))
+        }
         "swarm_event" => {
             serde_json::to_string(&event.payload).unwrap_or_else(|_| "Swarm event".to_string())
         }

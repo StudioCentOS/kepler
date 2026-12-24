@@ -35,6 +35,7 @@ const props = (browserOpen: boolean): KeplerRightSidebarProps =>
     context: { currentProject: null, primaryRepo: null },
     projects: [],
     agentRows: [],
+    runs: [], runs: [],
     selectedVerticalId: '',
     inspectorContent: null,
     browserContent: createElement('div', { id: 'the-browser' }, 'browser'),
