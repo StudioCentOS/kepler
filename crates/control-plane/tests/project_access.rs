@@ -210,7 +210,9 @@ const INSERTS: &[&str] = &[
      kind, number, idempotency_key, title, requested_by_login) \
      SELECT id, org, project, id, 'local/none', 'issue', 1, marker, marker, 'someone'",
     "INSERT INTO repo_study_reports (organization_id, id, project_id, document) \
-     SELECT org, id::text, project, jsonb_build_object('id', id::text, 'repoName', marker)",
+     SELECT org, id::text, project, jsonb_build_object('id', id::text, 'repoLabel', marker, \
+     'rootDir', '/srv/none', 'scannedFiles', 0, 'languages', '{}'::jsonb, 'stackSignals', '[]'::jsonb, \
+     'insights', '[]'::jsonb, 'createdAt', now(), 'createdBy', 'someone')",
     "INSERT INTO orchestrator_turns (id, organization_id, project_id, agent_id, role, content, \
      created_at, conversation_id) \
      SELECT id, org, project, id, 'user', marker, now(), conversation",
@@ -278,7 +280,10 @@ fn reads(things: &Things) -> Vec<(Method, String, Value)> {
         get("brain/stream/sessions".into()),
         get(format!("brain/stream/sessions/{conversation}/turns")),
         get(format!("brain/stream/sessions/{conversation}/checkpoints")),
-        get(format!("agents/{id}/messages")),
+        get(format!(
+            "agents/{id}/messages?project_id={}",
+            things.project
+        )),
         get("agents/sessions".into()),
         get(format!("agents/sessions/{id}")),
     ]
@@ -495,5 +500,123 @@ async fn what_has_no_project_is_for_the_organization() {
             .await;
         assert_eq!(status, 200, "{body}");
         assert_eq!(body.contains(&marker), allowed, "{body}");
+    }
+}
+
+/// The sessions of a project, what its plans say and what happens in it, for who is not in it.
+#[tokio::test]
+async fn a_session_and_its_events_stay_inside_the_project() {
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.account(None).await;
+    let organization = owner.organization_id;
+    let things = server.things(&owner).await;
+    let outsider = server.account(Some((organization, "member"))).await;
+    let member = server.account(Some((organization, "member"))).await;
+    let viewer = server.account(Some((organization, "viewer"))).await;
+    for account in [&member, &viewer] {
+        sqlx::query("INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)")
+            .bind(things.project)
+            .bind(account.user_id)
+            .execute(&server.state.db)
+            .await
+            .expect("member of the project");
+    }
+    let id = things.id.to_string();
+    let session = format!("/api/v1/agents/sessions/{id}");
+    let drive = [
+        (
+            Method::POST,
+            format!("{session}/input"),
+            json!({ "input": "x" }),
+        ),
+        (Method::POST, format!("{session}/interrupt"), json!({})),
+        (Method::DELETE, session.clone(), Value::Null),
+    ];
+    for (method, path, body) in &drive {
+        // No program runs in it, so the runtime refuses the member: but only after it is found.
+        for (account, found) in [(&outsider, false), (&member, true), (&owner, true)] {
+            let (status, answer) = server.call(method, path, &account.token, body).await;
+            let hidden = answer.contains("Agent session not found");
+            assert_eq!((status, hidden), (422, !found), "{method} {path}: {answer}");
+        }
+        let (status, _) = server.call(method, path, &viewer.token, body).await;
+        assert_eq!(status, 403, "viewer: {method} {path}");
+    }
+    let none = Value::Null;
+    let stream = format!("{session}/stream");
+    let (status, _) = server
+        .call(&Method::GET, &stream, &outsider.token, &none)
+        .await;
+    assert_eq!(status, 422);
+
+    sqlx::query(
+        "INSERT INTO project_teams (id, organization_id, project_id) VALUES ($1, $2, $3) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(things.id)
+    .bind(organization)
+    .bind(things.project)
+    .execute(&server.state.db)
+    .await
+    .expect("team");
+    let tasks = format!("/api/v1/plan/tasks?ids={id}");
+    let team = "/api/v1/team/members";
+    for (account, shown) in [(&outsider, false), (&member, true), (&owner, true)] {
+        let (_, answer) = server
+            .call(&Method::GET, &tasks, &account.token, &none)
+            .await;
+        assert_eq!(answer.contains(&id), shown, "{answer}");
+        let (_, answer) = server.call(&Method::GET, team, &account.token, &none).await;
+        assert_eq!(answer.contains(&things.marker), shown, "{answer}");
+    }
+
+    sqlx::query("UPDATE agent_sessions SET status = 'running' WHERE id = $1")
+        .bind(things.id)
+        .execute(&server.state.db)
+        .await
+        .expect("running");
+    let stop = "/api/v1/agents/sessions/kill-switch";
+    for (account, stopped) in [(&outsider, false), (&member, true)] {
+        let (status, answer) = server
+            .call(&Method::POST, stop, &account.token, &json!({}))
+            .await;
+        assert_eq!((status, answer.contains(&id)), (200, stopped), "{answer}");
+    }
+
+    let mut listeners = Vec::new();
+    for account in [&outsider, &member] {
+        let response = server
+            .http
+            .get(format!("{}/api/v1/events/stream", server.url))
+            .bearer_auth(&account.token)
+            .send()
+            .await
+            .expect("stream");
+        listeners.push(response);
+    }
+    let bus = &server.state.realtime;
+    bus.changed(organization, Some(things.project), "in the project");
+    // One that names no project says only that something changed.
+    let detail = json!({ "taskId": id });
+    bus.publish_to(organization, "task:updated", Some(id.clone()), Some(detail));
+    bus.changed(organization, None, "the last one");
+    for (response, inside) in listeners.iter_mut().zip([false, true]) {
+        let mut heard = String::new();
+        while heard.matches("workspace:updated").count() < if inside { 4 } else { 2 } {
+            let chunk = tokio::time::timeout(std::time::Duration::from_secs(10), response.chunk());
+            let chunk = chunk
+                .await
+                .expect("an event")
+                .expect("chunk")
+                .expect("open");
+            heard.push_str(&String::from_utf8_lossy(&chunk));
+        }
+        assert_eq!(heard.contains("in the project"), inside, "{heard}");
+        assert!(
+            heard.contains("task:updated") && !heard.contains(&id),
+            "{heard}"
+        );
     }
 }

@@ -231,18 +231,11 @@ jobs:
           environment:
             KEPLER_TEST_PORT: '18081'
           command: ./scripts/verify-k12-k20.sh
+      # All of them: a test that needs a database passes without running where there is none, so a list of
+      # names here left most of them never run.
       - run:
-          name: Lessons from a failed review write a draft
-          command: cargo test -p kepler-control-plane --lib brain::lessons -- --nocapture
-      - run:
-          name: Stop ends an answer on the server
-          command: cargo test -p kepler-control-plane --test chat_stop -- --nocapture
-      - run:
-          name: Leads correct their orders, and a review goes on with another model
-          command: cargo test -p kepler-control-plane --no-fail-fast --test chat_leads --test chat_corrections --test review_retry -- --nocapture
-      - run:
-          name: A deleted account leaves nothing behind
-          command: cargo test -p kepler-control-plane --test account_erase --test account_export -- --nocapture
+          name: Every test of the control plane, with a database
+          command: cargo test --locked --no-fail-fast -p kepler-control-plane
       # A commit that names its test with a Red-first line is also tried with the sources of the commit before,
       # after a red step too: a failure elsewhere says nothing about this proof.
       - run:

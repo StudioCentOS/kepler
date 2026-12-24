@@ -122,12 +122,18 @@ pub async fn list_members(State(state): State<AppState>, headers: HeaderMap) -> 
         Err(response) => return response,
     };
     let org = &context.organization;
+    let visible = match super::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible.ids(),
+        Err(error) => return error.into_response(),
+    };
     let teams: Vec<TeamRecord> = sqlx::query_as::<_, (Uuid, String, DateTime<Utc>)>(
         "SELECT pt.id, p.name, pt.created_at FROM project_teams pt \
          JOIN projects p ON p.id = pt.project_id \
-         WHERE pt.organization_id = $1 ORDER BY pt.created_at ASC",
+         WHERE pt.organization_id = $1 AND ($2::uuid[] IS NULL OR p.id = ANY($2)) \
+         ORDER BY pt.created_at ASC",
     )
     .bind(org.id)
+    .bind(visible)
     .fetch_all(&state.db)
     .await
     .unwrap_or_default()
