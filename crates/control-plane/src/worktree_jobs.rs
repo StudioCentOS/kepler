@@ -501,6 +501,7 @@ async fn execute_job(state: &AppState, job: &WorktreeJob) -> Result<JobPrep, Str
     if !root.is_dir() {
         return Err("Repository checkout directory is missing.".to_string());
     }
+    crate::repositories::refuse_whole_home(&root)?;
 
     if job.fetch_remote {
         workspace::git_output(&root, &["fetch", "--no-tags", "origin"], 60)

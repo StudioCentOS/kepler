@@ -2089,20 +2089,25 @@ pub async fn launch_plan_handler(
             "Launch blocked: the monthly budget is exceeded.",
         );
     }
-    let has_root: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM repositories \
-         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL)",
+    // The folder the workers would get: the newest one, as `worktree_jobs` picks it.
+    let root: Option<String> = sqlx::query_scalar(
+        "SELECT local_path FROM repositories \
+         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL \
+         ORDER BY created_at DESC LIMIT 1",
     )
     .bind(org)
     .bind(project_id)
-    .fetch_one(&state.db)
+    .fetch_optional(&state.db)
     .await
-    .unwrap_or(false);
-    if !has_root {
+    .unwrap_or(None);
+    let Some(root) = root else {
         return node_error(
             StatusCode::CONFLICT,
             "Attach a local folder to this project before launching workers.",
         );
+    };
+    if let Err(message) = crate::repositories::refuse_whole_home(std::path::Path::new(&root)) {
+        return node_error(StatusCode::CONFLICT, message);
     }
     // An order that cannot run is the caller's mistake: say so with its own status and message, not as
     // a bad gateway (a proxy in front replaces the body of a 502 and hides the reason).

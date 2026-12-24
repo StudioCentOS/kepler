@@ -1138,15 +1138,25 @@ pub(crate) fn validate_local_path(input: &str) -> Result<PathBuf, String> {
     if !canonical.is_dir() {
         return Err("Local repository path must be a directory".to_string());
     }
-    // Agents work on every file of a project: the whole home would hand them everything the owner has.
+    refuse_whole_home(&canonical)?;
+    Ok(canonical)
+}
+
+/// Agents work on every file of a project: the whole home, or a folder above it, would hand them
+/// everything the owner has. Every way to attach a folder goes through here.
+pub(crate) fn refuse_whole_home(canonical: &Path) -> Result<(), String> {
     let home = home_dir().and_then(|home| std::fs::canonicalize(home).ok());
-    if home.is_some_and(|home| home.starts_with(&canonical)) {
+    refuse_folder_above(canonical, home.as_deref())
+}
+
+fn refuse_folder_above(folder: &Path, home: Option<&Path>) -> Result<(), String> {
+    if home.is_some_and(|home| home.starts_with(folder)) {
         return Err(
             "This is your whole home folder, not a project. Choose the folder of the project inside it."
                 .to_string(),
         );
     }
-    Ok(canonical)
+    Ok(())
 }
 
 fn name_taken_response(constraint: Option<&str>, name: &str) -> Option<Response> {
@@ -1532,6 +1542,23 @@ pub async fn index_repository(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_whole_home_and_what_is_above_it_are_never_a_project() {
+        let home = Some(Path::new("/home/someone"));
+        for folder in ["/", "/home", "/home/someone"] {
+            assert!(
+                refuse_folder_above(Path::new(folder), home).is_err(),
+                "{folder}"
+            );
+        }
+        for folder in ["/home/someone/shop", "/home/someone-else", "/srv/shop"] {
+            assert!(
+                refuse_folder_above(Path::new(folder), home).is_ok(),
+                "{folder}"
+            );
+        }
+    }
 
     #[test]
     fn github_slugs_follow_the_node_rules() {

@@ -4158,6 +4158,7 @@ fn resolve_attach_target(raw: Option<&str>) -> Result<PathBuf, String> {
     let root = workspace_root()?;
     let trimmed = raw.unwrap_or_default().trim();
     if trimmed.is_empty() || trimmed == "." {
+        crate::repositories::refuse_whole_home(&root)?;
         return Ok(root);
     }
     let joined = if Path::new(trimmed).is_absolute() {
@@ -4178,6 +4179,7 @@ fn resolve_attach_target(raw: Option<&str>) -> Result<PathBuf, String> {
     {
         return Err("Local path is outside the configured workspace root.".to_string());
     }
+    crate::repositories::refuse_whole_home(&canon)?;
     Ok(canon)
 }
 

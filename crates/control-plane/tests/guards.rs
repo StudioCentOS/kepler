@@ -4758,6 +4758,26 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         text(&value["error"]).contains("A review order is not needed"),
         "{value}"
     );
+    // A folder saved before the whole home was refused must not hold the launch: it says so at once.
+    let home = std::fs::canonicalize(std::env::var_os("HOME").expect("HOME")).expect("home folder");
+    sqlx::query("UPDATE repositories SET local_path = $2 WHERE project_id = $1::uuid")
+        .bind(&project_id)
+        .bind(home.display().to_string())
+        .execute(&server.state.db)
+        .await
+        .expect("attach the home");
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": project_id, "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert!(
+        text(&value["error"]).contains("whole home folder"),
+        "{value}"
+    );
     // The three runs written above for the money are not launches.
     let queued: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM runs WHERE project_id = $1::uuid AND goal <> 'spend'",

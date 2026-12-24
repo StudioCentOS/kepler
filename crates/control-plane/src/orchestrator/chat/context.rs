@@ -140,13 +140,29 @@ async fn folder(pool: &PgPool, project_id: Uuid) -> Option<(String, String)> {
     .ok()?
 }
 
-/// The context of one project, or `None` when it has no folder to read.
+/// What the Orchestrator knows of a project whose folder cannot be read: still which project it is.
+fn compose_without_folder(project: &str) -> String {
+    format!(
+        "# Project `{project}`\nThe owner opened this chat in this project: what they ask for is work here, unless they \
+         name another one. Never ask which project. Kepler cannot read a folder with code for it: before writing \
+         orders, say so and tell them to choose the folder on the page of the project."
+    )
+}
+
+/// The context of one project, or `None` when the project is not there.
 pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
-    let (name, root) = folder(pool, project_id).await?;
-    let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
+    if let Some((name, root)) = folder(pool, project_id).await {
+        let read = tokio::task::spawn_blocking(move || read_folder(Path::new(&root))).await;
+        if let Ok(Some((files, guide))) = read {
+            return Some(compose(&name, &files, &guide, request));
+        }
+    }
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+        .bind(project_id)
+        .fetch_optional(pool)
         .await
-        .ok()??;
-    Some(compose(&name, &files, &guide, request))
+        .ok()?;
+    name.map(|name| compose_without_folder(&name))
 }
 
 /// Whether `root` may be handed to a model for reading. The control plane keeps any folder an owner
@@ -208,6 +224,13 @@ mod tests {
         let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
         assert!(block.contains("opened this chat in this project"));
         assert!(block.contains("Never ask which project"));
+    }
+
+    #[test]
+    fn a_project_without_a_readable_folder_is_still_named() {
+        let block = compose_without_folder("shop");
+        assert!(block.contains("`shop`") && block.contains("Never ask which project"));
+        assert!(block.contains("choose the folder"));
     }
 
     #[test]
