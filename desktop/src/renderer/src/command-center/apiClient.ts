@@ -4,6 +4,7 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
+import type { AgentTerminal } from '../../../shared/terminals';
 import type { ChatPlan } from '../../../shared/chatPlans';
 import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
@@ -901,6 +902,9 @@ export const api = {
   chatPlans: (deleted = false) => request<{ plans: ChatPlan[] }>(`/orchestrator/plans${deleted ? '?deleted=true' : ''}`),
   updateChatPlan: (turnId: string, body: { deleted?: boolean; orders?: string[] }) =>
     request<ChatPlan>(`/orchestrator/plans/${encodeURIComponent(turnId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** The agents in terminals of the machine of the server, for who set it up. */
+  terminals: () => request<{ available: boolean; terminals: AgentTerminal[] }>('/terminals'),
+  terminalScreen: (id: string) => request<{ text: string }>(`/terminals/screen?${new URLSearchParams({ id })}`),
   /** The skills and the prompts kept as files on the machine of the server. */
   library: () => request<{ entries: LibraryEntry[] }>('/library'),
   libraryEntry: (kind: LibraryKind, id: string) => request<LibraryDocument>(`/library/entry?${new URLSearchParams({ kind, id })}`),

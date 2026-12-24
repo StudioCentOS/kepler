@@ -162,7 +162,7 @@ export function CommandCenterApp(): ReactElement {
   const [automationsTab, setAutomationsTab] = useState<AutomationsTab>(firstPlace === 'inbox' ? 'approvals' : 'routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
-  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
+  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>(firstPlace === 'agents' ? 'now' : 'team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [teamOf, setTeamOf] = useState<Project | null>(null);
@@ -177,7 +177,7 @@ export function CommandCenterApp(): ReactElement {
     view: activeView,
     automationsTab,
     customSubView: 'main',
-    agentsTab: 'team',
+    agentsTab: firstPlace === 'agents' ? 'now' : 'team',
     settingsTab: 'appearance',
   };
   const steps = useSteps<NavHistoryEntry>(initialEntry, (entry) => showEntry(entry));
@@ -275,6 +275,7 @@ export function CommandCenterApp(): ReactElement {
           return;
         case 'agents': {
           const nextAgentsTab: AgentsHubTab =
+            explicitTab === 'now' ||
             explicitTab === 'team' ||
             explicitTab === 'studio' ||
             explicitTab === 'market' ||
@@ -376,7 +377,7 @@ export function CommandCenterApp(): ReactElement {
   } | null>(null);
   const openPlace = useCallback(
     (place: Place) => {
-      if (place !== 'board') navigateTo(place);
+      if (place !== 'board') navigateTo(place, place === 'agents' ? 'now' : undefined);
       else setPaletteCommand((last) => ({ seq: (last?.seq ?? 0) + 1, action: 'open_task_board' }));
     },
     [navigateTo],

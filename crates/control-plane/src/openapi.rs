@@ -6,7 +6,7 @@ use crate::{
     governance, herdr, inbox, integrations, knowledge, library, library_trial, orchestrator,
     production, project_cards, project_checks, project_goals, project_messages, push, questions,
     realtime, repositories, research, routines, skills, speech, store_core, swarm, swarm_boards,
-    teams, visual_workflows, webhooks, workflow, workspace,
+    teams, terminals, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -390,6 +390,8 @@ use crate::{
         library::restore_library,
         library::draft_library,
         library_trial::try_skill,
+        terminals::list_terminals,
+        terminals::read_terminal,
         skills::list_skills,
         skills::import_skill,
         skills::review_skill,
@@ -828,6 +830,9 @@ use crate::{
         library_trial::TrialVerdict,
         library_trial::TrialCase,
         library_trial::TrialResponse,
+        terminals::Terminal,
+        terminals::TerminalsResponse,
+        terminals::TerminalScreen,
         skills::SkillDto,
         skills::ImportSkillPayload,
         skills::ReviewSkillPayload,
@@ -1011,6 +1016,7 @@ use crate::{
         (name = "projects", description = "Project management"),
         (name = "auth", description = "Authentication and authorization"),
         (name = "agents", description = "Agent runtime registry"),
+        (name = "terminals", description = "The agents that run in terminals of this machine"),
         (name = "teams", description = "Project teams and their immutable roster versions"),
         (name = "runs", description = "Autonomous development runs"),
         (name = "tasks", description = "Agent tasks"),

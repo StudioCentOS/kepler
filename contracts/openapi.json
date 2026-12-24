@@ -23863,6 +23863,80 @@
         }
       }
     },
+    "/api/v1/terminals": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "The agents at work in terminals.",
+        "operationId": "list_terminals",
+        "responses": {
+          "200": {
+            "description": "The terminals with an agent in them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "The program that keeps them does not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/screen": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "What a terminal shows now, with the lines just above.",
+        "operationId": "read_terminal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The text on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalScreen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/verticals": {
       "get": {
         "tags": [
@@ -47506,6 +47580,80 @@
           }
         }
       },
+      "Terminal": {
+        "type": "object",
+        "description": "One terminal with an agent in it.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Its address, with the machine in front when it is another one: `t7`, or `server/t7`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`working`, `blocked` (it asks something), `done`, `idle` or `error`."
+          }
+        }
+      },
+      "TerminalScreen": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TerminalsResponse": {
+        "type": "object",
+        "required": [
+          "available",
+          "terminals"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this Kepler shows terminals to who asks."
+          },
+          "terminals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Terminal"
+            }
+          }
+        }
+      },
       "TrashPayload": {
         "type": "object",
         "description": "Notes to delete, or to put back.",
@@ -48953,6 +49101,10 @@
     {
       "name": "agents",
       "description": "Agent runtime registry"
+    },
+    {
+      "name": "terminals",
+      "description": "The agents that run in terminals of this machine"
     },
     {
       "name": "teams",

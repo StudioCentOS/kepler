@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 /** The pages that have an address: a link, a bookmark or a reload opens the same one. */
 const PLACES = {
   '#inbox': 'inbox',
+  '#agents': 'agents',
   '#brain': 'brain',
   '#cloud': 'cloud',
   '#browser': 'browser',

@@ -484,6 +484,15 @@ export function KeplerLeftSidebar({
           </button>
           <button
             type="button"
+            className={`kp-nav-item ${isNavActive('agents') ? 'active' : ''}`}
+            onClick={() => onNavigateView('agents', 'now')}
+            aria-label="Agents"
+            title="Agents: who is working and who waits for you"
+          >
+            <Bot size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             className={`kp-nav-item ${isNavActive('brain') ? 'active' : ''}`}
             onClick={() => onNavigateView('brain')}
             aria-label="Brain"
@@ -919,6 +928,17 @@ export function KeplerLeftSidebar({
                 {attentionCount}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            className={`kp-ag-nav-row ${isNavActive('agents') ? 'active' : ''}`}
+            onClick={() => onNavigateView('agents', 'now')}
+            title="Agents: who is working and who waits for you"
+          >
+            <span className="kp-ag-nav-row-left">
+              <Bot size={15} aria-hidden="true" />
+              <span className="kp-ag-nav-row-label">Agents</span>
+            </span>
           </button>
         </nav>
 

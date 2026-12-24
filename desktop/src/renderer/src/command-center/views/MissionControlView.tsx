@@ -109,7 +109,7 @@ import type { AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
 import { useOpenOnNewWork } from '../useOpenOnNewWork';
-import { OPEN_SESSION_EVENT } from '../useLiveSessions';
+import { askToOpenSession, OPEN_SESSION_EVENT } from '../useLiveSessions';
 import type { CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
 import type { SettingsHubTab } from './SettingsHubView';
@@ -121,6 +121,7 @@ const WorkspaceOnboardingModal = lazyPage(() => import('../components/WorkspaceO
 const AgentManagerInspector = lazyPage(() => import('./AgentManagerInspector').then((m) => m.AgentManagerInspector));
 const WorkspaceBrowser = lazyPage(() => import('./WorkspaceBrowser').then((m) => m.WorkspaceBrowser));
 const AgentsHubView = lazyPage(() => import('./AgentsHubView').then((m) => m.AgentsHubView), <ViewSkeleton />);
+const AgentsNow = lazyPage(() => import('./AgentsNow').then((m) => m.AgentsNow), <ViewSkeleton />);
 const HyperBoard = lazyPage(() => import('./HyperBoard').then((m) => m.HyperBoard), <ViewSkeleton />);
 const AutomationsView = lazyPage(() => import('./AutomationsView').then((m) => m.AutomationsView), <ViewSkeleton />);
 const CustomizationsView = lazyPage(() => import('./CustomizationsView').then((m) => m.CustomizationsView), <ViewSkeleton />);
@@ -517,6 +518,14 @@ export function MissionControlView({
     setPanelViewRevision((v) => v + 1);
     setRightOpen(true);
   }, [setRightOpen]);
+  const openBoard = (): void => {
+    if (requestedView === 'mission_control') {
+      setCenterMode('board');
+    } else {
+      boardRequestedRef.current = true;
+      onNavigate('mission_control');
+    }
+  };
   const needsYouCount = agentStates.filter((row) => row.state === 'needs_you').length;
   const workingCount = agentStates.filter((row) => row.state === 'working').length;
   useOpenOnNewWork(needsYouCount + workingCount, !loading, () => {
@@ -2423,12 +2432,12 @@ export function MissionControlView({
   // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
   useEffect(() => {
     const openSession = (): void => {
-      if (activeView !== 'agents' || centerMode !== 'agents') onNavigate('agents', 'team');
+      if (activeView !== 'agents' || centerMode !== 'agents' || hubTabs.agents === 'now') onNavigate('agents', 'team');
       if (leftIsOverlay()) setSidebarOpen(false);
     };
     window.addEventListener(OPEN_SESSION_EVENT, openSession);
     return () => window.removeEventListener(OPEN_SESSION_EVENT, openSession);
-  }, [activeView, centerMode, onNavigate]);
+  }, [activeView, centerMode, hubTabs.agents, onNavigate]);
 
   const openTaskFromInbox = useCallback(
     (task: Task) => onOpenContext({ kind: 'tasks', projectId: task.projectId, taskId: task.id }),
@@ -2801,7 +2810,16 @@ export function MissionControlView({
               </div>
             )}
             {centerMode === 'module' && <div className="vdo-center-view">{workspaceContent}</div>}
-            {centerMode === 'agents' && (
+            {centerMode === 'agents' && hubTabs.agents === 'now' && (
+              <div className="vdo-center-view">
+                <AgentsNow
+                  rows={agentStates}
+                  projects={projects}
+                  onOpenRow={(row) => (row.sessionId ? askToOpenSession(row.sessionId) : openBoard())}
+                />
+              </div>
+            )}
+            {centerMode === 'agents' && hubTabs.agents !== 'now' && (
               <div className="vdo-center-view">
                 <div className="kp-ag-cust-page">
                   <AgentsHubView
@@ -3799,14 +3817,7 @@ export function MissionControlView({
             }}
             onCloseBrowser={() => setBrowserOpen(false)}
             onOpenAgents={() => onNavigate('agents', 'team')}
-            onOpenBoard={() => {
-              if (requestedView === 'mission_control') {
-                setCenterMode('board');
-              } else {
-                boardRequestedRef.current = true;
-                onNavigate('mission_control');
-              }
-            }}
+            onOpenBoard={openBoard}
             browserContent={
               <WorkspaceBrowser
                 key={previewSession?.id ?? 'none'}

@@ -1,0 +1,28 @@
+# 0044: One page for every agent
+
+- **Status:** Accepted
+- **Date:** 2026-12-24
+
+## Context
+
+Whoever runs many coding agents keeps them in terminals, on more than one machine, and has to open each one to
+learn who is working, who asks something and who is done. Kepler showed its own agents, and looked for terminals in
+a program that was no longer the one that kept them, so it said that there were none.
+
+## Decision
+
+- Agents is one page: what needs you, what is at work, what is queued, finished or at rest. The agents of Kepler
+  and the ones in terminals are in the same list.
+- `KEPLER_TERMINALS` names the program that keeps the terminals (`hc`). Kepler asks it for the list and for one
+  screen at a time, only while the page is in view, and stores nothing.
+- Only the person who set the server up sees them, from the page or the app: not an agent, not a program that
+  carries the token of their session, not another member. For everybody else there are none.
+- The page reads. Nothing is typed into a terminal from Kepler: words there run on the machine, so that comes
+  with its own rules and a record of who wrote what.
+- Without the setting nothing changes.
+
+## Consequences
+
+- A terminal on another machine shows as far as that machine answers.
+- A screen may show anything its program printed, private things too. It goes to the browser of its owner and
+  nowhere else.

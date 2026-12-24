@@ -44,7 +44,7 @@ import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
-export type AgentsHubTab = 'team' | 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
+export type AgentsHubTab = 'now' | 'team' | 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
 
 interface AgentsHubViewProps {
   /** The project open in the workspace: a new agent starts there. */
