@@ -13,7 +13,7 @@ vi.mock('../apiClient', async (orig) => {
 });
 
 // The canvas and the editor need a real browser; this test is about what opens.
-vi.mock('../components/vault/GraphPane', () => ({ GraphPane: () => null, graphGroups: () => [], VAULT_COLORS: {} }));
+vi.mock('../components/vault/GraphPane', () => ({ GraphPane: () => null, graphGroups: () => [], VAULT_COLORS: {}, cssColor: String }));
 vi.mock('../components/vault/NoteEditor', () => ({ NoteEditor: () => null }));
 
 const { BrainVault } = await import('./BrainVault');

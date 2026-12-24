@@ -59,12 +59,12 @@ export function PlanCompare({
   return (
     <button
       type="button"
-      className="kp-ag-mini-btn kp-ag-launch kp-touch-btn"
+      className="kp-decision-secondary kp-plan-both"
       disabled={busy}
       onClick={() => void compare()}
       title="Run this plan with two free models at once and keep the better result"
     >
-      <Columns2 size={12} aria-hidden="true" />
+      <Columns2 size={14} aria-hidden="true" />
       <span>{busy ? 'Starting both…' : 'Compare 2 models'}</span>
     </button>
   );

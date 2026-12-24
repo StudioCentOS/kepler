@@ -61,6 +61,8 @@ export function jobTitle(order: PlanOrder): string {
   const names = [...new Set(order.files.map((file) => `\`${file.split('/').pop()}\``))];
   const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more files`] : names;
   const title = ABOUT_THE_CHECK.test(order.goal) && shown.length > 0 ? `Change ${shown.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : order.goal;
+  // Without a goal the row would be empty.
+  if (!title) return shown.length > 0 ? `Change ${shown.join(', ')}` : 'An order without a goal';
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 

@@ -25,6 +25,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 
+- Brain and plans, with many notes in them: a vault has one colour in the list and in the graph, in both themes. A long name takes two lines instead of dots, and no button lies over a name. In a plan only what starts it is in colour, and a goal is shown whole.
 - One rule decides who opens a project, for every page and every route, the sessions of its agents and the live events included. What belongs to no project stays with the whole organization.
 - `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. It stops an agent that compiles out of habit, not one that goes round it on purpose by naming the compiler itself; `cargo metadata` works only with `--no-deps`. Agents also give way to the rest of the computer when it is busy.
 - Brain: it opens on the note you read last, or on one named Home, with its folder open and the others closed. The name of a note is its title, the properties at its top read as properties, a list is indented, and search puts names first. Import, export and the check of the notes are in one menu. The graph has a colour for each folder, names on the notes everything points at, and leaves out notes with no links until you ask.

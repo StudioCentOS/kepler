@@ -217,7 +217,7 @@
 }
 
 .cc-root .kp-decision-foot .kp-ag-launch {
-  min-height: 40px;
+  min-height: max(40px, var(--cc-control-sm));
   margin: 0;
   padding: 0 20px;
   border: 0;
@@ -251,6 +251,12 @@
 }
 
 .kp-decision-secondary:hover { background: var(--cc-surface-hover); }
+.kp-decision-secondary:disabled { opacity: 0.5; cursor: default; }
+/* The other ways come before the one that starts it, which is the last and the only one in colour. */
+.kp-plan-both { display: inline-flex; align-items: center; gap: 8px; order: 1; }
+.kp-decision-foot:has(.kp-plan-both) p { flex: 1 1 100%; }
+.cc-root .kp-decision-foot .kp-ag-launch { order: 2; }
+@media (max-width: 520px) { .kp-decision-foot > * { flex: 1 1 100%; justify-content: center; } }
 
 .kp-decision-secondary:focus-visible,
 .kp-decision-order summary:focus-visible {
@@ -283,8 +289,7 @@
 .kp-decision-list > li + li { border-top: 1px solid var(--cc-border); }
 .kp-job-turn { color: var(--cc-text-3); transition: transform var(--cc-dur-fast, 120ms) ease; }
 .kp-job[open] > summary > .kp-job-turn { transform: rotate(90deg); }
-.kp-job-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kp-job[open] > summary > .kp-job-goal { white-space: normal; text-wrap: pretty; }
+.kp-job-goal { overflow-wrap: anywhere; text-wrap: pretty; }
 .kp-job-goal code { font-family: var(--cc-font-mono); font-size: 0.92em; }
 .kp-job-facts { font-size: var(--cc-fs-sm); color: var(--cc-text-3); white-space: nowrap; }
 .kp-job-why { grid-column: 2 / -1; overflow: hidden; font-size: var(--cc-fs-sm); color: var(--cc-text-3); text-overflow: ellipsis; white-space: nowrap; }
@@ -312,7 +317,6 @@
 @media (max-width: 640px) {
   .kp-job > summary { grid-template-columns: 14px minmax(0, 1fr) auto; }
   .kp-job-facts { grid-column: 2 / -1; grid-row: 2; }
-  .kp-job-goal { white-space: normal; }
 }
 
 .kp-ag-user-text[data-cut] { max-height: 12.5em; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
@@ -1007,7 +1011,6 @@
 .kp-result-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kp-result-branch { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font: var(--cc-fs-sm) var(--cc-font-mono); color: var(--cc-text-2); overflow-wrap: anywhere; }
 .kp-result .kp-decision-secondary { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; }
-.kp-result .kp-decision-secondary:disabled { opacity: 0.5; cursor: default; }
 .kp-result-confirm { border-color: var(--cc-accent); }
 .kp-result-cancel { border: 0; background: none; color: var(--cc-text-2); font: inherit; font-size: var(--cc-fs-sm); cursor: pointer; text-decoration: underline; }
 .kp-result-note { margin: 0; font-size: var(--cc-fs-md); color: var(--cc-text-2); }
@@ -1201,7 +1204,7 @@
 /* A phone zooms into a field whose letters are under 16 px, and leaves the page moved. */
 @media (pointer: coarse) {
   :root { --cc-fs-base: 1rem; --cc-control-sm: var(--cc-touch-min); --cc-control-md: var(--cc-touch-min); --cc-control-lg: var(--cc-touch-min); }
-  .cc-root :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select) { min-height: var(--cc-touch-min); font-size: var(--cc-fs-base); }
+  .cc-root :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea:not(.kp-note-title), select) { min-height: var(--cc-touch-min); font-size: var(--cc-fs-base); }
 }
 .cc-root :is(.kp-view-title, .kp-ag-cust-title, .kp-now h1) {
   margin-block: 0;

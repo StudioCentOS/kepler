@@ -4,7 +4,7 @@ import { ChevronRight, FilePlus, Folder as FolderIcon, MoreHorizontal } from 'lu
 import type { BrainNoteRecord } from '../../../../../shared/brainNotes';
 import { noteName } from '../../brainGraph';
 import { folderTree, vaultOf, type Folder, type Vault } from '../../vaultModel';
-import { VAULT_COLORS } from './GraphPane';
+import { cssColor, VAULT_COLORS } from './GraphPane';
 
 /** What a menu of the tree is about: some notes, or a folder with everything inside it. */
 export interface TreeTarget {
@@ -184,7 +184,7 @@ export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, 
     const folder = inside.get(vault.id);
     const name = (
       <>
-        <b style={{ background: VAULT_COLORS[vault.scope] }} />
+        <b style={{ background: cssColor(VAULT_COLORS[vault.scope]) }} />
         <strong>{vault.label}</strong>
       </>
     );
@@ -210,7 +210,7 @@ export function VaultTree({ vaults, notes, current, unavailable, onOpen, onNew, 
           <div className="kp-files-row">
             <button type="button" onClick={() => toggle('agents')}>
               <ChevronRight size={13} aria-hidden="true" className="kp-files-arrow" />
-              <b style={{ background: VAULT_COLORS.agent }} />
+              <b style={{ background: cssColor(VAULT_COLORS.agent) }} />
               <strong>Agents</strong>
               <small>{agents.length}</small>
             </button>

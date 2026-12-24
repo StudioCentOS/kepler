@@ -4879,7 +4879,7 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
 .kp-conv-row-wrap:hover .kp-conv-menu-btn,
 .kp-conv-row-wrap:focus-within .kp-conv-menu-btn,
 .kp-conv-row-wrap.menu-open .kp-conv-menu-btn {
-  width: 24px;
+  width: var(--cc-control-sm);
   opacity: 1;
   pointer-events: auto;
 }
@@ -6178,6 +6178,8 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
   .kp-topbar .kp-context-crumb > svg { display: none; }
   .kp-topbar .kp-context-crumb > .kp-cascade-dot { display: none; }
   .kp-topbar { gap: 8px; }
+  /* The name of the chat has the room: its project is one line above the message. */
+  .kp-topbar .kp-context:has(+ .kp-ag-topbar-title-wrap) { display: none; }
   .kp-topbar .kp-context-value { max-width: 11ch; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
   .kp-topbar [aria-label='Toggle agent terminal'],

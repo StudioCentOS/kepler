@@ -14,7 +14,7 @@ import { BrainBeside } from '../components/BrainBeside';
 import { plain, searchNotes } from '../noteSearch';
 import { MarkdownView, WikiContext, type Wiki } from '../MarkdownView';
 import { afterRename, backlinks, findNote, firstNote, groupOf, headings, linkedOnly, noteGraph, vaultOf, vaultsOf, type Vault } from '../vaultModel';
-import { GraphPane, graphGroups, VAULT_COLORS } from '../components/vault/GraphPane';
+import { cssColor, GraphPane, graphGroups, VAULT_COLORS } from '../components/vault/GraphPane';
 import { Switcher } from '../components/vault/Switcher';
 import { VaultLessons } from '../components/vault/VaultLessons';
 import { VaultTrash } from '../components/vault/VaultTrash';
@@ -40,7 +40,6 @@ interface Props {
 const GRAPH = 'graph';
 /** Notes kept in tabs; opening one more lets go of the oldest. */
 const MAX_TABS = 8;
-const cssColor = (color: string): string => (color.startsWith('--') ? `var(${color})` : color);
 
 // The note read last in each project, so a Brain opens where it was left. Private mode has no storage.
 const lastKey = (projectId: string): string => `kepler.brain.last.${projectId}`;
@@ -461,7 +460,7 @@ export function BrainVault({ projects, activeProjectId, focus, onToast }: Props)
           {note ? (
             <article key={note.id} className="kp-note">
               <p>
-                <span style={{ background: VAULT_COLORS[note.scope] }} />
+                <span style={{ background: cssColor(VAULT_COLORS[note.scope]) }} />
                 {vaultLabel(note)}
                 {folder && ` / ${folder.split('/').filter(Boolean).join(' / ')}`}
               </p>
