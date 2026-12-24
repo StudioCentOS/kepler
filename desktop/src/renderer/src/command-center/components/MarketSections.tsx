@@ -95,6 +95,8 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
   const skillRows = skills.filter((s) => (skillFilter === 'all' || (skillFilter === 'builtin') === builtIn(s)) && matches(`${s.name} ${s.description}`));
   const mcpRows = mcpServers.filter((m) => matches(`${m.name} ${m.description ?? ''}`));
 
+  // Nothing yet is not zero.
+  const counted = (found: number): number | undefined => (loading && !installed && found === 0 ? undefined : found);
   const grid = (id: string, label: string, children: ReactElement[]): ReactElement =>
     children.length === 0 ? (
       <p className="kp-market-none">{loading && !installed ? 'Reading the registries…' : query ? (installed ? 'Nothing installed matches.' : 'Nothing matches.') : 'None yet.'}</p>
@@ -188,7 +190,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         </MarketSection>
       )}
 
-      <MarketSection title="Plugins" count={plugins.length} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
+      <MarketSection title="Plugins" count={counted(plugins.length)} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
         {grid('plugins', 'Plugins', plugins.map(renderCard))}
         {more('plugins', plugins.length)}
       </MarketSection>
@@ -205,7 +207,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
 
       <MarketSection
         title={installed ? 'Skills & Rules' : 'Skills'}
-        count={installed ? skillRows.length : marketSkills.length}
+        count={counted(installed ? skillRows.length : marketSkills.length)}
         open={open('skills')}
         onToggle={toggle('skills')}
         action={
@@ -244,7 +246,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         {more('skills', installed ? skillRows.length : marketSkills.length)}
       </MarketSection>
 
-      <MarketSection title="MCP Servers" count={installed ? mcpRows.length : marketMcp.length} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
+      <MarketSection title="MCP Servers" count={counted(installed ? mcpRows.length : marketMcp.length)} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
         {installed
           ? grid(
               'mcp',

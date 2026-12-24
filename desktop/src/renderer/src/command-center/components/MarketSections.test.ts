@@ -104,5 +104,7 @@ it('does not say that nothing matches while the registries are still being read'
     return host.querySelector('.kp-market-none')?.textContent ?? '';
   };
   expect(show(true)).toBe('Reading the registries…');
+  expect(host.querySelector('[aria-label="Plugins"]')?.textContent).not.toContain('0');
   expect(show(false)).toBe('Nothing matches.');
+  expect(host.querySelector('[aria-label="Plugins"]')?.textContent).toContain('0');
 });
