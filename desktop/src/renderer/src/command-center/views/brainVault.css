@@ -211,3 +211,4 @@
 .kp-lessons form input { flex: 1 1 100%; min-width: 0; }
 .kp-lessons b::first-letter { text-transform: uppercase; }
 .kp-lessons button:disabled { opacity: 0.45; cursor: default; }
+@media (pointer: coarse) { .kp-note-title { min-height: var(--cc-touch-min); } }

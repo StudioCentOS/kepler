@@ -1995,8 +1995,9 @@ button.kp-list-row:hover {
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 27px;
-  padding: 0 8px;
+  height: auto;
+  min-height: var(--cc-control-sm);
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--cc-radius-sm);
   background: transparent;
@@ -2006,6 +2007,16 @@ button.kp-list-row:hover {
   cursor: pointer;
   text-align: left;
   transition: background var(--cc-dur-fast) ease, color var(--cc-dur-fast) ease;
+}
+
+/* Two lines, then dots: three chats that begin alike are told apart by how they end. */
+.kp-conv-item > .kp-ag-truncate {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .kp-ag-conv-row:hover {

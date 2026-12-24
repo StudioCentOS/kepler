@@ -6180,6 +6180,7 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
   .kp-topbar { gap: 8px; }
   /* The name of the chat has the room: its project is one line above the message. */
   .kp-topbar .kp-context:has(+ .kp-ag-topbar-title-wrap) { display: none; }
+  .kp-topbar .kp-ag-topbar-title { display: -webkit-box; white-space: normal; line-height: 1.2; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .kp-topbar .kp-context-value { max-width: 11ch; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
   .kp-topbar [aria-label='Toggle agent terminal'],
