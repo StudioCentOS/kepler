@@ -68,3 +68,13 @@ MCP handoff is not.
   across runs.
 - The panel is read-mostly. The only writes from the UI are the ones the origin has: open a
   conversation and relay a note to the coordinator.
+
+## Amended on 2026-12-24
+
+The panel of step 4 was replaced on 2026-12-19 by a list of who is working, and is back with another
+source. The runs the Orchestrator dispatches never opened a board (`board_dir` is `None` there), so the
+panel had nothing to show. It now reads the events every run already records, in
+`desktop/src/renderer/src/command-center/swarmScene.ts`: a run is a swarm, an order is a cell of the
+hive, and the posts are the order, the hand-in, the check, the review and where the work ended up. The
+scene is a function of the first N events, which is what lets the graph play back. A run also records
+each order as it is sent (`order_sent`), without the launch settings of the worker, which can hold keys.
