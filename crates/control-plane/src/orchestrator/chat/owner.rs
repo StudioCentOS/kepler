@@ -11,6 +11,10 @@ use tokio::process::Command;
 const RULES: usize = 48_000;
 /// Characters of earlier decisions in one answer.
 const DECISIONS: usize = 6_000;
+/// Sentences of one message that are looked up, the longest ones.
+const SENTENCES: usize = 6;
+/// Words looked up together: a person who writes without punctuation asks two things in one breath.
+const WORDS: usize = 16;
 /// The person is waiting: a slow program is left out.
 const PATIENCE: Duration = Duration::from_secs(4);
 
@@ -55,14 +59,87 @@ fn rules_in(files: &OsStr) -> Option<String> {
     ))
 }
 
-/// What the program in `KEPLER_OWNER_DECISIONS` finds about this request. It gets the request as its last
-/// argument and prints what it found.
+/// What a message asks, one thing at a time: a decision about the second question is not found by the first.
+fn sentences(request: &str) -> Vec<String> {
+    let mut all = Vec::new();
+    // A full stop inside a name, as in `example.com`, ends nothing.
+    for sentence in request
+        .replace(". ", "\n")
+        .split(['!', '?', ';', '\n'])
+        .map(|sentence| sentence.split_whitespace().collect::<Vec<_>>())
+        .filter(|words| {
+            let real = |word: &&&str| word.chars().filter(|c| c.is_alphabetic()).count() > 1;
+            words.iter().filter(real).count() > 2
+        })
+    {
+        let size = sentence.len().div_ceil(sentence.len().div_ceil(WORDS));
+        all.extend(sentence.chunks(size).map(|part| part.join(" ")));
+    }
+    if all.is_empty() {
+        return vec![request.trim().to_string()];
+    }
+    let mut longest: Vec<usize> = (0..all.len()).collect();
+    longest.sort_by_key(|&at| std::cmp::Reverse(all[at].split(' ').count()));
+    longest.truncate(SENTENCES);
+    longest.sort_unstable();
+    longest
+        .into_iter()
+        .map(|at| std::mem::take(&mut all[at]))
+        .collect()
+}
+
+/// The best line of every answer, then the second of every answer, each once and whole, as far as they fit.
+fn merge(answers: &[String]) -> String {
+    let mut lines: Vec<_> = answers.iter().map(|answer| answer.lines()).collect();
+    let (mut seen, mut merged, mut room) =
+        (std::collections::HashSet::new(), String::new(), DECISIONS);
+    loop {
+        let round: Vec<&str> = lines.iter_mut().filter_map(Iterator::next).collect();
+        if round.is_empty() {
+            return merged;
+        }
+        for line in round {
+            if line.trim().is_empty() || !seen.insert(line) {
+                continue;
+            }
+            let line = head(line, DECISIONS - 1);
+            let length = line.chars().count() + 1;
+            if length > room {
+                return merged;
+            }
+            room -= length;
+            merged.push_str(line);
+            merged.push('\n');
+        }
+    }
+}
+
+/// What the program in `KEPLER_OWNER_DECISIONS` finds about this request. It runs once for each sentence, gets
+/// it as its last argument and prints what it found, the best first.
 pub async fn decisions(request: &str) -> Option<String> {
     let program = std::env::var("KEPLER_OWNER_DECISIONS").ok()?;
     decisions_from(&program, request).await
 }
 
 async fn decisions_from(program: &str, request: &str) -> Option<String> {
+    let sentences = sentences(request);
+    let answers = sentences.iter().map(|sentence| ask(program, sentence));
+    let answers: Vec<String> = futures::future::join_all(answers)
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
+    let found = merge(&answers);
+    (!found.is_empty()).then(|| {
+        format!(
+            "# What the owner already decided\nFound for this request, the newest one holds. Do not ask again \
+             what is answered here. A line that has nothing to do with the request is to be ignored.\n\n{}",
+            found.trim_end()
+        )
+    })
+}
+
+async fn ask(program: &str, sentence: &str) -> Option<String> {
     let mut words = program.split_whitespace();
     let name = words.next()?;
     let mut command = Command::new(name);
@@ -74,36 +151,29 @@ async fn decisions_from(program: &str, request: &str) -> Option<String> {
         }
     }
     // A request that starts with a dash is not an option.
-    let request = format!(" {}", head(request.trim(), 500));
+    let sentence = format!(" {}", head(sentence, 500));
     let run = command
         .args(words)
-        .arg(request)
+        .arg(sentence)
         .current_dir(Path::new("/"))
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .output();
-    let output = match tokio::time::timeout(PATIENCE, run).await {
-        Ok(Ok(output)) if output.status.success() => output,
-        Ok(Ok(_)) => return None,
+    match tokio::time::timeout(PATIENCE, run).await {
+        Ok(Ok(output)) if output.status.success() => {
+            Some(String::from_utf8_lossy(&output.stdout).into_owned())
+        }
+        Ok(Ok(_)) => None,
         Ok(Err(error)) => {
             tracing::warn!(%error, "the decisions of the owner were not read");
-            return None;
+            None
         }
         Err(_) => {
             tracing::warn!("the decisions of the owner took too long");
-            return None;
+            None
         }
-    };
-    let found = String::from_utf8_lossy(&output.stdout);
-    let found = found.trim();
-    (!found.is_empty()).then(|| {
-        format!(
-            "# What the owner already decided\nFound for this request, the newest one holds. Do not ask again \
-             what is answered here. A line that has nothing to do with the request is to be ignored.\n\n{}",
-            head(found, DECISIONS)
-        )
-    })
+    }
 }
 
 #[cfg(test)]
@@ -140,5 +210,31 @@ mod tests {
         assert_eq!(decisions_from("false", "x").await, None);
         assert_eq!(decisions_from("/no/such/program", "x").await, None);
         assert_eq!(decisions_from("", "x").await, None);
+    }
+
+    #[tokio::test]
+    async fn every_question_of_a_long_message_is_looked_up() {
+        let request = "do we keep the shop on example.com ?!?! ^ 1 who writes the posts of this week! Two sentences.";
+        assert_eq!(
+            sentences(request),
+            [
+                "do we keep the shop on example.com",
+                "^ 1 who writes the posts of this week"
+            ]
+        );
+        assert_eq!(sentences(" ok? "), ["ok?"]);
+        let breath = sentences(&"word ".repeat(40));
+        assert_eq!((breath.len(), breath[0].split(' ').count()), (3, 14));
+        assert_eq!(
+            sentences(&"one two three four! ".repeat(20)).len(),
+            SENTENCES
+        );
+        // The program answers every sentence with a line they share and one of its own.
+        let found = decisions_from("printf shared\\n%s\\n", request).await;
+        let found = found.expect("found");
+        assert_eq!(found.matches("shared").count(), 1);
+        assert!(found.contains("example.com") && found.contains("who writes"));
+        let long = vec!["a".repeat(DECISIONS / 2), "b".repeat(DECISIONS / 2)];
+        assert_eq!(merge(&long).chars().count(), DECISIONS / 2 + 1);
     }
 }

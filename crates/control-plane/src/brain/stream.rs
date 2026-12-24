@@ -1135,6 +1135,7 @@ pub async fn fork_stream_session(
         role: String,
         content: String,
         created_at: DateTime<Utc>,
+        owner_rules: bool,
     }
     #[derive(sqlx::FromRow)]
     struct ForkEventRow {
@@ -1147,7 +1148,7 @@ pub async fn fork_stream_session(
         Err(error) => return ApiError::internal(error).into_response(),
     };
     let source_turns = match sqlx::query_as::<_, ForkTurnRow>(
-        "SELECT id, project_id, agent_id, role, content, created_at FROM orchestrator_turns \
+        "SELECT id, project_id, agent_id, role, content, created_at, owner_rules FROM orchestrator_turns \
          WHERE organization_id = $1 AND conversation_id = $2 \
          ORDER BY created_at ASC, id ASC LIMIT 200 FOR UPDATE",
     )
@@ -1181,8 +1182,9 @@ pub async fn fork_stream_session(
         id_map.insert(turn.id, new_id);
         if let Err(error) = sqlx::query(
             "INSERT INTO orchestrator_turns \
-                (id, organization_id, project_id, run_id, agent_id, role, content, conversation_id, created_at) \
-             VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8)",
+                (id, organization_id, project_id, run_id, agent_id, role, content, conversation_id, created_at, \
+                 owner_rules) \
+             VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)",
         )
         .bind(new_id)
         .bind(org)
@@ -1192,6 +1194,7 @@ pub async fn fork_stream_session(
         .bind(&turn.content)
         .bind(&new_session_id)
         .bind(turn.created_at)
+        .bind(turn.owner_rules)
         .execute(&mut *tx)
         .await
         {

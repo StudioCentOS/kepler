@@ -441,7 +441,7 @@ async fn a_pending_chat_action_runs_only_when_its_owner_confirms_once() {
     let agent: Uuid = sqlx::query_scalar("SELECT id FROM agent_registrations WHERE organization_id = $1 LIMIT 1")
         .bind(organization).fetch_one(&server.state.db).await.expect("an agent of the organization");
     let turn = store::create_turn(
-        &server.state.db, Uuid::new_v4(), organization, Some(project), None, agent, "assistant", "", chrono::Utc::now(),
+        &server.state.db, Uuid::new_v4(), organization, Some(project), None, agent, "assistant", "", chrono::Utc::now(), false,
     )
     .await
     .expect("turn");

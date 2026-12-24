@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 const RULE: &str = "Paint every door green.";
+const SAID: &str = "The doors of the shop are green now.";
 
 struct Server {
     http: reqwest::Client,
@@ -34,8 +35,9 @@ impl Server {
         (token, id("user"), id("organization"))
     }
 
-    /// The status, and whether the answer was written with the rule in front of it.
-    async fn ask(&self, token: &str, page: bool, session: &str, model: &str) -> (u16, bool) {
+    /// Whether the answer was written with the rule in front of it, or `None` when it was refused because only
+    /// Claude may go on. The refusal comes inside the stream, which has already begun with a 200.
+    async fn ask(&self, token: &str, page: bool, session: &str, model: &str) -> Option<bool> {
         let _ = std::fs::remove_file(&self.told);
         let call = self.http.post(format!("{}/api/v1/brain/stream", self.url));
         let mut call = call.bearer_auth(token);
@@ -44,11 +46,30 @@ impl Server {
         }
         let body = json!({ "prompt": "How is it going", "sessionId": session, "modelId": model });
         let answer = call.json(&body).send().await.expect("ask");
-        let status = answer.status().as_u16();
-        let _ = answer.text().await;
-        let told = std::fs::read_to_string(&self.told).unwrap_or_default();
-        assert!(status != 200 || !told.is_empty(), "nothing was asked");
-        (status, told.contains(RULE))
+        assert_eq!(answer.status().as_u16(), 200);
+        let said = answer.text().await.expect("answer");
+        let told = std::fs::read_to_string(&self.told).ok();
+        if said.contains("so only Claude goes on with it") {
+            assert!(told.is_none(), "asked and refused: {said}");
+            assert!(!said.contains("All well."), "answered and refused: {said}");
+            return None;
+        }
+        Some(
+            told.unwrap_or_else(|| panic!("nothing was asked: {said}"))
+                .contains(RULE),
+        )
+    }
+
+    /// Whether the last answer was written with what the lead of a project said by the rules.
+    fn knows_what_the_lead_said(&self) -> bool {
+        std::fs::read_to_string(&self.told).is_ok_and(|told| told.contains(SAID))
+    }
+
+    async fn fork(&self, token: &str, session: &str) -> String {
+        let url = format!("{}/api/v1/brain/stream/sessions/{session}/fork", self.url);
+        let call = self.http.post(url).bearer_auth(token).json(&json!({}));
+        let made: Value = call.send().await.expect("fork").json().await.expect("copy");
+        made["sessionId"].as_str().expect("the copy").to_string()
     }
 }
 
@@ -71,7 +92,7 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
     std::fs::write(
         &cli,
         format!(
-            "#!/bin/sh\ncd '{}'\ncat > /dev/null\nfor given in \"$@\"; do [ \"$before\" = --system-prompt-file ] && cp \"$given\" told; before=$given; done\ncat answer\n",
+            "#!/bin/sh\ncd '{}'\ncat > asked\nfor given in \"$@\"; do [ \"$before\" = --system-prompt-file ] && cp \"$given\" told; before=$given; done\ncat asked >> told\ncat answer\n",
             folder.display()
         ),
     )
@@ -106,21 +127,41 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
 
     let claude = "claude:haiku";
     let thread = session();
-    assert_eq!(server.ask(&owner, true, &thread, claude).await, (200, true));
+    assert_eq!(server.ask(&owner, true, &thread, claude).await, Some(true));
+    // From here a lead has answered by the rules.
+    sqlx::query(
+        "WITH p AS (INSERT INTO projects (id, organization_id, name) VALUES (gen_random_uuid(), $1, 'Shop') RETURNING id) \
+         INSERT INTO orchestrator_turns (id, organization_id, project_id, agent_id, role, content, conversation_id, \
+           created_at, owner_rules) \
+         SELECT gen_random_uuid(), $1, p.id, (SELECT agent_id FROM orchestrator_turns WHERE conversation_id = $2 LIMIT 1), \
+           'assistant', $3, p.id::text, now(), true FROM p",
+    )
+    .bind(organization)
+    .bind(&thread)
+    .bind(SAID)
+    .execute(&state.db)
+    .await
+    .expect("a lead");
+    assert_eq!(
+        server.ask(&owner, true, &session(), claude).await,
+        Some(true)
+    );
+    assert!(server.knows_what_the_lead_said());
     // The token of their session in the hands of a program, and the owner of another organization.
     assert_eq!(
         server.ask(&owner, false, &session(), claude).await,
-        (200, false)
+        Some(false)
     );
+    assert!(!server.knows_what_the_lead_said(), "told to a program");
     assert_eq!(
         server.ask(&stranger, true, &session(), claude).await,
-        (200, false)
+        Some(false)
     );
 
     // What was written with the rules goes to no other model, also after an answer without them.
     assert_eq!(
         server.ask(&owner, false, &thread, claude).await,
-        (200, false)
+        Some(false)
     );
     let marked: Vec<bool> =
         sqlx::query_scalar("SELECT owner_rules FROM orchestrator_turns WHERE conversation_id = $1")
@@ -132,7 +173,10 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
     let other = server
         .ask(&owner, true, &thread, "opencode:some/model")
         .await;
-    assert_eq!(other, (409, false));
+    assert_eq!(other, None);
+    let copy = server.fork(&owner, &thread).await;
+    let other = server.ask(&owner, true, &copy, "opencode:some/model").await;
+    assert_eq!(other, None, "a copy forgot the rules");
 
     // An open invitation is a reader who is about to come, and then there is a second member.
     sqlx::query(
@@ -148,7 +192,11 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
     .expect("invitation");
     assert_eq!(
         server.ask(&owner, true, &session(), claude).await,
-        (200, false)
+        Some(false)
+    );
+    assert!(
+        !server.knows_what_the_lead_said(),
+        "told with an invitation open"
     );
     sqlx::query("UPDATE team_invites SET status = 'revoked' WHERE organization_id = $1")
         .bind(organization)
@@ -157,7 +205,7 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
         .expect("revoked");
     assert_eq!(
         server.ask(&owner, true, &session(), claude).await,
-        (200, true)
+        Some(true)
     );
     let (_, second, _) = server.account().await;
     sqlx::query(
@@ -170,7 +218,37 @@ async fn the_rules_are_for_one_reader_and_stay_on_claude() {
     .expect("second member");
     assert_eq!(
         server.ask(&owner, true, &session(), claude).await,
-        (200, false)
+        Some(false)
     );
+    assert!(!server.knows_what_the_lead_said(), "told to two members");
     std::fs::remove_dir_all(&folder).expect("clean");
+}
+
+/// A turn that is written or copied without saying whether the rules were in front of it opens them to every
+/// model. Needs no database: it reads the code.
+#[test]
+fn every_place_that_writes_a_turn_says_whether_the_rules_were_there() {
+    fn read(folder: &std::path::Path, writes: &mut Vec<String>) {
+        for entry in std::fs::read_dir(folder).expect("folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                read(&path, writes);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                let code = std::fs::read_to_string(&path).expect("code");
+                for write in code.split("INSERT INTO orchestrator_turns").skip(1) {
+                    let columns = write.split("VALUES").next().unwrap_or_default();
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    assert!(columns.contains("owner_rules"), "{name}: {columns}");
+                    writes.push(name.into_owned());
+                }
+            }
+        }
+    }
+    let mut writes = Vec::new();
+    read(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut writes,
+    );
+    writes.sort();
+    assert_eq!(writes, ["store.rs", "stream.rs"]);
 }

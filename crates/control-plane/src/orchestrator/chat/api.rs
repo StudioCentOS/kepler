@@ -248,6 +248,7 @@ async fn keep_refusal(
         "assistant",
         "",
         chrono::Utc::now(),
+        false,
     )
     .await?;
     if let Some(conversation) = &received.conversation_id {
@@ -338,6 +339,7 @@ async fn prepare_turn(
         "user",
         content,
         chrono::Utc::now(),
+        false,
     )
     .await
     .map_err(ApiError::internal)?;
@@ -510,7 +512,7 @@ async fn prepare_turn(
     } else {
         instructions.add(
             "Projects and their leads",
-            super::lead::projects_block(state, &context, on_claude).await,
+            super::lead::projects_block(state, &context, host && owner_rules).await,
         );
     }
     if let Some(persona) = &persona {
@@ -833,6 +835,7 @@ impl BackgroundTurn {
             "assistant",
             "",
             chrono::Utc::now(),
+            self.owner_rules,
         )
         .await
         {
@@ -847,13 +850,6 @@ impl BackgroundTurn {
             }
         };
         let turn_id = assistant_turn.id;
-        if self.owner_rules {
-            if let Err(error) = store::mark_owner_rules(&self.state.db, turn_id).await {
-                self.fail(turn_id, format!("The turn could not be written: {error}"))
-                    .await;
-                return;
-            }
-        }
         if let Some(conversation) = &self.conversation_id {
             if let Err(error) = store::set_conversation(&self.state.db, turn_id, conversation).await
             {

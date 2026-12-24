@@ -34,11 +34,12 @@ pub async fn create_turn(
     role: &str,
     content: &str,
     created_at: DateTime<Utc>,
+    owner_rules: bool,
 ) -> anyhow::Result<Turn> {
     sqlx::query(
         "INSERT INTO orchestrator_turns \
-         (id, organization_id, project_id, run_id, agent_id, role, content, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         (id, organization_id, project_id, run_id, agent_id, role, content, created_at, owner_rules) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(organization_id)
@@ -48,6 +49,7 @@ pub async fn create_turn(
     .bind(role)
     .bind(content)
     .bind(created_at)
+    .bind(owner_rules)
     .execute(pool)
     .await?;
 
@@ -377,6 +379,7 @@ mod tests {
             "user",
             "Fai X",
             Utc::now(),
+            false,
         )
         .await
         .expect("user turn");
@@ -390,6 +393,7 @@ mod tests {
             "assistant",
             "",
             Utc::now(),
+            false,
         )
         .await
         .expect("assistant turn");

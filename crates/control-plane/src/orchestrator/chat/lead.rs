@@ -168,13 +168,14 @@ fn compose(projects: &[(Standing, bool)]) -> String {
 
 /// The Orchestrator's block: its leads and where each project the caller can open stands.
 ///
-/// `claude` is whether Claude reads it: what a lead said by the owner's rules goes to no other model.
+/// `owner_rules` is whether this answer has the owner's rules in front of it: what a lead said by them goes
+/// nowhere else.
 pub async fn projects_block(
     state: &AppState,
     context: &AuthContext,
-    claude: bool,
+    owner_rules: bool,
 ) -> Option<String> {
-    let rows = standings(&state.db, context.organization.id, claude)
+    let rows = standings(&state.db, context.organization.id, owner_rules)
         .await
         .map_err(|error| tracing::warn!(%error, "failed to read where the projects stand"))
         .ok()?;
@@ -195,7 +196,7 @@ pub async fn projects_block(
 async fn standings(
     pool: &PgPool,
     organization_id: Uuid,
-    claude: bool,
+    owner_rules: bool,
 ) -> Result<Vec<Standing>, sqlx::Error> {
     sqlx::query_as(
         "SELECT p.id, p.name, \
@@ -225,7 +226,7 @@ async fn standings(
     .bind(organization_id)
     .bind(UNPROVEN_MARK)
     .bind(LEAD_WINDOW_SECONDS as f64)
-    .bind(claude)
+    .bind(owner_rules)
     .fetch_all(pool)
     .await
 }
