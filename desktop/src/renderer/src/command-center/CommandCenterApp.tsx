@@ -657,15 +657,16 @@ export function CommandCenterApp(): ReactElement {
         <div className="kp-brain-shell">
           <header className="kp-ag-auto-top">
           <h1 className="kp-view-title">Brain</h1>
-          <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
+          {/* Plans come from the Orchestrator; with none there is only one thing to look at. */}
+          {orchestrationPlans.length > 0 && <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
             {(['notes', 'plans'] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
                 {tab === 'notes' ? 'Notes' : 'Plans'}
               </button>
             ))}
-          </div>
+          </div>}
           </header>
-          {brainTab === 'notes' ? (
+          {brainTab === 'notes' || orchestrationPlans.length === 0 ? (
             <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
           ) : (
         <BrainView

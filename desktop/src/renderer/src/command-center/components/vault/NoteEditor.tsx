@@ -6,7 +6,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Compartment, EditorState } from '@codemirror/state';
 import { placeholder } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
-import { livePreview, notesChanged, wikiFacet, type Wiki } from './livePreview';
+import { livePreview, notesChanged, titleFacet, wikiFacet, type Wiki } from './livePreview';
 
 const SAVE_AFTER_MS = 900;
 
@@ -15,6 +15,8 @@ interface Props {
   /** Note names offered after [[. */
   names: string[];
   wiki: Wiki;
+  /** The note's name, shown above: a first heading that only repeats it is not drawn twice. */
+  title: string;
   /** Plain source instead of the formatted page. */
   source: boolean;
   /** A line to bring into view; `at` tells a repeated request from the last one. */
@@ -22,13 +24,13 @@ interface Props {
   onSave: (content: string) => void;
 }
 
-export function NoteEditor({ content, names, wiki, source, jump, onSave }: Props): ReactElement {
+export function NoteEditor({ content, names, wiki, source, title, jump, onSave }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const mode = useRef(new Compartment());
   // The editor is built once; what changes later is read through these.
-  const latest = useRef({ names, wiki, onSave });
-  latest.current = { names, wiki, onSave };
+  const latest = useRef({ names, wiki, title, onSave });
+  latest.current = { names, wiki, title, onSave };
   const kept = useRef(content);
 
   useEffect(() => {
@@ -68,6 +70,7 @@ export function NoteEditor({ content, names, wiki, source, jump, onSave }: Props
         placeholder('Write here'),
         autocompletion({ override: [notes], icons: false }),
         wikiFacet.of(() => latest.current.wiki),
+        titleFacet.of(() => latest.current.title),
         mode.current.of(source ? [] : livePreview),
         EditorView.contentAttributes.of({ 'aria-label': 'Note text', spellcheck: 'true' }),
         EditorView.updateListener.of((update) => {
@@ -94,7 +97,7 @@ export function NoteEditor({ content, names, wiki, source, jump, onSave }: Props
 
   useEffect(() => {
     view.current?.dispatch({ effects: notesChanged.of(null) });
-  }, [names, wiki]);
+  }, [names, wiki, title]);
 
   // A change from outside, such as a renamed link, replaces the page unless it is being written.
   useEffect(() => {

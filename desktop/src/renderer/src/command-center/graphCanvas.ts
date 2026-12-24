@@ -34,7 +34,7 @@ export type GraphCanvasEvents = {
 };
 
 export type GraphCanvasOptions = {
-  /** The color of each kind of node: a CSS color or the name of a custom property. */
+  /** The color of each kind of node: a CSS color, or a custom property as `--name` or `--name,fallback`. */
   colors: (kind: string) => string;
   /** Compact widget inside a page: the wheel and one finger scroll the page, not the graph. */
   compact: boolean;
@@ -61,6 +61,7 @@ const DOUBLE_TAP_MS = 320;
 const VIEW_MS = 320;
 const FADE_MS = 140;
 const APPEAR_MS = 450;
+const WARM_MS = 120;
 const MAX_LABELS = 48;
 const LABEL_PX = 12;
 const LINE_PX = 15;
@@ -148,7 +149,7 @@ export class GraphCanvas {
     this.reducedQuery.addEventListener("change", this.onReducedChange);
 
     this.themeObserver = new MutationObserver(this.onTheme);
-    this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-kp-theme", "class", "style"] });
+    this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-kp-theme", "data-cc-theme", "class", "style"] });
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     // A graph scrolled out of view stops its frame loop (rAF already stops in a hidden tab).
@@ -206,6 +207,9 @@ export class GraphCanvas {
       if (first || this.autoFit) this.view = this.fitTarget();
     } else {
       if (first) {
+        // Most of the layout happens before the first picture: it opens as a map and not as a full disc.
+        const start = performance.now();
+        while (!isSettled(this.sim) && performance.now() - start < WARM_MS) tick(this.sim);
         this.appearStart = performance.now();
         this.view = this.fitTarget();
       }
@@ -373,7 +377,10 @@ export class GraphCanvas {
   private readPalette(): Palette {
     const style = getComputedStyle(this.canvas);
     const token = (name: string) => style.getPropertyValue(name).trim();
-    const resolve = (color: string) => (color.startsWith("--") ? token(color) : color);
+    const resolve = (color: string) => {
+      const [name = "", otherwise = ""] = color.split(",");
+      return color.startsWith("--") ? token(name) || otherwise : color;
+    };
     return {
       kinds: new Map([...this.kindBuckets.keys()].map((kind) => [kind, resolve(this.colors(kind))])),
       edge: token("--cc-text-3"),
@@ -539,7 +546,10 @@ export class GraphCanvas {
       const h = lines.length * LINE_PX + LABEL_PAD_Y;
       const own = slot.get(i)!;
       // The note in focus is always named, even on top of a dot.
-      const box = placeLabel(own, dots, boxes, w, h, this.width) ?? (i === this.focus ? placeLabel(0, [dots[own]!], [], w, h, this.width) : null);
+      const box =
+        placeLabel(own, dots, boxes, w, h, this.width) ??
+        // The notes everything points at are named even over small dots, never over another name.
+        (i === this.focus ? placeLabel(0, [dots[own]!], [], w, h, this.width) : topHubs?.has(i) ? placeLabel(0, [dots[own]!], boxes, w, h, this.width) : null);
       if (!box) continue;
       boxes.push(box);
       drawn += 1;

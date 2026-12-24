@@ -6,8 +6,27 @@ import type { GraphData } from '../../forceGraph';
 
 export const VAULT_COLORS: Record<string, string> = { project: '#89b4fa', team: '#a6e3a1', agent: '#cba6f7', owner: '#f9e2af', missing: '#6c7086' };
 
+export interface GraphGroup {
+  id: string;
+  label: string;
+  count: number;
+  color: string;
+}
+
+const PALETTE = ['#cba6f7', '#89b4fa', '#a6e3a1', '#fab387', '#f5c2e7', '#94e2d5', '#f9e2af', '#74c7ec'];
+
+/** The groups of a graph, the largest first, each with its colour. Past the palette they share a grey. */
+export function graphGroups(ids: string[], label: (id: string) => string): GraphGroup[] {
+  const counts = new Map<string, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([id, count], i) => ({ id, label: label(id), count, color: PALETTE[i] ? `--kp-project-${i + 1},${PALETTE[i]}` : '--cc-text-3' }));
+}
+
 interface Props {
   graph: GraphData;
+  groups: GraphGroup[];
   /** The note drawn in focus. */
   current?: string;
   query?: string;
@@ -15,14 +34,16 @@ interface Props {
   onOpen: (node: { id: string; label: string; kind: string }) => void;
 }
 
-export function GraphPane({ graph, current, query = '', compact = false, onOpen }: Props): ReactElement {
+export function GraphPane({ graph, groups, current, query = '', compact = false, onOpen }: Props): ReactElement {
   const element = useRef<HTMLCanvasElement>(null);
   const engine = useRef<GraphCanvas | null>(null);
   const shown = useRef(graph);
   const open = useRef(onOpen);
+  const colors = useRef(new Map<string, string>());
   const [hover, setHover] = useState(-1);
   shown.current = graph;
   open.current = onOpen;
+  colors.current = new Map(groups.map((group) => [group.id, group.color]));
 
   useEffect(() => {
     const canvas = new GraphCanvas(
@@ -35,7 +56,7 @@ export function GraphPane({ graph, current, query = '', compact = false, onOpen 
         },
         onEscape: () => setHover(-1),
       },
-      { compact, colors: (kind) => VAULT_COLORS[kind] ?? VAULT_COLORS.missing! },
+      { compact, alwaysLabelTopHubs: compact ? 0 : 24, colors: (kind) => colors.current.get(kind) ?? VAULT_COLORS.missing! },
     );
     engine.current = canvas;
     return () => canvas.destroy();
