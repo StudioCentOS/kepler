@@ -426,6 +426,16 @@ pub(crate) async fn of(
     Ok((first == Some(organization)).then_some(library))
 }
 
+/// Whether this is the person who runs this machine: an owner of the organization that set it up, never an agent.
+pub(crate) async fn hosts(state: &AppState, headers: &HeaderMap) -> bool {
+    let Ok(context) = guards::require_auth_context(state, headers).await else {
+        return false;
+    };
+    context.role == Role::Owner
+        && !crate::api::auth::is_agent(headers)
+        && matches!(host_organization(&state.db).await, Ok(Some(first)) if first == context.organization.id)
+}
+
 /// The files are of who runs this machine: only an owner opens them, and an agent never does.
 pub(crate) async fn open(state: &AppState, headers: &HeaderMap) -> Result<Library, ApiError> {
     let context = guards::require_auth_context(state, headers).await?;

@@ -439,6 +439,12 @@ async fn prepare_turn(
 
     let mut instructions = super::why::Instructions::default();
     instructions.add("Agent instructions", Some(agent.system_prompt));
+    // Theirs alone: not for a member, an agent or a model that answers from somewhere else than Claude.
+    let host =
+        matches!(backend, Backend::Claude { .. }) && crate::library::hosts(state, headers).await;
+    if host {
+        instructions.add("Rules of the owner", super::owner::rules());
+    }
     let skills = state.skills.for_prompts(context.organization.id).await;
     instructions.add(
         "Skill asked for",
@@ -556,6 +562,13 @@ async fn prepare_turn(
     } else {
         None
     };
+    // Last, since it changes with every request: what comes before stays in the cache of the provider.
+    if host {
+        instructions.add(
+            "Decisions of the owner",
+            super::owner::decisions(content).await,
+        );
+    }
     // The last message of the history is the one being answered.
     let (system_prompt, turn_context) = instructions.finish(history.len().saturating_sub(1));
 
