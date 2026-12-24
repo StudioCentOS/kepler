@@ -35,6 +35,8 @@ pub struct BesideNote {
 pub struct BesideAnswer {
     /// The name of the other Brain, when there is one for who asks.
     pub name: Option<String>,
+    /// Why it did not answer.
+    pub problem: Option<String>,
     pub found: Vec<BesideNote>,
 }
 
@@ -51,8 +53,8 @@ struct Printed {
 async fn ask(program: &str, question: &str) -> Result<Vec<BesideNote>, ApiError> {
     let question: String = question.chars().take(QUESTION).collect();
     // A space in front, so that no question is an option of the program.
-    let printed = terminals::run(program, &[&format!(" {question}")]).await?;
-    let printed: Printed = serde_json::from_str(&printed).map_err(ApiError::internal)?;
+    let text = terminals::run(program, &[&format!(" {question}")]).await?;
+    let printed: Printed = terminals::printed(&text)?;
     let cut = |text: String, most: usize| text.chars().take(most).collect::<String>();
     Ok(printed
         .found
@@ -75,7 +77,6 @@ async fn ask(program: &str, question: &str) -> Result<Vec<BesideNote>, ApiError>
     responses(
         (status = 200, description = "Its notes, or no name when there is none for who asks", body = BesideAnswer),
         (status = 401, description = "Not signed in"),
-        (status = 503, description = "It does not answer"),
     ),
     security(("bearer_token" = []))
 )]
@@ -88,17 +89,24 @@ pub async fn ask_beside(
     let Some((name, program)) = set.as_deref().and_then(|set| set.split_once('=')) else {
         return Ok(Json(BesideAnswer {
             name: None,
+            problem: None,
             found: Vec::new(),
         }));
     };
     let question = question.q.trim();
-    let found = if question.is_empty() {
-        Vec::new()
+    let answer = if question.is_empty() {
+        Ok(Vec::new())
     } else {
-        ask(program, question).await?
+        ask(program, question).await
+    };
+    // The name goes with the problem too, so the page can say who does not answer.
+    let (found, problem) = match answer {
+        Ok(found) => (found, None),
+        Err(error) => (Vec::new(), Some(error.message)),
     };
     Ok(Json(BesideAnswer {
         name: Some(name.to_string()),
+        problem,
         found,
     }))
 }
@@ -111,6 +119,18 @@ pub fn router() -> Router<AppState> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn an_answer_of_another_shape_is_never_quoted() {
+        for text in [
+            r#"{"found": "a customer"}"#,
+            r#"{"found": [{"title": 1, "a customer": 2}, "a customer"]}"#,
+        ] {
+            let error = terminals::printed::<Printed>(text).err().expect("refused");
+            assert!(!error.message.contains("customer"), "{}", error.message);
+            assert!(error.message.contains("line 1"), "{}", error.message);
+        }
+    }
 
     #[tokio::test]
     async fn the_question_is_never_an_option_and_a_long_answer_is_cut() {

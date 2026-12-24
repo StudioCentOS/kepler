@@ -7,22 +7,25 @@ type Answer = Awaited<ReturnType<typeof api.askBrainBeside>>;
 export function BrainBeside({ query }: { query: string }): ReactElement | null {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [state, setState] = useState<'asking' | 'told' | 'silent'>('asking');
-  const question = query.trim();
+  const typed = query.trim();
+  // Empty when it is not a search for it: too short, or a tag of these notes.
+  const question = typed.length < 3 || typed.startsWith('#') ? '' : typed;
 
   useEffect(() => {
+    if (!question) return undefined;
     let live = true;
     setState('asking');
     // Only a search that rests is sent: every letter would be a question to another machine.
     const timer = window.setTimeout(() => {
       api.askBrainBeside(question).then(
-        (told) => { if (live) { setAnswer(told); setState('told'); } },
+        (told) => { if (live) { setAnswer(told); setState(told.problem ? 'silent' : 'told'); } },
         () => { if (live) setState('silent'); },
       );
     }, 500);
     return () => { live = false; window.clearTimeout(timer); };
   }, [question]);
 
-  if (question.length < 3 || question.startsWith('#') || !answer?.name) return null;
+  if (!question || !answer?.name) return null;
   return (
     <section className="kp-beside" aria-label={`In ${answer.name}`}>
       <h3>In {answer.name}</h3>

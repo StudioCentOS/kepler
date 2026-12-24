@@ -4979,9 +4979,6 @@
           },
           "401": {
             "description": "Not signed in"
-          },
-          "503": {
-            "description": "It does not answer"
           }
         },
         "security": [
@@ -29904,6 +29901,13 @@
               "null"
             ],
             "description": "The name of the other Brain, when there is one for who asks."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not answer."
           }
         }
       },

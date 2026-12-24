@@ -119,6 +119,17 @@ pub(crate) async fn run(program: &str, args: &[&str]) -> Result<String, ApiError
     }))
 }
 
+/// Reads what a program printed. When it has another shape, only the place is told: the reason of the reader quotes
+/// what it found there, and that is private.
+pub(crate) fn printed<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, ApiError> {
+    serde_json::from_str(text).map_err(|error| {
+        let (line, column) = (error.line(), error.column());
+        ApiError::provider(format!(
+            "The program answered in a shape that is not known, at line {line}, column {column}."
+        ))
+    })
+}
+
 /// What `hc ls --json` prints.
 #[derive(Deserialize)]
 struct Listed {
@@ -143,8 +154,7 @@ async fn list(program: &str) -> Result<Vec<Terminal>, ApiError> {
 }
 
 async fn ask_list(program: &str) -> Result<Vec<Terminal>, ApiError> {
-    let printed = run(program, &["ls", "--json"]).await?;
-    let all: Listed = serde_json::from_str(&printed).map_err(ApiError::internal)?;
+    let all: Listed = printed(&run(program, &["ls", "--json"]).await?)?;
     // A shell with nobody in it is not an agent.
     Ok(all
         .terminals

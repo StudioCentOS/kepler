@@ -15,7 +15,7 @@ where nobody corrects or deletes it.
 - `KEPLER_BRAIN_BESIDE` is `name=program`. The program gets the search as its last argument and prints
   `{"found": [{"title", "text", "when"}]}`.
 - The Brain page shows its answer under its own results, under that name, once the search has rested.
-- Kepler keeps nothing of the answer. No prompt and no agent gets it, and there is no button that saves it as a note.
+- Kepler keeps nothing of the answer, and an answer it cannot read is not quoted in the log. No prompt and no agent gets it, and there is no button that saves it as a note.
 - The guard is the one of [0044](0044-one-page-for-every-agent.md): the person who set the server up, from the page
   or the app. Like that setting, it is for the owner's own computer.
 
