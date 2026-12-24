@@ -769,7 +769,7 @@ impl Service {
         let todo = match line {
             "status" => return self.card.to_string(),
             "tap" => self.session.tap(now),
-            "stop" => self.session.stop_all(),
+            "stop" => self.session.stop_all(now),
             "yes" => self.session.answer(true),
             "no" => self.session.answer(false),
             "mute" | "unmute" => {
@@ -778,7 +778,7 @@ impl Service {
                 vec![]
             }
             _ => match line.strip_prefix("ask ") {
-                Some(text) => self.session.typed(text.trim()),
+                Some(text) => self.session.typed(text.trim(), now),
                 None => return format!("unknown command: {line}"),
             },
         };

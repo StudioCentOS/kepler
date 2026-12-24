@@ -80,20 +80,25 @@ impl Session {
         self.speaking || matches!(self.phase, Phase::Working | Phase::Asking)
     }
 
-    fn listen(&mut self, now: u64) -> Vec<Do> {
-        let mut out = if self.busy() { vec![Do::Stop] } else { vec![] };
+    /// The voice is over, by itself or cut short.
+    fn silence(&mut self, now: u64) {
         if self.speaking {
+            self.speaking = false;
             self.echo = now + ECHO;
         }
-        self.speaking = false;
+    }
+
+    fn listen(&mut self, now: u64) -> Vec<Do> {
+        let mut out = if self.busy() { vec![Do::Stop] } else { vec![] };
+        self.silence(now);
         self.phase = Phase::Listening;
         self.until = now + FIRST_WAIT;
         out.push(Do::Listen);
         out
     }
 
-    fn stop(&mut self) -> Vec<Do> {
-        self.speaking = false;
+    fn stop(&mut self, now: u64) -> Vec<Do> {
+        self.silence(now);
         self.hearing = false;
         self.phase = Phase::Asleep;
         vec![Do::Stop, Do::Sleep]
@@ -104,12 +109,12 @@ impl Session {
         if self.phase == Phase::Asleep && !self.speaking {
             self.listen(now)
         } else {
-            self.stop()
+            self.stop(now)
         }
     }
 
-    pub fn stop_all(&mut self) -> Vec<Do> {
-        self.stop()
+    pub fn stop_all(&mut self, now: u64) -> Vec<Do> {
+        self.stop(now)
     }
 
     /// A phrase began. Whether it needs the name is settled now: one that began while the voice was speaking
@@ -136,7 +141,7 @@ impl Session {
         if began != Began::Awaited {
             return match named {
                 Some("") => self.listen(now),
-                Some(rest) if words::is_stop(language, rest) && self.busy() => self.stop(),
+                Some(rest) if words::is_stop(language, rest) && self.busy() => self.stop(now),
                 Some(_) if began == Began::OverTheVoice => self.listen(now),
                 Some(rest) => {
                     let mut out = self.listen(now);
@@ -144,7 +149,7 @@ impl Session {
                     out.push(Do::Submit(rest.to_string()));
                     out
                 }
-                None if self.busy() && words::is_stop(language, text) => self.stop(),
+                None if self.busy() && words::is_stop(language, text) => self.stop(now),
                 None => vec![],
             };
         }
@@ -156,7 +161,7 @@ impl Session {
                 self.until = now + self.follow_up;
                 vec![]
             }
-            Phase::Listening if words::is_stop(language, text) => self.stop(),
+            Phase::Listening if words::is_stop(language, text) => self.stop(now),
             Phase::Listening => {
                 self.phase = Phase::Working;
                 vec![Do::Submit(text.to_string())]
@@ -175,9 +180,9 @@ impl Session {
     }
 
     /// A request that was typed, or sent by another program of the owner.
-    pub fn typed(&mut self, text: &str) -> Vec<Do> {
+    pub fn typed(&mut self, text: &str, now: u64) -> Vec<Do> {
         let mut out = if self.busy() { vec![Do::Stop] } else { vec![] };
-        self.speaking = false;
+        self.silence(now);
         self.phase = Phase::Working;
         out.push(Do::Submit(text.to_string()));
         out
@@ -203,8 +208,7 @@ impl Session {
     }
 
     pub fn speech_ended(&mut self, now: u64) {
-        self.speaking = false;
-        self.echo = now + ECHO;
+        self.silence(now);
         match self.phase {
             Phase::Listening => self.until = now + self.follow_up,
             Phase::Asking => self.until = now + ANSWER_WAIT,
@@ -390,6 +394,39 @@ mod tests {
             room.hears("hey kepler, open the mail"),
             [vec![Do::Stop], woken("open the mail")].concat()
         );
+    }
+
+    #[test]
+    fn however_the_voice_ends_the_room_sounds_of_it_for_a_moment() {
+        type End = fn(&mut Room);
+        let ends: [(&str, End); 4] = [
+            ("the key stops it and opens the ear", |room| {
+                assert_eq!(room.session.tap(room.now), [Do::Stop, Do::Sleep]);
+                assert_eq!(room.session.tap(room.now), [Do::Listen]);
+            }),
+            ("everything is stopped, then the key", |room| {
+                room.session.stop_all(room.now);
+                room.session.tap(room.now);
+            }),
+            ("another request is typed, and it asks", |room| {
+                room.session.typed("clean up", room.now);
+                room.session.ask(room.now);
+            }),
+            ("it ends by itself", |room| {
+                room.session.ask(room.now);
+                room.session.speech_ended(room.now);
+            }),
+        ];
+        for (how, end) in ends {
+            let mut room = Room::new();
+            room.hears("hey kepler, hello");
+            room.session.speech_started();
+            end(&mut room);
+            room.now += 200;
+            assert!(room.hears("yes").is_empty(), "{how}");
+            room.now += ECHO;
+            assert!(!room.hears("yes").is_empty(), "{how}");
+        }
     }
 
     #[test]
