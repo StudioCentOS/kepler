@@ -15,6 +15,7 @@ import type {
   UserPublic,
 } from '../../../../shared/commandCenter';
 import { AccountEnd } from '../components/AccountEnd';
+import { PushNotifications } from '../components/PushNotifications';
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
@@ -124,6 +125,8 @@ export function SettingsHubView({
           />
 
           <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
+
+          {!desktop && <PushNotifications onToast={onToast} />}
 
           <WorkspaceToolsView desktop={desktop} section="updates" hideHeader />
 

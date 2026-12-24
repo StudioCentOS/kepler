@@ -28,6 +28,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- Notifications while Kepler is closed: Settings turns them on for a device, sends a test and chooses what is worth one. The server could send them and nothing asked for them.
 - The list of models opens at once on the last one known, and a newer one is asked for behind it. A slow or silent CLI held every opening for eight seconds.
 - The interface opens with a quarter of the bytes: files travel compressed, and the pages behind the first one come while nothing else happens.
 - The README starts Kepler with commands that exist, `make web` reaches the API and listens only on this computer, the container serves the interface, and the benchmark no longer starts a server that was removed.

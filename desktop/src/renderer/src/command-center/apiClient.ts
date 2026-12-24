@@ -1,3 +1,4 @@
+import type { PushDevice, PushPreferences } from '../../../shared/push';
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
@@ -662,6 +663,13 @@ export const api = {
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
   /** What the chat menus may offer: models, agents and subscription use. */
   chatOptions: () => request<ChatOptions>('/orchestrator/options'),
+  pushConfig: () => request<{ publicKey: string }>('/push/config'),
+  pushDevices: () => request<{ subscriptions: PushDevice[] }>('/push/subscriptions'),
+  addPushDevice: (device: PushSubscriptionJSON & { userAgent: string }) => request<unknown>('/push/subscriptions', { method: 'POST', body: JSON.stringify(device) }),
+  removePushDevice: (id: string) => request<unknown>(`/push/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testPush: () => request<{ sent: number; gone: number; failed: number }>('/push/test', { method: 'POST' }),
+  pushPreferences: () => request<{ preferences: PushPreferences }>('/push/preferences'),
+  choosePush: (change: Partial<PushPreferences>) => request<{ preferences: PushPreferences }>('/push/preferences', { method: 'PATCH', body: JSON.stringify(change) }),
   boardPresence: (projectId: string, peer: BoardPeer) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/agents'),

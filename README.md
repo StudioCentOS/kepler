@@ -184,8 +184,8 @@ messaging SDK is involved. The private key stays out of the repository and out o
 
 Generate the key when installing an instance and store it with the other deployment secrets. The
 public key is served by `GET /api/v1/push/config`. On iPhone and iPad, Web Push requires iOS 16.4 or
-later and the app added to the Home Screen; open the bell in the top bar to subscribe a device, send
-a test push, remove devices and choose which events (run finished, run failed, decision waiting,
+later and the app added to the Home Screen; open Settings, Notifications to turn a device on, send
+a test, turn devices off and choose which events (run finished, run failed, decision waiting,
 routine daily limit) notify you. A push payload carries only a notification id and a fixed short
 title; details stay in Kepler and no repository content is sent.
 
