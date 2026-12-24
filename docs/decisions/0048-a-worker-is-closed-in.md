@@ -25,8 +25,8 @@ checks that read only some of what an agent does, were among its main findings.
 - `KEPLER_WORKER_FENCE=on` refuses to start a worker where `bwrap` does not run. Not set, the worker runs open there
   and the server writes a warning. `off` opens it.
 - The terminals and the agents a person opens by hand stay open: that person is in front of them.
-- A plan a person launches saves its accepted work on the working branch, as the plans of a lead do. Two models compared
-  on one plan still wait in their copies, because only one of them must land.
+- A plan a person launches, from its card or in the words of a chat, saves its accepted work on the working branch, as the
+  plans of a lead do. Two models compared on one plan still wait in their copies, because only one of them must land.
 
 ## Consequences
 

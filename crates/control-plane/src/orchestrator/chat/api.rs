@@ -1235,6 +1235,10 @@ impl BackgroundTurn {
                 }),
             )
             .await
+        } else if self.run_id.is_none() {
+            // A run this conversation opened by itself: nobody else would bring its work home.
+            super::super::dispatch::dispatch_for_lead(&self.state, run_id, orders.clone(), None)
+                .await
         } else {
             super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await
         };
