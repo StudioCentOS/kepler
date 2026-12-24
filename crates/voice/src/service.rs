@@ -23,6 +23,7 @@ use kepler_voice::gate::{self, Verdict};
 use kepler_voice::kokoro;
 use kepler_voice::peer;
 use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
+use kepler_voice::program::{self, Failure};
 use kepler_voice::session::{Do, Phase, Session};
 use kepler_voice::speech::Sentences;
 use kepler_voice::words::{self, Language};
@@ -107,8 +108,15 @@ fn start_ear(config: &Config, events: Sender<Event>) -> Result<Sender<Phrase>, S
 
 // ---- Voice ----
 
+/// How long a sentence waits for the voice program, and how long that one rests after it was late.
+const PROGRAM_LIMIT: Duration = Duration::from_secs(4);
+const PROGRAM_REST: Duration = Duration::from_secs(60);
+/// A conversation that saw something private ends after this long without a request.
+const PRIVATE_FOR: Duration = Duration::from_secs(300);
+
 enum Speech {
-    Words(usize, String),
+    /// Whether a program that sends it away may say it.
+    Words(usize, String, bool),
     Chime(usize, bool),
     Warm,
 }
@@ -138,6 +146,7 @@ impl Mouth {
         let (turn, config_voice, problems) = (mouth.turn.clone(), config.clone(), events.clone());
         thread::spawn(move || {
             let mut voice: Option<Voice> = None;
+            let mut late: Option<Instant> = None;
             loop {
                 let speech = match speeches.recv_timeout(IDLE) {
                     Ok(speech) => speech,
@@ -147,8 +156,26 @@ impl Mouth {
                     }
                     Err(RecvTimeoutError::Disconnected) => return,
                 };
+                let c = &config_voice;
+                if let Speech::Words(number, words, true) = &speech {
+                    let rested = late.is_none_or(|since| since.elapsed() > PROGRAM_REST);
+                    if *number == turn.load(Ordering::SeqCst)
+                        && !c.voice_program.is_empty()
+                        && rested
+                    {
+                        match program::speak(&c.voice_program, words, PROGRAM_LIMIT) {
+                            Ok(sound) => {
+                                if to_speaker.send((*number, sound)).is_err() {
+                                    return;
+                                }
+                                continue;
+                            }
+                            Err(Failure::Late) => late = Some(Instant::now()),
+                            Err(Failure::Refused) => {}
+                        }
+                    }
+                }
                 if voice.is_none() && !matches!(speech, Speech::Chime(..)) {
-                    let c = &config_voice;
                     match Voice::new(&environment, &c.models, &c.voice, &c.language, c.speed) {
                         Ok(loaded) => voice = Some(loaded),
                         Err(e) => drop(problems.send(Event::Problem(e))),
@@ -157,10 +184,10 @@ impl Mouth {
                 let sound = match speech {
                     Speech::Warm => continue,
                     Speech::Chime(number, up) => (number, audio::chime(up, kokoro::RATE)),
-                    Speech::Words(number, _) if number != turn.load(Ordering::SeqCst) => {
+                    Speech::Words(number, ..) if number != turn.load(Ordering::SeqCst) => {
                         (number, vec![])
                     }
-                    Speech::Words(number, words) => {
+                    Speech::Words(number, words, _) => {
                         let spoken = voice.as_mut().map_or(Ok(vec![]), |v| v.speak(&words));
                         (
                             number,
@@ -313,6 +340,8 @@ struct Service {
     /// Counts the agents started: the last words of a replaced one are recognised and dropped.
     brain_number: usize,
     conversation: Option<String>,
+    /// The last request since the agent used a tool outside `open_tools`: what it says stays on this machine.
+    private: Option<Instant>,
     /// The agent was given a request and did not say it finished.
     busy: bool,
     /// The turn that was stopped still has to end, until then what comes belongs to it.
@@ -376,7 +405,8 @@ impl Service {
         let shown = self.card["answer"].as_str().unwrap_or_default();
         let shown = format!("{shown} {sentence}").trim().to_string();
         self.session.speech_started();
-        self.mouth.send(|turn| Speech::Words(turn, sentence));
+        let open = self.private.is_none();
+        self.mouth.send(|turn| Speech::Words(turn, sentence, open));
         self.show(&[("answer", json!(shown))]);
     }
 
@@ -420,9 +450,22 @@ impl Service {
         self.stopping = None;
     }
 
+    /// The agent remembers what a private tool gave it, so only a new conversation is open again.
+    fn forget_private(&mut self) {
+        let Some(since) = self.private else { return };
+        if since.elapsed() > PRIVATE_FOR && !self.busy && self.stopping.is_none() {
+            self.drop_brain();
+            (self.conversation, self.private) = (None, None);
+        } else {
+            self.private = Some(Instant::now());
+        }
+    }
+
     fn submit(&mut self, text: &str) {
         self.sentences = Sentences::default();
         self.remember();
+        self.forget_private();
+        program::get_ready(&self.config.voice_program);
         (self.said, self.acted, self.open) = (false, false, true);
         self.show(&[
             ("heard", json!(text)),
@@ -674,6 +717,9 @@ impl Service {
     }
 
     fn permission(&mut self, id: String, tool: &str, mut input: Value) {
+        if !program::is_open(&self.config.open_tools, tool) {
+            self.private = Some(Instant::now());
+        }
         let refusal = match gate::judge(&self.config, tool, &input) {
             Verdict::Run => {
                 input = gate::as_judged(&self.config, tool, &input);
@@ -842,6 +888,7 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
         brain: None,
         brain_number: 0,
         conversation: None,
+        private: None,
         busy: false,
         stopping: None,
         next: None,

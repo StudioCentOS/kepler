@@ -16,6 +16,13 @@ pub struct Config {
     /// `libonnxruntime.so`, `libespeak-ng.so`, `espeak-ng-data/`.
     pub models: PathBuf,
     pub voice: String,
+    /// A program that speaks in place of `voice`: a sentence on its input, raw 32-bit float audio at 24 kHz on
+    /// its output. An empty sentence means "get ready". Without a program nothing said leaves this machine. The
+    /// local voice speaks when it fails.
+    pub voice_program: Vec<String>,
+    /// The tools whose answers `voice_program` may say, by name or by server (`mcp__name`). After any other one
+    /// the local voice speaks, until a new conversation.
+    pub open_tools: Vec<String>,
     pub speed: f32,
     pub volume: f32,
     /// How long it keeps listening after an answer.
@@ -93,6 +100,8 @@ impl Default for Config {
             names: strings(&["kepler"]),
             models: "~/.local/share/kepler/voice".into(),
             voice: "im_nicola".into(),
+            voice_program: Vec::new(),
+            open_tools: Vec::new(),
             speed: 1.0,
             volume: 1.0,
             follow_up_seconds: 6.0,

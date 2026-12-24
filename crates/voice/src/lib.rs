@@ -16,6 +16,7 @@ pub mod hands;
 pub mod kokoro;
 pub mod peer;
 pub mod phrase;
+pub mod program;
 pub mod safe;
 pub mod session;
 pub mod speech;

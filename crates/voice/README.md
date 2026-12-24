@@ -16,6 +16,7 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 | Gate | `src/gate.rs`, `src/safe.rs` | which tool calls run, ask or are refused |
 | Agent | `src/brain.rs` | one agent kept running, so an answer starts in about two seconds |
 | Hands | `src/hands.rs` | screen, mouse and keyboard on Hyprland |
+| Program | `src/program.rs` | a voice from another program, and when it may be used |
 | Engines | `src/engines.rs` | the three models, behind the `engines` feature |
 
 ## Rules it keeps
@@ -34,6 +35,9 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 `src/safe.rs` is the list of what runs: whole forms, a program by its path and each argument it may have. A character
 that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
 The list does not grow by programs: add your own exact command to `safe` in the settings.
+
+- What it says stays on this machine, unless you set `voice_program`. That program gets only sentences of
+  conversations that used no tool outside `open_tools`; the local voice says the rest, and whatever it fails to say.
 
 Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A search
 of files tells in which ones a word is, hidden ones too. A web search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every

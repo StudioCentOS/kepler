@@ -1,0 +1,128 @@
+//! A voice from another program, for example one that asks a service: it gets a sentence on its standard input
+//! and writes raw 32-bit float audio, one channel, at the rate of the local voice.
+//!
+//! The sentence may leave the machine, so the service sends one only while the conversation used no tool
+//! outside `open_tools`. Whatever goes wrong here, the local voice says the sentence.
+
+use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// It said no, or gave no sound.
+    Refused,
+    /// It did not end in time: the next sentences should not wait for it either.
+    Late,
+}
+
+/// Whether what a tool gives back may be said by a program that sends it away. A name ends where the tool's
+/// name ends or at `__`, so `mcp__mail` does not open `mcp__mailbox`.
+pub fn is_open(open_tools: &[String], tool: &str) -> bool {
+    open_tools.iter().any(|open| {
+        tool.strip_prefix(open.as_str())
+            .is_some_and(|rest| !open.is_empty() && (rest.is_empty() || rest.starts_with("__")))
+    })
+}
+
+/// An empty sentence while the agent still thinks: the program renews what it needs, such as a permission.
+pub fn get_ready(line: &[String]) {
+    if line.is_empty() {
+        return;
+    }
+    let line = line.to_vec();
+    thread::spawn(move || drop(speak(&line, "", Duration::from_secs(20))));
+}
+
+pub fn speak(line: &[String], sentence: &str, limit: Duration) -> Result<Vec<f32>, Failure> {
+    let (program, arguments) = line.split_first().ok_or(Failure::Refused)?;
+    let mut child = Command::new(program)
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        // Its own group, so what it started ends with it.
+        .process_group(0)
+        .spawn()
+        .map_err(|_| Failure::Refused)?;
+    let group = child.id() as libc::pid_t;
+    let (mut input, output) = (child.stdin.take(), child.stdout.take());
+    let sentence = sentence.to_string();
+    let (done, sound) = mpsc::channel();
+    thread::spawn(move || {
+        if let Some(input) = input.as_mut() {
+            let _ = input.write_all(sentence.as_bytes());
+        }
+        drop(input);
+        let mut bytes = vec![];
+        let read = output.map(|mut o| o.read_to_end(&mut bytes));
+        let _ = done.send(matches!(read, Some(Ok(_))).then_some(bytes));
+    });
+    let bytes = sound.recv_timeout(limit);
+    if bytes.is_err() {
+        // SAFETY: a signal to the group of a child that was not waited for, so its number is still its own.
+        unsafe { libc::kill(-group, libc::SIGKILL) };
+    }
+    let ended = child.wait().is_ok_and(|status| status.success());
+    match bytes {
+        Err(_) => Err(Failure::Late),
+        Ok(Some(bytes)) if ended && bytes.len() >= 4 => Ok(crate::audio::samples(&bytes)),
+        Ok(_) => Err(Failure::Refused),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn shell(script: &str) -> Vec<String> {
+        ["sh", "-c", script].map(String::from).to_vec()
+    }
+
+    #[test]
+    fn the_sound_of_the_program_comes_back() {
+        // "abcd" is one float.
+        let sound = speak(&shell("cat"), "abcdabcd", Duration::from_secs(5)).unwrap();
+        assert_eq!(sound, vec![f32::from_le_bytes(*b"abcd"); 2]);
+    }
+
+    #[test]
+    fn a_refusal_or_silence_leaves_the_sentence_to_the_local_voice() {
+        let limit = Duration::from_secs(5);
+        for script in ["cat; exit 3", "true", "exit 4"] {
+            assert_eq!(speak(&shell(script), "abcd", limit), Err(Failure::Refused));
+        }
+        assert_eq!(
+            speak(&["/no/such".into()], "a", limit),
+            Err(Failure::Refused)
+        );
+        assert_eq!(speak(&[], "a", limit), Err(Failure::Refused));
+    }
+
+    #[test]
+    fn a_slow_program_ends_with_what_it_started() {
+        let begun = Instant::now();
+        let slow = speak(
+            &shell("sleep 20 & sleep 20"),
+            "a",
+            Duration::from_millis(200),
+        );
+        assert_eq!(slow, Err(Failure::Late));
+        assert!(begun.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn only_the_named_tools_are_open() {
+        let open = ["mcp__kepler".to_string(), String::new()];
+        assert!(is_open(&open, "mcp__kepler"));
+        assert!(is_open(&open, "mcp__kepler__status"));
+        for tool in ["mcp__keplerish__x", "mcp__office__mail", "Read", "Bash", ""] {
+            assert!(!is_open(&open, tool), "{tool}");
+        }
+        assert!(!is_open(&[], "Bash"));
+    }
+}
