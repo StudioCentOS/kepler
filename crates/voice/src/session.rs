@@ -25,6 +25,18 @@ pub enum Do {
     Sleep,
 }
 
+/// What a phrase may do, settled when it began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Began {
+    /// It was being listened to: no name is needed.
+    Awaited,
+    /// It needs the name.
+    Unasked,
+    /// The voice was speaking, and this may be the voice itself: the name wakes, "stop" stops, and any other word
+    /// is thrown away.
+    OverTheVoice,
+}
+
 pub struct Session {
     pub phase: Phase,
     names: Vec<String>,
@@ -32,8 +44,8 @@ pub struct Session {
     until: u64,
     speaking: bool,
     hearing: bool,
-    /// The phrase being heard needs no name.
-    addressed: bool,
+    /// The phrase being heard.
+    began: Began,
     asked_again: bool,
 }
 
@@ -50,7 +62,7 @@ impl Session {
             until: 0,
             speaking: false,
             hearing: false,
-            addressed: false,
+            began: Began::Unasked,
             asked_again: false,
         }
     }
@@ -95,24 +107,29 @@ impl Session {
     /// A phrase began. Whether it needs the name is settled now: one that began while the voice was speaking
     /// may be the voice itself, so it can wake or stop but never become a request or a yes.
     pub fn phrase_started(&mut self, now: u64) {
-        self.addressed = matches!(self.phase, Phase::Listening | Phase::Asking) && !self.speaking;
-        if self.addressed {
+        self.began = match self.phase {
+            _ if self.speaking => Began::OverTheVoice,
+            Phase::Listening | Phase::Asking => Began::Awaited,
+            _ => Began::Unasked,
+        };
+        if self.began == Began::Awaited {
             self.until = self.until.max(now + 60_000);
         }
     }
 
-    /// Gives back whether the phrase was addressed to it, for [`Session::heard`].
-    pub fn phrase_ended(&mut self) -> bool {
-        self.hearing = self.addressed;
-        self.addressed
+    /// Gives back how the phrase began, for [`Session::heard`].
+    pub fn phrase_ended(&mut self) -> Began {
+        self.hearing = self.began == Began::Awaited;
+        self.began
     }
 
-    pub fn heard(&mut self, language: &Language, addressed: bool, text: &str, now: u64) -> Vec<Do> {
+    pub fn heard(&mut self, language: &Language, began: Began, text: &str, now: u64) -> Vec<Do> {
         let named = words::after_wake(language, &self.names, text);
-        if !addressed {
+        if began != Began::Awaited {
             return match named {
                 Some("") => self.listen(now),
                 Some(rest) if words::is_stop(language, rest) && self.busy() => self.stop(),
+                Some(_) if began == Began::OverTheVoice => self.listen(now),
                 Some(rest) => {
                     let mut out = self.listen(now);
                     self.phase = Phase::Working;
@@ -236,9 +253,8 @@ mod tests {
         }
         fn hears(&mut self, text: &str) -> Vec<Do> {
             self.session.phrase_started(self.now);
-            let addressed = self.session.phrase_ended();
-            self.session
-                .heard(&self.language, addressed, text, self.now)
+            let began = self.session.phrase_ended();
+            self.session.heard(&self.language, began, text, self.now)
         }
         fn after(&mut self, ms: u64) -> Vec<Do> {
             self.now += ms;
@@ -297,13 +313,34 @@ mod tests {
         room.session.speech_started();
         room.session.phrase_started(room.now);
         room.session.speech_ended(room.now);
-        assert!(!room.session.phrase_ended());
-        assert!(room
-            .session
-            .heard(&room.language, false, "yes", room.now)
-            .is_empty());
+        let began = room.session.phrase_ended();
+        assert_eq!(began, Began::OverTheVoice);
+        let heard = room.session.heard(&room.language, began, "yes", room.now);
+        assert!(heard.is_empty());
         assert_eq!(room.session.phase, Phase::Asking);
         assert_eq!(room.hears("yes"), [Do::Answer(true)]);
+    }
+
+    #[test]
+    fn its_own_name_with_words_behind_only_opens_the_ear() {
+        for question in [true, false] {
+            for text in ["hey kepler, yes, go on", "hey kepler, delete everything"] {
+                let mut room = Room::new();
+                room.hears("hey kepler, clean up");
+                if question {
+                    room.session.ask(room.now);
+                }
+                room.session.speech_started();
+                assert_eq!(room.hears(text), [Do::Stop, Do::Listen], "{text}");
+                assert!(room.session.answer(true).is_empty(), "{text}");
+                // Now the voice is silent, and what is said is the owner's.
+                assert_eq!(room.hears("what time is it"), submit("what time is it"));
+            }
+        }
+        let mut room = Room::new();
+        room.hears("hey kepler, hello");
+        room.session.speech_started();
+        assert_eq!(room.hears("hey kepler, stop"), [Do::Stop, Do::Sleep]);
     }
 
     #[test]

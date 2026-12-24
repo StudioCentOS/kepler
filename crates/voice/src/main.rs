@@ -18,7 +18,7 @@ kepler-voice stop                silence it and stop the work
 kepler-voice mute | unmute       close or open the microphone
 kepler-voice status              what it is doing, as JSON
 kepler-voice watch               the same, a line at every change
-kepler-voice settings FILE       join FILE to the settings; a guard is never taken away
+kepler-voice settings FILE       join FILE to the settings: secrets and money are only added to, the rest is replaced
 kepler-voice hands ACTION        see the screen, use the mouse and the keyboard
 kepler-voice try FILE.f32        recognise a sound file (16 kHz, 32-bit float)
 kepler-voice say TEXT OUT.f32    write the voice to a file (24 kHz, 32-bit float)";

@@ -15,8 +15,11 @@ pub enum Said {
     /// The conversation, to go on with after a restart.
     Conversation(String),
     Text(String),
-    /// What it is doing, in its own words.
-    Doing(String),
+    /// What it is doing, in its own words, and the name of every tool it calls: also those that run without asking.
+    Doing {
+        what: String,
+        tools: Vec<String>,
+    },
     Permission {
         id: String,
         tool: String,
@@ -50,11 +53,12 @@ pub fn read(line: &str) -> Option<Said> {
         }
         "assistant" => {
             let blocks = message["message"]["content"].as_array()?;
-            let call = blocks.iter().find(|block| block["type"] == "tool_use")?;
-            Some(Said::Doing(crate::gate::subject(
-                call["name"].as_str()?,
-                &call["input"],
-            )))
+            let calls = || blocks.iter().filter(|block| block["type"] == "tool_use");
+            let first = calls().next()?;
+            Some(Said::Doing {
+                what: crate::gate::subject(first["name"].as_str()?, &first["input"]),
+                tools: calls().map(|call| text(&call["name"])).collect(),
+            })
         }
         "control_request" if message["request"]["subtype"] == "can_use_tool" => {
             Some(Said::Permission {
@@ -226,8 +230,14 @@ mod tests {
         let text = r#"{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}}"#;
         assert_eq!(read(text), Some(Said::Text("Hi".into())));
         assert_eq!(read(&text.replace("null", r#""t1""#)), None);
-        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"date","description":"Read the clock"}}]}}"#;
-        assert_eq!(read(call), Some(Said::Doing("Read the clock".into())));
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"date","description":"Read the clock"}},{"type":"tool_use","name":"Memory","input":{}}]}}"#;
+        assert_eq!(
+            read(call),
+            Some(Said::Doing {
+                what: "Read the clock".into(),
+                tools: vec!["Bash".into(), "Memory".into()],
+            })
+        );
         let end = r#"{"type":"result","is_error":true,"result":"limit"}"#;
         assert_eq!(
             read(end),

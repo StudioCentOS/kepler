@@ -202,7 +202,8 @@ impl Config {
         )
     }
 
-    /// Puts `new` into the settings that are there. What `new` does not say stays, and a guard is only added.
+    /// Puts `new` into the settings that are there. What `new` does not say stays, `secrets` and `money` are only
+    /// added to, and every other setting it names is replaced: `safe`, `open_tools`, `voice_program` and the agent too.
     pub fn change(new: &str) -> Result<String, String> {
         let path = Self::file();
         let old = match std::fs::read_to_string(&path) {
@@ -286,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_are_joined_and_no_guard_is_lost() {
+    fn settings_are_joined_and_no_refusal_is_lost() {
         let old = r#"{"names":["eros"],"agent":{"command":"/opt/held","model":"opus"},
             "secrets":["curl"],"money":["mail"]}"#;
         let new = r#"{"vocabulary":"Kepler","agent":{"model":"sonnet"},"secrets":["wget"]}"#;

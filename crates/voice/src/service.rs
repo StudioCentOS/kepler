@@ -24,7 +24,7 @@ use kepler_voice::kokoro;
 use kepler_voice::peer;
 use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
 use kepler_voice::program::{self, Failure};
-use kepler_voice::session::{Do, Phase, Session};
+use kepler_voice::session::{Began, Do, Phase, Session};
 use kepler_voice::speech::Sentences;
 use kepler_voice::words::{self, Language};
 use serde_json::{json, Value};
@@ -41,7 +41,7 @@ enum Event {
     /// How loud the room is, from 0 to 1, while somebody is expected to speak.
     Level(f32),
     Text {
-        addressed: bool,
+        began: Began,
         text: String,
     },
     /// The voice said everything it was given, up to this silence number.
@@ -86,19 +86,19 @@ fn recogniser(config: &Config) -> Result<Recogniser, String> {
     )
 }
 
-/// A phrase, and whether it was addressed to the assistant without its name.
-type Phrase = (bool, Vec<f32>);
+/// A phrase, and how it began.
+type Phrase = (Began, Vec<f32>);
 
 fn start_ear(config: &Config, events: Sender<Event>) -> Result<Sender<Phrase>, String> {
     let mut ear = recogniser(config)?;
     let (sender, phrases) = mpsc::channel::<Phrase>();
     thread::spawn(move || {
-        for (addressed, samples) in phrases {
+        for (began, samples) in phrases {
             let text = ear.text(&samples).unwrap_or_else(|e| {
                 let _ = events.send(Event::Problem(e));
                 String::new()
             });
-            if events.send(Event::Text { addressed, text }).is_err() {
+            if events.send(Event::Text { began, text }).is_err() {
                 return;
             }
         }
@@ -686,8 +686,11 @@ impl Service {
                     self.say(sentence);
                 }
             }
-            Said::Doing(what) => {
+            Said::Doing { what, tools } => {
                 self.acted = true;
+                for tool in &tools {
+                    self.used(tool);
+                }
                 self.show(&[("doing", json!(what))]);
             }
             Said::Permission { id, tool, input } => self.permission(id, &tool, input),
@@ -718,10 +721,15 @@ impl Service {
         }
     }
 
-    fn permission(&mut self, id: String, tool: &str, mut input: Value) {
+    /// What a tool gives back stays on this machine, unless the owner opened it.
+    fn used(&mut self, tool: &str) {
         if !program::is_open(&self.config.open_tools, tool) {
             self.private = Some(Instant::now());
         }
+    }
+
+    fn permission(&mut self, id: String, tool: &str, mut input: Value) {
+        self.used(tool);
         let refusal = match gate::judge(&self.config, tool, &input) {
             Verdict::Run => {
                 input = gate::as_judged(&self.config, tool, &input);
@@ -785,11 +793,11 @@ impl Service {
                 self.tell(&format!("{{\"level\":{level:.2}}}"));
             }
             Event::PhraseEnded(samples) => {
-                let addressed = self.session.phrase_ended();
-                let _ = self.ear.send((addressed, samples));
+                let began = self.session.phrase_ended();
+                let _ = self.ear.send((began, samples));
             }
-            Event::Text { addressed, text } => {
-                let todo = self.session.heard(&self.language, addressed, &text, now);
+            Event::Text { began, text } => {
+                let todo = self.session.heard(&self.language, began, &text, now);
                 self.perform(todo);
             }
             Event::Silence(number) => {

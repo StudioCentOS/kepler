@@ -38,7 +38,8 @@ The list does not grow by programs: add your own exact command to `safe` in the 
 
 - What it says stays on this machine, unless you set `voice_program`. That program gets only sentences of
   conversations that used no tool outside `open_tools`; the local voice says the rest, and whatever it fails to say.
-  It gets at most 400 letters at a time and 6,000 in ten minutes.
+  It gets at most 400 letters at a time and 6,000 in ten minutes. The agent may repeat what is in its
+  `instructions`, so keep private facts out of that file.
 
 Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A search
 of files tells in which ones a word is, hidden ones too. A web search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every
@@ -67,7 +68,8 @@ go in `~/.local/share/kepler/voice`:
 `~/.config/kepler/voice.json` changes the language, the names, the voice, the apps that "open …" knows, the tool
 servers and the instructions of the agent; `src/config.rs` lists every field. A file that does not parse stops the
 program, so a typo cannot switch a refusal off, and `secrets` and `money` only add to the built-in ones.
-`kepler-voice settings FILE` joins a file to the settings that are there: use it instead of copying one over them. At
+`kepler-voice settings FILE` joins a file to the settings that are there: use it instead of copying one over them. Every
+other setting the file names is replaced, `safe`, `open_tools`, `voice_program` and `agent.command` too. At
 every start the service writes its guards in the log.
 
 The line on the screen, the console for Omarchy and the service unit are in [`integrations/omarchy/voice`](../../integrations/omarchy/voice).

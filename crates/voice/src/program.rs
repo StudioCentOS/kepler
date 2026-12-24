@@ -23,6 +23,8 @@ pub enum Failure {
 const SENTENCE: usize = 400;
 const LETTERS: usize = 6_000;
 const STRETCH: Duration = Duration::from_secs(600);
+/// The most sound for one sentence: a minute, at four bytes a sample.
+const SOUND: u64 = 60 * crate::kokoro::RATE as u64 * 4;
 
 /// How much was given to the program lately. Over the limit the local voice speaks: an agent that talks without end
 /// must not send it all away, nor use up a service.
@@ -88,19 +90,33 @@ pub fn speak(line: &[String], sentence: &str, limit: Duration) -> Result<Vec<f32
         }
         drop(input);
         let mut bytes = vec![];
-        let read = output.map(|mut o| o.read_to_end(&mut bytes));
+        let read = output.map(|o| o.take(SOUND + 1).read_to_end(&mut bytes));
         let _ = done.send(matches!(read, Some(Ok(_))).then_some(bytes));
     });
+    let end = Instant::now() + limit;
     let bytes = sound.recv_timeout(limit);
-    if bytes.is_err() {
+    let too_much = matches!(&bytes, Ok(Some(b)) if b.len() as u64 > SOUND);
+    // It may close its output and go on: its end is waited for no longer than its sound.
+    let mut ended = None;
+    while bytes.is_ok() && !too_much && ended.is_none() && Instant::now() < end {
+        ended = child.try_wait().ok().flatten();
+        if ended.is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let Some(ended) = ended else {
         // SAFETY: a signal to the group of a child that was not waited for, so its number is still its own.
         unsafe { libc::kill(-group, libc::SIGKILL) };
-    }
-    let ended = child.wait().is_ok_and(|status| status.success());
+        let _ = child.wait();
+        return Err(if too_much {
+            Failure::Refused
+        } else {
+            Failure::Late
+        });
+    };
     match bytes {
-        Err(_) => Err(Failure::Late),
-        Ok(Some(bytes)) if ended && bytes.len() >= 4 => Ok(crate::audio::samples(&bytes)),
-        Ok(_) => Err(Failure::Refused),
+        Ok(Some(bytes)) if ended.success() && bytes.len() >= 4 => Ok(crate::audio::samples(&bytes)),
+        _ => Err(Failure::Refused),
     }
 }
 
@@ -142,6 +158,18 @@ mod tests {
         );
         assert_eq!(slow, Err(Failure::Late));
         assert!(begun.elapsed() < Duration::from_secs(5));
+        // Its sound is over and it stays.
+        let begun = Instant::now();
+        let stays = shell("printf abcd; exec >&- 2>&-; sleep 20");
+        let stayed = speak(&stays, "a", Duration::from_millis(500));
+        assert_eq!(stayed, Err(Failure::Late));
+        assert!(begun.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_sound_without_end_is_refused() {
+        let endless = speak(&shell("cat /dev/zero"), "a", Duration::from_secs(20));
+        assert_eq!(endless, Err(Failure::Refused));
     }
 
     #[test]
