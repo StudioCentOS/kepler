@@ -138,6 +138,17 @@ fn free_opencode_models(all: &[String], endpoint_listed: bool) -> Vec<String> {
     free
 }
 
+/// The models of the model server that are not known to be silent. TeamSwarm names them the way OpenCode
+/// does, with the provider in front.
+fn answering(ids: Vec<String>, server: Option<&str>, silent: &[String]) -> Vec<String> {
+    let Some(server) = server.map(str::to_ascii_lowercase) else {
+        return ids;
+    };
+    ids.into_iter()
+        .filter(|id| !silent.contains(&format!("{server}/{id}")))
+        .collect()
+}
+
 /// What to call the configured model server. OpenVidia is our own engine and listens on port 1919;
 /// `KEPLER_MODEL_ENDPOINT_NAME` names any other one.
 fn endpoint_name(base_url: &str) -> Option<String> {
@@ -185,7 +196,11 @@ pub async fn warm() {
             endpoint_models(&config).await;
         }
     };
-    tokio::join!(endpoint, super::opencode::models());
+    tokio::join!(
+        endpoint,
+        super::opencode::models(),
+        crate::teamswarm::silent_models()
+    );
 }
 
 async fn list_endpoint_models(base_url: String, api_key: Option<String>) -> Option<Vec<String>> {
@@ -227,8 +242,16 @@ pub async fn chat_options(
         .collect();
 
     let config = ModelConfig::from_env();
+    let endpoint_name = config
+        .as_ref()
+        .and_then(|config| endpoint_name(&config.base_url));
+    let silent = crate::teamswarm::silent_models().await;
     if let Some(config) = &config {
-        let mut ids = endpoint_models(config).await;
+        let mut ids = answering(
+            endpoint_models(config).await,
+            endpoint_name.as_deref(),
+            &silent,
+        );
         // The configured model is offered even when the server lists nothing.
         if !ids.contains(&config.model) {
             ids.insert(0, config.model.clone());
@@ -254,8 +277,10 @@ pub async fn chat_options(
         })
         .collect();
 
+    let mut opencode_models = super::opencode::models().await;
+    opencode_models.retain(|id| !silent.contains(id));
     let opencode_free = free_opencode_models(
-        &super::opencode::models().await,
+        &opencode_models,
         models.iter().any(|model| model.source == "endpoint"),
     );
     let clis = crate::herdr::catalog::build_catalog(crate::herdr::binary_installed)
@@ -274,9 +299,6 @@ pub async fn chat_options(
         })
         .collect();
 
-    let endpoint_name = config
-        .as_ref()
-        .and_then(|config| endpoint_name(&config.base_url));
     Ok(Json(ChatOptions {
         models,
         endpoint_name,
@@ -369,6 +391,19 @@ mod tests {
                 "openrouter-free/z-ai/glm-5.3:free",
             ]
         );
+    }
+
+    #[test]
+    fn a_model_that_does_not_answer_is_not_offered() {
+        let ids = vec!["nvidia/alive".to_string(), "nvidia/gone".to_string()];
+        let silent = ["openvidia/nvidia/gone".to_string()];
+        assert_eq!(
+            answering(ids.clone(), Some("OpenVidia"), &silent),
+            ["nvidia/alive"]
+        );
+        // Another server is not the one that was probed.
+        assert_eq!(answering(ids.clone(), None, &silent), ids);
+        assert_eq!(answering(ids.clone(), Some("OpenVidia"), &[]), ids);
     }
 
     #[test]

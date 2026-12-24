@@ -308,6 +308,22 @@ fn other_than_writer(
     reviewer
 }
 
+/// The reviewers that are not known to be silent. When that would leave nobody, the list stays as it was.
+fn that_answer(mut reviewer: AgentLaunch, silent: &[String]) -> AgentLaunch {
+    let mut left: Vec<String> = reviewer
+        .model
+        .iter()
+        .chain(&reviewer.fallbacks)
+        .filter(|model| !silent.contains(model))
+        .cloned()
+        .collect();
+    if !left.is_empty() {
+        reviewer.model = Some(left.remove(0));
+        reviewer.fallbacks = left;
+    }
+    reviewer
+}
+
 /// How many reviewers are asked before a review without a verdict counts as failed.
 pub(super) const MAX_REVIEWERS: usize = 3;
 
@@ -1687,6 +1703,7 @@ pub(super) async fn run_review(
         },
     };
     let reviewer_process = other_than_writer(reviewer_process, worker, &result.models);
+    let reviewer_process = that_answer(reviewer_process, &crate::teamswarm::silent_models().await);
     let reviewer_process = read_only(reviewer_process);
     let name = reviewer_name(&reviewer_process);
 
@@ -2785,6 +2802,22 @@ mod tests {
 
         let untouched = other_than_writer(reviewer.clone(), &worker, &written[..1]);
         assert_eq!(untouched.model, reviewer.model);
+    }
+
+    #[test]
+    fn a_silent_model_does_not_review() {
+        let reviewers = worker_chain("opencode/a/one,opencode/b/two,opencode/c/three").unwrap();
+        let chosen = that_answer(
+            reviewers.clone(),
+            &["a/one".to_string(), "c/three".to_string()],
+        );
+        assert_eq!(chosen.model.as_deref(), Some("b/two"));
+        assert!(chosen.fallbacks.is_empty());
+
+        let all = ["a/one", "b/two", "c/three"].map(String::from);
+        let nobody_left = that_answer(reviewers.clone(), &all);
+        assert_eq!(nobody_left.model, reviewers.model);
+        assert_eq!(nobody_left.fallbacks, reviewers.fallbacks);
     }
 
     #[test]

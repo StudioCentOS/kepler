@@ -14,6 +14,9 @@ It is off until the server is told where the tool is:
 | `KEPLER_TEAMSWARM_PROJECT` | Shows the noticeboard of one project only. |
 | `KEPLER_WORKER_MODEL` | Stays behind the chosen model: it is tried next when that one fails, and it does the work alone when TeamSwarm names none, fails or takes more than ten seconds. |
 
+With `KEPLER_TEAMSWARM_CMD` set, a model whose last probe got no answer is left out of the chat's menu and never
+reviews, unless no other reviewer is left. The list is read again every five minutes.
+
 An agent of the team that has a model of its own keeps it. Otherwise an order that names a model keeps that one.
 
 ## See that it works

@@ -8,6 +8,8 @@
 //! With `KEPLER_TEAMSWARM_CHOOSES=1` it also picks the model of an order that says `model: auto`: it
 //! probes the free models and knows which ones answer today, a fixed setting does not.
 //!
+//! The models whose last probe got no answer are left out of the chat's menu and of the reviewers.
+//!
 //! The board belongs to the machine, not to an organization, so it is shown to one organization:
 //! the one named by `KEPLER_TEAMSWARM_ORG`, or else the first one that was claimed on the server.
 
@@ -27,7 +29,7 @@ use tokio::{io::AsyncReadExt, process::Command, sync::Mutex};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{api::guards, auth::AuthContext, error::ApiError, state::AppState};
+use crate::{api::guards, auth::AuthContext, error::ApiError, kept::Kept, state::AppState};
 
 /// How long one run of the tool may take.
 const RUN_LIMIT: Duration = Duration::from_secs(10);
@@ -259,6 +261,37 @@ async fn pick(
     Ok(format!("opencode/{model}"))
 }
 
+/// The models whose last probe got no answer, as OpenCode names them. Empty when TeamSwarm is not set or
+/// says nothing: a model is left out only on a proof.
+pub async fn silent_models() -> Vec<String> {
+    static LISTS: Kept<Vec<String>> = Kept::new(Duration::from_secs(300));
+    let Some(command) = std::env::var_os("KEPLER_TEAMSWARM_CMD").filter(|path| !path.is_empty())
+    else {
+        return Vec::new();
+    };
+    let key = command.to_string_lossy().into_owned();
+    LISTS
+        .get(&key, async move {
+            read_silent(Path::new(&command), RUN_LIMIT)
+                .await
+                .inspect_err(|reason| tracing::info!(reason, "no probe results from TeamSwarm"))
+                .ok()
+        })
+        .await
+}
+
+async fn read_silent(command: &Path, limit: Duration) -> Result<Vec<String>, &'static str> {
+    #[derive(serde::Deserialize)]
+    struct Probed {
+        #[serde(rename = "nonRispondono")]
+        silent: Vec<String>,
+    }
+    let bytes = run_tool(command, &["--non-rispondono-json"], limit).await?;
+    serde_json::from_slice::<Probed>(&bytes)
+        .map(|probed| probed.silent)
+        .map_err(|_| "TeamSwarm did not list the models.")
+}
+
 /// Runs the tool and returns what it prints. It must exit 0 within `limit`.
 async fn run_tool(command: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, &'static str> {
     let mut process = if command.extension().is_some_and(|ext| ext == "mjs") {
@@ -387,6 +420,21 @@ mod tests {
                 pick(&odd, "file", &files, RUN_LIMIT).await.is_err(),
                 "{words}"
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn lists_the_models_that_do_not_answer_or_fails() {
+        let lists = script(
+            "silent",
+            r#"[ "$*" = "--non-rispondono-json" ] && echo '{"nonRispondono":["a/gone","b/busy"]}'"#,
+        );
+        assert_eq!(
+            read_silent(&lists, LIMIT).await,
+            Ok(vec!["a/gone".to_string(), "b/busy".to_string()])
+        );
+        for words in ["echo '{}'", "echo hello", "exit 1"] {
+            assert!(read_silent(&script("odd", words), LIMIT).await.is_err());
         }
     }
 
