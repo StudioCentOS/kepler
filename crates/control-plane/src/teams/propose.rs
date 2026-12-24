@@ -22,7 +22,9 @@ const MOST_WORKERS: usize = 5;
 /// A worker reads three skills with an order, so a fourth would never reach it.
 const MOST_SKILLS: usize = 3;
 const MOST_PLUGINS: usize = 3;
-const SKILLS_SHOWN: usize = 70;
+/// Every skill of a full library. The words of the request only put the likely ones first: «un gioco 3D» shares
+/// none with a skill described in English, and a shorter list left out the very ones it needed.
+const SKILLS_SHOWN: usize = 200;
 const README_CHARS: usize = 1_500;
 const WHY_CHARS: usize = 220;
 /// A copy an agent keeps for one project carries this in its instructions.
@@ -33,7 +35,8 @@ you to choose. Take the fewest agents that cover the work, two to five, and one 
 them. Make each one a specialist of this project: go through the whole list of skills and plugins for every \
 agent, the reviewer too, and give it the ones about the work it will do here, one to three of each kind. A skill \
 goes to the agent that writes that part: one about interfaces, 3D or design to who builds the screen, one about a \
-language only when the project uses it or will. Leave a list empty only when nothing there is about that work. \
+language only when the project uses it or will. Start from the thing the owner asked for: when a skill is about \
+building exactly that, a 3D scene, a payment, a video, who builds it has that skill before any about style or words. Leave a list empty only when nothing there is about that work. \
 An agent for AI only when the product itself calls language models, one for architecture only when many parts must \
 fit together. When the owner wants a text or a book and not a program, take the agents for writing and no one who \
 builds software. Use only the names listed, written as they are. \

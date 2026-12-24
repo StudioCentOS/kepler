@@ -49,7 +49,8 @@ fn folders(files: &[String]) -> Vec<String> {
 /// The context block appended to the Orchestrator's instructions.
 pub fn compose(project: &str, files: &[String], guide: &str, request: &str) -> String {
     let mut out = format!(
-        "# Project `{project}`\nA file that exists has its path below: never write another path for it, and ask one \
+        "# Project `{project}`\nThe owner opened this chat in this project: what they ask for is work here, unless they \
+         name another one. Never ask which project, which folder or how it is tested. A file that exists has its path below: never write another path for it, and ask one \
          short question when you cannot tell which file is meant. A new file that the owner asks for is not \
          below: put it in the order with its new path, beside the files like it, and do not ask.\n"
     );
@@ -200,6 +201,13 @@ mod tests {
         let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
         assert!(block.contains("shop.py") && block.contains("A new file that the owner asks for"));
         assert!(!block.contains("Use only paths"));
+    }
+
+    #[test]
+    fn a_chat_opened_in_a_project_says_the_work_is_there() {
+        let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
+        assert!(block.contains("opened this chat in this project"));
+        assert!(block.contains("Never ask which project"));
     }
 
     #[test]
