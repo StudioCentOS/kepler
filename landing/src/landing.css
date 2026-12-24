@@ -828,9 +828,9 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
 
 /* Responsive -------------------------------------------------------------- */
 @media (max-width: 1040px) {
-  .hero-grid { grid-template-columns: 1fr; gap: 2.5rem; padding-block: clamp(2rem, 5vh, 3.5rem) 5rem; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-block: clamp(2rem, 5vh, 3.5rem) 5rem; }
   .scroll-cue { display: none; }
-  .run-grid { grid-template-columns: 1fr; }
+  .run-grid { grid-template-columns: minmax(0, 1fr); }
 }
 /* One column: everything stands on the same middle line, as the footer does. */
 @media (min-width: 641px) and (max-width: 1040px) {
@@ -878,7 +878,7 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
   :root { --header: 64px; }
   .bento { grid-template-columns: minmax(0, 1fr); }
   .card-wide, .bento .card:last-child:nth-child(even) { grid-column: auto; }
-  .docs-grid { grid-template-columns: 1fr; }
+  .docs-grid { grid-template-columns: minmax(0, 1fr); }
   .proof { gap: 1rem 1.25rem; }
   .hero .actions .btn { flex: 1 1 auto; }
   .closing-inner { align-items: flex-start; flex-direction: column; }
@@ -888,6 +888,10 @@ footer { border-top: 1px solid rgba(148, 163, 184, 0.08); padding: 0 var(--gutte
   .run-card { padding: 1rem; }
   .run-card pre { padding: 3.9rem 0.9rem 0.9rem; }
   .copyable { top: 0.6rem; right: 0.6rem; }
+}
+/* The longest line of the title has to fit the smallest phones. */
+@media (max-width: 360px) {
+  .hero h1 { font-size: 2.3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
