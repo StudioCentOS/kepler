@@ -40,6 +40,8 @@ The list does not grow by programs: add your own exact command to `safe` in the 
   so once a conversation has read a file, a mail, the calendar or the screen they are refused until a new one.
   Before that each one asks, and the question says the whole address or the whole search: a longer one is refused.
   A tool of a server that gets an address in any field counts as a page.
+  An address without `http` in front of it is not recognised: such a tool asks, and the question may be cut at 120
+  letters.
 - A file that instructs an agent, such as `CLAUDE.md`, is never written: the next conversation would know what it says
   without having read it.
 - A tool of a server runs without asking only when its name starts or ends with a word of reading and has none of
