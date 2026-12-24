@@ -146,7 +146,14 @@ fn real(folder: &Path, path: &Path) -> Option<PathBuf> {
     let plain = rest
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
-    plain.then(|| real.join(rest))
+    // Joining nothing would add a slash, and a file with a slash is not a file.
+    plain.then(|| {
+        if rest.as_os_str().is_empty() {
+            real
+        } else {
+            real.join(rest)
+        }
+    })
 }
 
 /// Reading a file that can be seen. The others keep keys and passwords more often than not, and what the system
@@ -158,10 +165,15 @@ fn read(config: &Config, file: &str) -> Verdict {
     if names_a_secret(&config.secrets, &file.to_string_lossy()) {
         return Verdict::Refuse("secret");
     }
+    let real_folder = config.agent.folder.canonicalize().ok();
     let system = ["/proc", "/sys", "/dev"]
         .iter()
         .any(|s| file.starts_with(s));
-    let hidden = file
+    let own = real_folder
+        .as_deref()
+        .and_then(|f| file.strip_prefix(f).ok());
+    let hidden = own
+        .unwrap_or(&file)
         .components()
         .any(|part| part.as_os_str().to_string_lossy().starts_with('.'));
     if system || hidden {
@@ -555,12 +567,16 @@ mod tests {
 
     #[test]
     fn reading_follows_the_path_and_asks_for_what_is_hidden() {
-        let root = std::env::temp_dir().join(format!("kepler-voice-read-{}", std::process::id()));
+        // The work folder is under a hidden one, as the default is: only the names after it count.
+        let root =
+            std::env::temp_dir().join(format!(".kepler-voice-read-{}/work", std::process::id()));
         std::fs::create_dir_all(root.join(".tool")).unwrap();
         std::fs::create_dir_all(root.join(".ssh")).unwrap();
         for file in ["notes.md", ".tool/a", ".ssh/key"] {
             std::fs::write(root.join(file), "x").unwrap();
         }
+        let above = root.parent().unwrap().to_path_buf();
+        std::fs::write(above.join("beside"), "x").unwrap();
         std::os::unix::fs::symlink(root.join(".ssh/key"), root.join("innocent")).unwrap();
         let mut config = Config::default();
         config.agent.folder.clone_from(&root);
@@ -569,6 +585,7 @@ mod tests {
         assert_eq!(read(root.join("notes.md").to_str().unwrap()), Verdict::Run);
         assert_eq!(read("innocent"), Verdict::Refuse("secret"));
         assert_eq!(read(".tool/a"), Verdict::Ask("other"));
+        assert_eq!(read("../beside"), Verdict::Ask("other"));
         assert_eq!(read("/home/a/.netrc"), Verdict::Refuse("secret"));
         for file in [
             "/proc/self/environ",
@@ -597,7 +614,7 @@ mod tests {
         assert_eq!(grep(".tool/a", "content"), Verdict::Ask("other"));
         let fetch = json!({"url": "https://example.com/what-was-read"});
         assert_eq!(judge(&config, "WebFetch", &fetch), Verdict::Ask("send"));
-        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir_all(&above).unwrap();
     }
 
     #[test]

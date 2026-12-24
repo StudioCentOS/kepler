@@ -35,8 +35,8 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
 The list does not grow by programs: add your own exact command to `safe` in the settings.
 
-Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A web
-search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every
+Limits. The agent can read a file that is not in `secrets`, so put there every name that must stay private. A search
+of files tells in which ones a word is, hidden ones too. A web search carries its words to the search engine. The program in `fallback` gets the question only; for OpenCode every
 tool is turned off.
 
 ## Build and run
