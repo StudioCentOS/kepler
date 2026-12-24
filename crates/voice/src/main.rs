@@ -4,6 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
+use kepler_voice::config::Config;
 use kepler_voice::hands;
 
 #[cfg(feature = "engines")]
@@ -17,6 +18,7 @@ kepler-voice stop                silence it and stop the work
 kepler-voice mute | unmute       close or open the microphone
 kepler-voice status              what it is doing, as JSON
 kepler-voice watch               the same, a line at every change
+kepler-voice settings FILE       join FILE to the settings; a guard is never taken away
 kepler-voice hands ACTION        see the screen, use the mouse and the keyboard
 kepler-voice try FILE.f32        recognise a sound file (16 kHz, 32-bit float)
 kepler-voice say TEXT OUT.f32    write the voice to a file (24 kHz, 32-bit float)";
@@ -71,6 +73,9 @@ fn command(words: &[String]) -> Result<String, String> {
         ),
         Some("hands") if question_is_open() => Err("a question to the owner is open".into()),
         Some("hands") => hands::act(hands::parse(rest)?).map(|v| v.to_string()),
+        Some("settings") if rest.len() == 1 => std::fs::read_to_string(&rest[0])
+            .map_err(|e| format!("{}: {e}", rest[0]))
+            .and_then(|new| Config::change(&new)),
         Some("watch") => watch(),
         Some("ask") if !rest.is_empty() => {
             tell_service(&format!("ask {}", rest.join(" ").replace('\n', " ")))

@@ -65,7 +65,9 @@ go in `~/.local/share/kepler/voice`:
 
 `~/.config/kepler/voice.json` changes the language, the names, the voice, the apps that "open …" knows, the tool
 servers and the instructions of the agent; `src/config.rs` lists every field. A file that does not parse stops the
-program, so a typo cannot switch a refusal off.
+program, so a typo cannot switch a refusal off, and `secrets` and `money` only add to the built-in ones.
+`kepler-voice settings FILE` joins a file to the settings that are there: use it instead of copying one over them. At
+every start the service writes its guards in the log.
 
 The line on the screen, the console for Omarchy and the service unit are in [`integrations/omarchy/voice`](../../integrations/omarchy/voice).
 Bind a key to `kepler-voice tap`.

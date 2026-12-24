@@ -906,6 +906,7 @@ pub fn run(folder: PathBuf) -> Result<(), String> {
         eprintln!("kepler-voice: agent: {e}");
     }
     service.show(&[]);
+    eprintln!("kepler-voice: guards: {}", service.config.guards());
     eprintln!("kepler-voice: ready");
     loop {
         match inbox.recv_timeout(Duration::from_millis(100)) {

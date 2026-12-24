@@ -1,6 +1,8 @@
 //! The settings file, `~/.config/kepler/voice.json`. Every field has a default, and no secret belongs here.
 
 use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -41,7 +43,8 @@ pub struct Config {
     pub agent: Agent,
     /// Answers when the agent is not available: gets the request as its last argument, prints the answer.
     pub fallback: Vec<String>,
-    /// Files that no tool call may name, by the start of their name.
+    /// Files that no tool call may name, by the start of their name. The file adds to these and to `money`: what is
+    /// built in stays.
     pub secrets: Vec<String>,
     /// Words in the name of a server's tool that make it refused.
     pub money: Vec<String>,
@@ -163,17 +166,101 @@ impl Config {
     /// Defaults without a file. A file that does not parse is an error: a typo must not turn a refusal off.
     pub fn load() -> Result<Self, String> {
         let path = Self::file();
-        let mut config: Self = match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".into(),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
+        Self::read(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    fn read(text: &str) -> Result<Self, String> {
+        let mut config: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let built_in = Self::default();
+        add(&mut config.secrets, built_in.secrets);
+        add(&mut config.money, built_in.money);
         config.models = expand(&config.models);
         config.agent.folder = expand(&config.agent.folder);
         config.agent.instructions = config.agent.instructions.as_deref().map(expand);
         Ok(config)
+    }
+
+    /// What holds the agent back, for the log at every start: a guard that was taken away shows there.
+    pub fn guards(&self) -> String {
+        format!(
+            "agent {}, work folder {}, {} names of secrets, refused in a server's tool: {}, own commands without asking: {}, fallback: {}",
+            self.agent.command,
+            self.agent.folder.display(),
+            self.secrets.len(),
+            self.money.join(" "),
+            self.safe.len(),
+            if self.fallback.is_empty() { "none" } else { "set" },
+        )
+    }
+
+    /// Puts `new` into the settings that are there. What `new` does not say stays, and a guard is only added.
+    pub fn change(new: &str) -> Result<String, String> {
+        let path = Self::file();
+        let old = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".into(),
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
+        let (text, config) = joined(&old, new)?;
+        let whole = |e: std::io::Error| format!("{}: {e}", path.display());
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(whole)?;
+        }
+        let beside = path.with_extension(format!("json.{}", std::process::id()));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&beside)
+            .map_err(whole)?;
+        file.write_all(text.as_bytes()).map_err(whole)?;
+        std::fs::rename(&beside, &path).map_err(whole)?;
+        Ok(config.guards())
+    }
+}
+
+fn add(list: &mut Vec<String>, more: Vec<String>) {
+    for one in more {
+        if !list.contains(&one) {
+            list.push(one);
+        }
+    }
+}
+
+fn joined(old: &str, new: &str) -> Result<(String, Config), String> {
+    let mut all: Value = serde_json::from_str(old).map_err(|e| e.to_string())?;
+    let new: Value = serde_json::from_str(new).map_err(|e| e.to_string())?;
+    if !all.is_object() || !new.is_object() {
+        return Err("the settings are an object".into());
+    }
+    join(&mut all, new, true);
+    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+    let config = Config::read(&text)?;
+    Ok((text, config))
+}
+
+fn join(old: &mut Value, new: Value, top: bool) {
+    let (Value::Object(old), Value::Object(new)) = (old, new) else {
+        return;
+    };
+    for (key, value) in new {
+        let guard = top && (key == "secrets" || key == "money");
+        match (old.entry(key).or_insert(Value::Null), value) {
+            (there @ Value::Object(_), value @ Value::Object(_)) => join(there, value, false),
+            (Value::Array(there), Value::Array(more)) if guard => {
+                for one in more {
+                    if !there.contains(&one) {
+                        there.push(one);
+                    }
+                }
+            }
+            (there, value) => *there = value,
+        }
     }
 }
 
@@ -192,5 +279,32 @@ mod tests {
         assert_eq!(config.agent.command, "claude");
         assert!(config.secrets.contains(&".ssh".to_string()));
         assert!(serde_json::from_str::<Config>(r#"{"secret":[]}"#).is_err());
+    }
+
+    #[test]
+    fn settings_are_joined_and_no_guard_is_lost() {
+        let old = r#"{"names":["eros"],"agent":{"command":"/opt/held","model":"opus"},
+            "secrets":["curl"],"money":["mail"]}"#;
+        let new = r#"{"vocabulary":"Kepler","agent":{"model":"sonnet"},"secrets":["wget"]}"#;
+        let (text, config) = joined(old, new).unwrap();
+        assert_eq!(config.names, ["eros"]);
+        assert_eq!(config.vocabulary, "Kepler");
+        assert_eq!(config.agent.command, "/opt/held");
+        assert_eq!(config.agent.model, "sonnet");
+        for name in ["curl", "wget", ".ssh", ".netrc"] {
+            assert!(config.secrets.iter().any(|s| s == name), "{name}");
+        }
+        for word in ["mail", "payment"] {
+            assert!(config.money.iter().any(|w| w == word), "{word}");
+            assert!(config.guards().contains(word), "{word}");
+        }
+        assert!(config.guards().contains("/opt/held"));
+        assert_eq!(joined(&text, new).unwrap().0, text);
+        // An empty list in the file takes nothing away either.
+        let bare = Config::read(r#"{"secrets":[],"money":[]}"#).unwrap();
+        assert!(bare.secrets.contains(&".ssh".to_string()));
+        assert!(bare.money.contains(&"payment".to_string()));
+        assert!(joined(old, r#"{"secret":[]}"#).is_err());
+        assert!(joined(old, "[]").is_err());
     }
 }
