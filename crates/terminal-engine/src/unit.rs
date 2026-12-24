@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn a_program_that_must_not_compile_finds_no_compiler() {
         let state = std::env::temp_dir().join(format!("kepler-no-rustc-{}", std::process::id()));
-        let ask = "test \"$1\" = \"it costs $5\" && \"$RUSTC\" --version";
+        let ask = "test \"$1\" = \"it costs \\$5\" && \"$RUSTC\" --version";
         let args = ["-c", ask, "sh", "it costs $5"].map(str::to_string);
         let (program, args) = without_compiler("sh".into(), args.to_vec(), &state);
         let done = std::process::Command::new(program).args(args).output();

@@ -166,6 +166,15 @@ private_read_code="$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: B
 
 team_id="$(printf '%s' "${team_before}" | json '["team"]["id"]')"
 
+# The Brain of a team is the project's: only the people in the project write there.
+outsider_draft_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "${API_URL}/api/v1/brain/entries" \
+  -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
+  -d "{\"scope\":\"team\",\"scope_id\":\"$team_id\",\"kind\":\"context\",\"title\":\"From outside\",\"content\":\"Written by someone who is not in the project.\"}")"
+[ "${outsider_draft_code}" = "422" ] || fail "someone outside the project wrote in its Team Brain (HTTP ${outsider_draft_code})"
+curl -fsS -X POST "${API_URL}/api/v1/projects/${team_project_id}/members" \
+  -H "authorization: Bearer ${token_a}" -H 'content-type: application/json' \
+  -d "{\"userId\":\"$member_user_id\"}" >/dev/null
+
 member_draft="$(curl -fsS -X POST "${API_URL}/api/v1/brain/entries" \
   -H "authorization: Bearer ${member_token}" -H 'content-type: application/json' \
   -d "{\"scope\":\"team\",\"scope_id\":\"$team_id\",\"kind\":\"context\",\"title\":\"Member proposal\",\"content\":\"A draft proposed by a project member.\"}")"
