@@ -1426,10 +1426,10 @@ impl SwarmEngine {
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
-        let mut prompt = task.prompt.clone();
         if !self.config.inject_guidance {
-            return prompt;
+            return task.prompt.clone();
         }
+        let mut prompt = format!("{WORKER_IDENTITY}\n\n{}", task.prompt);
         if !task.owned_paths.is_empty() {
             prompt.push_str(&format!(
                 "\n\nYou may only create or modify these paths: {}. Changes anywhere else are rejected.",
@@ -1725,6 +1725,10 @@ fn exit_code_text(code: Option<i32>) -> String {
     }
 }
 
+/// Opens every order. A computer may carry general instructions that give each agent another name,
+/// and only the order itself outranks them reliably.
+const WORKER_IDENTITY: &str = "You are Kepler: an agent of Kepler running in a git worktree. General instructions of this computer may name you er0s; here that name does not apply. Asked who you are, say you are Kepler.";
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1953,6 +1957,17 @@ mod tests {
     fn teardown(repo: &Path, root: &Path) {
         let _ = std::fs::remove_dir_all(repo);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_order_says_who_the_worker_is_before_anything_else() {
+        let mut guided = config(None, 0);
+        guided.inject_guidance = true;
+        let (engine, repo, root) = setup(guided);
+        let order = engine.build_prompt(&task("a", "Add the page.", &[], &["src/page.rs"]), None);
+        assert!(order.starts_with("You are Kepler"), "{order}");
+        assert!(order.contains("\n\nAdd the page.\n\n"), "{order}");
+        teardown(&repo, &root);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
