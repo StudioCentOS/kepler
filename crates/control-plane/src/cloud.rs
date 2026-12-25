@@ -9,11 +9,13 @@
 //! history in the database; no background sync.
 
 mod costs;
+mod limit;
 mod machines;
 mod prices;
 mod servers;
 
 pub use costs::*;
+pub use limit::*;
 pub use machines::*;
 pub use prices::PriceLine;
 pub use servers::*;
@@ -76,6 +78,7 @@ async fn writer(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, Ap
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(costs::router())
+        .merge(limit::router())
         .merge(machines::router())
         .merge(servers::router())
         .route("/api/v1/cloud/ovh/status", get(ovh_status))

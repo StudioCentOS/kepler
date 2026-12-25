@@ -54,6 +54,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0047](0047-the-app-signs-in-as-the-owner.md) | Accepted | The credential of a computer opens the account of the person its server belongs to, so the app and the page are one |
 | [0048](0048-a-worker-is-closed-in.md) | Accepted | A worker runs behind a fence it cannot open |
 | [0049](0049-one-board-over-every-project.md) | Accepted | The task board opens on every project; done needs a proof; a private project is there for no agent |
+| [0050](0050-a-credit-that-does-not-run-out.md) | Accepted | Kepler counts a cloud credit itself, starts only what fits, and stops everything at the part to keep |
 
 
 Template:

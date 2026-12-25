@@ -114,6 +114,14 @@ async fn main() {
                 Err(error) => tracing::warn!(%error, "failed to claim the due routines"),
             }
 
+            // On its own too: a credit is looked at also when something else is slow.
+            let state = recovery_state.clone();
+            tokio::spawn(async move {
+                if let Err(error) = kepler_control_plane::cloud::round(&state).await {
+                    tracing::warn!(%error, "the cloud credits were not looked at");
+                }
+            });
+
             // On its own: a product that does not answer holds nothing else.
             let state = recovery_state.clone();
             tokio::spawn(async move {

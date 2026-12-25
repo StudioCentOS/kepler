@@ -171,6 +171,11 @@ pub struct PriceLine {
     pub hourly: f64,
 }
 
+/// The part that is paid also while the machine is stopped.
+pub fn is_disk(line: &PriceLine) -> bool {
+    line.label.starts_with("Disk, ")
+}
+
 pub fn price(list: &[Price], order: &Order) -> Result<Vec<PriceLine>, String> {
     let unknown = |what: &str| format!("Kepler does not know how Google prices {what}.");
     let family =

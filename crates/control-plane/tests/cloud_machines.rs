@@ -46,6 +46,39 @@ async fn google(State(asked): State<Asked>, request: Request) -> impl IntoRespon
         let answer = json!({ "jobComplete": true, "rows": [{ "f": cells }] });
         return (AxumStatus::OK, Json(answer));
     }
+    if path.ends_with("/aggregated/instances") {
+        // What was made and not stopped or deleted since, by its own list of changes.
+        let mut there: Vec<(String, &str)> = Vec::new();
+        for (method, path, body) in asked.lock().unwrap().iter() {
+            let last = path.rsplit('/').next().unwrap_or_default();
+            let name = path.split("/instances/").nth(1).unwrap_or_default();
+            let name = name.split('/').next().unwrap_or_default();
+            match (method.as_str(), last) {
+                ("POST", "instances") => {
+                    there.push((body["name"].as_str().unwrap_or_default().into(), "RUNNING"));
+                }
+                ("POST", "stop" | "start") => {
+                    let state = if last == "stop" {
+                        "TERMINATED"
+                    } else {
+                        "RUNNING"
+                    };
+                    there
+                        .iter_mut()
+                        .filter(|one| one.0 == name)
+                        .for_each(|one| one.1 = state);
+                }
+                ("DELETE", _) => there.retain(|one| one.0 != name),
+                _ => {}
+            }
+        }
+        let rows: Vec<Value> = there
+            .iter()
+            .map(|(name, status)| json!({ "name": name, "status": status }))
+            .collect();
+        let answer = json!({ "items": { "zones/europe-west4-a": { "instances": rows } } });
+        return (AxumStatus::OK, Json(answer));
+    }
     let answer = match path.as_str() {
         "/token" => json!({ "access_token": "for-the-test", "expires_in": 3600 }),
         "/billing/services/6F81-5844-456A/skus" => json!({ "skus": [
@@ -109,6 +142,7 @@ fn new_key() -> String {
 }
 
 struct World {
+    state: AppState,
     url: String,
     http: reqwest::Client,
     token: String,
@@ -180,7 +214,7 @@ async fn world() -> Option<World> {
     std::fs::write(&keeper, KEEPER).expect("keeper");
     state.cloud.keeper.program = keeper.display().to_string();
     state.cloud.keeper.started_by = vec!["sh".to_string()];
-    let router = api::router(state.clone()).with_state(state);
+    let router = api::router(state.clone()).with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -204,6 +238,7 @@ async fn world() -> Option<World> {
         .await
         .expect("json");
     Some(World {
+        state,
         token: value["token"].as_str().expect("token").to_string(),
         url,
         http,
@@ -604,4 +639,130 @@ async fn costs_are_written_by_a_person_or_read_from_the_bill_and_never_guessed()
     .await
     .expect("demote");
     assert_eq!(get().await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_credit_never_runs_out() {
+    let Some(world) = world().await else { return };
+    world.install().await;
+    world.connect_key().await;
+    let organization: uuid::Uuid = sqlx::query_scalar(
+        "SELECT m.organization_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1",
+    )
+    .bind(&world.email)
+    .fetch_one(&world.pool)
+    .await
+    .expect("organization");
+    let make = |name: &str, hours: Option<u32>| {
+        let mut body = machine(name);
+        body["accepted_hourly"] = json!(HOURLY);
+        body["stop_after_hours"] = json!(hours);
+        world.call(Method::POST, "/cloud/gcp/machines", body)
+    };
+    let get = || world.call(Method::GET, "/cloud/limit", Value::Null);
+    let set = |credit: i64, keep: i64| {
+        let body = json!({ "credit_cents": credit, "keep_cents": keep });
+        world.call(Method::PUT, "/cloud/limit", body)
+    };
+    let look = || async {
+        sqlx::query("UPDATE cloud_limits SET tried_at = NULL WHERE organization_id = $1")
+            .bind(organization)
+            .execute(&world.pool)
+            .await
+            .expect("due");
+        let looked = kepler_control_plane::cloud::watch(&world.state, organization).await;
+        looked.expect("a look");
+    };
+    let earlier = |hours: i32| {
+        sqlx::query(
+            "UPDATE cloud_meters SET counted_to = counted_to - make_interval(hours => $2),
+                 asked_at = asked_at - make_interval(hours => $2) WHERE organization_id = $1",
+        )
+        .bind(organization)
+        .bind(hours)
+        .execute(&world.pool)
+    };
+    assert_eq!(get().await.1, json!({ "limit": null }));
+    assert_eq!(set(1000, 1000).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // 10 to keep and 7 to spend: one machine of four hours fits twice, not three times.
+    let (status, value) = set(1700, 1000).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["limit"]["free_cents"], 700);
+    let (status, _) = make("no-end", None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Two together, one place: only one of them gets it.
+    let (one, two) = tokio::join!(make("first", Some(6)), make("second", Some(6)));
+    let mut answers = [one.0, two.0];
+    answers.sort();
+    assert_eq!(answers, [StatusCode::CREATED, StatusCode::CONFLICT]);
+    let made = || {
+        world
+            .asked()
+            .iter()
+            .filter(|(_, path, _)| path.ends_with("/instances"))
+            .count()
+    };
+    assert_eq!(
+        made(),
+        1,
+        "Google was asked for a machine that does not fit"
+    );
+    look().await;
+    let (_, value) = get().await;
+    let limit = &value["limit"];
+    assert_eq!(limit["problem"], Value::Null, "{value}");
+    assert_eq!(limit["reached_at"], Value::Null);
+    assert!(limit["promised_cents"].as_i64().unwrap() > 400, "{value}");
+
+    // Ten hours nobody looked, and Google says it still runs: 7.30 are gone, and it is stopped.
+    earlier(10).await.expect("earlier");
+    look().await;
+    let (_, value) = get().await;
+    let limit = &value["limit"];
+    assert!(limit["reached_at"].is_string(), "{value}");
+    assert!(limit["left_cents"].as_i64().unwrap() <= 1000, "{value}");
+    assert_eq!(limit["free_cents"], 0);
+    let stops = || {
+        world
+            .asked()
+            .iter()
+            .filter(|(_, path, _)| path.ends_with("/stop"))
+            .count()
+    };
+    assert_eq!(stops(), 1);
+    let told = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM notifications WHERE organization_id = $1 AND severity = 'critical'",
+        )
+        .bind(organization)
+        .fetch_one(&world.pool)
+    };
+    look().await;
+    assert_eq!(stops(), 1, "a stopped machine is stopped again");
+    assert_eq!(told().await.expect("told"), 1, "said once");
+    let name = if one.0 == StatusCode::CREATED {
+        "first"
+    } else {
+        "second"
+    };
+    let start =
+        format!("/cloud/gcp/machines/{name}/start?project=kepler-proj-1&zone=europe-west4-a");
+    assert_eq!(
+        world.call(Method::POST, &start, Value::Null).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(make("third", Some(1)).await.0, StatusCode::CONFLICT);
+
+    // A person writes what Google shows now: it starts again, within the new figure.
+    set(2000, 1000).await;
+    let (status, value) = world.call(Method::POST, &start, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    // Without a credit nothing is counted.
+    let (_, value) = world
+        .call(Method::DELETE, "/cloud/limit", Value::Null)
+        .await;
+    assert_eq!(value, json!({ "limit": null }));
+    look().await;
+    assert_eq!(stops(), 1);
 }

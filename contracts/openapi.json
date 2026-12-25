@@ -9710,6 +9710,145 @@
         }
       }
     },
+    "/api/v1/cloud/limit": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What is left of the cloud credit, by our own count",
+        "operationId": "cloud_limit",
+        "responses": {
+          "200": {
+            "description": "The limit, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Write what is left of the credit and what to keep; the count starts again",
+        "operationId": "set_limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudLimitPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a credit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Stop counting the credit: nothing is stopped any more",
+        "operationId": "remove_limit",
+        "responses": {
+          "200": {
+            "description": "No limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/ovh/config": {
       "get": {
         "tags": [
@@ -32425,6 +32564,113 @@
             "items": {
               "$ref": "#/components/schemas/CloudDeployJob"
             }
+          }
+        }
+      },
+      "CloudLimit": {
+        "type": "object",
+        "required": [
+          "credit_cents",
+          "keep_cents",
+          "currency",
+          "set_at",
+          "counted_cents",
+          "promised_cents",
+          "left_cents",
+          "free_cents"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When Google last said which machines run."
+          },
+          "counted_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Our own count since then, not Google's bill. Traffic, taxes and public addresses are not in it."
+          },
+          "credit_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "free_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What a new machine can cost at most."
+          },
+          "keep_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left of the credit by our count."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promised_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most that the machines now running can still cost before they stop by themselves."
+          },
+          "reached_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when everything is stopped. Null while there is credit."
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CloudLimitAnswer": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CloudLimit",
+                "description": "Null when no credit was written: then nothing is counted and nothing is stopped."
+              }
+            ]
+          }
+        }
+      },
+      "CloudLimitPayload": {
+        "type": "object",
+        "required": [
+          "credit_cents",
+          "keep_cents"
+        ],
+        "properties": {
+          "credit_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left now, as Google shows it. The count starts again from here."
+          },
+          "keep_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Everything stops when this much is left."
           }
         }
       },

@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Cloud: write what is left of a Google Cloud credit and what to keep. Kepler counts what its machines cost, starts only what still fits, and stops everything with a warning when the part to keep is reached.
 - Task board: it opens on every project at once, in four columns: to do, in progress, waiting for you, done this week. Three decisions a day, the rest waits. The name of a project opens its own board, with its notes beside it ([decision 0049](docs/decisions/0049-one-board-over-every-project.md)).
 - A project can be private: only its owner sees it, and no agent does.
 - Cards: work of another product keeps its address and is one card however often it is brought in, and an agent moves a card to done only with a proof.
