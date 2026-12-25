@@ -235,7 +235,7 @@
 }
 .kp-hb-detail { overflow-y: auto; }
 .kp-hb-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; margin-top: 12px; }
-.kp-hb-fields > label:has([type='url'], [aria-label='Linked pull request URL']) { grid-column: 1 / -1; }
+.kp-hb-fields > label:has([type='url'], :is([aria-label='Linked pull request URL'], [data-name='Linked pull request URL'])) { grid-column: 1 / -1; }
 .kp-hb-feedback { min-height: 16px; margin: 0; font-size: var(--cc-fs-xs); color: var(--cc-text-3); }
 .kp-hb-subs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .kp-hb-subs li { display: flex; gap: 4px; }

@@ -2994,7 +2994,7 @@ export function MissionControlView({
                 onShowWorking={showWhoIsWorking}
                 onPickStarter={(prompt) => {
                   setDockPrompt(prompt);
-                  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask anything"]')?.focus());
+                  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea:is([aria-label="Ask anything"], [data-name="Ask anything"])')?.focus());
                 }}
                 projectsRow={
                   homeProjects.length > 0 ? (

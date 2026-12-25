@@ -5578,7 +5578,7 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
 
 /* The rail has its own button: the bar shows one only where there is no rail. */
 @media (min-width: 820px) {
-  .kp-topbar [aria-label='Expand left sidebar'] { display: none; }
+  .kp-topbar :is([aria-label='Expand left sidebar'], [data-name='Expand left sidebar']) { display: none; }
 }
 
 /* The left sidebar floats over the work only below 820px; keep in step with LEFT_OVERLAY_MAX. */
@@ -6170,14 +6170,14 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
 .kp-topbar .kp-topbar-right { flex-shrink: 0; }
 .kp-topbar .kp-topbar-left { flex: 1 1 0; min-width: 0; }
 @media (max-width: 767px) {
-  .kp-topbar :is([aria-label='Back'], [aria-label='Forward']) { display: none; }
+  .kp-topbar :is([aria-label='Back'], [data-name='Back'], [aria-label='Forward'], [data-name='Forward']) { display: none; }
   .kp-topbar .kp-topbar-left > .kp-context { flex: 0 1 auto; }
   .kp-topbar .kp-context-value { min-width: 0; }
   .kp-topbar .kp-context-crumb > :is(svg, .kp-cascade-dot) { flex-shrink: 0; }
   .kp-topbar .kp-context-crumb.is-team { display: none; }
 }
 @media (max-width: 520px) {
-  .kp-topbar [aria-label='Open Review and Changes'] { display: none; }
+  .kp-topbar :is([aria-label='Open Review and Changes'], [data-name='Open Review and Changes']) { display: none; }
   /* The count stays (its name is in aria-label); the words give way so the project name keeps its place. */
   .kp-topbar-needs-label { display: none; }
   .kp-topbar .kp-context-crumb { gap: 4px; padding: 0 4px; }
@@ -6189,8 +6189,8 @@ form.cc-stack-md > * > .cc-field { margin-bottom: 0; }
   .kp-topbar .kp-ag-topbar-title { display: -webkit-box; white-space: normal; line-height: 1.2; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .kp-topbar .kp-context-value { max-width: 11ch; }
   /* Terminal and preview browser need room a phone does not have; they stay on the command palette. */
-  .kp-topbar [aria-label='Toggle agent terminal'],
-  .kp-topbar [aria-label='Toggle preview browser'] { display: none; }
+  .kp-topbar :is([aria-label='Toggle agent terminal'], [data-name='Toggle agent terminal']),
+  .kp-topbar :is([aria-label='Toggle preview browser'], [data-name='Toggle preview browser']) { display: none; }
 }
 
 /* Settings: setup tools stay closed until asked for. */

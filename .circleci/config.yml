@@ -61,6 +61,9 @@ jobs:
       - checkout
       - run: node scripts/check-repo.mjs
       - run:
+          name: The Red-first lines of this commit can be read
+          command: ./scripts/red-first.sh --shape
+      - run:
           name: Installer test
           command: sh scripts/install.test.sh
       - run:

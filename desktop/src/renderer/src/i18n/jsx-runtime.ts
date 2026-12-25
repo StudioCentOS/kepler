@@ -21,6 +21,8 @@ export function translated(type: ElementType, props: Props): Props {
     out[name] = value;
   };
   for (const name of SPOKEN) if (typeof props[name] === 'string') set(name, now.text(props[name]));
+  // The style sheets find a control by its English name, which the person no longer reads.
+  if (typeof type === 'string' && out['aria-label'] !== props['aria-label']) set('data-name', props['aria-label']);
   if (props.children !== undefined && !VERBATIM.has(type as string)) {
     // An option without a value sends its text: the program goes on receiving the English one.
     if (type === 'option' && props.value === undefined && typeof props.children === 'string') set('value', props.children);

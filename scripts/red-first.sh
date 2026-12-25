@@ -16,6 +16,8 @@ if printf '%s\n' "$names" | grep -Eqvx '[a-z0-9-]+ [a-z0-9_]+ [a-z0-9_]+( [0-9a-
   echo "Not a package, a target and a test: $names"
   exit 1
 fi
+# The shape alone, in seconds: the proof itself waits for the database tests.
+[ "${1:-}" != --shape ] || { echo "Well formed."; exit 0; }
 if [ $# -eq 0 ]; then
   # Each line in a process of its own, which puts the sources back before the next one.
   failed=0
