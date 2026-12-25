@@ -28,7 +28,7 @@
 .kp-now-start > .kp-now-error { margin: 0; }
 .kp-now-start .cc-select { min-height: 44px; min-width: 0; width: 100%; }
 .kp-now-start .cc-btn { min-height: 44px; justify-content: center; }
-.kp-now-answer { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4) 0; border-top: 1px solid var(--cc-border); }
+.kp-now-answer { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
 .kp-now-answer > .kp-now-error { margin: 0; }
 .kp-now-answer .cc-btn { min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; }
 .kp-now-back { display: none; }

@@ -482,6 +482,12 @@
   "→"
  ],
  "messages": {
+  "The whole path, from the first /": "Il percorso intero, dalla prima /",
+  "Folder on the server": "Cartella sul server",
+  "{0} plugin": "{0} plugin",
+  "{0} plugins": "{0} plugin",
+  "{0} skill": "{0} skill",
+  "{0} skills": "{0} skill",
   "{0} workers": "{0} operai",
   "{0} worker": "{0} operaio",
   "{0} · {1} · {2} repositories · {3} open tasks": "{0} · {1} · {2} repository · {3} compiti aperti",

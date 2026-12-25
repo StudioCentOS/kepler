@@ -14,8 +14,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
-import type { TerminalMachine } from '../../../../shared/terminals';
 import { api } from '../apiClient';
+import { useMachines } from '../useMachines';
 import { useAsk } from '../components/InstallConfirm';
 import { projectRemoval, removal } from '../installSummary';
 import { splitProjects } from '../projectGroupSplit';
@@ -60,14 +60,9 @@ function TextSetting({ id, name, label, note, value, placeholder, onSubmit }: { 
 
 /** Where the project lives: a machine the terminals are joined to, and a folder there. */
 function HomeSetting({ project, onSave }: { project: Project; onSave: (home: { machine: string; folder: string }) => Promise<void> }): ReactElement {
-  const [machines, setMachines] = useState<TerminalMachine[]>([]);
-  useEffect(() => {
-    let here = true;
-    api.terminalMachines().then((told) => { if (here) setMachines(told.machines ?? []); }, () => undefined);
-    return () => { here = false; };
-  }, []);
+  const machines = useMachines();
   const saved = project.homeMachine ?? '';
-  const names = [...new Set([...machines.map((machine) => machine.name), saved])].filter(Boolean);
+  const names = [...new Set([...machines, saved])].filter(Boolean);
   return (
     <form
       className="kp-sf-field"

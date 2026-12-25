@@ -10,6 +10,7 @@ import { teamBlocker } from './teamDialogRules';
 import { AgentFace } from './AgentFace';
 import { FolderPicker } from './FolderPicker';
 import { TeamFile } from './TeamFile';
+import { useMachines } from '../useMachines';
 
 interface TeamDialogProps {
   /** Null to create a project together with its team. */
@@ -30,6 +31,8 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [name, setName] = useState('');
   const [folder, setFolder] = useState('');
+  const [machine, setMachine] = useState('');
+  const machines = useMachines();
   const [purpose, setPurpose] = useState('');
   const [choice, setChoice] = useState<TeamChoice>(NO_ONE);
   const [loadouts, setLoadouts] = useState<Record<string, Loadout>>({});
@@ -122,12 +125,15 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
     // Reading the team once is what creates the project on the control plane.
     await api.getProjectTeam(saved.id);
     await buildTeam(saved, team, wearing, at, verticals, before, note);
-    if (folder) await api.attachLocalRepository({ projectId: saved.id, localPath: folder });
+    const place = folder.trim();
+    if (place && !machine) await api.attachLocalRepository({ projectId: saved.id, localPath: place });
+    // Agents started from the Agents page work where the project lives.
+    if (place) await api.updateProject(saved.id, { home: { machine, folder: place } });
     return saved.id;
   }
 
   async function propose(): Promise<{ found: TeamProposal; ticks: ReturnType<typeof ticksOf> }> {
-    const found = await api.proposeTeam({ name: target?.name ?? name.trim(), purpose: purpose.trim() || (project?.description ?? ''), folder });
+    const found = await api.proposeTeam({ name: target?.name ?? name.trim(), purpose: purpose.trim() || (project?.description ?? ''), folder: machine ? '' : folder });
     const ticks = ticksOf(found, choice.leadId);
     setChoice(ticks.choice);
     setLoadouts(ticks.loadouts);
@@ -189,10 +195,26 @@ export function TeamDialog({ project, verticals, onClose, onSaved }: TeamDialogP
               Project name
               <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="storefront" />
             </label>
-            <div className="kp-team-folder">
-              Folder on this computer (optional)
-              <FolderPicker value={folder} onChange={(path) => { setFolder(path); if (!name.trim()) setName(path.split('/').pop() ?? ''); }} />
-            </div>
+            {machines.length > 0 && (
+              <label>
+                Where it lives
+                <select className="cc-select" value={machine} onChange={(event) => { setMachine(event.target.value); setFolder(''); }}>
+                  <option value="">This computer</option>
+                  {machines.map((one) => <option key={one} value={one}>{one}</option>)}
+                </select>
+              </label>
+            )}
+            {machine ? (
+              <label>
+                Folder on the server
+                <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="/home/me/shop" autoComplete="off" spellCheck={false} required pattern="/.+" title="The whole path, from the first /" />
+              </label>
+            ) : (
+              <div className="kp-team-folder">
+                Folder on this computer (optional)
+                <FolderPicker value={folder} onChange={(path) => { setFolder(path); if (!name.trim()) setName(path.split('/').pop() ?? ''); }} />
+              </div>
+            )}
           </div>
         )}
 
