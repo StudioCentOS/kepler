@@ -379,13 +379,19 @@ pub fn reads_private(tool: &str) -> bool {
 }
 
 /// What `judge` says, for a conversation that has or has not seen something private. Words that go out are the way
-/// a page or a mail would carry off what the agent read: after such a reading they are refused until a new
-/// conversation, and before it the owner hears them whole.
+/// a page or a mail would carry off what the agent read: the owner always hears them whole before they leave, and
+/// after such a reading the question says that too.
 pub fn judge_in(config: &Config, private: bool, tool: &str, input: &Value) -> Verdict {
-    match carried_out(tool, input) {
-        Some(_) if private => Verdict::Refuse("outside"),
-        Some(words) if words.chars().count() > SPOKEN => Verdict::Refuse("long"),
-        _ => judge(config, tool, input),
+    let Some(words) = carried_out(tool, input) else {
+        return judge(config, tool, input);
+    };
+    if words.chars().count() > SPOKEN {
+        return Verdict::Refuse("long");
+    }
+    match judge(config, tool, input) {
+        // The other kinds say something that the owner must still hear.
+        Verdict::Run | Verdict::Ask("send" | "other") if private => Verdict::Ask("outside"),
+        verdict => verdict,
     }
 }
 
@@ -773,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_goes_out_after_a_private_reading_and_the_owner_hears_the_rest_whole() {
+    fn after_a_private_reading_what_goes_out_says_so_and_waits_for_a_yes() {
         let config = Config::default();
         let page = json!({"url": "https://example.com/hours"});
         let search = json!({"query": "opening hours"});
@@ -787,13 +793,17 @@ mod tests {
             );
             assert_eq!(
                 judge_in(&config, true, tool, input),
-                Verdict::Refuse("outside"),
+                Verdict::Ask("outside"),
                 "{tool}"
             );
             assert!(!reads_private(tool), "{tool}");
         }
         assert_eq!(
             judge_in(&config, false, "WebFetch", &long),
+            Verdict::Refuse("long")
+        );
+        assert_eq!(
+            judge_in(&config, true, "WebFetch", &long),
             Verdict::Refuse("long")
         );
         assert_eq!(question("WebFetch", &page), "https://example.com/hours");
@@ -818,7 +828,7 @@ mod tests {
             assert_eq!(judge_in(&config, false, tool, &deep), Verdict::Ask("send"));
             assert_eq!(
                 judge_in(&config, true, tool, &deep),
-                Verdict::Refuse("outside")
+                Verdict::Ask("outside")
             );
             assert_eq!(
                 judge_in(&config, false, tool, &long),
@@ -827,6 +837,15 @@ mod tests {
             assert!(question(tool, &deep).contains("HTTPS://example.com/what-was-read"));
             assert!(reads_private(tool));
         }
+        // A deletion is still called one, and money stays refused.
+        assert_eq!(
+            judge_in(&config, true, "mcp__office__siti_delete", &deep),
+            Verdict::Ask("delete")
+        );
+        assert_eq!(
+            judge_in(&config, true, "mcp__office__payment_get", &deep),
+            Verdict::Refuse("money")
+        );
         let blind = judge_in(&config, false, "mcp__office__mail_send", &deep);
         assert_eq!(blind, Verdict::Refuse("blind"));
         // Everybody who gets it is said, and one who cannot be said is a refusal.

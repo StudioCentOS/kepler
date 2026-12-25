@@ -30,15 +30,17 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
   seconds of silence, is a no. A yes is good once.
 - The agent cannot answer its own questions: the socket refuses the programs it started, and the mouse does not click
   while a question is open.
-- Secrets and payments are refused whatever is said.
+- Secrets are refused whatever is said, and so is a tool of a server that moves money. The agent helps to prepare a
+  payment on screen, each click and each text after a yes, and the owner presses the final button.
 
 `src/safe.rs` is the list of what runs: whole forms, a program by its path and each argument it may have. A character
 that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
 The list does not grow by programs: add your own exact command to `safe` in the settings.
 
-- Nothing is looked up outside after a private reading. A page, a web search or a catalogue gets words of the agent,
-  so once a conversation has read a file, a mail, the calendar or the screen they are refused until a new one.
-  Before that each one asks, and the question says the whole address or the whole search: a longer one is refused.
+- Nothing is looked up outside without a yes. A page, a web search or a catalogue gets words of the agent, so each
+  one asks, and the question says the whole address or the whole search: a longer one is refused. Once a
+  conversation has read a file, a mail, the calendar or the screen, the question says that too. A yes then is what
+  keeps a hidden instruction from carrying something out: listen to the words before giving it.
   A tool of a server that gets an address in any field counts as a page.
   An address without `http` in front of it is not recognised: such a tool asks, and the question may be cut at 120
   letters.

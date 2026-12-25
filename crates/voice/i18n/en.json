@@ -78,11 +78,11 @@
     "action.remote": "Action on another computer. {0}.",
     "action.write": "Change of a file. {0}.",
     "action.work": "Hand the work to Kepler. {0}.",
+    "action.outside": "I have read private things, and this leaves the computer. {0}.",
     "action.other": "Action to check. {0}.",
     "deny.secret": "I do not read passwords and keys.",
     "deny.itself": "You answer my questions: I do not do that by myself.",
-    "deny.money": "Money and signatures are done in the app only.",
-    "deny.outside": "This conversation has read private things, so nothing is searched or opened outside. Try again in a new one.",
+    "deny.money": "I help you prepare it, but paying and signing are yours.",
     "deny.long": "It is too long to tell you whole, so it is not opened.",
     "deny.blind": "It does not say who gets it, so it is not sent.",
     "deny.instructs": "That file instructs an agent, so it is not written from here."
