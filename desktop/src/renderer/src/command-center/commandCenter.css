@@ -102,31 +102,31 @@
 
 [data-cc-theme='catppuccin-mocha'] {
   color-scheme: dark;
-  --cc-bg: #1e1e2e;
-  --cc-surface: #181825;
-  --cc-surface-2: #313244;
-  --cc-surface-hover: #3b3d52;
-  --cc-border: rgba(205, 214, 244, 0.1);
-  --cc-border-strong: rgba(205, 214, 244, 0.19);
-  --cc-text: #cdd6f4;
-  --cc-text-2: #bac2de;
-  --cc-text-3: #9da4be;
-  --cc-accent: #cba6f7;
-  --cc-accent-solid: #b48ef0;
-  --cc-accent-hover: #a277e8;
-  --cc-accent-subtle: rgba(203, 166, 247, 0.14);
-  --cc-primary-fg: #11111b;
-  --cc-ok: #a6e3a1;
-  --cc-ok-subtle: rgba(166, 227, 161, 0.13);
-  --cc-warn: #f9e2af;
-  --cc-warn-subtle: rgba(249, 226, 175, 0.13);
-  --cc-danger: #f38ba8;
-  --cc-danger-subtle: rgba(243, 139, 168, 0.14);
-  --cc-term-bg: #11111b;
-  --cc-term-bar: #181825;
-  --cc-term-surface: #313244;
-  --cc-term-text: #cdd6f4;
-  --cc-term-muted: #9da4be;
+  --cc-bg: #20213a;
+  --cc-surface: #1b1c31;
+  --cc-surface-2: #303253;
+  --cc-surface-hover: #3b3e63;
+  --cc-border: rgba(208, 214, 240, 0.12);
+  --cc-border-strong: rgba(208, 214, 240, 0.22);
+  --cc-text: #e4e8f8;
+  --cc-text-2: #bcc3e2;
+  --cc-text-3: #a3a9cc;
+  --cc-accent: #f2b566;
+  --cc-accent-solid: #f2b566;
+  --cc-accent-hover: #f5c585;
+  --cc-accent-subtle: rgba(242, 181, 102, 0.14);
+  --cc-primary-fg: #161728;
+  --cc-ok: #a3dba0;
+  --cc-ok-subtle: rgba(163, 219, 160, 0.13);
+  --cc-warn: #f2d29b;
+  --cc-warn-subtle: rgba(242, 210, 155, 0.13);
+  --cc-danger: #f08ca6;
+  --cc-danger-subtle: rgba(240, 140, 166, 0.14);
+  --cc-term-bg: #161728;
+  --cc-term-bar: #1b1c31;
+  --cc-term-surface: #303253;
+  --cc-term-text: #e4e8f8;
+  --cc-term-muted: #a3a9cc;
   --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -162,7 +162,7 @@
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Catppuccin Latte */
+/* er0s Day */
 [data-cc-theme='catppuccin-latte'] {
   --kp-project-1: #8839ef;
   --kp-project-2: #1e66f5;
@@ -173,31 +173,31 @@
   --kp-project-7: #df8e1d;
   --kp-project-8: #209fb5;
   color-scheme: light;
-  --cc-bg: #eff1f5;
-  --cc-surface: #e6e9ef;
-  --cc-surface-2: #dce0e8;
-  --cc-surface-hover: #ccd0da;
-  --cc-border: #ccd0da;
-  --cc-border-strong: #b4b9c8;
-  --cc-text: #383a50;
-  --cc-text-2: #50536b;
-  --cc-text-3: #55586f;
-  --cc-accent: #7c2ee6;
-  --cc-accent-solid: #7c2ee6;
-  --cc-accent-hover: #6620c7;
-  --cc-accent-subtle: rgba(124, 46, 230, 0.11);
-  --cc-primary-fg: #ffffff;
-  --cc-ok: #1f6613;
-  --cc-ok-subtle: rgba(39, 117, 25, 0.11);
-  --cc-warn: #7f4a00;
-  --cc-warn-subtle: rgba(142, 83, 0, 0.12);
-  --cc-danger: #b00b2f;
-  --cc-danger-subtle: rgba(196, 13, 53, 0.11);
-  --cc-term-bg: #1e1e2e;
-  --cc-term-bar: #181825;
-  --cc-term-surface: #313244;
-  --cc-term-text: #cdd6f4;
-  --cc-term-muted: #9399b2;
+  --cc-bg: #f5f0e8;
+  --cc-surface: #ece6dd;
+  --cc-surface-2: #e2dbd2;
+  --cc-surface-hover: #d6cec3;
+  --cc-border: rgba(69, 66, 95, 0.18);
+  --cc-border-strong: rgba(69, 66, 95, 0.34);
+  --cc-text: #2f2c47;
+  --cc-text-2: #565370;
+  --cc-text-3: #5f5b78;
+  --cc-accent: #8f4e06;
+  --cc-accent-solid: #a2590a;
+  --cc-accent-hover: #874a08;
+  --cc-accent-subtle: rgba(179, 101, 11, 0.14);
+  --cc-primary-fg: #fbf8f3;
+  --cc-ok: #2a6a2e;
+  --cc-ok-subtle: rgba(55, 128, 58, 0.13);
+  --cc-warn: #8c5307;
+  --cc-warn-subtle: rgba(168, 101, 12, 0.13);
+  --cc-danger: #a91f3f;
+  --cc-danger-subtle: rgba(196, 42, 76, 0.14);
+  --cc-term-bg: #161728;
+  --cc-term-bar: #1b1c31;
+  --cc-term-surface: #303253;
+  --cc-term-text: #e4e8f8;
+  --cc-term-muted: #a3a9cc;
   --cc-font-sans: 'Plus Jakarta Sans', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --cc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -286,6 +286,12 @@
   margin: 0 0 20px;
   color: var(--cc-text-2);
   font-size: var(--cc-fs-sm);
+}
+
+.cc-auth-family {
+  color: var(--cc-text-2);
+  font-size: var(--cc-fs-sm);
+  white-space: nowrap;
 }
 
 .cc-auth-tabs {

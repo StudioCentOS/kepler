@@ -30,6 +30,10 @@ PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs CHROMIUM=/usr/bin/chromium no
 | Tile | `#0f131f` |
 | Text | Plus Jakarta Sans 700 to 800; code in JetBrains Mono |
 
+## Look of the interface
+
+The interface wears the er0s look: blue night, cream text, amber for what matters, and a light theme on warm paper. The values of the two themes in `commandCenter.css`, `keplerIde.css` and `themes.ts` are written by the er0s look generator: ask for a change there, never by hand. The mark keeps its own gradient and the name is always "Kepler", with "by er0s" next to it at the sign-in.
+
 ## Rules
 
 - The interface (`desktop/src/renderer/src/command-center/KeplerBrand.tsx`) draws the reduced mark inline with ids made per instance. It never shows the detailed mark.

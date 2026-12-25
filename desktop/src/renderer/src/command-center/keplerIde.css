@@ -3856,20 +3856,20 @@ button.kp-list-row:hover {
 
 /* The terminal is dark on every theme, so what lies on it takes the dark colours. */
 .kp-web-pty {
-  --cc-bg: #1e1e2e;
-  --cc-surface: #181825;
-  --cc-surface-2: #313244;
-  --cc-surface-hover: #3b3d52;
-  --cc-border: rgba(205, 214, 244, 0.1);
-  --cc-border-strong: rgba(205, 214, 244, 0.19);
-  --cc-text: #cdd6f4;
-  --cc-text-2: #bac2de;
-  --cc-text-3: #9da4be;
-  --cc-accent: #cba6f7;
-  --cc-accent-subtle: rgba(203, 166, 247, 0.14);
-  --cc-ok: #a6e3a1;
-  --cc-warn: #f9e2af;
-  --cc-danger: #f38ba8;
+  --cc-bg: #20213a;
+  --cc-surface: #1b1c31;
+  --cc-surface-2: #303253;
+  --cc-surface-hover: #3b3e63;
+  --cc-border: rgba(208, 214, 240, 0.12);
+  --cc-border-strong: rgba(208, 214, 240, 0.22);
+  --cc-text: #e4e8f8;
+  --cc-text-2: #bcc3e2;
+  --cc-text-3: #a3a9cc;
+  --cc-accent: #f2b566;
+  --cc-accent-subtle: rgba(242, 181, 102, 0.14);
+  --cc-ok: #a3dba0;
+  --cc-warn: #f2d29b;
+  --cc-danger: #f08ca6;
 }
 .kp-web-pty-head > .kp-ag-row-left:last-child { flex: none; }
 .kp-web-pty-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -5630,7 +5630,7 @@ button.kp-list-row:hover {
   height: 44px;
   padding: 0 16px;
   border-radius: var(--cc-radius-pill);
-  border: 1.5px solid color-mix(in srgb, #4c8bf5 76%, var(--cc-border));
+  border: 1.5px solid color-mix(in srgb, var(--cc-accent) 76%, var(--cc-border));
   background: var(--cc-surface);
   display: flex;
   align-items: center;
@@ -5639,8 +5639,8 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-omni-pill:focus-within {
-  border-color: #5b97ff;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #4c8bf5 20%, transparent);
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cc-accent) 20%, transparent);
 }
 
 .kp-ag-omni-pill input {
@@ -6096,8 +6096,8 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-browser-omni:focus-within {
-  border-color: #5b97ff;
-  box-shadow: 0 0 0 2px color-mix(in srgb, #4c8bf5 22%, transparent);
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cc-accent) 22%, transparent);
 }
 
 .kp-ag-browser-omni-ico {
@@ -6160,7 +6160,7 @@ button.kp-list-row:hover {
   position: absolute;
   inset: 0 auto 0 0;
   width: 34%;
-  background: linear-gradient(90deg, transparent, #5b97ff, transparent);
+  background: linear-gradient(90deg, transparent, var(--cc-accent), transparent);
   animation: kp-browser-progress 1.15s ease-in-out infinite;
 }
 
@@ -6248,9 +6248,9 @@ button.kp-list-row:hover {
   width: 44px;
   height: 44px;
   border-radius: var(--cc-radius-lg);
-  background: color-mix(in srgb, #4c8bf5 14%, var(--cc-surface-2));
-  border: 1px solid color-mix(in srgb, #4c8bf5 34%, var(--cc-border));
-  color: #5b97ff;
+  background: color-mix(in srgb, var(--cc-accent) 14%, var(--cc-surface-2));
+  border: 1px solid color-mix(in srgb, var(--cc-accent) 34%, var(--cc-border));
+  color: var(--cc-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6294,7 +6294,7 @@ button.kp-list-row:hover {
 
 .kp-ag-preset-chip:hover {
   background: var(--cc-surface-hover);
-  border-color: #5b97ff;
+  border-color: var(--cc-accent);
   color: var(--cc-text);
 }
 
@@ -6345,8 +6345,8 @@ button.kp-list-row:hover {
 }
 
 .kp-ag-micro-action.active {
-  border-color: color-mix(in srgb, #4c8bf5 55%, var(--cc-border));
-  background: color-mix(in srgb, #4c8bf5 14%, var(--cc-surface-2));
+  border-color: color-mix(in srgb, var(--cc-accent) 55%, var(--cc-border));
+  background: color-mix(in srgb, var(--cc-accent) 14%, var(--cc-surface-2));
   color: var(--cc-text);
 }
 
