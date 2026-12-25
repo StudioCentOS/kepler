@@ -55,7 +55,8 @@ import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
 import { useThemeRequests } from './appRequests';
-import { hashOf, placeOf, showAddress, useAddress, useProjectAddress, type Place } from './place';
+import { withStreamConversations } from './agentManagerHelpers';
+import { hashOf, placeOf, showAddress, useAddress, useChatAddress, useProjectAddress, type Place } from './place';
 import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
@@ -514,7 +515,8 @@ export function CommandCenterApp(): ReactElement {
       api.getAgents().then((result) => setAgents(result.agents)),
       api.getTasks().then((result) => setTasks(result.tasks)),
       api.getRuns().then((result) => setRuns(result.runs)),
-      api.getBrainSessions().then((result) => setBrainSessions(result.sessions)),
+      Promise.all([api.getBrainSessions(), api.listStreamSessions().catch(() => null)]).then(([own, streams]) =>
+        setBrainSessions(withStreamConversations(own.sessions, streams?.sessions ?? []))),
       api.getBrainPlans().then((result) => setOrchestrationPlans(result.plans)),
       api.getMemoryEntries().then((result) => setMemoryEntries(result.entries)),
       api.getDocuments().then((result) => setDocuments(result.documents)),
@@ -625,6 +627,12 @@ export function CommandCenterApp(): ReactElement {
   ) => {
     setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
   };
+
+  // `#chat=…`: the conversation `kepler do` just began, or one of a link.
+  useChatAddress((sessionId) => {
+    triggerPaletteCommand('open_conversation', { sessionId });
+    navigateTo('mission_control');
+  });
 
   const openContext = (target: ContextTarget): void => {
     if ('projectId' in target) setFocusedProjectId(target.projectId);

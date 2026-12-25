@@ -7,12 +7,14 @@ import {
   filterSlashWorkflows,
   formatRelativeTime,
   groupMissionsByWorkspace,
+  withStreamConversations,
   groupPlanStepsByLane,
   projectChatTarget,
   starterPromptsForVertical,
   toneForStatus,
 } from './agentManagerHelpers';
 import type {
+  Project,
   Approval,
   ClosedLoopWorkflow,
   EngineeringVertical,
@@ -204,4 +206,16 @@ test('workflow subtitle says "1 step" for one entry and "2 steps" for two', () =
 
   assert.equal(groupMissionsByWorkspace(repos, [wfOne], plans)[0].missions[0].subtitle, '1 step');
   assert.equal(groupMissionsByWorkspace(repos, [wfTwo], plans)[0].missions[0].subtitle, '2 steps');
+});
+
+test('a conversation begun outside the page is listed under its project, once', () => {
+  const projects = [{ id: 'p1', name: 'Shop' }] as Project[];
+  const own = [{ id: 'a', title: 'Mine', projectId: 'p1', status: 'active' as const, messages: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }];
+  const at = '2026-01-02T00:00:00Z';
+  const all = withStreamConversations(own, [
+    { sessionId: 'a', lastTurnAt: at, preview: 'the same one', projectId: 'p1' },
+    { sessionId: 'stream-1a2b', lastTurnAt: at, preview: 'fix the discount', projectId: 'p1' },
+  ]);
+  const [shop] = groupMissionsByWorkspace([], [], [], '', projects, all);
+  assert.deepEqual(shop.missions.map((m) => [m.id, m.title]), [['stream-1a2b', 'fix the discount'], ['a', 'Mine']]);
 });

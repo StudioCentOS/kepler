@@ -474,6 +474,29 @@ export function starterPromptsForVertical(
   ];
 }
 
+/**
+ * The conversations of the page, and the ones begun elsewhere (`kepler do`, the voice): the server keeps
+ * those only as turns, so without this they are in no list.
+ */
+export function withStreamConversations(
+  sessions: BrainSession[],
+  streams: ReadonlyArray<{ sessionId: string; lastTurnAt: string; preview: string; title?: string; projectId?: string }>,
+): BrainSession[] {
+  const known = new Set(sessions.map((session) => session.id));
+  const others = streams
+    .filter((stream) => !known.has(stream.sessionId))
+    .map((stream): BrainSession => ({
+      id: stream.sessionId,
+      title: stream.title || stream.preview,
+      projectId: stream.projectId,
+      status: 'active',
+      messages: [],
+      createdAt: stream.lastTurnAt,
+      updatedAt: stream.lastTurnAt,
+    }));
+  return [...sessions, ...others];
+}
+
 export function groupMissionsByWorkspace(
   repositories: Repository[],
   workflows: ClosedLoopWorkflow[],

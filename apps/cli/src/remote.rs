@@ -419,7 +419,38 @@ async fn hand_over(server: &Server, client: Client, args: &[String]) -> Result<(
     }
     let conversation = conversation_of(&parse_sse(&reply.body))?;
     println!("Started in Kepler, conversation {conversation}. It goes on by itself.");
+    show_in_app(&conversation);
     Ok(())
+}
+
+/// Brings the desktop app to the conversation, where there is a screen and the app. The work has begun
+/// either way, so a window that does not open is not an error.
+fn show_in_app(conversation: &str) {
+    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    if set("WAYLAND_DISPLAY").is_none() && set("DISPLAY").is_none() {
+        return;
+    }
+    // The voice runs with a short PATH: the usual place of the launcher is tried first.
+    let local = set("HOME").map(|h| std::path::Path::new(&h).join(".local/bin/kepler-desktop"));
+    let program = local
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| "kepler-desktop".into());
+    let mut command = app_on(&program, conversation);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let _ = command.spawn();
+}
+
+/// The launcher asked for one conversation; its output must not hold the pipe of who called us.
+fn app_on(program: &std::path::Path, conversation: &str) -> std::process::Command {
+    use std::process::Stdio;
+    let mut command = std::process::Command::new(program);
+    command
+        .arg(format!("#chat={conversation}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
 }
 
 /// Where `kepler login` keeps the address and the session, like `gh` does: one file, owner only.
@@ -600,6 +631,16 @@ fn write_new_private(path: &str, content: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_app_is_asked_for_the_conversation_that_began() {
+        let command = super::app_on(std::path::Path::new("kepler-desktop"), "stream-1a2b");
+        assert_eq!(command.get_program(), "kepler-desktop");
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["#chat=stream-1a2b"]
+        );
+    }
+
     use super::*;
 
     #[test]

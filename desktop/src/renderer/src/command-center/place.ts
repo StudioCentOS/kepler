@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** The pages that have an address: a link, a bookmark or a reload opens the same one. */
 const PLACES = {
@@ -60,6 +60,28 @@ export function projectOf<P extends { id: string; key: string; name: string }>(h
     return null;
   }
   return projects.find((p) => [p.id, p.key, p.name].some((word) => word.toLowerCase() === wanted)) ?? null;
+}
+
+/** The conversation that an address names: `#chat=stream-1a2b3c4d`. `kepler do` opens the app on it. */
+export function chatOf(hash: string): string | null {
+  return /^#chat=([\w-]{1,80})$/.exec(hash)?.[1] ?? null;
+}
+
+/** Opens the conversation of the address, now or when the address changes, and once. */
+export function useChatAddress(open: (sessionId: string) => void): void {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    const follow = (): void => {
+      const sessionId = chatOf(window.location.hash);
+      if (!sessionId) return;
+      showAddress('');
+      latest.current(sessionId);
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
 }
 
 /** Opens the project of the address, now or as soon as the projects are read, and once. */

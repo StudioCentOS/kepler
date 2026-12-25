@@ -22,7 +22,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
   project asked for without naming agents gets its team the same way.
 - Sign in: no more note about sign-in providers that are not set up; it told a person nothing they could use.
 - Chat: the Orchestrator knows that a chat opened in a project is about that project, and no longer asks which one.
-- `kepler do <project> <message>` hands work to the chat of a project, where Claude Code does it in its own copy. The voice uses it.
+- `kepler do <project> <message>` hands work to the chat of a project, where Claude Code does it in its own copy. The voice uses it. The conversation is in the list of the project, and the desktop app opens on it (`#chat=<id>`).
 - Models: the menu says which version of Opus, Sonnet and Haiku answers, once one has answered.
 - A project can take the defects its product finds in itself: Kepler reads them, repairs what is in the code on the usual path and tells the product which commit repairs them. The repair is pushed beside the working branch, never on it, and the product closes the defect after its own release. Off until the owner of the server switches it on ([decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md)).
 - Agents: the owner of the server can write to an agent in a terminal, with `KEPLER_TERMINALS_WRITE=on`. The audit log says who, where and when, with the digest of the message and never its words. It never goes to one that asks something.
