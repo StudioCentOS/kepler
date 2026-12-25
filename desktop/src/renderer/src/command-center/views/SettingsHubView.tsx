@@ -16,6 +16,7 @@ import type {
 } from '../../../../shared/commandCenter';
 import { AccountEnd } from '../components/AccountEnd';
 import { PushNotifications } from '../components/PushNotifications';
+import { LanguageSetting } from '../components/LanguageSetting';
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { Advanced, AutonomyGate, ModelTools } from './ModelTools';
@@ -123,6 +124,8 @@ export function SettingsHubView({
               </button>
             )}
           />
+
+          <LanguageSetting />
 
           <ThemeStudioView activeThemeId={themeId} onSelectTheme={onSelectTheme} />
 

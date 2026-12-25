@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+// What people and agents wrote: shown in their own words, never translated.
 import { createContext, Fragment, useContext, type ReactElement, type ReactNode } from 'react';
 import { marked, type Token, type Tokens } from 'marked';
 

@@ -1,3 +1,4 @@
+import { keepWhatPeopleWrote } from '../i18n/language';
 import type { Lesson } from '../../../shared/lessons';
 import type { PushDevice, PushPreferences } from '../../../shared/push';
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
@@ -244,6 +245,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (status < 200 || status >= 300) {
     throw new ApiError(status, errorMessage(parsed) ?? `Request failed (HTTP ${status})`);
   }
+  keepWhatPeopleWrote(parsed);
   return parsed as T;
 }
 

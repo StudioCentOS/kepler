@@ -569,6 +569,19 @@ export function CommandCenterApp(): ReactElement {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paletteOpen]);
 
+  const triggerPaletteCommand = (
+    action: PaletteQuickAction | 'open_conversation',
+    extra?: { sessionId?: string; projectId?: string; repositoryId?: string; prompt?: string },
+  ) => {
+    setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
+  };
+
+  // `#chat=…`: the conversation `kepler do` just began, or one of a link.
+  useChatAddress((sessionId) => {
+    triggerPaletteCommand('open_conversation', { sessionId });
+    navigateTo('mission_control');
+  });
+
   async function handleLogout(): Promise<void> {
     try {
       await api.logout();
@@ -620,19 +633,6 @@ export function CommandCenterApp(): ReactElement {
   }
 
   const activeNavMeta = NAV_ITEMS.find((item) => item.id === activeView) ?? NAV_ITEMS[0];
-
-  const triggerPaletteCommand = (
-    action: PaletteQuickAction | 'open_conversation',
-    extra?: { sessionId?: string; projectId?: string; repositoryId?: string; prompt?: string },
-  ) => {
-    setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
-  };
-
-  // `#chat=…`: the conversation `kepler do` just began, or one of a link.
-  useChatAddress((sessionId) => {
-    triggerPaletteCommand('open_conversation', { sessionId });
-    navigateTo('mission_control');
-  });
 
   const openContext = (target: ContextTarget): void => {
     if ('projectId' in target) setFocusedProjectId(target.projectId);

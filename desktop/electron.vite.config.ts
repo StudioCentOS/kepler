@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
-import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { privateOverlay } from './scripts/privateOverlay';
 import { rendererCspPlugin } from './scripts/rendererCsp';
+import { translatedReact } from './scripts/translatedReact';
 
 const { appId } = createRequire(resolve(__dirname, 'package.json'))('./scripts/buildConfig.cjs') as { appId: string };
 
@@ -43,7 +43,7 @@ export default defineConfig(({ command }) => {
     preload: { plugins: [privateOverlay(__dirname)], build: shipped },
     renderer: {
       envDir: resolve(__dirname),
-      plugins: [privateOverlay(__dirname), rendererCspPlugin(), react()],
+      plugins: [privateOverlay(__dirname), rendererCspPlugin(), translatedReact(__dirname)],
       build: shipped,
     },
   };

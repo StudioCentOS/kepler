@@ -5,6 +5,7 @@
 .kp-sf-head > div:first-child { flex: 1; min-width: 0; }
 .kp-sf-head h2 { margin: 0; font-size: var(--cc-fs-md); font-weight: 600; line-height: var(--cc-lh-tight); color: var(--cc-text); overflow-wrap: anywhere; }
 .kp-sf-head p { margin: 4px 0 0; font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-sf-head .kp-language { width: auto; min-width: 190px; }
 .kp-sf-body { padding: var(--cc-space-1) var(--cc-space-4) var(--cc-space-4); }
 .kp-sf-none { margin: 0; padding: 0 var(--cc-space-4) var(--cc-space-4); max-width: 68ch; font-size: var(--cc-fs-sm); line-height: var(--cc-lh-base); color: var(--cc-text-2); }
 

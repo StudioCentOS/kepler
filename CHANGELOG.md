@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- The interface speaks Italian. Kepler follows the language of the computer; Settings, Appearance, Language changes it. What people and agents write stays in their own words. `node desktop/scripts/i18nMessages.mjs` lists what a translation lacks, and a test stops a text without one.
 - Cloud: write what is left of a Google Cloud credit and what to keep. Kepler counts what its machines cost, starts only what still fits, and stops everything with a warning when the part to keep is reached.
 - Task board: it opens on every project at once, in four columns: to do, in progress, waiting for you, done this week. Three decisions a day, the rest waits. The name of a project opens its own board, with its notes beside it ([decision 0049](docs/decisions/0049-one-board-over-every-project.md)).
 - A project can be private: only its owner sees it, and no agent does.
@@ -46,6 +47,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Fixed
 
+- The app opens again after signing in: the address of a conversation was read after the sign-in screen, and React stopped every page (error 310).
 - Teams: the plugins ticked for an agent are now given to it. Before, only their names were written in its
   instructions. The skills of your library can be chosen too.
 - Skills of the library are known by the name of their folder everywhere, so `/name` in chat finds one whose file

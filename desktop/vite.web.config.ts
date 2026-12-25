@@ -1,16 +1,16 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
 import { privateOverlay } from './scripts/privateOverlay';
 import { precompress } from './scripts/precompress';
 import { rendererCspPlugin } from './scripts/rendererCsp';
+import { translatedReact } from './scripts/translatedReact';
 
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
   // A second instance with linked node_modules must not rewrite the dependencies under the first.
   cacheDir: process.env.KEPLER_VITE_CACHE_DIR || undefined,
   envDir: resolve(__dirname),
-  plugins: [privateOverlay(__dirname), rendererCspPlugin(), react(), precompress(resolve(__dirname, 'out/web'))],
+  plugins: [privateOverlay(__dirname), rendererCspPlugin(), translatedReact(__dirname), precompress(resolve(__dirname, 'out/web'))],
   server: {
     // Only this computer: `--host` opens it to the network when somebody asks for that.
     host: '127.0.0.1',

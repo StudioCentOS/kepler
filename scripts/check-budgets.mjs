@@ -11,7 +11,9 @@ const budgets = JSON.parse(readFileSync(join(root, 'bench/budgets.json'), 'utf8'
 const size = (file) => gzipSync(readFileSync(join(assets, file)), { level: 9 }).length / 1024;
 
 const files = readdirSync(assets);
-const scripts = files.filter((file) => /\.m?js$/.test(file));
+// A translation is its own file, read only by who uses that language: it has a budget apart.
+const languages = files.filter((file) => /^[a-z]{2}-[\w-]{8}\.js$/.test(file));
+const scripts = files.filter((file) => /\.m?js$/.test(file) && !languages.includes(file));
 const styles = files.filter((file) => file.endsWith('.css'));
 if (!scripts.length || !styles.length) {
   console.error('The web build has no scripts or no styles: run `pnpm build` first.');
@@ -23,6 +25,7 @@ const measured = {
   all_js_kib: total(scripts),
   all_css_kib: total(styles),
   largest_js_kib: Math.max(...scripts.map(size)),
+  largest_language_kib: Math.max(0, ...languages.map(size)),
 };
 
 let failed = false;
