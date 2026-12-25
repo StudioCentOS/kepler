@@ -1,4 +1,5 @@
-import { createElement, Fragment, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { createElement } from '../i18n/jsx-runtime';
 import { api, setSessionToken } from './apiClient';
 import { handBackToDesktop, takeAuthError } from './desktopAuth';
 import {

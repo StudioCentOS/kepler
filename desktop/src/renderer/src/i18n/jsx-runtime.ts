@@ -1,5 +1,6 @@
 // React's JSX runtime with one step more: text on its way to the page passes through the chosen language.
 // Components keep the English they were written with; only what the browser draws changes.
+import { createElement as reactCreateElement } from 'react';
 import { Fragment, jsx as reactJsx, jsxs as reactJsxs } from 'react/jsx-runtime';
 import type { ElementType, Key, ReactElement, ReactNode } from 'react';
 import { translator } from './language';
@@ -33,3 +34,10 @@ export function translated(type: ElementType, props: Props): Props {
 
 export const jsx = (type: ElementType, props: Props, key?: Key): ReactElement => reactJsx(type, translated(type, props), key);
 export const jsxs = (type: ElementType, props: Props, key?: Key): ReactElement => reactJsxs(type, translated(type, props), key);
+
+/** For a screen written without JSX: React's own `createElement` would skip the chosen language. */
+export function createElement(type: ElementType, props: Props | null, ...children: ReactNode[]): ReactElement {
+  if (!children.length) return reactCreateElement(type, translated(type, props ?? {}));
+  const { children: said, ...rest } = translated(type, { ...props, children: children.length > 1 ? children : children[0] });
+  return reactCreateElement(type, rest, ...(children.length > 1 && Array.isArray(said) ? said : [said as ReactNode]));
+}
