@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use tokio::{process::Command, sync::Mutex};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::terminal_question::TerminalQuestion;
 use crate::{
     audit::{append_audit, NewAudit},
     error::ApiError,
@@ -72,6 +73,9 @@ pub struct TerminalQuery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TerminalScreen {
     pub text: String,
+    /// What it asks, when the answer is one of the lines on the screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question: Option<TerminalQuestion>,
 }
 
 /// A setting that names something private of the person who set the server up: `None` for everybody else, and for
@@ -232,7 +236,12 @@ pub async fn read_terminal(
 ) -> Result<Json<TerminalScreen>, ApiError> {
     let program = opened(&state, &headers, &query.id).await?;
     let text = run(&program, &["read", "--lines", "120", "--", &query.id]).await?;
-    Ok(Json(TerminalScreen { text }))
+    let asks = list(&program)
+        .await?
+        .iter()
+        .any(|t| t.id == query.id && t.status.as_deref() == Some("blocked"));
+    let question = asks.then(|| TerminalQuestion::on(&text)).flatten();
+    Ok(Json(TerminalScreen { text, question }))
 }
 
 /// The most letters of one message.
@@ -252,7 +261,7 @@ pub struct TerminalMessage {
 fn refusal(terminal: Option<&Terminal>) -> Option<&'static str> {
     match terminal?.status.as_deref() {
         Some("idle" | "done" | "working") => None,
-        // An answer to its question could be a yes to a permission.
+        // An answer to its question could be a yes to a permission: `answer_terminal` ties it to what was read.
         Some("blocked") => Some("It is asking something. Answer it in its own terminal."),
         _ => Some("It is not known what it is doing, so nothing was written."),
     }
@@ -337,6 +346,94 @@ pub async fn write_terminal(
         .map_err(ApiError::internal)?;
         return Err(if late {
             ApiError::provider("It may have arrived. Look at the screen before you send it again.")
+        } else {
+            error
+        });
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TerminalAnswer {
+    pub id: String,
+    /// The mark of the question the person read.
+    pub mark: String,
+    /// Which of its lines, from zero.
+    pub option: usize,
+}
+
+const OTHER_QUESTION: &str = "It asks something else now. Read it again.";
+
+/// Answers what an agent asks in its terminal, with one of the lines on the screen.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terminals/answer",
+    tag = "terminals",
+    request_body = TerminalAnswer,
+    responses(
+        (status = 204, description = "Chosen"),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "No such terminal, or writing is off"),
+        (status = 409, description = "It asks nothing, or something else than what was read"),
+        (status = 422, description = "No such line"),
+    ),
+    security(("bearer_token" = []))
+)]
+pub async fn answer_terminal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(answer): Json<TerminalAnswer>,
+) -> Result<StatusCode, ApiError> {
+    let context = crate::api::guards::require_auth_context(&state, &headers).await?;
+    let program = for_the_owner(&state, &headers, "KEPLER_TERMINALS").await?;
+    let program = program
+        .filter(|_| writing_is_on())
+        .ok_or_else(|| ApiError::not_found("No such terminal."))?;
+    let all = ask_list(&program).await?;
+    let terminal = all.iter().find(|t| t.id == answer.id);
+    let terminal = terminal.ok_or_else(|| ApiError::not_found("No such terminal."))?;
+    // Read now, not from what the page kept: a yes for one command must not become a yes for the next.
+    let screen = run(&program, &["read", "--lines", "120", "--", &answer.id]).await?;
+    let question = TerminalQuestion::on(&screen)
+        .filter(|_| terminal.status.as_deref() == Some("blocked"))
+        .filter(|question| question.mark == answer.mark);
+    let entry = |outcome: &'static str, details: String| NewAudit {
+        actor_user_id: Some(context.user.id),
+        actor_email: context.user.email.clone(),
+        actor_role: context.role.as_str().to_string(),
+        action: "terminal:answer".to_string(),
+        resource_type: "terminal".to_string(),
+        resource_id: Some(answer.id.clone()),
+        outcome,
+        details,
+    };
+    let organization = context.organization.id;
+    let Some(question) = question else {
+        append_audit(
+            &state.db,
+            organization,
+            entry("denied", OTHER_QUESTION.to_string()),
+        )
+        .await
+        .map_err(ApiError::internal)?;
+        return Err(ApiError::conflict(OTHER_QUESTION));
+    };
+    let keys = question
+        .keys(answer.option)
+        .ok_or_else(|| ApiError::validation("It has no such line."))?;
+    // The log has the place of the line and the mark of the question, never the words on the screen.
+    let details = format!("line {}, question {}", answer.option + 1, question.mark);
+    append_audit(&state.db, organization, entry("success", details.clone()))
+        .await
+        .map_err(ApiError::internal)?;
+    let mut args = vec!["keys", "--", &answer.id];
+    args.extend(keys);
+    if let Err(error) = run(&program, &args).await {
+        append_audit(&state.db, organization, entry("error", details))
+            .await
+            .map_err(ApiError::internal)?;
+        return Err(if error.message == LATE {
+            ApiError::provider("It may have arrived. Look at the screen before you answer again.")
         } else {
             error
         });
@@ -519,6 +616,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/terminals/machines", get(list_machines))
         .route("/api/v1/terminals/screen", get(read_terminal))
         .route("/api/v1/terminals/message", post(write_terminal))
+        .route("/api/v1/terminals/answer", post(answer_terminal))
 }
 
 #[cfg(all(test, unix))]

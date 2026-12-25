@@ -47,7 +47,7 @@ export function nowItems(rows: AgentRow[], terminals: AgentTerminal[], projects:
     const folder = terminal.folder?.split('/').filter(Boolean).at(-1) ?? '';
     const title = terminal.name || terminal.place?.split(' / ')[0] || folder || terminal.id;
     const project = projectOf(terminal, projects)?.name;
-    const where = [project ?? (folder === title ? '' : folder), machine].filter(Boolean).join(' on ');
+    const where = [project ?? (folder === title ? '' : folder), machine].filter(Boolean).join(' · ');
     return { key: `terminal:${terminal.id}`, state: terminalState(terminal.status), title, where: where || terminal.id, terminal };
   });
   const fromKepler = rows.map((row): NowItem => ({

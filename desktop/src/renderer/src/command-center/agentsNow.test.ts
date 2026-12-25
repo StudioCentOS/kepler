@@ -32,5 +32,5 @@ test('a terminal belongs to the project that lives in its folder, on its machine
   expect(of('server/t1', '/work/shopping')).toBeUndefined();
   expect(of('other/t1', '/work/shop')).toBeUndefined();
   expect(of('server/t1', null)).toBeUndefined();
-  expect(nowItems([], [terminal('server/t1', { name: 'fix', folder: '/work/shop' })], projects)[0]?.where).toBe('far on server');
+  expect(nowItems([], [terminal('server/t1', { name: 'fix', folder: '/work/shop' })], projects)[0]?.where).toBe('far · server');
 });

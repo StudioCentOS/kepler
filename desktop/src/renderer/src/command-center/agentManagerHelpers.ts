@@ -253,11 +253,14 @@ export function formatRelativeTime(iso?: string, nowMs = Date.now()): string {
   const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
   if (diffSec < 60) return 'now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  // The words are too short for the catalog of the languages: the browser knows them.
+  const language = globalThis.document?.documentElement.lang || 'en';
+  const ago = (count: number, unit: 'minute' | 'hour' | 'day'): string =>
+    new Intl.RelativeTimeFormat(language, { style: 'narrow' }).format(-count, unit);
+  if (diffMin < 60) return ago(diffMin, 'minute');
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
+  if (diffHr < 24) return ago(diffHr, 'hour');
+  return ago(Math.floor(diffHr / 24), 'day');
 }
 
 export function detectComposerTrigger(text: string): ComposerTrigger | null {

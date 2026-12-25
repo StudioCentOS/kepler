@@ -8,6 +8,13 @@ export interface AgentTerminal {
   status: string | null;
 }
 
+/** What an agent asks, when the answer is one of the lines on its screen. */
+export interface TerminalQuestion {
+  options: string[];
+  /** Stands for the question that was read. The server refuses an answer to another one. */
+  mark: string;
+}
+
 /** A machine the terminals are joined to, besides this one. */
 export interface TerminalMachine {
   name: string;

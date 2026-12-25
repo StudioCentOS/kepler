@@ -6,7 +6,7 @@ use crate::{
     governance, herdr, inbox, integrations, knowledge, library, library_trial, orchestrator,
     production, project_cards, project_checks, project_goals, project_messages, push, questions,
     realtime, repositories, research, routines, skills, speech, store_core, swarm, swarm_boards,
-    teams, terminals, visual_workflows, webhooks, workflow, workspace,
+    teams, terminal_question, terminals, visual_workflows, webhooks, workflow, workspace,
 };
 
 #[derive(OpenApi)]
@@ -401,6 +401,7 @@ use crate::{
         terminals::list_terminals,
         terminals::read_terminal,
         terminals::write_terminal,
+        terminals::answer_terminal,
         terminals::list_machines,
         terminals::start_terminal,
         skills::list_skills,
@@ -854,6 +855,8 @@ use crate::{
         terminals::TerminalsResponse,
         terminals::TerminalScreen,
         terminals::TerminalMessage,
+        terminals::TerminalAnswer,
+        terminal_question::TerminalQuestion,
         terminals::Machine,
         terminals::MachinesResponse,
         terminals::NewTerminal,

@@ -24388,6 +24388,47 @@
         ]
       }
     },
+    "/api/v1/terminals/answer": {
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Answers what an agent asks in its terminal, with one of the lines on the screen.",
+        "operationId": "answer_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal, or writing is off"
+          },
+          "409": {
+            "description": "It asks nothing, or something else than what was read"
+          },
+          "422": {
+            "description": "No such line"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/terminals/machines": {
       "get": {
         "tags": [
@@ -48682,6 +48723,28 @@
           }
         }
       },
+      "TerminalAnswer": {
+        "type": "object",
+        "required": [
+          "id",
+          "mark",
+          "option"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mark": {
+            "type": "string",
+            "description": "The mark of the question the person read."
+          },
+          "option": {
+            "type": "integer",
+            "description": "Which of its lines, from zero.",
+            "minimum": 0
+          }
+        }
+      },
       "TerminalMessage": {
         "type": "object",
         "required": [
@@ -48697,12 +48760,43 @@
           }
         }
       },
+      "TerminalQuestion": {
+        "type": "object",
+        "required": [
+          "options",
+          "mark"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string",
+            "description": "Stands for the whole question. An answer brings it back: when the screen asks something else, it is refused."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The lines to choose from, as they are written."
+          }
+        }
+      },
       "TerminalScreen": {
         "type": "object",
         "required": [
           "text"
         ],
         "properties": {
+          "question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TerminalQuestion",
+                "description": "What it asks, when the answer is one of the lines on the screen."
+              }
+            ]
+          },
           "text": {
             "type": "string"
           }

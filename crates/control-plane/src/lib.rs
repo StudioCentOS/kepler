@@ -62,6 +62,7 @@ pub mod swarm;
 pub mod swarm_boards;
 pub mod teams;
 pub mod teamswarm;
+pub mod terminal_question;
 pub mod terminals;
 pub mod tool_outputs;
 pub mod visual_workflows;

@@ -70,3 +70,23 @@ it('starts an agent only in a project that says where it lives', async () => {
   await act(async () => { at.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   expect(start).toHaveBeenCalledWith('p', 'bake');
 });
+
+it('answers with a line of the question that is on the screen', async () => {
+  const answer = vi.spyOn(api, 'answerTerminal').mockRejectedValueOnce(new Error('It asks something else now.')).mockResolvedValue(undefined);
+  const lines = (at: HTMLElement): HTMLButtonElement[] => [...at.querySelectorAll<HTMLButtonElement>('.kp-now-answer button')];
+  const show = async (writable: boolean): Promise<HTMLElement> => {
+    const at = await page('blocked', writable);
+    vi.mocked(api.terminalScreen).mockResolvedValue({ text: 'Bake?', question: { options: ['1. Yes', '2. No'], mark: 'm' } });
+    await act(async () => { at.querySelector<HTMLButtonElement>('.kp-now-back')?.click(); });
+    await act(async () => { at.querySelector<HTMLButtonElement>('.kp-now-list li button')?.click(); });
+    return at;
+  };
+  expect(lines(await show(false))).toHaveLength(0);
+  const at = await show(true);
+  expect(lines(at).map((line) => line.textContent)).toEqual(['1. Yes', '2. No']);
+  await act(async () => { lines(at)[1].click(); });
+  expect(answer).toHaveBeenCalledWith('t1', 'm', 1);
+  expect(at.textContent).toContain('It asks something else now.');
+  await act(async () => { lines(at)[1].click(); });
+  expect(answer).toHaveBeenCalledTimes(2);
+});

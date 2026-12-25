@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { ArrowLeft, ArrowUp } from 'lucide-react';
 import type { Project } from '../../../../shared/commandCenter';
-import type { AgentTerminal } from '../../../../shared/terminals';
+import type { AgentTerminal, TerminalQuestion } from '../../../../shared/terminals';
 import { ATTENTION_STATES, type AgentRow } from '../agentStatus';
 import { nowItems, type NowItem } from '../agentsNow';
 import { api } from '../apiClient';
@@ -34,7 +34,8 @@ function useReading(read: () => Promise<void>, every: number): void {
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : 'The server did not answer');
 
-function TerminalScreen({ terminal }: { terminal: AgentTerminal }): ReactElement {
+function TerminalScreen({ terminal, writable }: { terminal: AgentTerminal; writable: boolean }): ReactElement {
+  const [question, setQuestion] = useState<TerminalQuestion | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
   const box = useRef<HTMLPreElement>(null);
@@ -44,6 +45,7 @@ function TerminalScreen({ terminal }: { terminal: AgentTerminal }): ReactElement
     try {
       const screen = await api.terminalScreen(id);
       setText(screen.text.trimEnd());
+      setQuestion(screen.question ?? null);
       setError('');
     } catch (failure) {
       setError(reason(failure));
@@ -67,11 +69,33 @@ function TerminalScreen({ terminal }: { terminal: AgentTerminal }): ReactElement
       >
         {text ?? (error ? '' : 'Reading the screen…')}
       </pre>
+      {writable && question && <AnswerTerminal key={question.mark} id={id} question={question} onAnswered={() => { setQuestion(null); void read(); }} />}
     </>
   );
 }
 
-/** A line to the agent. What it asks is answered in its own terminal: a yes from here could be for something else. */
+/** The lines of its question. The server compares the question with the one shown here before it chooses. */
+function AnswerTerminal({ id, question, onAnswered }: { id: string; question: TerminalQuestion; onAnswered: () => void }): ReactElement {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const answer = (option: number): void => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    api.answerTerminal(id, question.mark, option)
+      .then(onAnswered, (failure) => { setError(reason(failure)); setBusy(false); });
+  };
+  return (
+    <div className="kp-now-answer" role="group" aria-label="Your answer">
+      {error && <p className="kp-now-error" role="alert">{error}</p>}
+      {question.options.map((option, index) => (
+        <button key={index} type="button" className="cc-btn" disabled={busy} onClick={() => answer(index)}>{option}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A line to the agent. What it asks is answered with a line of its question, never with words from here. */
 function WriteToTerminal({ terminal }: { terminal: AgentTerminal }): ReactElement {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -94,7 +118,7 @@ function WriteToTerminal({ terminal }: { terminal: AgentTerminal }): ReactElemen
         value={text}
         disabled={asks}
         aria-label={`Write to ${name}`}
-        placeholder={asks ? 'It is asking something. Answer it in its own terminal.' : `Write to ${name}`}
+        placeholder={asks ? 'It is asking something. Choose an answer above, or open its terminal.' : `Write to ${name}`}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -227,7 +251,7 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
               </div>
               <AttentionBadge state={open.state} />
             </header>
-            <TerminalScreen key={open.key} terminal={open.terminal} />
+            <TerminalScreen key={open.key} terminal={open.terminal} writable={writable} />
             {writable && <WriteToTerminal key={`write-${open.key}`} terminal={open.terminal} />}
           </>
         ) : (

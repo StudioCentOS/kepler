@@ -98,6 +98,30 @@ impl Server {
         (homed, call.send().await.expect("start").status().as_u16())
     }
 
+    async fn question(&self, token: &str) -> Value {
+        let at = format!("{}/api/v1/terminals/screen?id=asks", self.url);
+        let call = self.http.get(at).bearer_auth(token);
+        let call = call.header("x-kepler-client", "1");
+        let screen: Value = call
+            .send()
+            .await
+            .expect("screen")
+            .json()
+            .await
+            .expect("json");
+        screen["question"].clone()
+    }
+
+    async fn answers(&self, token: &str, page: bool, id: &str, mark: &Value, option: usize) -> u16 {
+        let at = format!("{}/api/v1/terminals/answer", self.url);
+        let mut call = self.http.post(at).bearer_auth(token);
+        if page {
+            call = call.header("x-kepler-client", "1");
+        }
+        let call = call.json(&json!({ "id": id, "mark": mark, "option": option }));
+        call.send().await.expect("answer").status().as_u16()
+    }
+
     async fn writes(&self, token: &str, page: bool, id: &str, text: &str) -> u16 {
         let call = self
             .http
@@ -121,7 +145,7 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}, {"address": "asks", "agent": "a", "status": "blocked"}, {"address": "odd", "agent": "a"}, {"address": "rest", "agent": "a", "status": "done"}, {"address": "no", "agent": "a", "status": "idle"}, {"address": "slow", "agent": "a", "status": "idle"}]});
     std::fs::write(
         &program,
-        format!("#!/bin/sh\ncase \"$1\" in run) printf '%s|' \"$@\" >> \"$0.typed\"; echo '{{\"address\":\"far/t9\"}}';; machine) echo '{{\"machines\":[{{\"name\":\"far\",\"state\":\"connected\",\"host\":\"x\"}}]}}';; read) echo 'a private screen';; send) case \"$*\" in *' no '*) echo \"refused: $*\" >&2; exit 9;; *' slow '*) exec sleep 60;; esac; printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
+        format!("#!/bin/sh\ncase \"$1\" in run) printf '%s|' \"$@\" >> \"$0.typed\"; echo '{{\"address\":\"far/t9\"}}';; machine) echo '{{\"machines\":[{{\"name\":\"far\",\"state\":\"connected\",\"host\":\"x\"}}]}}';; read) case \"$*\" in *' asks') cat \"$0.asked\";; *) echo 'a private screen';; esac;; keys) printf '%s|' \"$@\" >> \"$0.typed\";; send) case \"$*\" in *' no '*) echo \"refused: $*\" >&2; exit 9;; *' slow '*) exec sleep 60;; esac; printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
     )
     .expect("program");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
@@ -259,6 +283,28 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
             ("slow", "error")
         ]
     );
+    // A question is answered with a line of it, by the owner from the page, and only while it is the one they read.
+    let asked = program.with_extension("asked");
+    let ask = |what: &str| {
+        std::fs::write(&asked, format!(" Run {what}?\n\n ❯ 1. Yes\n   2. No\n")).expect("screen")
+    };
+    ask("oven");
+    let read = server.question(&owner).await;
+    assert_eq!(read["options"], json!(["1. Yes", "2. No"]));
+    let mark = &read["mark"];
+    let before = written();
+    for (token, page) in [(&owner, false), (&agent, true), (&other, true)] {
+        assert_eq!(server.answers(token, page, "asks", mark, 1).await, 404);
+    }
+    assert_eq!(server.answers(&owner, true, "t1", mark, 1).await, 409);
+    assert_eq!(server.answers(&owner, true, "asks", mark, 2).await, 422);
+    ask("bakery");
+    assert_eq!(server.answers(&owner, true, "asks", mark, 0).await, 409);
+    assert_eq!(written(), before, "nothing was chosen");
+    ask("oven");
+    assert_eq!(server.answers(&owner, true, "asks", mark, 1).await, 204);
+    assert_eq!(written()[before.len()..], *"keys|--|asks|down|enter|");
+    std::fs::remove_file(&asked).expect("clean");
     // A project lives in one folder of one machine, and an agent starts there.
     let call = server.http.post(format!("{}/api/v1/projects", server.url));
     let call = call
