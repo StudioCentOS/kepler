@@ -18,6 +18,8 @@ members = [
     "crates/mcp-server",
     "crates/desktop-control",
     "crates/voice",
+    "crates/secret-filter",
+    "crates/agent-history",
 ]
 
 [workspace.package]

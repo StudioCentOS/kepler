@@ -1,3 +1,4 @@
+mod history;
 mod remote;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ async fn main() -> Result<()> {
         [cmd, ..] if remote::is_remote(cmd) => remote::run(&args).await,
         [cmd, sub, rest @ ..] if cmd == "agents" && sub == "discover" => run_discover(rest).await,
         [cmd, sub, rest @ ..] if cmd == "agents" && sub == "run" => run_agent(rest).await,
+        [cmd, rest @ ..] if cmd == "history" => history::run(rest),
         _ => {
             print_usage();
             Ok(())
@@ -30,8 +32,9 @@ fn print_usage() {
         "kepler CLI\n\n\
          Usage:\n\
          \tkepler agents discover [--json] [--extra <bin>...]\n\
-         \tkepler agents run --runtime <id> --command <bin> --prompt <text> [--cwd <dir>] [--pty]\n\n{}",
-        remote::USAGE
+         \tkepler agents run --runtime <id> --command <bin> --prompt <text> [--cwd <dir>] [--pty]\n\n{}\n\n{}",
+        remote::USAGE,
+        history::USAGE
     );
 }
 

@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 kepler-agent-adapters = { path = "../../crates/agent-adapters" }
+kepler-agent-history = { path = "../../crates/agent-history" }
 kepler-agent-discovery = { path = "../../crates/agent-discovery" }
 kepler-agent-runtime = { path = "../../crates/agent-runtime" }
 kepler-mcp = { path = "../../crates/mcp-server" }

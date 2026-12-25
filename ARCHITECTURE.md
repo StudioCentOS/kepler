@@ -72,6 +72,8 @@ Binaries:
 - `export-openapi` prints the contract; `make contract` writes `contracts/openapi.json`.
 - `kepler-mcp` (crate `crates/mcp-server`) is an MCP server, over stdio or over loopback HTTP, with one tool per contract
   operation, signed with the caller's session; see [its README](crates/mcp-server/README.md).
+- `kepler history` (crate `crates/agent-history`) reads the transcripts of the coding agents into a folder of their
+  owner ([decision 0051](docs/decisions/0051-a-history-of-the-agents.md)). `crates/secret-filter` cleans every text first.
 
 ## Request flow
 

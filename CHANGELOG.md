@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- History of the agents: `kepler history collect <folder>` reads the transcripts of Claude Code and OpenCode, here and on other machines over ssh, and keeps who wrote to whom, when, whether an answer came, turns, commits and errors of tools. Words are kept only for the folders the owner names, after the secret filter.
 - New project: the window asks where the project lives, this computer or a server, so its agents start there at once. A folder chosen here becomes its home too.
 - Agents: what an agent asks in its terminal is answered from the Agents page, with the lines of its question as buttons. The server chooses only while the question is still the one that was read, and boxes to tick stay in the terminal.
 - Projects: a project says where it lives, a folder on this computer or on a server the terminals are joined to. From the Agents page its owner starts an agent there, in a terminal that goes on when the app and the computer are off, and every session in that folder is listed under the name of the project. `KEPLER_TERMINALS_AGENT` names the program that starts, `claude` when it is not set. Nobody else sees or starts any of it (#415).
