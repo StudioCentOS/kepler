@@ -168,12 +168,19 @@ const walk = (dir) => {
 };
 walk(site);
 let total = 0;
+let scene = 0;
 for (const file of files) {
   const size = statSync(file).size;
+  // The orrery comes after the page, and never on a data saver: it has a budget of its own.
+  if (relative(site, file).startsWith('landing/scene/') && extname(file) !== '.webp') {
+    scene += size;
+    continue;
+  }
   total += size;
   if (size > 350 * 1024) fail(`${relative(site, file)}: ${(size / 1024).toFixed(0)} KiB exceeds 350 KiB`);
 }
 if (total > 1.5 * 1024 * 1024) fail(`landing total ${(total / 1024).toFixed(0)} KiB exceeds 1.5 MiB`);
+if (scene > 750 * 1024) fail(`landing scene ${(scene / 1024).toFixed(0)} KiB exceeds 750 KiB`);
 
 if (problems.length) {
   console.error(`landing checks failed (${problems.length}):`);

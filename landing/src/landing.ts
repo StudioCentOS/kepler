@@ -1,5 +1,6 @@
 import { mount } from "ascii.rest";
 import * as galaxy from "ascii.rest/pieces/galaxy";
+import "./orrery";
 
 // Decorative ASCII strip; the library shows a still frame for reduced motion.
 const galaxyEl = document.getElementById("galaxy");
