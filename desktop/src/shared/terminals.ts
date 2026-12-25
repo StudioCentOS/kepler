@@ -7,3 +7,9 @@ export interface AgentTerminal {
   folder: string | null;
   status: string | null;
 }
+
+/** A machine the terminals are joined to, besides this one. */
+export interface TerminalMachine {
+  name: string;
+  state: string;
+}

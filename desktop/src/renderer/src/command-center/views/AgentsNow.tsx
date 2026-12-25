@@ -109,6 +109,35 @@ function WriteToTerminal({ terminal }: { terminal: AgentTerminal }): ReactElemen
   );
 }
 
+/** Work for a new agent, in the project that is chosen. It starts where that project lives and goes on alone. */
+function StartAgent({ projects, onStarted }: { projects: Project[]; onStarted: (id: string) => void }): ReactElement {
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
+  const [task, setTask] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const chosen = projects.find((project) => project.id === projectId) ?? projects[0];
+  const start = (): void => {
+    if (!chosen || !task.trim() || busy) return;
+    setBusy(true);
+    setError('');
+    api.startTerminal(chosen.id, task)
+      .then(({ id }) => { setTask(''); onStarted(id); }, (failure) => setError(reason(failure)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="kp-now-start" onSubmit={(event) => { event.preventDefault(); start(); }}>
+      {error && <p className="kp-now-error" role="alert">{error}</p>}
+      <select className="cc-select" aria-label="Project" value={chosen?.id ?? ''} onChange={(event) => setProjectId(event.target.value)}>
+        {projects.map((project) => (
+          <option key={project.id} value={project.id}>{[project.name, project.homeMachine].filter(Boolean).join(' · ')}</option>
+        ))}
+      </select>
+      <textarea rows={2} value={task} aria-label="What should the agent do?" placeholder="What should the agent do?" onChange={(event) => setTask(event.target.value)} />
+      <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || !task.trim()}>{busy ? 'Starting…' : 'Start an agent'}</button>
+    </form>
+  );
+}
+
 interface AgentsNowProps {
   rows: AgentRow[];
   projects: Project[];
@@ -136,6 +165,7 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
   useReading(load, LIST_EVERY);
 
   const items = useMemo(() => nowItems(rows, terminals, projects), [rows, terminals, projects]);
+  const homes = useMemo(() => projects.filter((project) => project.homeFolder && project.status !== 'archived'), [projects]);
   const open = items.find((item) => item.key === openKey && item.terminal);
   const pick = (item: NowItem): void => {
     if (item.terminal) setOpenKey(item.key);
@@ -157,6 +187,7 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
           </p>
         </header>
         {error && <p className="kp-now-error" role="alert">{error}</p>}
+        {writable && homes.length > 0 && <StartAgent projects={homes} onStarted={(id) => { setOpenKey(`terminal:${id}`); void load(); }} />}
         {ATTENTION_STATES.map(({ state, label }) => {
           const group = items.filter((item) => item.state === state);
           return group.length > 0 && (

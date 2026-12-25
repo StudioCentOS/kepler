@@ -53,3 +53,20 @@ it('empties the box when it was written and keeps the words when it was not', as
   expect(send).toHaveBeenLastCalledWith('t1', 'go on');
   expect(at.querySelector('textarea')?.value).toBe('');
 });
+
+it('starts an agent only in a project that says where it lives', async () => {
+  vi.spyOn(api, 'terminals').mockResolvedValue({ available: true, writable: true, terminals: [] });
+  const start = vi.spyOn(api, 'startTerminal').mockResolvedValue({ id: 'far/t9' });
+  const show = async (homeFolder: string | null): Promise<HTMLElement> => {
+    const at = document.createElement('div');
+    const project = { id: 'p', name: 'Shop', status: 'active', homeMachine: 'far', homeFolder } as never;
+    await act(async () => { createRoot(at).render(createElement(AgentsNow, { rows: [], projects: [project], onOpenRow: () => undefined })); });
+    return at;
+  };
+  expect((await show(null)).querySelector('form')).toBeNull();
+  const at = await show('/work/shop');
+  expect(at.querySelector('option')?.textContent).toBe('Shop · far');
+  await write(at, 'bake');
+  await act(async () => { at.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  expect(start).toHaveBeenCalledWith('p', 'bake');
+});

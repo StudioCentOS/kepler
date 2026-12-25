@@ -283,14 +283,7 @@ pub async fn write_terminal(
     let program = program
         .filter(|_| writing_is_on())
         .ok_or_else(|| ApiError::not_found("No such terminal."))?;
-    let text = message.text.trim();
-    // A control letter is a key: Escape and Ctrl+C do more than write.
-    let key = |letter: char| letter.is_control() && letter != '\n';
-    if text.is_empty() || text.chars().count() > MESSAGE || text.contains(key) {
-        return Err(ApiError::validation(format!(
-            "Write up to {MESSAGE} letters, with no control characters."
-        )));
-    }
+    let text = message_of(&message.text)?;
     // Asked now, not taken from the list that is kept: it may have begun to ask something a second ago.
     let all = ask_list(&program).await?;
     let terminal = all.iter().find(|t| t.id == message.id);
@@ -316,11 +309,7 @@ pub async fn write_terminal(
     }
     // First the log, then the terminal: nothing is typed that nobody can find again. The words stay out of it, because
     // more people read the log than the screen: who has them can prove with the digest that these are the ones.
-    let mark = format!(
-        "{} letters, sha256 {:x}",
-        text.chars().count(),
-        Sha256::digest(text.as_bytes())
-    );
+    let mark = mark_of(text);
     append_audit(
         &state.db,
         organization,
@@ -355,9 +344,179 @@ pub async fn write_terminal(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A machine where a project can live.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Machine {
+    pub name: String,
+    /// `connected`, or what the program says when it is not.
+    #[serde(default)]
+    pub state: String,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
+pub struct MachinesResponse {
+    pub machines: Vec<Machine>,
+}
+
+/// The machines the terminals are joined to, besides this one.
+#[utoipa::path(
+    get,
+    path = "/api/v1/terminals/machines",
+    tag = "terminals",
+    responses(
+        (status = 200, description = "The machines", body = MachinesResponse),
+        (status = 401, description = "Not signed in"),
+    ),
+    security(("bearer_token" = []))
+)]
+pub async fn list_machines(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<MachinesResponse>, ApiError> {
+    Ok(Json(
+        match for_the_owner(&state, &headers, "KEPLER_TERMINALS").await? {
+            Some(program) => printed(&run(&program, &["machine", "ls", "--json"]).await?)?,
+            None => MachinesResponse::default(),
+        },
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewTerminal {
+    #[serde(rename = "projectId")]
+    pub project_id: uuid::Uuid,
+    /// What the agent is asked to do.
+    pub task: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct StartedTerminal {
+    #[serde(alias = "address")]
+    pub id: String,
+}
+
+/// A name of a terminal: the program takes small letters, digits and `-`, and no two alike.
+fn terminal_name(project: &str) -> String {
+    let words = project.to_lowercase();
+    let words = words.split(|letter: char| !letter.is_ascii_alphanumeric());
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    let short: String = words.join("-").chars().take(24).collect();
+    let mark = uuid::Uuid::new_v4().simple().to_string();
+    let short = match short.trim_matches('-') {
+        "" => "project",
+        some => some,
+    };
+    format!("{short}-{}", &mark[..4])
+}
+
+/// Starts an agent where the project lives, in a terminal that goes on when the app and this computer are off.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terminals",
+    tag = "terminals",
+    request_body = NewTerminal,
+    responses(
+        (status = 201, description = "Started", body = StartedTerminal),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "No such project, or writing is off"),
+        (status = 409, description = "The project has no folder, or the program refused"),
+        (status = 422, description = "Empty, too long, or with keys in it"),
+    ),
+    security(("bearer_token" = []))
+)]
+pub async fn start_terminal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(new): Json<NewTerminal>,
+) -> Result<(StatusCode, Json<StartedTerminal>), ApiError> {
+    let context = crate::api::guards::require_auth_context(&state, &headers).await?;
+    let program = for_the_owner(&state, &headers, "KEPLER_TERMINALS").await?;
+    let program = program
+        .filter(|_| writing_is_on())
+        .ok_or_else(|| ApiError::not_found("No such project."))?;
+    let task = message_of(&new.task)?;
+    let organization = context.organization.id;
+    let project = state
+        .get_project_record(new.project_id)
+        .await
+        .map_err(ApiError::internal)?
+        .filter(|project| project.organization_id == organization)
+        .ok_or_else(|| ApiError::not_found("No such project."))?;
+    let folder = project.home_folder.as_deref().ok_or_else(|| {
+        ApiError::conflict("Say first where this project lives: a machine and a folder.")
+    })?;
+    // The owner of the server names the agent, never who asks.
+    let agent = std::env::var("KEPLER_TERMINALS_AGENT").ok();
+    let agent = agent.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    let name = terminal_name(&project.name);
+    let mut args = vec!["run", "--json", "--bg", "--keep", "--no-parent"];
+    args.extend(["--name", &name, "--cwd", folder]);
+    if let Some(machine) = project.home_machine.as_deref() {
+        args.extend(["--on", machine]);
+    }
+    args.push("--");
+    args.extend(agent.unwrap_or("claude").split_whitespace());
+    args.extend(["--", task]);
+    let place = project.home_machine.as_deref().unwrap_or("this computer");
+    let entry = |outcome: &'static str, how: &str| NewAudit {
+        actor_user_id: Some(context.user.id),
+        actor_email: context.user.email.clone(),
+        actor_role: context.role.as_str().to_string(),
+        action: "terminal:start".to_string(),
+        resource_type: "project".to_string(),
+        resource_id: Some(project.id.to_string()),
+        outcome,
+        details: format!("{how}: {name} on {place}, {}", mark_of(task)),
+    };
+    append_audit(&state.db, organization, entry("success", "asked"))
+        .await
+        .map_err(ApiError::internal)?;
+    match run(&program, &args).await {
+        Ok(text) => Ok((StatusCode::CREATED, Json(printed(&text)?))),
+        Err(error) => {
+            let late = error.message == LATE;
+            let how = if late { "no answer in time" } else { "refused" };
+            append_audit(&state.db, organization, entry("error", how))
+                .await
+                .map_err(ApiError::internal)?;
+            Err(if late {
+                ApiError::provider("It may have started. Look at the list before you ask again.")
+            } else {
+                error
+            })
+        }
+    }
+}
+
+/// The words for an agent, or why they are refused.
+fn message_of(text: &str) -> Result<&str, ApiError> {
+    let text = text.trim();
+    // A control letter is a key: Escape and Ctrl+C do more than write.
+    let key = |letter: char| letter.is_control() && letter != '\n';
+    if text.is_empty() || text.chars().count() > MESSAGE || text.contains(key) {
+        return Err(ApiError::validation(format!(
+            "Write up to {MESSAGE} letters, with no control characters."
+        )));
+    }
+    Ok(text)
+}
+
+/// What the log keeps of the words: who has them can prove that these are the ones.
+fn mark_of(text: &str) -> String {
+    format!(
+        "{} letters, sha256 {:x}",
+        text.chars().count(),
+        Sha256::digest(text.as_bytes())
+    )
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/v1/terminals", get(list_terminals))
+        .route(
+            "/api/v1/terminals",
+            get(list_terminals).post(start_terminal),
+        )
+        .route("/api/v1/terminals/machines", get(list_machines))
         .route("/api/v1/terminals/screen", get(read_terminal))
         .route("/api/v1/terminals/message", post(write_terminal))
 }

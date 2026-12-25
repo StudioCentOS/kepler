@@ -24340,6 +24340,81 @@
             "bearer_token": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Starts an agent where the project lives, in a terminal that goes on when the app and this computer are off.",
+        "operationId": "start_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedTerminal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such project, or writing is off"
+          },
+          "409": {
+            "description": "The project has no folder, or the program refused"
+          },
+          "422": {
+            "description": "Empty, too long, or with keys in it"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/machines": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "The machines the terminals are joined to, besides this one.",
+        "operationId": "list_machines",
+        "responses": {
+          "200": {
+            "description": "The machines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
       }
     },
     "/api/v1/terminals/message": {
@@ -40419,6 +40494,22 @@
           }
         }
       },
+      "Machine": {
+        "type": "object",
+        "description": "A machine where a project can live.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`connected`, or what the program says when it is not."
+          }
+        }
+      },
       "MachineChange": {
         "type": "object",
         "required": [
@@ -40758,6 +40849,20 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "MachinesResponse": {
+        "type": "object",
+        "required": [
+          "machines"
+        ],
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Machine"
+            }
           }
         }
       },
@@ -41794,6 +41899,23 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "NewTerminal": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "task"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task": {
+            "type": "string",
+            "description": "What the agent is asked to do."
           }
         }
       },
@@ -43740,6 +43862,20 @@
           }
         }
       },
+      "ProjectHome": {
+        "type": "object",
+        "description": "A folder on a machine the terminals are joined to.",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Written from the root; empty forgets the home."
+          },
+          "machine": {
+            "type": "string",
+            "description": "As the program of the terminals names it; empty is this computer."
+          }
+        }
+      },
       "ProjectListResponse": {
         "type": "object",
         "required": [
@@ -43920,6 +44056,20 @@
           },
           "environment": {
             "type": "string"
+          },
+          "homeFolder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder where an agent in a terminal starts. Nothing means it was not said."
+          },
+          "homeMachine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine where its folder is, as the program of the terminals names it. Nothing means this computer."
           },
           "id": {
             "type": "string",
@@ -47109,6 +47259,17 @@
           }
         }
       },
+      "StartedTerminal": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "StdioPoolEntry": {
         "type": "object",
         "required": [
@@ -49126,6 +49287,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectHome",
+                "description": "Where the project lives. A new home replaces the old one whole."
+              }
             ]
           },
           "name": {

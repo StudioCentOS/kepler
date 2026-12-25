@@ -148,6 +148,9 @@ export interface Project {
   workBranch?: string | null;
   /** The machine where checks that compile Rust run, as ssh names it; nothing means this computer. */
   buildHost?: string | null;
+  /** Where the project lives: a folder, on a machine the terminals are joined to. No machine means this computer. */
+  homeMachine?: string | null;
+  homeFolder?: string | null;
   /** The owner's alone: no agent sees it. */
   private?: boolean;
   ownerId: string;

@@ -5,7 +5,7 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
-import type { AgentTerminal } from '../../../shared/terminals';
+import type { AgentTerminal, TerminalMachine } from '../../../shared/terminals';
 import type { ChatPlan } from '../../../shared/chatPlans';
 import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
@@ -744,7 +744,7 @@ export const api = {
     request<void>(`/projects/${encodeURIComponent(projectId)}/defects/${encodeURIComponent(id)}/start`, { method: 'POST' }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>>) =>
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>> & { home?: { machine: string; folder: string } }) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addProjectMember: (projectId: string, userId: string) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(projectId)}/members`, {
@@ -955,6 +955,10 @@ export const api = {
   /** The agents in terminals of the machine of the server, for who set it up. */
   terminals: () => request<{ available: boolean; writable: boolean; terminals: AgentTerminal[] }>('/terminals'),
   writeTerminal: (id: string, text: string) => request<void>('/terminals/message', { method: 'POST', body: JSON.stringify({ id, text }) }),
+  /** The other machines where a project can live. */
+  terminalMachines: () => request<{ machines: TerminalMachine[] }>('/terminals/machines'),
+  /** Starts an agent where the project lives. It goes on when the app is closed. */
+  startTerminal: (projectId: string, task: string) => request<{ id: string }>('/terminals', { method: 'POST', body: JSON.stringify({ projectId, task }) }),
   terminalScreen: (id: string) => request<{ text: string }>(`/terminals/screen?${new URLSearchParams({ id })}`),
   /** The skills and the prompts kept as files on the machine of the server. */
   library: () => request<{ entries: LibraryEntry[] }>('/library'),

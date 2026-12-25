@@ -293,6 +293,7 @@ impl AppState {
         environment: Option<&str>,
         work_branch: Option<&str>,
         build_host: Option<&str>,
+        home: Option<(&str, &str)>,
         private: Option<bool>,
     ) -> anyhow::Result<ProjectRecord> {
         sqlx::query(
@@ -301,6 +302,8 @@ impl AppState {
              work_branch = CASE WHEN $6::text IS NULL THEN work_branch ELSE NULLIF($6, '') END, \
              build_host = CASE WHEN $7::text IS NULL THEN build_host ELSE NULLIF($7, '') END, \
              private = COALESCE($8, private), \
+             home_machine = CASE WHEN $10::text IS NULL THEN home_machine ELSE NULLIF($9, '') END, \
+             home_folder = CASE WHEN $10::text IS NULL THEN home_folder ELSE NULLIF($10, '') END, \
              updated_at = now() \
              WHERE id = $1",
         )
@@ -312,6 +315,8 @@ impl AppState {
         .bind(work_branch)
         .bind(build_host)
         .bind(private)
+        .bind(home.map(|(machine, _)| machine))
+        .bind(home.map(|(_, folder)| folder))
         .execute(&self.db)
         .await?;
         self.get_project_record(project_id)
@@ -371,7 +376,7 @@ impl AppState {
 
 const PROJECT_RECORD_SELECT: &str = r#"
     SELECT p.id, p.organization_id, p.key, p.name, p.description, p.status, p.environment,
-           p.work_branch, p.build_host, p.private,
+           p.work_branch, p.build_host, p.home_machine, p.home_folder, p.private,
            p.owner_id, p.created_at, p.updated_at,
            COALESCE((SELECT array_agg(pm.user_id ORDER BY pm.created_at)
                      FROM project_members pm WHERE pm.project_id = p.id), '{}') AS member_ids
@@ -388,6 +393,8 @@ struct ProjectRecordRow {
     environment: String,
     work_branch: Option<String>,
     build_host: Option<String>,
+    home_machine: Option<String>,
+    home_folder: Option<String>,
     private: bool,
     owner_id: Option<Uuid>,
     created_at: DateTime<Utc>,
@@ -407,6 +414,8 @@ impl From<ProjectRecordRow> for ProjectRecord {
             environment: row.environment,
             work_branch: row.work_branch,
             build_host: row.build_host,
+            home_machine: row.home_machine,
+            home_folder: row.home_folder,
             private: row.private,
             owner_id: row.owner_id,
             member_ids: row.member_ids,

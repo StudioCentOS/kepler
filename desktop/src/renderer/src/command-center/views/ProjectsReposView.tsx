@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
+import type { TerminalMachine } from '../../../../shared/terminals';
 import { api } from '../apiClient';
 import { useAsk } from '../components/InstallConfirm';
 import { projectRemoval, removal } from '../installSummary';
@@ -51,6 +52,42 @@ function TextSetting({ id, name, label, note, value, placeholder, onSubmit }: { 
       </div>
       <div className="kp-sf-line">
         <input id={id} name={name} className="cc-input" defaultValue={value} placeholder={placeholder} autoComplete="off" spellCheck={false} aria-describedby={`${id}-note`} />
+        <button type="submit" className="cc-btn">Save</button>
+      </div>
+    </form>
+  );
+}
+
+/** Where the project lives: a machine the terminals are joined to, and a folder there. */
+function HomeSetting({ project, onSave }: { project: Project; onSave: (home: { machine: string; folder: string }) => Promise<void> }): ReactElement {
+  const [machines, setMachines] = useState<TerminalMachine[]>([]);
+  useEffect(() => {
+    let here = true;
+    api.terminalMachines().then((told) => { if (here) setMachines(told.machines ?? []); }, () => undefined);
+    return () => { here = false; };
+  }, []);
+  const saved = project.homeMachine ?? '';
+  const names = [...new Set([...machines.map((machine) => machine.name), saved])].filter(Boolean);
+  return (
+    <form
+      className="kp-sf-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void onSave({ machine: String(form.get('machine') ?? ''), folder: String(form.get('folder') ?? '').trim() });
+      }}
+    >
+      <div>
+        <label htmlFor="project-home-folder">Where it lives</label>
+        <p id="project-home-note">The machine and the whole path of the folder. Agents started from the Agents page work there, and go on when this computer is off if it is a server.</p>
+      </div>
+      <div className="kp-sf-line">
+        {/* The choice waits for the names: a select without its option would show, and save, another machine. */}
+        <select key={names.join()} name="machine" className="cc-select" aria-label="Machine" defaultValue={saved}>
+          <option value="">This computer</option>
+          {names.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <input id="project-home-folder" name="folder" className="cc-input" defaultValue={project.homeFolder ?? ''} placeholder="/home/me/shop" autoComplete="off" spellCheck={false} aria-describedby="project-home-note" />
         <button type="submit" className="cc-btn">Save</button>
       </div>
     </form>
@@ -147,6 +184,16 @@ export function ProjectsReposView({
       await api.updateProject(projectId, { buildHost });
       await onRefresh();
       onToast(buildHost ? `Rust is compiled on ${buildHost}` : 'Rust is compiled on this computer');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to update project');
+    }
+  }
+
+  async function handleUpdateHome(projectId: string, home: { machine: string; folder: string }): Promise<void> {
+    try {
+      await api.updateProject(projectId, { home });
+      await onRefresh();
+      onToast(home.folder ? 'Agents of this project start there' : 'The project has no folder');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to update project');
     }
@@ -625,6 +672,7 @@ export function ProjectsReposView({
                     placeholder="This computer"
                     onSubmit={(e) => void handleUpdateBuildHost(e, activeProject.id)}
                   />
+                  <HomeSetting key={`home:${activeProject.id}:${activeProject.homeMachine ?? ''}:${activeProject.homeFolder ?? ''}`} project={activeProject} onSave={(home) => handleUpdateHome(activeProject.id, home)} />
                   {onProjectAction && (
                     <div className="kp-sf-line kp-sf-foot" role="group" aria-label="Project actions">
                       <button className="cc-btn cc-btn-primary cc-btn-sm" type="button" onClick={() => onProjectAction(activeProject.id, 'mission_control')}>Open the chat</button>

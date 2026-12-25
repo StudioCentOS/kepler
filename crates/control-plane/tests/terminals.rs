@@ -79,6 +79,25 @@ impl Server {
 }
 
 impl Server {
+    /// Says where a project lives and starts an agent there: the two answers.
+    async fn starts(&self, token: &str, page: bool, project: &str, home: Value) -> (u16, u16) {
+        let headed = |call: reqwest::RequestBuilder| {
+            let call = call.bearer_auth(token);
+            if page {
+                call.header("x-kepler-client", "1")
+            } else {
+                call
+            }
+        };
+        let at = format!("{}/api/v1", self.url);
+        let call = headed(self.http.patch(format!("{at}/projects/{project}")));
+        let call = call.json(&json!({ "home": home }));
+        let homed = call.send().await.expect("home").status().as_u16();
+        let call = headed(self.http.post(format!("{at}/terminals")));
+        let call = call.json(&json!({ "projectId": project, "task": "--bake aubergine" }));
+        (homed, call.send().await.expect("start").status().as_u16())
+    }
+
     async fn writes(&self, token: &str, page: bool, id: &str, text: &str) -> u16 {
         let call = self
             .http
@@ -102,7 +121,7 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     let list = json!({"terminals": [{"address": "t1", "agent": "a", "status": "working"}, {"address": "asks", "agent": "a", "status": "blocked"}, {"address": "odd", "agent": "a"}, {"address": "rest", "agent": "a", "status": "done"}, {"address": "no", "agent": "a", "status": "idle"}, {"address": "slow", "agent": "a", "status": "idle"}]});
     std::fs::write(
         &program,
-        format!("#!/bin/sh\ncase \"$1\" in read) echo 'a private screen';; send) case \"$*\" in *' no '*) echo \"refused: $*\" >&2; exit 9;; *' slow '*) exec sleep 60;; esac; printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
+        format!("#!/bin/sh\ncase \"$1\" in run) printf '%s|' \"$@\" >> \"$0.typed\"; echo '{{\"address\":\"far/t9\"}}';; machine) echo '{{\"machines\":[{{\"name\":\"far\",\"state\":\"connected\",\"host\":\"x\"}}]}}';; read) echo 'a private screen';; send) case \"$*\" in *' no '*) echo \"refused: $*\" >&2; exit 9;; *' slow '*) exec sleep 60;; esac; printf '%s|' \"$@\" >> \"$0.typed\";; *) echo '{list}';; esac\n"),
     )
     .expect("program");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("mode");
@@ -240,6 +259,71 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
             ("slow", "error")
         ]
     );
+    // A project lives in one folder of one machine, and an agent starts there.
+    let call = server.http.post(format!("{}/api/v1/projects", server.url));
+    let call = call
+        .bearer_auth(&owner)
+        .json(&json!({ "name": "The Shop!" }));
+    let made: Value = call
+        .send()
+        .await
+        .expect("project")
+        .json()
+        .await
+        .expect("project");
+    let shop = made["project"]["id"].as_str().expect("id").to_string();
+    let far = json!({ "machine": "far", "folder": "/work/shop" });
+    let nowhere = json!({ "machine": "", "folder": "" });
+    let before = written();
+    assert_eq!(
+        server.starts(&owner, true, &shop, nowhere).await,
+        (200, 409)
+    );
+    for odd in [
+        json!({ "machine": "--rm", "folder": "/work" }),
+        json!({ "machine": "far", "folder": "" }),
+        json!({ "machine": "far", "folder": "work" }),
+        json!({ "machine": "far", "folder": "/work/../etc" }),
+    ] {
+        assert_eq!(server.starts(&owner, true, &shop, odd).await, (422, 409));
+    }
+    assert_eq!(
+        server.starts(&agent, true, &shop, far.clone()).await,
+        (403, 404)
+    );
+    assert_eq!(server.starts(&other, true, &shop, far.clone()).await.1, 404);
+    assert_eq!(
+        server.starts(&owner, false, &shop, far.clone()).await.1,
+        404
+    );
+    assert_eq!(written(), before, "nobody else started anything");
+    assert_eq!(server.starts(&owner, true, &shop, far).await, (200, 201));
+    let ran = written()[before.len()..].to_string();
+    assert!(
+        ran.starts_with("run|--json|--bg|--keep|--no-parent|--name|the-shop-"),
+        "{ran}"
+    );
+    let end = "|--cwd|/work/shop|--on|far|--|claude|--|--bake aubergine|";
+    assert!(ran.ends_with(end), "{ran}");
+    for (token, count) in [(&owner, 1), (&other, 0)] {
+        let call = server
+            .http
+            .get(format!("{}/api/v1/terminals/machines", server.url));
+        let call = call.bearer_auth(token).header("x-kepler-client", "1");
+        let told: Value = call
+            .send()
+            .await
+            .expect("call")
+            .json()
+            .await
+            .expect("machines");
+        assert_eq!(told["machines"].as_array().expect("machines").len(), count);
+        assert!(
+            told.to_string().find("host").is_none(),
+            "only what the page needs"
+        );
+    }
+
     let digest = format!("{:x}", Sha256::digest(b"aubergine"));
     assert_eq!(log[3].2, format!("asked: 9 letters, sha256 {digest}"));
     assert_eq!(log[5].2, format!("refused: 9 letters, sha256 {digest}"));

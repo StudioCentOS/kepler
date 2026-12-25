@@ -12,6 +12,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
+- Projects: a project says where it lives, a folder on this computer or on a server the terminals are joined to. From the Agents page its owner starts an agent there, in a terminal that goes on when the app and the computer are off, and every session in that folder is listed under the name of the project. `KEPLER_TERMINALS_AGENT` names the program that starts, `claude` when it is not set. Nobody else sees or starts any of it (#415).
 - The interface speaks Italian. Kepler follows the language of the computer; Settings, Appearance, Language changes it. What people and agents write stays in their own words. `node desktop/scripts/i18nMessages.mjs` lists what a translation lacks, and a test stops a text without one.
 - Cloud: write what is left of a Google Cloud credit and what to keep. Kepler counts what its machines cost, starts only what still fits, and stops everything with a warning when the part to keep is reached.
 - Task board: it opens on every project at once, in four columns: to do, in progress, waiting for you, done this week. Three decisions a day, the rest waits. The name of a project opens its own board, with its notes beside it ([decision 0049](docs/decisions/0049-one-board-over-every-project.md)).
