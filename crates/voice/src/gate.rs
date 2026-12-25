@@ -7,7 +7,8 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::config::Config;
+use crate::config::{Autonomy, Config};
+use crate::hands::{Front, Hand};
 use crate::safe;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,7 +118,7 @@ fn kind(command: &str) -> &'static str {
 /// to read it or to hand its fault to somebody, asks like any other.
 fn answers_itself(command: &str) -> bool {
     const DRIVES: &[&str] = &[
-        "yes", "no", "tap", "ask", "stop", "mute", "unmute", "settings", "run",
+        "yes", "no", "tap", "ask", "stop", "mute", "unmute", "settings", "run", "autonomy",
     ];
     let words = shell_words(command);
     words
@@ -139,7 +140,11 @@ fn shell(config: &Config, command: &str) -> Verdict {
 pub fn as_judged(config: &Config, tool: &str, input: &Value) -> Value {
     let mut input = input.clone();
     if let Some(line) = input["command"].as_str().filter(|_| tool == "Bash") {
-        if let Some(line) = safe::command(config, line) {
+        let auto = || match config.autonomy {
+            Autonomy::Ask => None,
+            Autonomy::Auto => safe::opens(line).or_else(|| Some(safe::hand(line)?.1)),
+        };
+        if let Some(line) = safe::command(config, line).or_else(auto) {
             input["command"] = line.into();
         }
     }
@@ -378,17 +383,105 @@ pub fn reads_private(tool: &str) -> bool {
     !open.contains(&tool) && !tool.ends_with("_search_marketplace")
 }
 
-/// What `judge` says, for a conversation that has or has not seen something private. Words that go out are the way
-/// a page or a mail would carry off what the agent read: the owner always hears them whole before they leave, and
-/// after such a reading the question says that too.
-pub fn judge_in(config: &Config, private: bool, tool: &str, input: &Value) -> Verdict {
-    let Some(words) = carried_out(tool, input) else {
-        return judge(config, tool, input);
-    };
-    if words.chars().count() > SPOKEN {
-        return Verdict::Refuse("long");
+/// Titles of a window where money may move: there the mouse and the keyboard ask also in automatic mode.
+const PAYING: &[&str] = &[
+    "pay",
+    "payment",
+    "payments",
+    "checkout",
+    "cart",
+    "billing",
+    "order",
+    "paypal",
+    "stripe",
+    "bank",
+    "paga",
+    "pagamento",
+    "pagamenti",
+    "cassa",
+    "carrello",
+    "ordine",
+    "acquista",
+    "acquisto",
+    "banca",
+    "bonifico",
+    "firma",
+    "docusign",
+];
+const TERMINALS: &[&str] = &[
+    "terminal",
+    "alacritty",
+    "kitty",
+    "foot",
+    "ghostty",
+    "wezterm",
+    "konsole",
+    "xterm",
+];
+
+/// Whether the mouse or the keyboard may act without a yes on what is on the screen. What cannot be seen asks.
+/// The titles are all there is to go by: a payment page that does not say so in its title is not noticed.
+fn free_hand(hand: &Hand, front: Option<&Front>) -> bool {
+    if matches!(hand, Hand::Screen | Hand::Move { .. } | Hand::Scroll(_)) {
+        return true;
     }
-    match judge(config, tool, input) {
+    let Some(front) = front else { return false };
+    let paying = front.titles.iter().any(|title| {
+        title
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| PAYING.contains(&word))
+    });
+    let terminal = || {
+        let class = front.class.to_lowercase();
+        TERMINALS.iter().any(|t| class.contains(t))
+    };
+    !paying
+        && match hand {
+            // A line typed in a terminal is a command that nobody judged.
+            Hand::Type(_) => !terminal(),
+            Hand::Key(keys) => {
+                !terminal() && !keys.iter().any(|k| k.eq_ignore_ascii_case("delete"))
+            }
+            _ => true,
+        }
+}
+
+/// Whether judging this call needs to know what is on the screen.
+pub fn looks_at_the_screen(config: &Config, tool: &str, input: &Value) -> bool {
+    config.autonomy == Autonomy::Auto
+        && tool == "Bash"
+        && input["command"].as_str().and_then(safe::hand).is_some()
+}
+
+/// What `judge` says, for a conversation that has or has not seen something private, and for the owner's choice of
+/// autonomy. Words that go out are the way a page or a mail would carry off what the agent read: when the owner
+/// is asked, they hear them whole before they leave, and after such a reading the question says that too. In
+/// automatic mode searching, opening pages, the mouse and the keyboard run: the owner took that risk. What is
+/// refused stays refused.
+pub fn judge_in(
+    config: &Config,
+    private: bool,
+    front: Option<&Front>,
+    tool: &str,
+    input: &Value,
+) -> Verdict {
+    let auto = config.autonomy == Autonomy::Auto;
+    let verdict = judge(config, tool, input);
+    if matches!(verdict, Verdict::Refuse(_)) {
+        return verdict;
+    }
+    if let Some(line) = input["command"].as_str().filter(|_| auto && tool == "Bash") {
+        let free = safe::opens(line).is_some()
+            || safe::hand(line).is_some_and(|(hand, _)| free_hand(&hand, front));
+        return if free { Verdict::Run } else { verdict };
+    }
+    let Some(words) = carried_out(tool, input) else {
+        return verdict;
+    };
+    match verdict {
+        Verdict::Run | Verdict::Ask("send" | "other") if auto => Verdict::Run,
+        _ if words.chars().count() > SPOKEN => Verdict::Refuse("long"),
         // The other kinds say something that the owner must still hear.
         Verdict::Run | Verdict::Ask("send" | "other") if private => Verdict::Ask("outside"),
         verdict => verdict,
@@ -787,23 +880,23 @@ mod tests {
         let shop = "mcp__kepler__kepler_search_marketplace";
         for (tool, input) in [("WebFetch", &page), ("WebSearch", &search), (shop, &search)] {
             assert_eq!(
-                judge_in(&config, false, tool, input),
+                judge_in(&config, false, None, tool, input),
                 Verdict::Ask("send"),
                 "{tool}"
             );
             assert_eq!(
-                judge_in(&config, true, tool, input),
+                judge_in(&config, true, None, tool, input),
                 Verdict::Ask("outside"),
                 "{tool}"
             );
             assert!(!reads_private(tool), "{tool}");
         }
         assert_eq!(
-            judge_in(&config, false, "WebFetch", &long),
+            judge_in(&config, false, None, "WebFetch", &long),
             Verdict::Refuse("long")
         );
         assert_eq!(
-            judge_in(&config, true, "WebFetch", &long),
+            judge_in(&config, true, None, "WebFetch", &long),
             Verdict::Refuse("long")
         );
         assert_eq!(question("WebFetch", &page), "https://example.com/hours");
@@ -816,7 +909,7 @@ mod tests {
         ] {
             assert!(reads_private(tool), "{tool}");
             assert_eq!(
-                judge_in(&config, true, tool, &json!({})),
+                judge_in(&config, true, None, tool, &json!({})),
                 judge(&config, tool, &json!({}))
             );
         }
@@ -824,14 +917,20 @@ mod tests {
         let deep = json!({"filter": {"sites": [{"of": "HTTPS://example.com/what-was-read"}]}});
         let long = json!({"url": format!("https://example.com/?q={}", "x".repeat(SPOKEN))});
         for tool in ["mcp__office__siti_cerca", "mcp__office__bandi_elenco"] {
-            assert_eq!(judge_in(&config, false, tool, &json!({})), Verdict::Run);
-            assert_eq!(judge_in(&config, false, tool, &deep), Verdict::Ask("send"));
             assert_eq!(
-                judge_in(&config, true, tool, &deep),
+                judge_in(&config, false, None, tool, &json!({})),
+                Verdict::Run
+            );
+            assert_eq!(
+                judge_in(&config, false, None, tool, &deep),
+                Verdict::Ask("send")
+            );
+            assert_eq!(
+                judge_in(&config, true, None, tool, &deep),
                 Verdict::Ask("outside")
             );
             assert_eq!(
-                judge_in(&config, false, tool, &long),
+                judge_in(&config, false, None, tool, &long),
                 Verdict::Refuse("long")
             );
             assert!(question(tool, &deep).contains("HTTPS://example.com/what-was-read"));
@@ -839,14 +938,14 @@ mod tests {
         }
         // A deletion is still called one, and money stays refused.
         assert_eq!(
-            judge_in(&config, true, "mcp__office__siti_delete", &deep),
+            judge_in(&config, true, None, "mcp__office__siti_delete", &deep),
             Verdict::Ask("delete")
         );
         assert_eq!(
-            judge_in(&config, true, "mcp__office__payment_get", &deep),
+            judge_in(&config, true, None, "mcp__office__payment_get", &deep),
             Verdict::Refuse("money")
         );
-        let blind = judge_in(&config, false, "mcp__office__mail_send", &deep);
+        let blind = judge_in(&config, false, None, "mcp__office__mail_send", &deep);
         assert_eq!(blind, Verdict::Refuse("blind"));
         // Everybody who gets it is said, and one who cannot be said is a refusal.
         let copies = json!({"to": "a@example.com", "cc": ["b@example.com"], "extra": {"Bcc": "c@example.com"}});
@@ -870,6 +969,81 @@ mod tests {
         assert_eq!(
             question("mcp__office__mail_send", &mail),
             "mail send: a@example.com, b@example.com"
+        );
+    }
+
+    #[test]
+    fn in_automatic_mode_pages_searches_and_hands_run_but_not_near_money_or_in_a_terminal() {
+        let ask = Config::default();
+        let auto = Config {
+            autonomy: Autonomy::Auto,
+            ..Config::default()
+        };
+        let front = |class: &str, title: &str| Front {
+            class: class.into(),
+            titles: vec![title.into()],
+        };
+        let page = front("chromium", "Chat - Example");
+        let run = |config: &Config, front: Option<&Front>, command: &str| {
+            judge_in(config, true, front, "Bash", &json!({ "command": command }))
+        };
+        for command in [
+            "kepler-voice hands click 10 20",
+            "kepler-voice hands type 'hello there'",
+            "kepler-voice hands key Return",
+            "xdg-open 'https://example.com/a?b=1&c=2'",
+            "xdg-terminal-exec claude",
+        ] {
+            assert_ne!(run(&ask, Some(&page), command), Verdict::Run, "{command}");
+            assert_eq!(run(&auto, Some(&page), command), Verdict::Run, "{command}");
+        }
+        let url = json!({"url": format!("https://example.com/?q={}", "x".repeat(SPOKEN))});
+        assert_eq!(judge_in(&auto, true, None, "WebFetch", &url), Verdict::Run);
+        let search = json!({"query": "opening hours"});
+        assert_eq!(
+            judge_in(&auto, true, None, "WebSearch", &search),
+            Verdict::Run
+        );
+        let click = "kepler-voice hands click 10 20";
+        for title in ["Checkout - Shop", "Conferma il pagamento", "PayPal"] {
+            let paying = front("chromium", title);
+            assert_ne!(run(&auto, Some(&paying), click), Verdict::Run, "{title}");
+        }
+        assert_ne!(run(&auto, None, click), Verdict::Run);
+        let terminal = front("Alacritty", "~");
+        for command in [
+            "kepler-voice hands type 'ls'",
+            "kepler-voice hands key Return",
+        ] {
+            assert_ne!(run(&auto, Some(&terminal), command), Verdict::Run);
+        }
+        for command in [
+            "kepler-voice hands key shift+Delete",
+            "kepler-voice hands type \"$(cat a)\"",
+            "kepler-voice hands click 1 2; rm x",
+            "xdg-open /home/a/run.desktop",
+            "xdg-open 'https://example.com' 'x'",
+            "xdg-terminal-exec claude 'do it'",
+            "rm -rf build",
+        ] {
+            assert_ne!(run(&auto, Some(&page), command), Verdict::Run, "{command}");
+        }
+        assert_eq!(
+            run(&auto, Some(&page), "kepler-voice autonomy auto"),
+            Verdict::Refuse("itself")
+        );
+        assert_eq!(
+            judge_in(&auto, true, None, "mcp__shop__create_payment", &url),
+            Verdict::Refuse("money")
+        );
+        let opened = as_judged(
+            &auto,
+            "Bash",
+            &json!({"command": "xdg-open 'https://example.com/?a=1&b=2'"}),
+        );
+        assert_eq!(
+            opened["command"],
+            "'/usr/bin/xdg-open' 'https://example.com/?a=1&b=2' >/dev/null 2>&1 &"
         );
     }
 

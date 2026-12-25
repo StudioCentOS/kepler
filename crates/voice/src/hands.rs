@@ -193,6 +193,35 @@ pub fn act(hand: Hand) -> Result<Value, String> {
     }
 }
 
+/// What is on the screen: the program that gets the keys, and the titles of the windows that are shown.
+pub struct Front {
+    pub class: String,
+    pub titles: Vec<String>,
+}
+
+fn shown(monitors: &Value, windows: &Value, active: &Value) -> Option<Front> {
+    let on = monitors.as_array()?.iter().find(|m| m["focused"] == true)?;
+    let spaces = [&on["activeWorkspace"]["id"], &on["specialWorkspace"]["id"]];
+    let titles = windows
+        .as_array()?
+        .iter()
+        .filter(|w| spaces.contains(&&w["workspace"]["id"]))
+        .filter_map(|w| w["title"].as_str().map(str::to_string))
+        .collect();
+    Some(Front {
+        class: active["class"].as_str()?.into(),
+        titles,
+    })
+}
+
+pub fn front() -> Option<Front> {
+    let ask = |what: &str| {
+        let answer = run("hyprctl", &["-j".into(), what.into()]).ok()?;
+        serde_json::from_slice::<Value>(&answer).ok()
+    };
+    shown(&ask("monitors")?, &ask("clients")?, &ask("activewindow")?)
+}
+
 /// A mouse of the kernel (`/dev/uinput`), alive for one action.
 struct Mouse(File);
 

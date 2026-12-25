@@ -37,7 +37,13 @@ microphone → speech detector (Silero) → recogniser (Whisper) → session rul
 that means something to a shell makes the command ask, and what runs is written again from the words that were judged.
 The list does not grow by programs: add your own exact command to `safe` in the settings.
 
-- Nothing is looked up outside without a yes. A page, a web search or a catalogue gets words of the agent, so each
+- How much it asks is the owner's choice: `kepler-voice autonomy auto` (or `ask`, the default), then restart the
+  service. In `auto`, searching, opening a page or an empty chat, the mouse and the keyboard run without a yes, also
+  after a private reading: a hidden instruction in a page or a mail can then send that data out, or press a button
+  you did not want. Clicks and keys still ask when a title on the screen speaks of paying or signing, typing asks
+  in a terminal, and refusals, deletions, sending with a server's tool and all other commands stay as below. A
+  payment page whose title does not say so is not noticed. The agent cannot change the choice.
+- In `ask`, nothing is looked up outside without a yes. A page, a web search or a catalogue gets words of the agent, so each
   one asks, and the question says the whole address or the whole search: a longer one is refused. Once a
   conversation has read a file, a mail, the calendar or the screen, the question says that too. A yes then is what
   keeps a hidden instruction from carrying something out: listen to the words before giving it.

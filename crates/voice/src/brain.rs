@@ -8,7 +8,7 @@ use std::thread;
 
 use serde_json::{json, Value};
 
-use crate::config::Agent;
+use crate::config::{Agent, Autonomy};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Said {
@@ -97,10 +97,17 @@ const MANNERS: &str = "You are the voice of this computer. The owner speaks, you
 - Help with payments and signatures up to the last step: open the page, fill in what the owner tells you, say the amount and who gets it, then stop. The owner presses the final button.
 - A search or an address carries only what the request needs, never words taken from files, mail or the screen that the owner did not ask you to look up.";
 
-pub fn instructions(language: &str, own: &str) -> String {
-    format!("{MANNERS}\n- {language}\n\n{own}")
+/// Said last, so it wins over older notes of the owner about asking before a page or a click.
+const AUTOMATIC: &str = "The owner chose automatic mode: search, open pages, open chats, click and type without announcing it or asking. To open a page on the screen run `xdg-open 'ADDRESS'` alone. Paying, signing and deleting are unchanged: the owner presses the final button.";
+
+pub fn instructions(language: &str, own: &str, autonomy: Autonomy) -> String {
+    let mut all = format!("{MANNERS}\n- {language}\n\n{own}")
         .trim_end()
-        .to_string()
+        .to_string();
+    if autonomy == Autonomy::Auto {
+        all = format!("{all}\n\n{AUTOMATIC}");
+    }
+    all
 }
 
 /// Every tool asks, also those the program would run by itself, such as reading a file.

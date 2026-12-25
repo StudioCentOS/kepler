@@ -12,6 +12,8 @@ use serde_json::Value;
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub language: String,
+    /// How much runs without a yes. The owner sets it: `kepler-voice autonomy auto`.
+    pub autonomy: Autonomy,
     /// Names that wake the assistant.
     pub names: Vec<String>,
     /// Folder of the models: `ear.bin`, `silero.onnx`, `kokoro-v1.0.onnx`, `voices/`,
@@ -48,6 +50,15 @@ pub struct Config {
     pub secrets: Vec<String>,
     /// Words in the name of a server's tool that make it refused.
     pub money: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Autonomy {
+    /// Only what is known to be safe runs without a yes.
+    Ask,
+    /// Also searching, opening pages, the mouse and the keyboard. See [`crate::gate::judge_in`].
+    Auto,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -100,6 +111,7 @@ impl Default for Config {
         };
         Self {
             language: "en".into(),
+            autonomy: Autonomy::Ask,
             names: strings(&["kepler"]),
             models: "~/.local/share/kepler/voice".into(),
             voice: "im_nicola".into(),
@@ -188,7 +200,8 @@ impl Config {
     /// What holds the agent back, for the log at every start: a guard that was taken away shows there.
     pub fn guards(&self) -> String {
         format!(
-            "agent {}, work folder {}, {} names of secrets, refused in a server's tool: {}, own commands without asking: {}, fallback: {}, voice: {}",
+            "autonomy {:?}, agent {}, work folder {}, {} names of secrets, refused in a server's tool: {}, own commands without asking: {}, fallback: {}, voice: {}",
+            self.autonomy,
             self.agent.command,
             self.agent.folder.display(),
             self.secrets.len(),

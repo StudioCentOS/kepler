@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use crate::config::{expand, Config};
+use crate::hands::{self, Hand};
 
 enum Word {
     Is(&'static str),
@@ -173,6 +174,70 @@ pub fn command(config: &Config, line: &str) -> Option<String> {
     } else {
         line
     })
+}
+
+/// One argument in quotes with nothing in it that a shell reads.
+fn literal(text: &str) -> Option<&str> {
+    ['\'', '"'].into_iter().find_map(|quote| {
+        let inside = text.strip_prefix(quote)?.strip_suffix(quote)?;
+        let read_by_a_shell =
+            |c: char| c == quote || c.is_control() || quote == '"' && "$`\\!".contains(c);
+        (!inside.contains(read_by_a_shell)).then_some(inside)
+    })
+}
+
+/// A program by its name or by its own path, and what follows it.
+fn after<'a>(line: &'a str, path: &str) -> Option<&'a str> {
+    let (given, rest) = line.trim().split_once(' ')?;
+    let named = given == path || given == whole(path) || path.rsplit('/').next() == Some(given);
+    named.then(|| rest.trim_start())
+}
+
+const BROWSERS: &[&str] = &[
+    "/usr/bin/xdg-open",
+    "/usr/bin/omarchy-launch-browser",
+    "/usr/bin/omarchy-launch-webapp",
+];
+/// Coding agents that open an empty chat in a terminal. With a request they are handed work, which asks.
+const CHATS: &[&str] = &["claude", "codex", "opencode"];
+
+/// The line that opens one page on the screen, or an empty chat.
+pub fn opens(line: &str) -> Option<String> {
+    let started = |path: &str, argument: &str| {
+        let words = [whole(path), argument.to_string()];
+        format!("{} >/dev/null 2>&1 &", quoted(&words))
+    };
+    if let Some(chat) = after(line, "/usr/bin/xdg-terminal-exec") {
+        return CHATS
+            .contains(&chat)
+            .then(|| started("/usr/bin/xdg-terminal-exec", chat));
+    }
+    BROWSERS.iter().find_map(|path| {
+        let rest = after(line, path)?;
+        let address = literal(rest).or_else(|| match words(rest)?.as_slice() {
+            [_] => Some(rest),
+            _ => None,
+        })?;
+        let web = address.starts_with("https://") || address.starts_with("http://");
+        (web && !address.contains([' ', '\''])).then(|| started(path, address))
+    })
+}
+
+/// `kepler-voice hands <action>` and nothing else: the action, and the line to run for it.
+pub fn hand(line: &str) -> Option<(Hand, String)> {
+    const SELF: &str = "~/.local/bin/kepler-voice";
+    let rest = after(after(line, SELF)?, "hands")?;
+    let arguments = match rest.split_once(' ') {
+        Some(("type", text)) => {
+            let text = literal(text.trim()).filter(|text| !text.contains('\''))?;
+            vec!["type".to_string(), text.to_string()]
+        }
+        _ => words(rest)?,
+    };
+    let hand = hands::parse(&arguments).ok()?;
+    let mut all = vec![whole(SELF), "hands".to_string()];
+    all.extend(arguments);
+    Some((hand, quoted(&all)))
 }
 
 #[cfg(test)]

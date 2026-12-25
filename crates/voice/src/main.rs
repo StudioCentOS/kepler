@@ -19,6 +19,7 @@ kepler-voice mute | unmute       close or open the microphone
 kepler-voice status              what it is doing, as JSON
 kepler-voice watch               the same, a line at every change
 kepler-voice settings FILE       join FILE to the settings: secrets and money are only added to, the rest is replaced
+kepler-voice autonomy ask|auto   what runs without a yes, from the next start
 kepler-voice hands ACTION        see the screen, use the mouse and the keyboard
 kepler-voice try FILE.f32        recognise a sound file (16 kHz, 32-bit float)
 kepler-voice say TEXT OUT.f32    write the voice to a file (24 kHz, 32-bit float)";
@@ -76,6 +77,14 @@ fn command(words: &[String]) -> Result<String, String> {
         Some("settings") if rest.len() == 1 => std::fs::read_to_string(&rest[0])
             .map_err(|e| format!("{}: {e}", rest[0]))
             .and_then(|new| Config::change(&new)),
+        Some("autonomy") if matches!(rest, [one] if one == "ask" || one == "auto") => {
+            Config::change(&format!(r#"{{"autonomy":"{}"}}"#, rest[0])).map(|_| {
+                format!(
+                    "autonomy: {}. Restart: systemctl --user restart kepler-voice",
+                    rest[0]
+                )
+            })
+        }
         Some("watch") => watch(),
         Some("ask") if !rest.is_empty() => {
             tell_service(&format!("ask {}", rest.join(" ").replace('\n', " ")))

@@ -20,6 +20,7 @@ use kepler_voice::brain::{self, Brain, Said};
 use kepler_voice::config::Config;
 use kepler_voice::engines::{self, Recogniser, SpeechDetector, Voice};
 use kepler_voice::gate::{self, Verdict};
+use kepler_voice::hands;
 use kepler_voice::kokoro;
 use kepler_voice::peer;
 use kepler_voice::phrase::{Heard, Phrases, FRAME, RATE};
@@ -432,7 +433,7 @@ impl Service {
                 .transpose()
                 .map_err(|e| format!("the instructions of the agent: {e}"))?
                 .unwrap_or_default();
-            let rules = brain::instructions(&self.language.prompt, &own);
+            let rules = brain::instructions(&self.language.prompt, &own, self.config.autonomy);
             let (agent, old) = (&self.config.agent, self.conversation.as_deref());
             let wrap = move |said| Event::Brain(number, said);
             self.brain = Some(Brain::start(
@@ -736,7 +737,17 @@ impl Service {
     }
 
     fn permission(&mut self, id: String, tool: &str, mut input: Value) {
-        let refusal = match gate::judge_in(&self.config, self.read_private, tool, &input) {
+        let front = gate::looks_at_the_screen(&self.config, tool, &input)
+            .then(hands::front)
+            .flatten();
+        let verdict = gate::judge_in(
+            &self.config,
+            self.read_private,
+            front.as_ref(),
+            tool,
+            &input,
+        );
+        let refusal = match verdict {
             Verdict::Run => {
                 input = gate::as_judged(&self.config, tool, &input);
                 None
