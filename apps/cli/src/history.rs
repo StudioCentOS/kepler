@@ -66,8 +66,8 @@ fn print(history: &History) {
     println!("  numbers alone: {}", count(|m| m.text.is_none()));
     println!("pairs: {}", history.pairs().len());
     let mut authors = std::collections::BTreeMap::new();
-    for (author, _) in &history.prompts {
-        *authors.entry(author).or_insert(0) += 1;
+    for words in &history.words {
+        *authors.entry(words.author).or_insert(0) += 1;
     }
     for (author, many) in authors {
         println!("words by {author:?}: {many}");

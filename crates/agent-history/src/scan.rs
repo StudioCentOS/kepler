@@ -42,6 +42,23 @@ impl Policy {
     }
 }
 
+impl Policy {
+    /// Whether a project has one of the words that close a folder.
+    pub(crate) fn closes(&self, project: &str) -> bool {
+        holds(&project.to_lowercase(), &self.private)
+    }
+
+    /// The words with no secret in them, or nothing when one of the private words is there.
+    pub(crate) fn clean(&self, words: &str) -> Option<String> {
+        if holds(&words.to_lowercase(), &self.private_words) {
+            return None;
+        }
+        // The filter reads all of it: a key cut in two is no longer known as one.
+        let safe = kepler_secret_filter::redact_secrets(words);
+        Some(safe.chars().take(TEXT).collect())
+    }
+}
+
 fn holds(low: &str, words: &[String]) -> bool {
     let named = |word: &String| !word.trim().is_empty() && low.contains(&word.to_lowercase());
     words.iter().any(named)
@@ -166,10 +183,8 @@ impl Maker<'_> {
         event.letters = Some(words.chars().count());
         event.mark = Some(mark_of(words));
         event.opening = Some(opening_of(words));
-        if self.allows(folder) && !holds(&words.to_lowercase(), &self.policy.private_words) {
-            // The filter reads all of it: a key cut in two is no longer known as one.
-            let safe = kepler_secret_filter::redact_secrets(words);
-            event.text = Some(safe.chars().take(TEXT).collect());
+        if self.allows(folder) {
+            event.text = self.policy.clean(words);
         }
     }
 }

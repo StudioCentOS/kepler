@@ -125,20 +125,24 @@ impl People {
 
     /// The terminal a text without a tag says it comes from.
     fn signed(&self, event: &Event) -> Option<String> {
-        let name = event.signed.as_deref()?;
+        Some(self.alone(event.signed.as_deref()?))
+    }
+
+    /// The agent of a name without its machine: it is known when one terminal alone has it.
+    fn alone(&self, name: &str) -> String {
         if name.contains('/') {
-            return Some(self.named(name));
+            return self.named(name);
         }
-        // The machine is not in the signature: it is known when one terminal alone has that name.
         let ends = format!("/{name}");
-        let all: BTreeSet<&String> = self
-            .sessions
-            .values()
+        let all: BTreeSet<&String> = self.sessions.values().chain(self.aliases.keys()).collect();
+        let all: BTreeSet<String> = all
+            .into_iter()
             .filter(|n| n.ends_with(&ends))
+            .map(|n| self.named(n))
             .collect();
         match all.first() {
-            Some(only) if all.len() == 1 => Some((*only).clone()),
-            _ => Some(format!("?/{name}")),
+            Some(only) if all.len() == 1 => only.clone(),
+            _ => format!("?/{name}"),
         }
     }
 
@@ -200,9 +204,23 @@ pub enum Author {
     Unknown,
 }
 
+/// Words without the name of an agent on them.
+#[derive(Debug, Clone, Serialize)]
+pub struct Words {
+    pub id: String,
+    pub at: DateTime<Utc>,
+    pub author: Author,
+    pub to: String,
+    pub project: String,
+    pub text: Option<String>,
+    pub letters: Option<usize>,
+}
+
 pub struct History {
     pub messages: Vec<Message>,
-    pub prompts: Vec<(Author, Event)>,
+    pub words: Vec<Words>,
+    /// Everything else an agent did, with the agent.
+    pub work: Vec<(String, Event)>,
     pub counts: BTreeMap<&'static str, usize>,
 }
 
@@ -265,7 +283,7 @@ impl History {
                 None => alone.push((sent, sender, to)),
             }
         }
-        let mut prompts = Vec::new();
+        let mut words = Vec::new();
         for (event, from, to) in places {
             if from.is_none() && event.kind == Kind::Prompt {
                 let author = match openings.get(event.opening.as_deref().unwrap_or_default()) {
@@ -273,7 +291,15 @@ impl History {
                     _ if event.first => Author::Unknown,
                     _ => Author::Person,
                 };
-                prompts.push((author, event.clone()));
+                words.push(Words {
+                    id: event.id.clone(),
+                    at: event.at,
+                    author,
+                    to,
+                    project: event.project.clone(),
+                    text: event.text.clone(),
+                    letters: event.letters,
+                });
                 continue;
             }
             messages.push(message(event, from, Some(to), true));
@@ -286,6 +312,16 @@ impl History {
         messages.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
         answers(&mut messages);
 
+        let work = events.iter().filter_map(|event| {
+            let who = match event.kind {
+                Kind::Received | Kind::Sent | Kind::Prompt => return None,
+                Kind::Request | Kind::Vote => people.alone(event.to.as_deref()?),
+                _ => people.who(event),
+            };
+            Some((who, event.clone()))
+        });
+        let work = work.collect();
+
         let mut counts = BTreeMap::new();
         for event in events {
             let name = match event.kind {
@@ -296,12 +332,15 @@ impl History {
                 Kind::Commit => "commits",
                 Kind::ToolError => "tool errors",
                 Kind::Terminal => "sessions tied to a terminal",
+                Kind::Request => "changes of a request",
+                Kind::Vote => "votes",
             };
             *counts.entry(name).or_default() += 1;
         }
         Self {
             messages,
-            prompts,
+            words,
+            work,
             counts,
         }
     }

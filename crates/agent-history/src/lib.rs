@@ -5,9 +5,11 @@
 //! read it; every other session gives numbers alone.
 
 mod claude;
+mod ledger;
 mod opencode;
 pub mod report;
 mod scan;
+pub mod score;
 mod shell;
 pub mod store;
 
@@ -33,6 +35,10 @@ pub enum Kind {
     ToolError,
     /// The session runs in the terminal `from`.
     Terminal,
+    /// A request of the owner is in another state: `what` is `open` or `closed`, `to` who has it.
+    Request,
+    /// The owner gave a vote to `to`: `what` is the number.
+    Vote,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

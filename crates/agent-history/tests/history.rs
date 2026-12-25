@@ -4,6 +4,7 @@ use std::{fs, io::Write, path::PathBuf};
 
 use kepler_agent_history::{
     report::Author,
+    score::scores,
     store::{Settings, Store},
     Kind,
 };
@@ -283,7 +284,7 @@ fn an_order_is_of_a_person_only_when_nothing_says_otherwise() {
         ],
     );
     let history = place.store.collect(&place.home).expect("read");
-    let authors: Vec<_> = history.prompts.iter().map(|(author, _)| *author).collect();
+    let authors: Vec<_> = history.words.iter().map(|words| words.author).collect();
     assert_eq!(
         authors,
         [
@@ -362,5 +363,101 @@ fn the_same_words_to_two_agents_do_not_make_them_one() {
             (Some("desk/t1"), Some("desk/t2"), true),
             (Some("far/t9"), Some("desk/t2"), true),
         ]
+    );
+}
+
+#[test]
+fn every_agent_is_measured_the_same_way_and_a_gap_is_not_a_zero() {
+    let mut settings = open();
+    settings["leads"] = json!(["desk/t1"]);
+    let place = Place::new("score", settings.clone());
+    let ledger = place.home.join("requests.json");
+    settings["requests"] = json!({"file": ledger, "closed": ["proven"]});
+    let votes = place.home.join("votes.jsonl");
+    settings["votes"] =
+        json!({"file": votes, "agent": "who", "vote": "vote", "day": "day", "id": "id"});
+    fs::write(place.home.join("kept/settings.json"), settings.to_string()).expect("settings");
+    let ask = |state: &str, changed: &str, proof: &str| {
+        let one = json!({"text": "a door", "owner": "t2", "state": state, "when": "2026-03-01T10:00:00Z",
+            "changed": changed, "proof": proof, "project": "shop"});
+        // Closed by a word alone: without a proof it is still open.
+        let two = json!({"text": "a wall", "owner": "t2", "state": "proven", "when": "2026-03-01T10:00:00Z"});
+        fs::write(
+            &ledger,
+            json!({"items": {"r1": one, "r2": two}}).to_string(),
+        )
+        .expect("ledger");
+    };
+    fs::write(&votes, "{\"id\":1,\"who\":\"t2\",\"vote\":9,\"day\":\"2026-03-01\"}\n{\"id\":2,\"vote\":3,\"day\":\"2026-03-01\"}\n")
+        .expect("votes");
+    place.write(
+        "aaaa",
+        &[bash("a1", 1, "/work/shop", "hc send t2 'make a door'")],
+    );
+    place.write(
+        "bbbb",
+        &[
+            typed("b1", 2, "/work/shop", "<hc from=\"t1\">make a door</hc>"),
+            typed("b2", 3, "/work/shop", "And paint it"),
+            typed(
+                "b3",
+                4,
+                "/work/shop",
+                "<hc from=\"far/t9\">are you there?</hc>",
+            ),
+            bash("b4", 5, "/work/shop", "false"),
+            result("b4", 5, "/work/shop", "no", true),
+        ],
+    );
+    ask("proven", "2026-03-01T10:30:00Z", "seen open and shut");
+    place.store.collect(&place.home).expect("read");
+    ask("open", "2026-03-01T11:00:00Z", "");
+    let history = place.store.collect(&place.home).expect("read");
+
+    let day = |day: &str| day.parse().expect("time");
+    let day = (day("2026-03-01T00:00:00Z"), day("2026-03-02T00:00:00Z"));
+    let scores = scores(
+        &history,
+        day,
+        &["desk".to_string()].into(),
+        &["desk/t1".to_string()],
+    );
+    let of = |agent: &str| {
+        scores
+            .iter()
+            .find(|score| score.agent == agent)
+            .expect(agent)
+    };
+    let door = of("desk/t2");
+    let told = [
+        &door.orders,
+        &door.closed,
+        &door.reopened,
+        &door.proof,
+        &door.unanswered,
+        &door.errors,
+        &door.votes,
+    ];
+    assert_eq!(
+        told.map(|measure| measure.value),
+        [
+            Some(2.0),
+            Some(1.0),
+            Some(1.0),
+            Some(1800.0),
+            Some(2.0),
+            Some(1.0),
+            Some(9.0)
+        ]
+    );
+    assert_eq!(door.closed.events[0].text.as_deref(), Some("a door"));
+    // Nobody reads that machine, and nobody asked the other one for anything in the ledger.
+    assert_eq!(
+        (of("far/t9").errors.value, of("far/t9").unanswered.value),
+        (None, None)
+    );
+    assert_eq!(
+        (of("desk/t1").errors.value, of("desk/t1").closed.value),
+        (Some(0.0), None)
     );
 }

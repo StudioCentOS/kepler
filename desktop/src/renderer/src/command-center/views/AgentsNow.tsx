@@ -6,6 +6,7 @@ import { ATTENTION_STATES, type AgentRow } from '../agentStatus';
 import { nowItems, type NowItem } from '../agentsNow';
 import { api } from '../apiClient';
 import { AttentionBadge, AttentionGlyph } from '../components/AttentionBadge';
+import { AgentsHistory, AgentsTabs } from './AgentsHistory';
 import './agentsNow.css';
 
 const LIST_EVERY = 4000;
@@ -175,6 +176,7 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
   const [read, setRead] = useState(false);
   const [error, setError] = useState('');
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const load = useCallback(async () => {
     try {
       const told = await api.terminals();
@@ -196,11 +198,13 @@ export function AgentsNow({ rows, projects, onOpenRow }: AgentsNowProps): ReactE
     else if (item.row) onOpenRow(item.row);
   };
 
+  if (past) return <AgentsHistory terminals={terminals} onNow={() => setPast(false)} />;
   return (
     <div className={`kp-now${open ? ' is-open' : ''}`}>
       <section className="kp-now-list" aria-label="Agents">
         <header>
           <h1>Agents</h1>
+          <AgentsTabs past={false} onPick={setPast} />
           <p>
             {ATTENTION_STATES.filter(({ state }) => state === 'needs_you' || state === 'working').map(({ state, label }) => (
               <span key={state}>

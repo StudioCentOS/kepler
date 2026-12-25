@@ -7,6 +7,7 @@
 pub mod account_erase;
 pub mod account_export;
 pub mod agent_copy;
+pub mod agent_history;
 pub mod agent_places;
 pub mod agents;
 pub mod api;

@@ -51,6 +51,7 @@ async fn main() {
     }
     // The list of models takes seconds to come: asked for now, the first menu opens at once.
     tokio::spawn(kepler_control_plane::orchestrator::chat::options::warm());
+    tokio::spawn(kepler_control_plane::agent_history::keep());
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {

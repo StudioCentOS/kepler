@@ -69,6 +69,21 @@ impl Server {
         let known = beside["found"].as_array().expect("notes").len();
         assert_eq!(known > 0, found > 0, "one guard for both");
         assert_eq!(beside["name"].is_null(), found == 0);
+        let day = "from=2026-03-01T00:00:00Z&to=2026-03-02T00:00:00Z";
+        let past = get(&format!("/terminals/history?{day}")).send().await;
+        let past = past.expect("history");
+        assert_eq!(past.headers()["cache-control"], "no-store");
+        let past: Value = past.json().await.expect("messages");
+        assert_eq!(past["available"], json!(found > 0), "one guard for all");
+        let said = past["messages"].as_array().expect("messages");
+        assert_eq!(said.len(), found.min(1), "the words of agents");
+        if found > 0 {
+            assert_eq!(said[0]["text"], "bread is ready");
+            let baker = &past["agents"][0];
+            assert_eq!(baker["id"], "desk/t2");
+            assert_eq!(baker["unanswered"]["events"][0]["id"], "m1");
+            assert_eq!(baker["closed"]["value"], Value::Null, "not measured");
+        }
         let screen = get("/terminals/screen?id=t1").send().await.expect("screen");
         assert_eq!(screen.headers()["cache-control"], "no-store");
         let status = screen.status().as_u16();
@@ -155,6 +170,19 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     std::fs::write(&beside, format!("#!/bin/sh\necho '{note}'\n")).expect("program");
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)).expect("mode");
     std::env::set_var("KEPLER_BRAIN_BESIDE", format!("Shop={}", beside.display()));
+
+    let past = program.with_extension("history");
+    std::fs::create_dir(&past).expect("folder");
+    std::fs::set_permissions(&past, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    let read = json!({"machines": {"desk": {"at": "2026-03-01T12:00:00Z"}}});
+    std::fs::write(past.join("state.json"), read.to_string()).expect("state");
+    std::fs::write(past.join("settings.json"), "{\"machine\": \"desk\"}").expect("settings");
+    let told = json!({"id": "m1", "at": "2026-03-01T10:00:00Z", "kind": "received", "machine": "desk",
+        "session": "s", "from": "far/t1", "text": "bread is ready"});
+    let place = json!({"id": "p1", "at": "2026-03-01T09:00:00Z", "kind": "terminal", "machine": "desk",
+        "session": "s", "from": "desk/t2"});
+    std::fs::write(past.join("events.jsonl"), format!("{place}\n{told}\n")).expect("events");
+    std::env::set_var("KEPLER_HISTORY", &past);
 
     let state = AppState::new(&database_url).await.expect("database");
     let router = api::router(state.clone()).with_state(state.clone());

@@ -191,6 +191,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(knowledge::router())
         .merge(crate::library::router())
         .merge(crate::terminals::router())
+        .merge(crate::agent_history::router())
         .merge(crate::code_map::router())
         .merge(crate::speech::router())
         .merge(crate::project_checks::router())

@@ -30,6 +30,15 @@ past, and the past is already on the disk: every coding agent writes a transcrip
 - **What is not known is said.** An unknown sender stays unknown, and the first words of a session are of an unknown
   author, because whoever started it may have passed them. A machine that did not answer is not measured, never zero.
 
+- **The page is read by who may see the terminals,** with the same guard as 0044: the owner of the server, from the page
+  or the app. A program with their token, an agent and another member get nothing.
+- **One scorecard, the same for every agent, the orchestrator too:** orders received, requests closed with a proof,
+  opened again, the middle time to the proof, messages without an answer, errors of tools, votes. Every number opens
+  the events it is made of. No model gives a vote or fills a gap: what was not measured says so and is not a zero.
+- **Requests and votes are read from the files the owner already keeps.** The settings say where they are, which states
+  mean closed and which field names the agent. Closed takes the state and a written proof. A vote that names no agent
+  is given to nobody.
+
 ## Consequences
 
 - A message sent by a script that the agent ran, and not by the command itself, is seen only where it arrives.

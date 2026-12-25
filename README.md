@@ -182,6 +182,21 @@ With
 `KEPLER_TERMINALS_WRITE=on` you can also write to one, except when it asks something. Set it only on your own computer, never on a server
 ([decision 0044](docs/decisions/0044-one-page-for-every-agent.md)).
 
+`KEPLER_HISTORY` names a folder of yours where Kepler keeps what your agents wrote to each other, and History on the same
+page shows it with a scorecard for each agent. Write `settings.json` there first, and close the folder with `chmod 700`:
+
+```json
+{
+  "machine": "desk",
+  "machines": [{ "name": "server", "ssh": "server" }],
+  "policy": { "text": ["~/code"], "private": ["clinic"], "privateWords": [], "signatures": [] },
+  "leads": ["desk/t1"]
+}
+```
+
+Only the folders under `text` keep words; every other session gives numbers alone. Another machine needs the `kepler`
+command too ([decision 0051](docs/decisions/0051-a-history-of-the-agents.md)).
+
 `KEPLER_BRAIN_BESIDE`, as `name=program`, lets the Brain page ask a Brain that lives elsewhere. Its notes are shown under
 yours and never copied ([decision 0045](docs/decisions/0045-a-brain-beside-is-asked.md)).
 

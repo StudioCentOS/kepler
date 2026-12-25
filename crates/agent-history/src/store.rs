@@ -16,6 +16,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    ledger::{self, Requests, Votes},
     report::{History, People},
     scan, Cursors, Event, Fresh, Order, Policy,
 };
@@ -27,6 +28,10 @@ pub struct Settings {
     pub machine: String,
     pub machines: Vec<Machine>,
     pub policy: Policy,
+    /// The agents whose messages are orders.
+    pub leads: Vec<String>,
+    pub requests: Option<Requests>,
+    pub votes: Option<Votes>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,6 +214,32 @@ impl Store {
                     .as_deref()
                     .map(kepler_secret_filter::redact_secrets);
                 events.push(event);
+            }
+        }
+
+        let mut ledgers = Vec::new();
+        if let Some(requests) = &settings.requests {
+            ledgers.push(ledger::requests(&settings.machine, requests));
+        }
+        if let Some(votes) = &settings.votes {
+            ledgers.push(ledger::votes(&settings.machine, votes));
+        }
+        for read in ledgers {
+            match read {
+                Ok(fresh) => {
+                    for mut event in fresh {
+                        if seen.insert(event.id.clone()) {
+                            let open = !settings.policy.closes(&event.project);
+                            let text = event.text.take().filter(|_| open);
+                            event.text = text.and_then(|text| settings.policy.clean(&text));
+                            events.push(event);
+                        }
+                    }
+                }
+                Err(error) => {
+                    let here = state.machines.entry(settings.machine.clone()).or_default();
+                    here.problems.push(error.to_string());
+                }
             }
         }
 

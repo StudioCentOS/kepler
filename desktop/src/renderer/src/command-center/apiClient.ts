@@ -5,7 +5,7 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
-import type { AgentTerminal, TerminalMachine, TerminalQuestion } from '../../../shared/terminals';
+import type { AgentHistory, AgentTerminal, TerminalMachine, TerminalQuestion } from '../../../shared/terminals';
 import type { ChatPlan } from '../../../shared/chatPlans';
 import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
@@ -961,6 +961,8 @@ export const api = {
   /** Starts an agent where the project lives. It goes on when the app is closed. */
   startTerminal: (projectId: string, task: string) => request<{ id: string }>('/terminals', { method: 'POST', body: JSON.stringify({ projectId, task }) }),
   terminalScreen: (id: string) => request<{ text: string; question?: TerminalQuestion }>(`/terminals/screen?${new URLSearchParams({ id })}`),
+  /** What the agents wrote to each other between two moments, and how each one did. */
+  agentHistory: (from: Date, to: Date) => request<AgentHistory>(`/terminals/history?${new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })}`),
   /** The skills and the prompts kept as files on the machine of the server. */
   library: () => request<{ entries: LibraryEntry[] }>('/library'),
   libraryEntry: (kind: LibraryKind, id: string) => request<LibraryDocument>(`/library/entry?${new URLSearchParams({ kind, id })}`),

@@ -39,6 +39,7 @@ futures.workspace = true
 hmac = "0.12"
 kepler-agent-adapters = { path = "../agent-adapters" }
 kepler-agent-discovery = { path = "../agent-discovery" }
+kepler-agent-history = { path = "../agent-history" }
 kepler-agent-runtime = { path = "../agent-runtime" }
 kepler-creative-engine = { path = "../creative-engine" }
 kepler-knowledge-engine = { path = "../knowledge-engine" }
