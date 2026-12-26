@@ -70,7 +70,7 @@ pub struct RoadmapRow {
     pub project_id: Uuid,
     pub project: String,
     pub title: String,
-    /// The words it was asked with.
+    /// The words it was asked with. Only the person who asked reads them: empty for others and for every agent.
     pub words: String,
     /// Empty when it has none.
     pub theme: String,
@@ -462,7 +462,9 @@ impl Read {
         self.status == "done" && (!self.is_request || self.outcome.is_some())
     }
 
-    fn row(self, mine: bool, now: DateTime<Utc>) -> RoadmapRow {
+    fn row(self, caller: &Caller, now: DateTime<Utc>) -> RoadmapRow {
+        let mine = caller.owns(self.owner_id, self.personal);
+        let asked_it = caller.person() && self.owner_id == Some(caller.context.user.id);
         let closed = self.closed();
         let state = shown_state(
             &self.status,
@@ -471,11 +473,14 @@ impl Read {
             self.online,
             self.follower.is_some(),
         );
-        let proof = self.proof_saw.filter(|_| closed).map(|saw| Proof {
-            saw,
-            place: self.proof_where.unwrap_or_default(),
-            machine: self.proof_machine.unwrap_or_default(),
-        });
+        let proof = self
+            .proof_saw
+            .filter(|_| closed || self.outcome.is_none())
+            .map(|saw| Proof {
+                saw,
+                place: self.proof_where.unwrap_or_default(),
+                machine: self.proof_machine.unwrap_or_default(),
+            });
         let (title, theme) = if self.personal {
             (
                 self.personal_title.unwrap_or(self.title),
@@ -490,7 +495,7 @@ impl Read {
             project_id: self.project_id,
             project: self.project,
             title,
-            words: self.words.unwrap_or_default(),
+            words: self.words.filter(|_| asked_it).unwrap_or_default(),
             theme,
             state: state.to_string(),
             closed,
@@ -542,8 +547,7 @@ async fn answer(
     state
         .realtime
         .changed(caller.context.organization.id, Some(found.project_id), what);
-    let mine = caller.owns(found.owner_id, found.personal);
-    Ok(Json(found.row(mine, Utc::now())))
+    Ok(Json(found.row(caller, Utc::now())))
 }
 
 fn not_here() -> ApiError {
@@ -579,13 +583,12 @@ pub async fn read_roadmap(
         round: Round::default(),
     };
     for found in read(&state, &caller, query.project_id, None).await? {
-        let mine = caller.owns(found.owner_id, found.personal);
-        if found.personal && !mine {
+        if found.personal && !caller.owns(found.owner_id, true) {
             map.personal.total += 1;
             map.personal.closed += usize::from(found.closed());
             continue;
         }
-        let row = found.row(mine, now);
+        let row = found.row(&caller, now);
         if row.closed {
             if row.closed_at.is_some_and(|at| at >= today) {
                 map.round.closed_today.push(row.id);
@@ -1558,8 +1561,8 @@ pub async fn close_request(
     .await
     .map_err(ApiError::internal)?;
     sqlx::query(
-        "UPDATE card_requests SET outcome = $2, closed_at = now(), closed_by = $3, proof_saw = $4, \
-         proof_where = $5, proof_machine = $6, double_of = $7 WHERE card_id = $1",
+        "UPDATE card_requests SET outcome = $2, closed_at = now(), closed_by = $3, proof_saw = COALESCE($4, proof_saw), \
+         proof_where = COALESCE($5, proof_where), proof_machine = COALESCE($6, proof_machine), double_of = $7 WHERE card_id = $1",
     )
     .bind(card)
     .bind(outcome)
@@ -1585,7 +1588,7 @@ async fn write_tick(
 ) -> Result<(), ApiError> {
     sqlx::query(
         "UPDATE card_requests SET outcome = CASE WHEN $2 THEN 'ticked' END, closed_at = CASE WHEN $2 THEN now() END, \
-         closed_by = CASE WHEN $2 THEN $3 END, proof_saw = NULL, proof_where = NULL, proof_machine = NULL, \
+         closed_by = CASE WHEN $2 THEN $3 END, proof_saw = CASE WHEN outcome IS DISTINCT FROM 'dropped' THEN proof_saw END, \
          double_of = NULL WHERE card_id = $1",
     )
     .bind(card)

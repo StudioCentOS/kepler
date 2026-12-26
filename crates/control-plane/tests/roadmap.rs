@@ -448,6 +448,7 @@ async fn a_personal_row_is_only_a_number_for_everybody_else() {
     let row = desk.row("Buy a present", true).await;
     desk.row("Bake at seven", false).await;
     let map = desk.roadmap(&desk.owner).await;
+    assert!(map.to_string().contains("please: Bake at seven"));
     assert!(map.to_string().contains("Buy a present"));
     assert_eq!(map["personal"]["total"], json!(0));
 
@@ -455,6 +456,8 @@ async fn a_personal_row_is_only_a_number_for_everybody_else() {
         let map = desk.roadmap(token).await;
         assert!(!map.to_string().contains("present"), "{map}");
         assert!(!map.to_string().contains(&row), "{map}");
+        // Of a row they can read they see the title, not the words the owner typed.
+        assert!(!map.to_string().contains("please:"), "{map}");
         assert_eq!(map["rows"].as_array().map(Vec::len), Some(1));
         assert_eq!(map["personal"], json!({ "total": 1, "closed": 0 }));
     }
