@@ -22,7 +22,7 @@ function RowDetails({ row, id }: { row: RoadmapRow; id: string }): ReactElement 
       {row.reason && <div><dt>{row.waitingForOwner ? 'What you decide' : 'Why it stopped'}</dt><dd translate="no">{row.reason}</dd></div>}
       {row.proof && (
         <div>
-          <dt>{row.state === 'dropped' ? 'Why it was dropped' : 'Proof'}</dt>
+          <dt>{row.state === 'dropped' ? 'Why it was dropped' : row.closed ? 'Proof' : 'Checked'}</dt>
           <dd translate="no">{[row.proof.saw, row.proof.where, row.proof.machine].filter(Boolean).join(' · ')}</dd>
         </div>
       )}

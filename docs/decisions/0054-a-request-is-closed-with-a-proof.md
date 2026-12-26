@@ -24,6 +24,7 @@ called done because a change was merged. The board of Kepler already held the wo
   in a follower's name comes from the token. The name of the agent is what the agent says.
 - A personal request leaves a neutral title on its card. Its title, theme and words are only beside it, where only its
   owner in person reads them. Others get a number.
+- The words a request was asked with are read only by the person who asked. Others and agents read its title.
 - The register comes in through an import that the owner calls. What Kepler already holds is never written over.
 
 ## Consequences
