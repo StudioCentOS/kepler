@@ -321,7 +321,12 @@ async fn caller(state: &AppState, headers: &HeaderMap) -> Result<Caller, ApiErro
         _ => None,
     };
     if let Some(agent) = &agent {
-        heard(&state.db, context.organization.id, &[agent.clone()]).await?;
+        heard(
+            &state.db,
+            context.organization.id,
+            std::slice::from_ref(agent),
+        )
+        .await?;
     }
     Ok(Caller {
         context,
@@ -1435,7 +1440,8 @@ async fn holder(
     if other == card {
         return Err(ApiError::validation("A row is not a double of itself"));
     }
-    let found: Option<(String, Uuid, Option<String>, bool, Option<Uuid>)> = sqlx::query_as(
+    type Kept = (String, Uuid, Option<String>, bool, Option<Uuid>);
+    let found: Option<Kept> = sqlx::query_as(
         "SELECT c.key, c.project_id, r.outcome, COALESCE(r.personal, false), r.owner_id \
          FROM project_task_cards c LEFT JOIN card_requests r ON r.card_id = c.id \
          WHERE c.id = $1 AND c.organization_id = $2 AND (r.card_id IS NOT NULL OR c.goal_id IS NOT NULL)",

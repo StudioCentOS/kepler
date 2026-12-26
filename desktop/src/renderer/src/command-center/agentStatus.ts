@@ -119,9 +119,10 @@ function sessionState(session: HerdrSession): { state: AttentionState; detail: s
 }
 
 function taskState(task: Task): { state: AttentionState; detail: string } | null {
-  // A person moved this card, or a roadmap brought it in: no agent is on it. It still needs you when it asks.
+  // A person moved this card, or a roadmap brought it in: no agent is on it. It still needs you when it asks, and what
+  // waits for the check of an agent does not ask.
   const taken = task.controlPlaneTaskId || task.linkedRunIds?.length || task.assigneeAgentId || task.workerName;
-  if (!taken && (task.status === 'in_progress' || task.status === 'done')) return null;
+  if (!taken && (task.status !== 'blocked' || task.blockedBy === 'worker')) return null;
   switch (task.status) {
     case 'in_progress':
       return { state: 'working', detail: task.title };

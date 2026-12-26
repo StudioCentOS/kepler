@@ -68,3 +68,19 @@ it('filters what waits for the owner and what nobody follows', async () => {
   await press(buttons[2]);
   expect(titles()).toEqual(['Loaf 2']);
 });
+
+it('leaves the keyboard on the row that took the place of the ticked one', async () => {
+  const waiting = { waitingForOwner: true };
+  const at = await page(row('1', waiting), row('2', waiting));
+  document.body.append(at);
+  await press([...at.querySelectorAll('button')].find((button) => button.textContent === 'Waiting for me'));
+  const boxes = (): NodeListOf<HTMLInputElement> => at.querySelectorAll('input[type=checkbox]');
+  vi.spyOn(api, 'tickRequest').mockResolvedValue(row('1'));
+  const read = { personal: { total: 0, closed: 0 }, round: { nobodyFollows: [], olderThanSevenDays: [], closedToday: [] } };
+  vi.mocked(api.roadmap).mockResolvedValue({ ...read, rows: [row('1', { closed: true, state: 'proved' }), row('2', waiting)] });
+  boxes()[0].focus();
+  await press(boxes()[0]);
+  expect(boxes()).toHaveLength(1);
+  expect(document.activeElement).toBe(boxes()[0]);
+  at.remove();
+});

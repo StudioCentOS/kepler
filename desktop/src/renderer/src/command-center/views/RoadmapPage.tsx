@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { Roadmap, RoadmapRow } from '../../../../shared/roadmap';
 import { api } from '../apiClient';
 import { byTheme, matches, STATE_WORDS, type RoadmapFilter } from '../roadmapRows';
@@ -46,7 +46,7 @@ function Row({ row, busy, onTick }: { row: RoadmapRow; busy: boolean; onTick: (r
   return (
     <li className={row.closed ? 'is-closed' : undefined}>
       <label className="kp-road-box">
-        <input type="checkbox" checked={row.closed} disabled={busy || !row.mine} aria-labelledby={title} onChange={() => onTick(row)} />
+        <input type="checkbox" checked={row.closed} disabled={!row.mine} aria-busy={busy || undefined} aria-labelledby={title} onChange={() => onTick(row)} />
       </label>
       <button type="button" aria-expanded={open} aria-controls={open ? details : undefined} onClick={() => setOpen(!open)}>
         <strong id={title} translate="no">{row.title}</strong>
@@ -89,7 +89,22 @@ export function RoadmapPage({ query }: { query: string }): ReactElement {
     };
   }, [read]);
 
+  const page = useRef<HTMLDivElement>(null);
+  const ticked = useRef<number | null>(null);
+  const boxes = (): HTMLInputElement[] => [...(page.current?.querySelectorAll<HTMLInputElement>('input[type=checkbox]') ?? [])];
+  // A ticked row can leave the list. Who works with the keyboard goes on from the row that took its place.
+  useEffect(() => {
+    const at = ticked.current;
+    ticked.current = null;
+    if (at === null || (document.activeElement && document.activeElement !== document.body)) return;
+    const left = boxes();
+    (left[Math.min(at, left.length - 1)] ?? page.current?.querySelector<HTMLElement>('[aria-pressed=true]'))?.focus();
+  }, [map]);
+
   const tick = (row: RoadmapRow): void => {
+    if (busy) return;
+    const at = boxes().findIndex((box) => box === document.activeElement);
+    ticked.current = at < 0 ? null : at;
     setBusy(row.id);
     api.tickRequest(row.id, !row.closed)
       .then(read, (failure) => setError(reason(failure)))
@@ -105,7 +120,7 @@ export function RoadmapPage({ query }: { query: string }): ReactElement {
   if (!map) return <p className="kp-hb-empty" role={error ? 'alert' : 'status'}>{error || 'Reading the Roadmap…'}</p>;
   const closed = rows.filter((row) => row.closed).length;
   return (
-    <div className="kp-road">
+    <div className="kp-road" ref={page}>
       <div className="kp-road-bar">
         <p><b>{`${closed} / ${rows.length}`}</b> <span>closed</span></p>
         <div className="kp-hb-seg" role="group" aria-label="Which rows">

@@ -11,7 +11,7 @@ const session = (id: string, state: string, extra: object = {}): HerdrSession =>
 test('terminals and tasks fall into the states Herdr uses', () => {
   const rows = agentRows(
     [session('ask', 'awaiting_input'), session('run', 'running'), session('gone', 'stopped')],
-    [{ id: 't', key: 'SHOP-1', title: 'Fix', projectId: 'p', status: 'in_review', updatedAt: '2026-01-02T11:00:00Z' } as Task],
+    [{ id: 't', key: 'SHOP-1', title: 'Fix', projectId: 'p', status: 'in_review', assigneeAgentId: 'a', updatedAt: '2026-01-02T11:00:00Z' } as Task],
     projects,
     repositories,
     [],
@@ -24,7 +24,7 @@ test('terminals and tasks fall into the states Herdr uses', () => {
 
 test('a card that no agent took is not an agent at work', () => {
   const card = (id: string, extra: object): Task => ({ id, key: id, title: id, projectId: 'p', status: 'in_progress', updatedAt: '2026-01-02T11:00:00Z', linkedRunIds: [], ...extra }) as unknown as Task;
-  const cards = [card('roadmap', {}), card('closed', { status: 'done' }), card('stuck', { status: 'blocked' }), card('taken', { controlPlaneTaskId: 'x' }), card('given', { assigneeAgentId: 'a' })];
+  const cards = [card('roadmap', {}), card('closed', { status: 'done' }), card('stuck', { status: 'blocked' }), card('stopped', { status: 'blocked', blockedBy: 'worker' }), card('merged', { status: 'in_review' }), card('taken', { controlPlaneTaskId: 'x' }), card('given', { assigneeAgentId: 'a' })];
 
   expect(agentRows([], cards, projects, repositories, [], now).map((r) => r.key).sort()).toEqual(['given', 'stuck', 'taken']);
 });
