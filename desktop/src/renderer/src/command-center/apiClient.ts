@@ -5,6 +5,7 @@ import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
 import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
+import type { Roadmap, RoadmapRow } from '../../../shared/roadmap';
 import type { AgentTerminal, TerminalMachine, TerminalQuestion } from '../../../shared/terminals';
 import type { ChatPlan } from '../../../shared/chatPlans';
 import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
@@ -777,6 +778,9 @@ export const api = {
   /** Puts a card under `parentId` (none for the top level), before `beforeId` (none for the end). */
   moveTask: (id: string, place: { parentId?: string; beforeId?: string }) =>
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: JSON.stringify(place) }),
+  roadmap: (today: string) => request<Roadmap>(`/roadmap?${new URLSearchParams({ today })}`),
+  tickRequest: (id: string, ticked: boolean) =>
+    request<RoadmapRow>(`/roadmap/${encodeURIComponent(id)}/tick`, { method: 'POST', body: JSON.stringify({ ticked }) }),
   getGoals: (projectId: string) =>
     request<{ goals: Goal[] }>(`/goals?projectId=${encodeURIComponent(projectId)}`),
   createGoal: (body: { projectId: string; title: string; description?: string; dueDate?: string }) =>
