@@ -3731,7 +3731,6 @@
   "Stopped by an error in its last cycle. Run it once to see the message.": "Fermato per un errore nell'ultimo ciclo. Avvialo una volta per vedere il messaggio.",
   "Stopped run {0}": "Esecuzione {0} fermata",
   "Stopped {0} Herdr pane(s)": "Fermati {0} riquadro/i di Herdr",
-  "Stopped, an agent looks at it": "Fermato, un agente lo sta guardando",
   "Stopped. What was written stays in the chat.": "Fermato. Quello che è stato scritto resta nella chat.",
   "Stopped: it spent {0} of its {1} budget. Raise the budget to let it continue.": "Fermato: ha speso {0} del suo {1} di budget. Aumenta il budget per farlo continuare.",
   "Stopping…": "Arresto in corso…",

@@ -17,19 +17,19 @@ const WEEK = 7 * 86_400_000;
 const RANK: Record<Task['priority'], number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /**
- * The column a card is in, seen from the owner's chair. A card stopped for any other reason is still the
- * agents' work, and one called done with nothing that proves it is not finished.
+ * The column a card is in, seen from the owner's chair. In progress means that somebody is at work, so a card
+ * stopped for any other reason waits its turn again. One called done with nothing that proves it is not finished.
  */
 export function everyColumn(task: Pick<Task, 'status' | 'blockedBy' | 'evidence'>): EveryColumn {
-  if (task.status === 'blocked') return task.blockedBy === 'owner' ? 'yours' : 'doing';
+  if (task.status === 'blocked') return task.blockedBy === 'owner' ? 'yours' : 'todo';
   if (task.status === 'in_progress' || task.status === 'in_review') return 'doing';
   if (task.status === 'done') return task.evidence.length > 0 ? 'done' : 'doing';
   return 'todo';
 }
 
-/** The word that explains a card which is in progress but does not move. */
+/** The word that explains a card which is not where its column alone would say. */
 export function stuckWord(task: Pick<Task, 'status' | 'evidence'>): string | undefined {
-  if (task.status === 'blocked') return 'Stopped, an agent looks at it';
+  if (task.status === 'blocked') return 'Stopped';
   if (task.status === 'done') return 'No proof yet';
   if (task.status === 'in_review') return 'Being checked';
   return undefined;
@@ -54,7 +54,7 @@ export interface EveryBoard {
 
 const first = (a: Task, b: Task): number => RANK[a.priority] - RANK[b.priority] || b.updatedAt.localeCompare(a.updatedAt);
 const newest = (a: Task, b: Task): number => b.updatedAt.localeCompare(a.updatedAt);
-/** Work a worker holds now, then what goes on, then what is checked. What stopped comes last. */
+/** Work a worker holds now, then what goes on, then what is checked. What has no proof comes last. */
 const pace = (task: Task): number => (isLive(task) ? 0 : task.status === 'in_progress' ? 1 : task.status === 'in_review' ? 2 : 3);
 const moving = (a: Task, b: Task): number => pace(a) - pace(b) || newest(a, b);
 

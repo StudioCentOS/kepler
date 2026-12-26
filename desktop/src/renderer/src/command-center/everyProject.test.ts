@@ -10,8 +10,9 @@ const task = (id: string, over: Partial<Task> = {}): Task =>
 describe('the column of a card', () => {
   it('waits for the owner only when the owner is the one who must decide', () => {
     expect(everyColumn(task('1', { status: 'blocked', blockedBy: 'owner' }))).toBe('yours');
-    expect(everyColumn(task('1', { status: 'blocked', blockedBy: 'worker' }))).toBe('doing');
-    expect(everyColumn(task('1', { status: 'blocked' }))).toBe('doing');
+    expect(everyColumn(task('1', { status: 'blocked', blockedBy: 'worker' }))).toBe('todo');
+    expect(everyColumn(task('1', { status: 'blocked' }))).toBe('todo');
+    expect(stuckWord(task('1', { status: 'blocked' }))).toBe('Stopped');
   });
   it('is finished only with a proof', () => {
     expect(everyColumn(task('1', { status: 'done', evidence: ['12 of 12'] }))).toBe('done');
@@ -56,7 +57,7 @@ describe('the board over every project', () => {
   it('puts what a worker holds now before what only says it is in progress', () => {
     const board = everyBoard(
       [
-        task('stuck', { status: 'blocked', updatedAt: '2026-12-24T11:59:30Z' }),
+        task('unproven', { status: 'done', updatedAt: '2026-12-24T11:59:30Z' }),
         task('old', { status: 'in_progress', updatedAt: '2026-12-24T11:59:00Z' }),
         task('live', { status: 'in_progress', controlPlaneTaskId: 't', updatedAt: '2026-12-24T09:00:00Z' }),
       ],
@@ -64,7 +65,11 @@ describe('the board over every project', () => {
       [],
       NOW,
     );
-    expect(board.doing[0]?.tasks.map((item) => item.id)).toEqual(['live', 'old', 'stuck']);
+    expect(board.doing[0]?.tasks.map((item) => item.id)).toEqual(['live', 'old', 'unproven']);
+  });
+  it('does not count stopped work as in progress', () => {
+    const board = everyBoard([task('1', { status: 'blocked', blockedBy: 'worker' }), task('2', { status: 'in_progress' })], projects, [], NOW);
+    expect(board.counts).toEqual({ yours: 0, doing: 1, todo: 1, done: 0 });
   });
   it('finds a card by the name of its project', () => {
     expect(everyBoard([task('1'), task('2', { projectId: 'b' })], projects, [], NOW, 'project b').counts.todo).toBe(1);

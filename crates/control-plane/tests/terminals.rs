@@ -5,7 +5,7 @@
 //! stand-in for the program that keeps the terminals.
 #![cfg(unix)]
 
-use kepler_control_plane::{api, auth_delegated, state::AppState};
+use kepler_control_plane::{api, auth_delegated, state::AppState, terminal_cards};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -351,6 +351,40 @@ async fn only_the_owner_of_the_server_sees_the_terminals_and_only_from_the_page(
     );
     let end = "|--cwd|/work/shop|--on|far|--|claude|--|--bake aubergine|";
     assert!(ran.ends_with(end), "{ran}");
+    // Its work is on the board, without the words. It is in progress only while somebody is at work.
+    let shop_id: Uuid = shop.parse().expect("uuid");
+    let card = || {
+        sqlx::query_as::<_, (String, Option<String>, String)>(
+            "SELECT status, blocked_reason, to_jsonb(c)::text FROM project_task_cards c WHERE project_id = $1",
+        )
+        .bind(shop_id)
+        .fetch_one(&state.db)
+    };
+    let look = |minutes: i64| {
+        let now = chrono::Utc::now() + chrono::Duration::minutes(minutes);
+        terminal_cards::look(&state, program.to_str().expect("path"), now)
+    };
+    look(0).await.expect("just started");
+    let (status, _, all) = card().await.expect("card");
+    assert_eq!(status, "in_progress");
+    assert!(!all.contains("aubergine"), "{all}");
+    look(5).await.expect("gone");
+    let (status, why, _) = card().await.expect("card");
+    assert_eq!(status, "blocked");
+    assert!(why.expect("a reason").contains("terminal is gone"));
+    let holds = |terminal: &'static str| {
+        sqlx::query("UPDATE card_terminals SET terminal = $1 WHERE card_id IN (SELECT id FROM project_task_cards WHERE project_id = $2)")
+            .bind(terminal)
+            .bind(shop_id)
+            .execute(&state.db)
+    };
+    holds("t1").await.expect("at work");
+    look(5).await.expect("again");
+    assert_eq!(card().await.expect("card").0, "in_progress");
+    // Nobody knows what happens on a machine that does not answer.
+    holds("away/t1").await.expect("away");
+    look(600).await.expect("away");
+    assert_eq!(card().await.expect("card").0, "in_progress");
     for (token, count) in [(&owner, 1), (&other, 0)] {
         let call = server
             .http

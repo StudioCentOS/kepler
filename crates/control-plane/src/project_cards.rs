@@ -1679,6 +1679,15 @@ pub(crate) async fn sync_card(
     Ok(true)
 }
 
+/// The routines that wait for a card that stops, for one stopped outside this module.
+pub(crate) async fn on_cards_stopped(state: &AppState, organization_id: Uuid, card: Uuid) {
+    match load_card(state, organization_id, card).await {
+        Ok(Some(card)) => on_cards_moved(state, std::slice::from_ref(&card)).await,
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, %card, "failed to read a card that stopped"),
+    }
+}
+
 /// Fires card-triggered routines for freshly moved cards. Routine-owned cards never
 /// trigger (their own work must not start another routine).
 pub(crate) async fn on_cards_moved(state: &AppState, cards: &[CardRecord]) {
