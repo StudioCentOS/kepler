@@ -168,7 +168,7 @@ async fn list(program: &str) -> Result<Vec<Terminal>, ApiError> {
     Ok(terminals)
 }
 
-async fn ask_list(program: &str) -> Result<Vec<Terminal>, ApiError> {
+pub(crate) async fn ask_list(program: &str) -> Result<Vec<Terminal>, ApiError> {
     let all: Listed = printed(&run(program, &["ls", "--json"]).await?)?;
     // A shell with nobody in it is not an agent.
     Ok(all
@@ -455,6 +455,18 @@ pub struct MachinesResponse {
     pub machines: Vec<Machine>,
 }
 
+/// The names of the machines that answer now.
+pub(crate) async fn joined_machines(
+    program: &str,
+) -> Result<std::collections::HashSet<String>, ApiError> {
+    let all: MachinesResponse = printed(&run(program, &["machine", "ls", "--json"]).await?)?;
+    let answers = all
+        .machines
+        .into_iter()
+        .filter(|machine| machine.state == "connected");
+    Ok(answers.map(|machine| machine.name).collect())
+}
+
 /// The machines the terminals are joined to, besides this one.
 #[utoipa::path(
     get,
@@ -569,7 +581,23 @@ pub async fn start_terminal(
         .await
         .map_err(ApiError::internal)?;
     match run(&program, &args).await {
-        Ok(text) => Ok((StatusCode::CREATED, Json(printed(&text)?))),
+        Ok(text) => {
+            let started: StartedTerminal = printed(&text)?;
+            // The agent is at work already: without a card it goes on, and the log says so.
+            if let Err(error) = crate::terminal_cards::open(
+                &state,
+                organization,
+                project.id,
+                context.user.id,
+                &name,
+                &started.id,
+            )
+            .await
+            {
+                tracing::warn!(%error, terminal = %started.id, "the work of a terminal is not on the board");
+            }
+            Ok((StatusCode::CREATED, Json(started)))
+        }
         Err(error) => {
             let late = error.message == LATE;
             let how = if late { "no answer in time" } else { "refused" };

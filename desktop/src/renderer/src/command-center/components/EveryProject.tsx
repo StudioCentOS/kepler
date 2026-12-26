@@ -39,7 +39,7 @@ export function EveryProject({ tasks, projects, agents, asks, query, now, projec
   const card = (task: Task, column: EveryColumn): ReactElement => {
     const agent = agents.find((item) => item.id === task.assigneeAgentId);
     const who = agent?.name ?? task.workerName;
-    const word = column === 'doing' ? stuckWord(task) : undefined;
+    const word = column === 'doing' || column === 'todo' ? stuckWord(task) : undefined;
     const proof = column === 'done' ? task.evidence.at(-1) : undefined;
     return (
       <li key={task.id} className={`kp-ev-card is-${column}`}>

@@ -56,6 +56,7 @@ decision that is replaced keeps its file and gains a `Superseded by` line.
 | [0049](0049-one-board-over-every-project.md) | Accepted | The task board opens on every project; done needs a proof; a private project is there for no agent |
 | [0050](0050-a-credit-that-does-not-run-out.md) | Accepted | Kepler counts a cloud credit itself, starts only what fits, and stops everything at the part to keep |
 | [0052](0052-one-browser-with-er0s.md) | Accepted | On the computer of a person, the Browser plugin uses the er0s browser with the account they pick; a server keeps the empty one |
+| [0053](0053-in-progress-means-somebody-is-at-work.md) | Proposed | In progress means that somebody is at work: work that lost its server or its terminal stops and says why |
 
 
 Template:

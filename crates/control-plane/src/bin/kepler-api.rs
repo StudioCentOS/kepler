@@ -48,6 +48,9 @@ async fn main() {
     tokio::spawn(kepler_control_plane::orchestrator::cut_off::keep_looking(
         state.clone(),
     ));
+    tokio::spawn(kepler_control_plane::terminal_cards::keep_looking(
+        state.clone(),
+    ));
 
     match kepler_control_plane::browse::close_left_open(&state.db).await {
         Ok(count) if count > 0 => tracing::info!(count, "closed the browser questions left open"),
