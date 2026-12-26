@@ -50,6 +50,14 @@ pub struct ProjectRecord {
     /// The machine where checks that compile Rust run, as `ssh` names it. Nothing means this computer.
     #[serde(rename = "buildHost")]
     pub build_host: Option<String>,
+    /// The machine where its folder is, as the program of the terminals names it. Nothing means this computer.
+    #[serde(rename = "homeMachine")]
+    pub home_machine: Option<String>,
+    /// The folder where an agent in a terminal starts. Nothing means it was not said.
+    #[serde(rename = "homeFolder")]
+    pub home_folder: Option<String>,
+    /// The owner's alone: no agent and no other person sees it.
+    pub private: bool,
     #[serde(rename = "ownerId")]
     pub owner_id: Option<Uuid>,
     #[serde(rename = "memberIds")]

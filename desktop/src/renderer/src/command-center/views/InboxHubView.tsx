@@ -163,7 +163,7 @@ export function InboxHubView({
                 </span>
               </div>
             </div>
-            {decisionError && <p className="kp-task-feedback is-bad" role="alert" style={{ margin: '0 16px 10px' }}>{decisionError}</p>}
+            {decisionError && <p className="kp-task-feedback is-bad" role="alert" style={{ margin: '0 16px 12px' }}>{decisionError}</p>}
             {queue.length === 0 ? (
               <p className="kp-needs-you-empty">Nothing needs you right now. Releases, money, customers and deletions of every project are asked here.</p>
             ) : (

@@ -2,10 +2,12 @@
 import { useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { Check, ChevronDown, Loader2, MoreVertical, Plug, Plus } from 'lucide-react';
 import type { AgentSkill } from '../../../../shared/commandCenter';
-import type { InstalledMcpServer } from '../../../../shared/storeCatalog';
+import type { InstalledMcpServer, InstalledPlugin } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { agentRemoval, agentSummary, serverRemoval } from '../installSummary';
 import { isBuiltInSpecialist, useAgentStore, type AgentListing } from '../useAgentStore';
 import { AgentFace } from './AgentFace';
+import { useAsk, usersOf } from './InstallConfirm';
 import { MarketSection } from './MarketSection';
 import { SideSheet } from './UiStates';
 
@@ -25,6 +27,7 @@ interface Props<C extends Card> {
   loading: boolean;
   skills: AgentSkill[];
   mcpServers: InstalledMcpServer[];
+  installedPlugins: InstalledPlugin[];
   onRefreshStore: () => Promise<unknown>;
   onAddPlugin: () => void;
   onToast: (message: string) => void;
@@ -68,8 +71,9 @@ function Item({ icon, name, description, onClick, action }: { icon: ReactNode; n
   );
 }
 
-export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
+export function MarketSections<C extends Card>({ scope, query, cards, renderCard, loading, skills, mcpServers, installedPlugins, onRefreshStore, onAddPlugin, onToast, canGovern, onManageRules, onManageMcp }: Props<C>): ReactElement {
   const agents = useAgentStore(onToast);
+  const { ask, question } = useAsk();
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState('');
   const [shownAgents, setShownAgents] = useState(PAGE);
@@ -91,12 +95,14 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
   const skillRows = skills.filter((s) => (skillFilter === 'all' || (skillFilter === 'builtin') === builtIn(s)) && matches(`${s.name} ${s.description}`));
   const mcpRows = mcpServers.filter((m) => matches(`${m.name} ${m.description ?? ''}`));
 
+  // Nothing yet is not zero.
+  const counted = (found: number): number | undefined => (loading && !installed && found === 0 ? undefined : found);
   const grid = (id: string, label: string, children: ReactElement[]): ReactElement =>
     children.length === 0 ? (
       <p className="kp-market-none">{loading && !installed ? 'Reading the registries…' : query ? (installed ? 'Nothing installed matches.' : 'Nothing matches.') : 'None yet.'}</p>
     ) : (
-      <div className="kp-ag-cust-grid" role="list" aria-label={label}>
-        {open(id) ? children : children.slice(0, FIRST)}
+      <div className={`kp-ag-cust-grid${open(id) || children.length <= FIRST ? '' : ' is-short'}`} role="list" aria-label={label}>
+        {open(id) ? children : children.slice(0, FIRST + 1)}
       </div>
     );
   const more = (id: string, total: number): ReactNode =>
@@ -132,11 +138,11 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                 {row.agent.enabled ? 'Turn off' : 'Turn on'}
               </button>
             ) : (
-              <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => void agents.remove(row.agent!)}>Uninstall</button>
+              <button type="button" role="menuitem" title="It leaves every team it is on" onClick={() => ask(agentRemoval(row.name, Boolean(row.catalogId)), () => void agents.remove(row.agent!))}>Uninstall</button>
             )}
           </Menu>
         ) : (
-          <button type="button" className="kp-ag-cust-more" aria-label={`Install ${row.name}`} title="Install" disabled={agents.busy !== ''} onClick={() => void agents.install(row)}>
+          <button type="button" className="kp-ag-cust-more" aria-label={`Install ${row.name}`} title="Install" disabled={agents.busy !== ''} onClick={() => ask(agentSummary(row), () => void agents.install(row))}>
             {agents.busy === row.key ? <Loader2 size={16} className="kp-spin" aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
           </button>
         )
@@ -149,6 +155,9 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
       .then(onRefreshStore)
       .catch((err: unknown) => onToast(err instanceof Error ? err.message : 'That did not work'));
   };
+
+  const askUninstall = async (server: InstalledMcpServer): Promise<void> =>
+    ask(serverRemoval(server, installedPlugins, await usersOf('assigned_mcp_server_ids', server.id)), () => mcpAction(() => api.deleteStoreMcpServer(server.id)));
 
   const create = (label: string, onClick: () => void): ReactNode =>
     canGovern && (
@@ -181,7 +190,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         </MarketSection>
       )}
 
-      <MarketSection title="Plugins" count={plugins.length} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
+      <MarketSection title="Plugins" count={counted(plugins.length)} open={open('plugins')} onToggle={toggle('plugins')} action={installed && create('Create', onAddPlugin)}>
         {grid('plugins', 'Plugins', plugins.map(renderCard))}
         {more('plugins', plugins.length)}
       </MarketSection>
@@ -198,7 +207,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
 
       <MarketSection
         title={installed ? 'Skills & Rules' : 'Skills'}
-        count={installed ? skillRows.length : marketSkills.length}
+        count={counted(installed ? skillRows.length : marketSkills.length)}
         open={open('skills')}
         onToggle={toggle('skills')}
         action={
@@ -237,7 +246,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         {more('skills', installed ? skillRows.length : marketSkills.length)}
       </MarketSection>
 
-      <MarketSection title="MCP Servers" count={installed ? mcpRows.length : marketMcp.length} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
+      <MarketSection title="MCP Servers" count={counted(installed ? mcpRows.length : marketMcp.length)} open={open('mcp')} onToggle={toggle('mcp')} action={installed && create('Add or configure', onManageMcp)}>
         {installed
           ? grid(
               'mcp',
@@ -253,7 +262,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
                     canGovern && (
                       <Menu label={`Actions for ${server.name}`} trigger={<MoreVertical size={15} aria-hidden="true" />} open={menu === server.id} onOpen={(o) => setMenu(o ? server.id : '')}>
                         <button type="button" role="menuitem" onClick={() => mcpAction(() => api.updateStoreMcpServer(server.id, { enabled: !server.enabled }))}>{server.enabled ? 'Disable' : 'Enable'}</button>
-                        <button type="button" role="menuitem" onClick={() => mcpAction(() => api.deleteStoreMcpServer(server.id))}>Uninstall</button>
+                        <button type="button" role="menuitem" onClick={() => void askUninstall(server)}>Uninstall</button>
                       </Menu>
                     )
                   }
@@ -271,6 +280,7 @@ export function MarketSections<C extends Card>({ scope, query, cards, renderCard
         </MarketSection>
       )}
 
+      {question}
       <SideSheet open={Boolean(detail)} title={detail?.title ?? ''} onClose={() => setDetail(null)}>
         <pre className="kp-market-text">{detail?.text}</pre>
       </SideSheet>

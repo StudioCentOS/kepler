@@ -1,0 +1,17 @@
+{
+  "asleep": "Say its name, or press its key",
+  "listening": "Listening",
+  "working": "Working on it",
+  "asking": "Do you confirm?",
+  "speaking": "Answering",
+  "off": "The voice is off",
+  "muted": "Microphone closed",
+  "yes": "Yes, do it",
+  "no": "No",
+  "stop": "Stop",
+  "mute": "Close the microphone",
+  "unmute": "Open the microphone",
+  "start": "Turn on",
+  "empty": "What we say to each other appears here. It is gone when the computer is turned off.",
+  "write": "Write here and press Enter"
+}

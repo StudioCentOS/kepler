@@ -108,9 +108,10 @@ pub(crate) struct Root {
     pub project_id: Option<Uuid>,
 }
 
+/// The folder of a repository or of a project, for somebody who may open that project.
 pub(crate) async fn resolve_root(
     state: &AppState,
-    organization_id: Uuid,
+    context: &AuthContext,
     project_id: Option<Uuid>,
     repository_id: Option<Uuid>,
 ) -> Result<Option<Root>, ApiError> {
@@ -121,7 +122,7 @@ pub(crate) async fn resolve_root(
              WHERE r.id = $1 AND p.organization_id = $2 AND r.local_path IS NOT NULL",
         )
         .bind(repository_id)
-        .bind(organization_id)
+        .bind(context.organization.id)
         .fetch_optional(&state.db)
         .await
         .map_err(ApiError::internal)?
@@ -132,7 +133,7 @@ pub(crate) async fn resolve_root(
              WHERE p.organization_id = $1 AND r.project_id = $2 AND r.local_path IS NOT NULL \
              ORDER BY r.created_at DESC LIMIT 1",
         )
-        .bind(organization_id)
+        .bind(context.organization.id)
         .bind(project_id)
         .fetch_optional(&state.db)
         .await
@@ -140,6 +141,11 @@ pub(crate) async fn resolve_root(
     } else {
         None
     };
+    if let Some((.., project_id)) = &row {
+        if !crate::governance::can_access_project_id(state, context, Some(*project_id)).await {
+            return Ok(None);
+        }
+    }
     Ok(
         row.and_then(|(full_name, local_path, repository_id, project_id)| {
             let path = PathBuf::from(&local_path);
@@ -351,8 +357,7 @@ pub async fn list_files(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -412,8 +417,7 @@ pub async fn read_file(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -509,14 +513,7 @@ pub async fn save_file(
             return response;
         }
     }
-    let root = match resolve_root(
-        &state,
-        context.organization.id,
-        project_uuid,
-        repository_uuid,
-    )
-    .await
-    {
+    let root = match resolve_root(&state, &context, project_uuid, repository_uuid).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -556,6 +553,7 @@ pub async fn save_file(
         Some(context.user.id),
         &rel,
         &target,
+        content.as_bytes(),
     )
     .await
     {
@@ -645,14 +643,7 @@ pub async fn apply_diff_hunk(
             return response;
         }
     }
-    let root = match resolve_root(
-        &state,
-        context.organization.id,
-        project_uuid,
-        repository_uuid,
-    )
-    .await
-    {
+    let root = match resolve_root(&state, &context, project_uuid, repository_uuid).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -912,8 +903,7 @@ pub async fn search_files(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -993,8 +983,7 @@ pub async fn git_diff(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -1232,8 +1221,7 @@ pub async fn code_intel(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -1495,7 +1483,7 @@ pub async fn shell_exec(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -1694,8 +1682,7 @@ pub async fn plugin_action(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, repository_id).await
-    {
+    let root = match resolve_root(&state, &context, project_id, repository_id).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -2855,7 +2842,7 @@ pub async fn create_pty_session(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -3809,7 +3796,7 @@ pub async fn list_worktrees(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -3877,7 +3864,7 @@ pub async fn create_worktree(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -4028,7 +4015,7 @@ pub async fn remove_worktree(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -4078,7 +4065,7 @@ pub async fn worktree_diff(
         }
     }
     let worktree_path = query.path.clone().unwrap_or_default();
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -4137,7 +4124,7 @@ pub async fn merge_worktree(
             return response;
         }
     }
-    let root = match resolve_root(&state, context.organization.id, project_id, None).await {
+    let root = match resolve_root(&state, &context, project_id, None).await {
         Ok(root) => root,
         Err(error) => return error.into_response(),
     };
@@ -4171,6 +4158,7 @@ fn resolve_attach_target(raw: Option<&str>) -> Result<PathBuf, String> {
     let root = workspace_root()?;
     let trimmed = raw.unwrap_or_default().trim();
     if trimmed.is_empty() || trimmed == "." {
+        crate::repositories::refuse_whole_home(&root)?;
         return Ok(root);
     }
     let joined = if Path::new(trimmed).is_absolute() {
@@ -4191,6 +4179,7 @@ fn resolve_attach_target(raw: Option<&str>) -> Result<PathBuf, String> {
     {
         return Err("Local path is outside the configured workspace root.".to_string());
     }
+    crate::repositories::refuse_whole_home(&canon)?;
     Ok(canon)
 }
 

@@ -949,15 +949,15 @@ export function WorkspaceBrowser({
               >
                 <input
                   className="cc-input"
-                  style={{ fontSize: 12 }}
+                  style={{ fontSize: 'var(--cc-fs-xs)' }}
                   placeholder="Which element? For example, the button in the header"
                   value={fixTargetHint}
                   onChange={(e) => setFixTargetHint(e.target.value)}
                 />
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
                   <input
                     className="cc-input"
-                    style={{ fontSize: 12, flex: 1 }}
+                    style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                     placeholder="What should change?"
                     required
                     value={fixNote}

@@ -42,7 +42,7 @@ it('starts the workers by itself when the owner asked for the work in chat, and 
   const onLaunched = render(true);
   await settle();
   expect(launchPlan).toHaveBeenCalledTimes(1);
-  expect(launchPlan).toHaveBeenCalledWith({ projectId: 'p1', goal: 'Ship', orders: ['order text'] });
+  expect(launchPlan).toHaveBeenCalledWith({ projectId: 'p1', goal: 'Ship', orders: ['order text'], save: true });
   expect(onLaunched).toHaveBeenCalledWith([expect.objectContaining({ taskId: 't1', runId: 'r1' })]);
   render(true, onLaunched);
   await settle();

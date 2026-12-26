@@ -68,10 +68,12 @@ describe('Market sections', () => {
   it('shows the first cards of a group, and all of them on demand', () => {
     const many = Array.from({ length: 6 }, (_, i) => ({ key: `p${i}`, kind: 'installed_plugin' as const }));
     render('', many);
-    expect(host.querySelectorAll('[data-card]')).toHaveLength(3);
+    // Three show, and a fourth only where two stand side by side: the sheet decides by the width.
+    expect(host.querySelectorAll('.is-short [data-card]')).toHaveLength(4);
     const all = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all 6');
     act(() => all?.click());
     expect(host.querySelectorAll('[data-card]')).toHaveLength(6);
+    expect(host.querySelector('.is-short')).toBeNull();
     expect(host.textContent).toContain('Plugins');
     expect(host.textContent).toContain('Agents');
   });
@@ -102,5 +104,7 @@ it('does not say that nothing matches while the registries are still being read'
     return host.querySelector('.kp-market-none')?.textContent ?? '';
   };
   expect(show(true)).toBe('Reading the registries…');
+  expect(host.querySelector('[aria-label="Plugins"]')?.textContent).not.toContain('0');
   expect(show(false)).toBe('Nothing matches.');
+  expect(host.querySelector('[aria-label="Plugins"]')?.textContent).toContain('0');
 });

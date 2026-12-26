@@ -20,11 +20,13 @@ describe('brainCare', () => {
     const found = Object.fromEntries(brainCare(notes, now).map((group) => [group.title, group.items.map((item) => item.detail ?? item.id)]));
     expect(found).toEqual({
       Empty: ['empty'],
-      'Not read by the agents': ['draft'],
+      'Kept from the agents': ['draft'],
       'Same name': ['one', 'two'],
       'Links to notes that do not exist': ['Nowhere'],
       'Not changed for six months': ['old'],
     });
+    // A note its owner keeps for themselves is a choice: it is listed, not counted as wrong.
+    expect(brainCare(notes, now).filter((group) => group.choice).map((group) => group.title)).toEqual(['Kept from the agents']);
     expect(brainCare([notes[0]!], now)).toEqual([]);
   });
 });

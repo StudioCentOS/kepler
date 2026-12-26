@@ -15,11 +15,11 @@
 .crash__text { margin: 0; color: var(--text-2); line-height: 1.5; }
 .crash__detail {
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   max-width: 100%;
   overflow-wrap: anywhere;
   border: 1px solid var(--b2);
-  border-radius: 8px;
+  border-radius: var(--cc-radius-md);
   background: var(--panel);
   color: var(--text-2);
   font-family: var(--mono, ui-monospace, monospace);
@@ -30,7 +30,7 @@
   min-height: 40px;
   padding: 0 16px;
   border: 1px solid var(--b2);
-  border-radius: 8px;
+  border-radius: var(--cc-radius-md);
   background: var(--card);
   color: var(--text);
   font: inherit;

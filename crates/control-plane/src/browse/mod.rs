@@ -3,6 +3,7 @@
 //! A person chooses how far an agent goes: look, ask before every action, or act. The browser opens no
 //! other site, types no password, downloads nothing and gives no cookie back. It closes by itself.
 
+mod account;
 mod chrome;
 mod sites;
 
@@ -22,7 +23,7 @@ use tokio::sync::Mutex;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::chrome::Chrome;
+use self::{account::Account, chrome::Chrome};
 use crate::{
     api::auth::require_auth,
     api::guards::require_writer,
@@ -40,8 +41,64 @@ const WAIT_FOR_A_PERSON: Duration = Duration::from_secs(300);
 const KEPT_STEPS: usize = 40;
 const LEVELS: [&str; 3] = ["look", "ask", "act"];
 
+/// What opens the pages: an empty Chrome of its own, or the browser of the person with one account.
+enum Engine {
+    Chrome(Box<Chrome>),
+    Account(Account),
+}
+
+impl Engine {
+    fn is_alive(&mut self) -> bool {
+        match self {
+            Self::Chrome(chrome) => chrome.is_alive(),
+            Self::Account(_) => true,
+        }
+    }
+
+    async fn read(&mut self) -> Result<Value, String> {
+        match self {
+            Self::Chrome(chrome) => chrome.run(include_str!("page.js")).await,
+            Self::Account(account) => account.read().await,
+        }
+    }
+
+    async fn picture(&mut self) -> Option<String> {
+        match self {
+            Self::Chrome(chrome) => chrome
+                .call(
+                    "Page.captureScreenshot",
+                    json!({ "format": "jpeg", "quality": 70 }),
+                )
+                .await
+                .ok()
+                .and_then(|shot| shot["data"].as_str().map(str::to_string)),
+            Self::Account(account) => account.picture().await,
+        }
+    }
+
+    async fn act(&mut self, step: &BrowserStepPayload) -> Result<(), String> {
+        let account = match self {
+            Self::Chrome(chrome) => {
+                act(chrome, step).await?;
+                return chrome.settle().await;
+            }
+            Self::Account(account) => account,
+        };
+        let text = step.text.as_deref().unwrap_or_default();
+        let number = step.control.unwrap_or_default().to_string();
+        match step.action.as_str() {
+            "open" => account.open(step.url.as_deref().unwrap_or_default()).await,
+            "scroll" => account.act("scroll", &[]).await,
+            "press" => account.act("key", &[text]).await,
+            "click" => account.act("press", &[&number]).await,
+            "type" => account.act("type", &[&number, text]).await,
+            _ => Ok(()),
+        }
+    }
+}
+
 struct Open {
-    chrome: Option<Chrome>,
+    chrome: Option<Engine>,
     used: Instant,
     url: String,
     title: String,
@@ -101,6 +158,10 @@ pub struct BrowserState {
     pub sites: Vec<String>,
     /// How many cookies are kept for each site. Their values never leave the server.
     pub cookies: Vec<BrowserCookies>,
+    /// The account of the er0s browser the agents use. Without one they use an empty browser.
+    pub account: Option<String>,
+    /// The accounts a person can choose. Empty when that browser is not on this machine.
+    pub accounts: Vec<String>,
     pub open: bool,
     pub url: String,
     pub title: String,
@@ -111,6 +172,9 @@ pub struct BrowserState {
 pub struct SetBrowserPayload {
     pub level: String,
     pub sites: Vec<String>,
+    /// One of the accounts of the er0s browser, or nothing for an empty browser.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -173,17 +237,21 @@ struct Settings {
     level: String,
     sites: Vec<String>,
     cookies: Vec<Value>,
+    account: Option<String>,
 }
 
+type Row = (String, Vec<String>, Option<String>, Option<String>);
+
 async fn settings(state: &AppState, organization: Uuid) -> Result<Settings, ApiError> {
-    let row: Option<(String, Vec<String>, Option<String>)> = sqlx::query_as(
-        "SELECT level, sites, sealed_cookies FROM browser_plugin WHERE organization_id = $1",
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT level, sites, sealed_cookies, account FROM browser_plugin WHERE organization_id = $1",
     )
     .bind(organization)
     .fetch_optional(&state.db)
     .await
     .map_err(ApiError::internal)?;
-    let (level, sites, sealed) = row.unwrap_or_else(|| ("look".to_string(), Vec::new(), None));
+    let (level, sites, sealed, account) =
+        row.unwrap_or_else(|| ("look".to_string(), Vec::new(), None, None));
     let cookies = sealed
         .and_then(|sealed| secrets::unseal_secret(&sealed, &aad(organization)))
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -192,6 +260,7 @@ async fn settings(state: &AppState, organization: Uuid) -> Result<Settings, ApiE
         level,
         sites,
         cookies,
+        account,
     })
 }
 
@@ -205,15 +274,16 @@ async fn keep(state: &AppState, organization: Uuid, settings: &Settings) -> Resu
         secrets::seal_secret(&text, &aad(organization))
     });
     sqlx::query(
-        "INSERT INTO browser_plugin (organization_id, level, sites, sealed_cookies) \
-         VALUES ($1, $2, $3, $4) ON CONFLICT (organization_id) DO UPDATE SET \
+        "INSERT INTO browser_plugin (organization_id, level, sites, sealed_cookies, account) \
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (organization_id) DO UPDATE SET \
          level = excluded.level, sites = excluded.sites, \
-         sealed_cookies = excluded.sealed_cookies, updated_at = now()",
+         sealed_cookies = excluded.sealed_cookies, account = excluded.account, updated_at = now()",
     )
     .bind(organization)
     .bind(&settings.level)
     .bind(&settings.sites)
     .bind(sealed)
+    .bind(&settings.account)
     .execute(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -285,13 +355,16 @@ pub async fn browser_state(
         })
         .filter(|cookies| cookies.count > 0)
         .collect();
+    let accounts = account::names().await;
     let slot = slot(organization).await;
     let mut open = slot.lock().await;
-    let alive = open.chrome.as_mut().is_some_and(Chrome::is_alive);
+    let alive = open.chrome.as_mut().is_some_and(Engine::is_alive);
     Ok(Json(BrowserState {
         level: settings.level,
         sites: settings.sites,
         cookies,
+        account: settings.account,
+        accounts,
         open: alive,
         url: open.url.clone(),
         title: open.title.clone(),
@@ -333,6 +406,12 @@ pub async fn set_browser(
             listed.push(site);
         }
     }
+    let account = payload.account.filter(|name| !name.is_empty());
+    if let Some(name) = &account {
+        if !account::names().await.contains(name) {
+            return Err(ApiError::validation("The browser has no such account."));
+        }
+    }
     let organization = context.organization.id;
     let mut settings = settings(&state, organization).await?;
     // A site that leaves the list takes its cookies with it.
@@ -341,8 +420,14 @@ pub async fn set_browser(
         .retain(|cookie| sites::site_of(cookie, &listed).is_some());
     settings.level = payload.level;
     settings.sites = listed;
+    settings.account = account;
     keep(&state, organization, &settings).await?;
-    let details = format!("{} on {}", settings.level, settings.sites.join(", "));
+    let who = settings.account.as_deref().unwrap_or("nobody");
+    let details = format!(
+        "{} on {}, signed in as {who}",
+        settings.level,
+        settings.sites.join(", ")
+    );
     write_down(&state, &context, "browser.rules", details).await;
     Ok(Json(crate::api::auth::OkResponse { ok: true }))
 }
@@ -452,14 +537,7 @@ pub async fn browser_picture(
     let slot = slot(context.organization.id).await;
     let mut open = slot.lock().await;
     let jpeg = match open.chrome.as_mut() {
-        Some(chrome) => chrome
-            .call(
-                "Page.captureScreenshot",
-                json!({ "format": "jpeg", "quality": 70 }),
-            )
-            .await
-            .ok()
-            .and_then(|shot| shot["data"].as_str().map(str::to_string)),
+        Some(engine) => engine.picture().await,
         None => None,
     };
     Ok(Json(BrowserPicture { jpeg }))
@@ -544,7 +622,7 @@ pub async fn browser_step(
             return Err(error);
         }
     }
-    let done = perform(&slot, &settings, &step, asked.as_ref()).await;
+    let done = perform(&slot, organization, &settings, &step, asked.as_ref()).await;
     remember(&slot, &what, done.is_ok()).await;
     done.map(Json)
 }
@@ -730,10 +808,7 @@ async fn read(open: &mut Open) -> Result<BrowserPage, ApiError> {
         .chrome
         .as_mut()
         .ok_or_else(|| ApiError::validation("The browser is closed. Open a page first."))?;
-    let page = chrome
-        .run(include_str!("page.js"))
-        .await
-        .map_err(ApiError::provider)?;
+    let page = chrome.read().await.map_err(ApiError::provider)?;
     let page: BrowserPage = serde_json::from_value(page).map_err(ApiError::internal)?;
     open.url = page.url.clone();
     open.title = page.title.clone();
@@ -742,6 +817,7 @@ async fn read(open: &mut Open) -> Result<BrowserPage, ApiError> {
 
 async fn perform(
     slot: &Slot,
+    organization: Uuid,
     settings: &Settings,
     step: &BrowserStepPayload,
     target: Option<&Target>,
@@ -763,10 +839,16 @@ async fn perform(
             ));
         }
         if open.chrome.is_none() {
-            let chrome = Chrome::open(settings.sites.clone(), settings.cookies.clone())
-                .await
-                .map_err(ApiError::provider)?;
-            open.chrome = Some(chrome);
+            open.chrome = Some(match &settings.account {
+                Some(name) => {
+                    Engine::Account(Account::new(name.clone(), organization, &settings.sites))
+                }
+                None => Engine::Chrome(Box::new(
+                    Chrome::open(settings.sites.clone(), settings.cookies.clone())
+                        .await
+                        .map_err(ApiError::provider)?,
+                )),
+            });
             close_when_idle(slot.clone());
         }
     }
@@ -790,9 +872,16 @@ async fn perform(
         .chrome
         .as_mut()
         .ok_or_else(|| ApiError::validation("The browser is closed. Open a page first."))?;
-    act(chrome, step).await.map_err(ApiError::provider)?;
-    chrome.settle().await.map_err(ApiError::provider)?;
-    read(&mut open).await
+    chrome.act(step).await.map_err(ApiError::provider)?;
+    let page = read(&mut open).await?;
+    if sites::allowed(&page.url, &settings.sites) {
+        Ok(page)
+    } else {
+        open.chrome = None;
+        Err(ApiError::provider(
+            "Stopped: this is not one of the sites a person allowed.",
+        ))
+    }
 }
 
 async fn act(chrome: &mut Chrome, step: &BrowserStepPayload) -> Result<(), String> {

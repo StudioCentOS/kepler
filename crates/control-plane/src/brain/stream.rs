@@ -132,6 +132,7 @@ pub struct SessionListResponse {
 async fn load_stream_sessions(
     state: &AppState,
     organization_id: Uuid,
+    visible: Option<Vec<Uuid>>,
 ) -> anyhow::Result<Vec<SessionSummaryRecord>> {
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -161,12 +162,16 @@ async fn load_stream_sessions(
         WHERE t.organization_id = $1
           AND t.conversation_id IS NOT NULL
           AND NOT COALESCE(m.archived, false)
+          AND ($2::uuid[] IS NULL OR NOT EXISTS (
+            SELECT 1 FROM orchestrator_turns h WHERE h.organization_id = $1 AND h.conversation_id = t.conversation_id
+              AND h.project_id IS NOT NULL AND NOT (h.project_id = ANY($2))))
         GROUP BY t.conversation_id, m.title, m.pinned
         ORDER BY m.pinned DESC NULLS LAST, last_at DESC
         LIMIT 60
         "#,
     )
     .bind(organization_id)
+    .bind(visible)
     .fetch_all(&state.db)
     .await?;
     let live = state.live_answers.conversations(organization_id);
@@ -207,7 +212,11 @@ pub async fn list_stream_sessions(State(state): State<AppState>, headers: Header
         Ok(context) => context,
         Err(response) => return response,
     };
-    match load_stream_sessions(&state, context.organization.id).await {
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
+    match load_stream_sessions(&state, context.organization.id, visible.ids()).await {
         Ok(sessions) => Json(SessionListResponse { sessions }).into_response(),
         Err(error) => ApiError::internal(error).into_response(),
     }
@@ -549,6 +558,20 @@ pub async fn get_turn_attachment(
         Ok(context) => context,
         Err(response) => return response,
     };
+    let project: Option<Option<Uuid>> = match sqlx::query_scalar(
+        "SELECT project_id FROM orchestrator_turns WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(turn_id)
+    .bind(context.organization.id)
+    .fetch_optional(&state.db)
+    .await
+    {
+        Ok(project) => project,
+        Err(error) => return ApiError::internal(error).into_response(),
+    };
+    if !crate::governance::can_access_project_id(&state, &context, project.flatten()).await {
+        return node_error(StatusCode::NOT_FOUND, "Picture not found");
+    }
     match crate::orchestrator::chat::store::attachment_data(
         &state.db,
         context.organization.id,
@@ -599,6 +622,11 @@ pub async fn list_stream_turns(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    match crate::api::guards::conversation_open(&state, &context, &session_id).await {
+        Ok(true) => {}
+        Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
+        Err(error) => return error.into_response(),
+    }
     #[derive(sqlx::FromRow)]
     struct TurnRow {
         id: Uuid,
@@ -816,6 +844,11 @@ pub async fn stop_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    match crate::api::guards::conversation_here(&state, &context, &session_id).await {
+        Ok(true) => {}
+        Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
+        Err(error) => return error.into_response(),
+    }
     Json(StopStreamSessionResponse {
         stopped: state
             .live_answers
@@ -863,6 +896,11 @@ pub async fn patch_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    match crate::api::guards::conversation_here(&state, &context, &session_id).await {
+        Ok(true) => {}
+        Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
+        Err(error) => return error.into_response(),
+    }
     let mut title: Option<String> = body
         .title
         .as_ref()
@@ -943,6 +981,11 @@ pub async fn delete_stream_session(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    match crate::api::guards::conversation_here(&state, &context, &session_id).await {
+        Ok(true) => {}
+        Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
+        Err(error) => return error.into_response(),
+    }
     // The sidebar also lists `brain_sessions`, so a delete that leaves that row behind leaves the chat
     // in the list with no turns. A session in a project the caller cannot reach stays where it is.
     let session_uuid = session_id.parse::<Uuid>().ok();
@@ -1049,6 +1092,11 @@ pub async fn fork_stream_session(
     let Some(source_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    match crate::api::guards::conversation_here(&state, &context, &source_id).await {
+        Ok(true) => {}
+        Ok(false) => return node_error(StatusCode::NOT_FOUND, "Conversation not found"),
+        Err(error) => return error.into_response(),
+    }
     let new_session_id = format!(
         "stream-{}",
         Uuid::new_v4()
@@ -1087,6 +1135,7 @@ pub async fn fork_stream_session(
         role: String,
         content: String,
         created_at: DateTime<Utc>,
+        owner_rules: bool,
     }
     #[derive(sqlx::FromRow)]
     struct ForkEventRow {
@@ -1099,7 +1148,7 @@ pub async fn fork_stream_session(
         Err(error) => return ApiError::internal(error).into_response(),
     };
     let source_turns = match sqlx::query_as::<_, ForkTurnRow>(
-        "SELECT id, project_id, agent_id, role, content, created_at FROM orchestrator_turns \
+        "SELECT id, project_id, agent_id, role, content, created_at, owner_rules FROM orchestrator_turns \
          WHERE organization_id = $1 AND conversation_id = $2 \
          ORDER BY created_at ASC, id ASC LIMIT 200 FOR UPDATE",
     )
@@ -1133,8 +1182,9 @@ pub async fn fork_stream_session(
         id_map.insert(turn.id, new_id);
         if let Err(error) = sqlx::query(
             "INSERT INTO orchestrator_turns \
-                (id, organization_id, project_id, run_id, agent_id, role, content, conversation_id, created_at) \
-             VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8)",
+                (id, organization_id, project_id, run_id, agent_id, role, content, conversation_id, created_at, \
+                 owner_rules) \
+             VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9)",
         )
         .bind(new_id)
         .bind(org)
@@ -1144,6 +1194,7 @@ pub async fn fork_stream_session(
         .bind(&turn.content)
         .bind(&new_session_id)
         .bind(turn.created_at)
+        .bind(turn.owner_rules)
         .execute(&mut *tx)
         .await
         {
@@ -1228,8 +1279,15 @@ pub async fn list_session_checkpoints(
     let Some(session_id) = session_id_of(&session_id) else {
         return node_error(StatusCode::BAD_REQUEST, "Invalid sessionId");
     };
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     match checkpoints::list_checkpoints(&state.db, context.organization.id, &session_id).await {
-        Ok(list) => Json(CheckpointsResponse { checkpoints: list }).into_response(),
+        Ok(mut list) => {
+            list.retain(|checkpoint| visible.sees(checkpoint.project_id));
+            Json(CheckpointsResponse { checkpoints: list }).into_response()
+        }
         Err(error) => ApiError::internal(error).into_response(),
     }
 }
@@ -1296,6 +1354,10 @@ pub async fn update_hunk_status(
         .as_deref()
         .map(|value| value.trim().chars().take(80).collect::<String>())
         .filter(|value| !value.is_empty());
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     // Update-only, Node parity: a hunk the thread never recorded reports
     // updated=false instead of inventing a status row for it.
     let updated = sqlx::query(
@@ -1308,6 +1370,9 @@ pub async fn update_hunk_status(
         WHERE organization_id = $1 AND hunk_id = $2
           AND ($3 IS NULL OR session_id = $3)
           AND ($4 IS NULL OR turn_id = $4)
+          AND ($8::uuid[] IS NULL OR NOT EXISTS (
+            SELECT 1 FROM orchestrator_turns h WHERE h.organization_id = $1 AND h.conversation_id = brain_hunk_statuses.session_id
+              AND h.project_id IS NOT NULL AND NOT (h.project_id = ANY($8))))
         "#,
     )
     .bind(context.organization.id)
@@ -1317,6 +1382,7 @@ pub async fn update_hunk_status(
     .bind(status)
     .bind(body.checkpoint_id.as_deref())
     .bind(body.artifact_id.as_deref())
+    .bind(visible.ids())
     .execute(&state.db)
     .await;
     match updated {
@@ -1337,6 +1403,9 @@ pub struct RestoreCheckpointPayload {
     pub project_id: Option<String>,
     #[serde(rename = "truncateThread", default)]
     pub truncate_thread: Option<bool>,
+    // An undo: refused with 412 when a file is no longer as the edit left it.
+    #[serde(rename = "onlyIfUnchanged", default)]
+    pub only_if_unchanged: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -1361,7 +1430,8 @@ pub struct RestoreCheckpointResponse {
         (status = 401, description = "Unauthorized", body = crate::api::auth::NodeErrorBody),
         (status = 403, description = "Insufficient permissions", body = crate::api::auth::NodeErrorBody),
         (status = 404, description = "Checkpoint not found", body = crate::api::auth::NodeErrorBody),
-        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody)
+        (status = 409, description = "No local checkout attached", body = crate::api::auth::NodeErrorBody),
+        (status = 412, description = "`onlyIfUnchanged` was asked and a file changed after the edit", body = crate::api::auth::NodeErrorBody)
     )
 )]
 pub async fn restore_checkpoint_handler(
@@ -1389,13 +1459,16 @@ pub async fn restore_checkpoint_handler(
     let Some(checkpoint) = loaded else {
         return node_error(StatusCode::NOT_FOUND, "Checkpoint not found.");
     };
+    if !crate::governance::can_access_project_id(&state, &context, checkpoint.project_id).await {
+        return node_error(StatusCode::NOT_FOUND, "Checkpoint not found.");
+    }
     let requested_project = body
         .project_id
         .as_deref()
         .and_then(|value| value.trim().parse::<Uuid>().ok());
     let root = match crate::workspace::resolve_root(
         &state,
-        org,
+        &context,
         requested_project.or(checkpoint.project_id),
         None,
     )
@@ -1416,6 +1489,7 @@ pub async fn restore_checkpoint_handler(
         &root.path,
         &checkpoint_id,
         body.truncate_thread.unwrap_or(false),
+        body.only_if_unchanged.unwrap_or(false),
     )
     .await
     {

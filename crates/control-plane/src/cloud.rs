@@ -8,10 +8,14 @@
 //! GCP, Deploys and Billing data reads stay on-demand with short cache and
 //! history in the database; no background sync.
 
+mod costs;
+mod limit;
 mod machines;
 mod prices;
 mod servers;
 
+pub use costs::*;
+pub use limit::*;
 pub use machines::*;
 pub use prices::PriceLine;
 pub use servers::*;
@@ -52,6 +56,7 @@ use crate::{
 
 const GOOGLE_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const COMPUTE_BASE: &str = "https://compute.googleapis.com/compute/v1";
+const BIGQUERY_BASE: &str = "https://bigquery.googleapis.com/bigquery/v2";
 const BILLING_BASE: &str = "https://cloudbilling.googleapis.com/v1";
 const CLOUD_PLATFORM_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const GCP_CACHE_TTL: Duration = Duration::from_secs(60);
@@ -72,6 +77,8 @@ async fn writer(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, Ap
 
 pub fn router() -> Router<AppState> {
     Router::new()
+        .merge(costs::router())
+        .merge(limit::router())
         .merge(machines::router())
         .merge(servers::router())
         .route("/api/v1/cloud/ovh/status", get(ovh_status))
@@ -153,6 +160,7 @@ fn gcp_token_cache_key(client_email: &str, private_key: &str) -> String {
 pub struct GoogleEndpoints {
     pub token: String,
     pub compute: String,
+    pub bigquery: String,
     pub billing: String,
 }
 
@@ -161,6 +169,7 @@ impl Default for GoogleEndpoints {
         Self {
             token: GOOGLE_TOKEN_URI.to_string(),
             compute: COMPUTE_BASE.to_string(),
+            bigquery: BIGQUERY_BASE.to_string(),
             billing: BILLING_BASE.to_string(),
         }
     }
@@ -1580,7 +1589,12 @@ mod tests {
     #[test]
     fn google_is_asked_at_google() {
         let google = GoogleEndpoints::default();
-        for address in [google.token, google.compute, google.billing] {
+        for address in [
+            google.token,
+            google.compute,
+            google.bigquery,
+            google.billing,
+        ] {
             let host = address.strip_prefix("https://").unwrap_or_default();
             let host = host.split('/').next().unwrap_or_default();
             assert!(host.ends_with(".googleapis.com"), "{address}");

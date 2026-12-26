@@ -1,0 +1,68 @@
+{
+  "wakes": [
+    ["Ehi Eros, apri Kepler.", "apri Kepler."],
+    ["ehi eros", ""],
+    ["Eros.", ""],
+    ["Hey Er0s! Che ore sono?", "Che ore sono?"],
+    ["Ei, Heros, ci sei?", "ci sei?"],
+    ["Heyeros, dimmi", "dimmi"],
+    ["Ciao Ero", ""],
+    ["Eros, eros.", ""],
+    ["Eeros, dimmi le fatture ancora aperte.", "dimmi le fatture ancora aperte."],
+    ["E Ieros quali agenti lavorano?", "quali agenti lavorano?"],
+    ["E' ero schermo intero.", "schermo intero."],
+    ["Ehi, ero, spiegami tutto", "spiegami tutto"],
+    ["E, eros, che cosa resta?", "che cosa resta?"],
+    ["Ciao Eros", ""],
+    ["E a Eros le prove", "le prove"]
+  ],
+  "sleeps": [
+    "",
+    "Ieri ho visto eros",
+    "ehi Marco, vieni",
+    "Ero stanco ieri sera",
+    "gli eroi",
+    "ciao a tutti",
+    "Ero sicuro di averlo detto",
+    "Per ospiti e parenti",
+    "Vero, sì",
+    "Generosi come sempre",
+    "Ed ero stanca",
+    "L'erosione della costa",
+    "Erosione",
+    "Hai chiamato la nonna?",
+    "E ieri sera?",
+    "Ehi, era buono", "Ehi, è rosso il semaforo", "Ehi, è Rosa", "Ok, e Rosario?"
+  ],
+  "yes": [
+    "Sì.",
+    "si",
+    "Confermo!",
+    "Va bene",
+    "Sì, procedi."
+  ],
+  "no": [
+    "No.",
+    "annulla",
+    "No, grazie"
+  ],
+  "neither": [
+    "",
+    "sì ma prima controlla",
+    "no aspetta fai solo il primo",
+    "mio fratello ha detto sì",
+    "Sottotitoli"
+  ],
+  "opens": [
+    ["Apri Kepler.", "kepler"],
+    ["fammi vedere er0s", "er0s"],
+    ["avvia l'er0s", "er0s"]
+  ],
+  "opens_nothing": [
+    "apri kepler e crea un progetto",
+    "non aprire kepler",
+    "kepler",
+    "apri il file kepler",
+    "aprikepler"
+  ]
+}

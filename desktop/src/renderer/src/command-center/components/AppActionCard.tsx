@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Check, TriangleAlert } from 'lucide-react';
 import type { EngineeringVertical, Project } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
-import { actionDetail, needsConfirmation, runAction, summarizeAction, type AppAction } from '../appActions';
+import { actionDetail, needsConfirmation, runAction, summarizeAction, whatStarts, type AppAction } from '../appActions';
 
 interface AppActionCardProps {
   turnId: string;
@@ -28,7 +28,7 @@ const readDone = (): string[] => {
   }
 };
 
-/** Changes the Orchestrator was asked for in chat: they run directly. Only human-first automations wait for Confirm. */
+/** Changes the Orchestrator was asked for in chat: they run directly. Human-first automations, installs, deletions and a tool server given to an agent wait for Confirm. */
 export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = true, made = false, projects, verticals, onDone }: AppActionCardProps): ReactElement {
   const [ran, setDone] = useState(() => readDone().includes(turnId));
   const done = made || ran;
@@ -39,6 +39,17 @@ export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = 
   const [finished, setFinished] = useState(0);
   const [error, setError] = useState('');
   const autoRun = useRef(false);
+  /** For each change, what starts because of it. Null until it is read: nothing runs before. */
+  const [starts, setStarts] = useState<string[][] | null>(() => (actions.some((action) => action.do === 'equip_agent') ? null : []));
+  useEffect(() => {
+    if (starts || done) return;
+    let here = true;
+    void Promise.all(actions.map(whatStarts)).then((lines) => here && setStarts(lines));
+    return () => {
+      here = false;
+    };
+  }, [starts, done]); // eslint-disable-line react-hooks/exhaustive-deps
+  const asks = (index: number): boolean => needsConfirmation(actions[index]!) || (starts?.[index]?.length ?? 0) > 0;
 
   async function run(throughConfirm: boolean): Promise<void> {
     if (busy || done) return;
@@ -58,7 +69,7 @@ export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = 
       // In order: a note may belong to the project created just before it.
       for (; index < actions.length; index += 1) {
         const action = actions[index]!;
-        if (!throughConfirm && needsConfirmation(action)) break;
+        if (!throughConfirm && asks(index)) break;
         projectId = await runAction(action, projects, verticals);
         setFinished(index + 1);
       }
@@ -76,17 +87,17 @@ export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = 
   }
 
   const next = actions[finished];
-  const waitingForOwner = !!next && needsConfirmation(next);
+  const waitingForOwner = !!next && asks(finished);
 
   useEffect(() => {
-    if (!runsItself || done || busy || error || autoRun.current || !next || waitingForOwner) return;
+    if (!runsItself || !starts || done || busy || error || autoRun.current || !next || waitingForOwner) return;
     autoRun.current = true;
     void run(false).finally(() => {
       autoRun.current = false;
     });
-  }, [done, busy, error, next, waitingForOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [done, busy, error, next, waitingForOwner, starts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const showButton = !done && (waitingForOwner || !!error || !runsItself);
+  const showButton = !done && !!starts && (waitingForOwner || !!error || !runsItself);
   return (
     <div className="kp-act" role="group" aria-label="Changes to the app">
       <p className="kp-act-head">
@@ -101,6 +112,7 @@ export function AppActionCard({ turnId, actions, skipped = 0, autoRun: mayRun = 
               {done || index < finished ? <Check size={14} aria-label="Done" /> : <span aria-hidden="true">•</span>}
               <span>
                 {summarizeAction(action)}
+                {!done && index >= finished && starts?.[index]?.map((line) => <small key={line} className="kp-act-starts">{line}</small>)}
                 {detail && (
                   <details>
                     <summary>Show text</summary>

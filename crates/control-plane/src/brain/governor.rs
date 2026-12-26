@@ -711,16 +711,10 @@ async fn accessible_ids(state: &AppState, context: &AuthContext) -> (bool, HashS
     if privileged {
         return (true, HashSet::new());
     }
-    let rows: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
+    (
+        false,
+        crate::brain::plans::accessible_project_ids(state, context).await,
     )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
-    (false, rows.into_iter().collect())
 }
 
 fn can_see_project(privileged: bool, accessible: &HashSet<Uuid>, project_id: Option<Uuid>) -> bool {
@@ -1887,13 +1881,15 @@ fn scan_untrusted_skill_content(content: &str) -> SkillInjectionScan {
             "Skills cannot grant permissions or escalate privileges",
         ),
     ];
+    // Compiled once: the summary scans every skill on each visit, and compiling cost more than the scan.
+    static COMPILED: std::sync::LazyLock<[Option<regex::Regex>; 6]> =
+        std::sync::LazyLock::new(|| {
+            RULES.map(|(_, _, pattern, _)| regex::Regex::new(pattern).ok())
+        });
     let mut findings: Vec<String> = Vec::new();
     let mut risk_score: i64 = 0;
-    for (id, weight, pattern, reason) in RULES {
-        let matched = regex::Regex::new(pattern)
-            .map(|compiled| compiled.is_match(content))
-            .unwrap_or(false);
-        if matched {
+    for ((id, weight, _, reason), compiled) in RULES.into_iter().zip(COMPILED.iter()) {
+        if compiled.as_ref().is_some_and(|rule| rule.is_match(content)) {
             findings.push(format!("[{id}] {reason}"));
             risk_score += weight;
         }

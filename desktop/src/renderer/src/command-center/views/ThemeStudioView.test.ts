@@ -21,7 +21,7 @@ describe('the theme picker', () => {
     const html = render('catppuccin-latte');
     const pressed = html.match(/<button[^>]*class="kp-theme"[^>]*aria-pressed="true"[^>]*>.*?<\/button>/g) ?? [];
     expect(pressed).toHaveLength(1);
-    expect(pressed[0]).toContain('Catppuccin Latte');
+    expect(pressed[0]).toContain('er0s Day');
     expect(html.match(/class="kp-theme" aria-pressed="false"/g)).toHaveLength(AUTCIR_THEMES.length - 1);
   });
 });

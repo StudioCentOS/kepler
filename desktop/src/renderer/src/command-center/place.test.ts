@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { hashOf, placeOf, showAddress } from './place';
+import { chatOf, hashOf, placeOf, projectOf, showAddress } from './place';
 
 describe('the address of a page', () => {
   it('goes from the page to the address and back', () => {
@@ -14,6 +14,17 @@ describe('the address of a page', () => {
       expect(placeOf(hash)).toBe(place);
     }
     expect(hashOf('mission_control', false)).toBe('');
+  });
+
+  it('finds a project by name, key or id, and no other', () => {
+    const projects = [{ id: 'p1', key: 'SHOP', name: 'My shop' }];
+    for (const hash of ['#project=my%20shop', '#project=SHOP', '#project=p1']) expect(projectOf(hash, projects)).toBe(projects[0]);
+    for (const hash of ['#project=', '#project=my', '#project=%', '#board', '']) expect(projectOf(hash, projects)).toBeNull();
+  });
+
+  it('names a conversation, and nothing else does', () => {
+    expect(chatOf('#chat=stream-1a2b')).toBe('stream-1a2b');
+    for (const hash of ['#chat=', '#chat=a%20b', '#project=a', '#board', '']) expect(chatOf(hash)).toBeNull();
   });
 
   it('leaves alone a word that is not a page', () => {

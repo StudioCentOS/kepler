@@ -610,7 +610,7 @@
         "operationId": "kill_switch_sessions",
         "responses": {
           "200": {
-            "description": "All running sessions terminated",
+            "description": "The running sessions of the projects the caller can open, terminated",
             "content": {
               "application/json": {
                 "schema": {
@@ -724,6 +724,16 @@
               }
             }
           },
+          "403": {
+            "description": "Viewers only look",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Session not found",
             "content": {
@@ -779,6 +789,16 @@
               }
             }
           },
+          "403": {
+            "description": "Viewers only look",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Session not found or not running",
             "content": {
@@ -816,6 +836,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Viewers only look",
             "content": {
               "application/json": {
                 "schema": {
@@ -4919,6 +4949,45 @@
         }
       }
     },
+    "/api/v1/brain/beside": {
+      "get": {
+        "tags": [
+          "brain"
+        ],
+        "summary": "What the Brain beside this one knows.",
+        "operationId": "ask_beside",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its notes, or no name when there is none for who asks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BesideAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
     "/api/v1/brain/capabilities": {
       "get": {
         "tags": [
@@ -7877,6 +7946,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "`onlyIfUnchanged` was asked and a file changed after the edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -8678,6 +8757,279 @@
         }
       }
     },
+    "/api/v1/cloud/costs": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What the servers cost: prices written by a person, and what Google says was spent",
+        "operationId": "cloud_costs",
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/costs/google": {
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Connect the billing export of Google Cloud, and read it now",
+        "operationId": "connect_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingExportPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Costs, with the reason when the export could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a table of the billing export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Forget the billing export. Nothing changes at Google",
+        "operationId": "disconnect_export",
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/costs/servers/{name}": {
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Write the fixed monthly price of a server",
+        "operationId": "set_price",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedPricePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a name, a price or a currency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Remove the fixed monthly price of a server",
+        "operationId": "remove_price",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No price with this name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/credentials": {
       "get": {
         "tags": [
@@ -9358,6 +9710,145 @@
         }
       }
     },
+    "/api/v1/cloud/limit": {
+      "get": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "What is left of the cloud credit, by our own count",
+        "operationId": "cloud_limit",
+        "responses": {
+          "200": {
+            "description": "The limit, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Write what is left of the credit and what to keep; the count starts again",
+        "operationId": "set_limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudLimitPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a credit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Stop counting the credit: nothing is stopped any more",
+        "operationId": "remove_limit",
+        "responses": {
+          "200": {
+            "description": "No limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudLimitAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cloud/ovh/config": {
       "get": {
         "tags": [
@@ -9595,6 +10086,68 @@
           },
           "403": {
             "description": "Needs owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cloud/servers/{server}/backup": {
+      "post": {
+        "tags": [
+          "cloud"
+        ],
+        "summary": "Start a new copy of a server, after the password of the person",
+        "operationId": "backup_server",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "description": "Server name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the copy started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Needs owner or admin, never an agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Not done, with the reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -13190,7 +13743,7 @@
         ],
         "responses": {
           "200": {
-            "description": "How often the rule recurs per review, before and after approval. A frequency, not proof: no verified lesson changes an agent yet",
+            "description": "How often the rule recurs per review, before and after approval. A frequency, not proof",
             "content": {
               "application/json": {
                 "schema": {
@@ -13221,6 +13774,521 @@
           },
           "422": {
             "description": "Lesson not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "list_library",
+        "responses": {
+          "200": {
+            "description": "Every skill and prompt, without their text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library on this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/draft": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "draft_library",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A first version, not saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library, or no model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model did not write it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/entry": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "read_library",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library on this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "save_library",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveLibraryPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or the file changed elsewhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name or the text cannot be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library on this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "delete_library",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "In the trash, whole"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library on this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/restore": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "restore_library",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Back in its place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library on this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/trial": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "try_skill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Three requests, answered with the skill and without it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a skill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "No library, or no model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model did not write the requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -14125,6 +15193,139 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orchestrator/plans": {
+      "get": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "list_plans",
+        "parameters": [
+          {
+            "name": "deleted",
+            "in": "query",
+            "description": "Only the deleted ones, instead of the others.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plans of every project the caller can open, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatPlansResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orchestrator/plans/{turn_id}": {
+      "patch": {
+        "tags": [
+          "orchestrator"
+        ],
+        "operationId": "update_plan",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "description": "The answer that holds the plan",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatPlanPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The plan after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role cannot change plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plan has started: its orders stay as they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not 1 to 20 orders of a readable length",
             "content": {
               "application/json": {
                 "schema": {
@@ -15679,6 +16880,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "trash",
+            "in": "query",
+            "description": "Only the notes deleted in the last 30 days",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -15792,6 +17002,87 @@
           },
           "404": {
             "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/brain-notes/trash": {
+      "post": {
+        "tags": [
+          "brain"
+        ],
+        "operationId": "trash_notes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrashPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The notes that moved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No notes, or too many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project or note not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -16255,6 +17546,215 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/defect-source": {
+      "put": {
+        "tags": [
+          "defects"
+        ],
+        "operationId": "set_defect_source",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The source as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who set the server up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address or the variable cannot be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/defects": {
+      "get": {
+        "tags": [
+          "defects"
+        ],
+        "operationId": "list_defects",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the defects come from and the newest hundred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/defects/{defect_id}/start": {
+      "post": {
+        "tags": [
+          "defects"
+        ],
+        "operationId": "start_defect",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "defect_id",
+            "in": "path",
+            "description": "Defect identifier in Kepler",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It starts at the next round"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who set the server up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is at work, repaired or over",
             "content": {
               "application/json": {
                 "schema": {
@@ -18975,6 +20475,536 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap": {
+      "get": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "read_roadmap",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "description": "Only the rows of one project",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "When the caller's day began, for the rows closed today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row the caller may read, oldest first, and the round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roadmap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "add_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The row, open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent wrote a personal row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/alive": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "agents_alive",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlivePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an agent, or its machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A name is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/import": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "import_requests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What came in. A row that is already here is left as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner of the workspace, in person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A project is not there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A row is wrong; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/close": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "close_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "One of: `proof` (saw, where, machine), `doubleOf`, `dropped`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No proof, already closed, or another agent has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/leave": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "leave_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row, followed by nobody",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another agent follows it, or it is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/step": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "step_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, a step further. No step closes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller does not follow it, or it is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/take": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "take_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, followed by the agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another agent has it, it is closed, or the agent has three rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/tick": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "tick_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TickPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, closed by the owner or open again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner in person ticks a box",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -21769,7 +23799,7 @@
         ],
         "operationId": "create_card",
         "requestBody": {
-          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`. `status` is one of backlog, todo, in_progress, in_review, blocked, done.",
+          "description": "Fields: `title`, `projectId`, `status`, `priority`, `description`, `repositoryId`, `assigneeUserId`, `assigneeAgentId`, `goalId`, `dependencyTaskIds`, `blockedReason`, `blockedBy`, `dueDate`, `linkedPrUrl`, `parentId`, `addEvidence`, `sourceProvider`, `sourceRef`, `sourceUrl`. `status` is one of backlog, todo, in_progress, in_review, blocked, done. Done needs `addEvidence` from an agent. `blockedBy` is `owner` only when a person must decide. The same `sourceProvider` and `sourceRef` update the card that is there.",
           "content": {
             "application/json": {
               "schema": {}
@@ -22710,6 +24740,66 @@
         }
       }
     },
+    "/api/v1/teams/propose": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "operationId": "propose_team",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The team Kepler would give this project. Nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamProposal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The folder cannot be a project, or there is no agent to choose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teamswarm/state": {
       "get": {
         "tags": [
@@ -22748,6 +24838,237 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/terminals": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "The agents at work in terminals.",
+        "operationId": "list_terminals",
+        "responses": {
+          "200": {
+            "description": "The terminals with an agent in them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "The program that keeps them does not answer"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Starts an agent where the project lives, in a terminal that goes on when the app and this computer are off.",
+        "operationId": "start_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTerminal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedTerminal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such project, or writing is off"
+          },
+          "409": {
+            "description": "The project has no folder, or the program refused"
+          },
+          "422": {
+            "description": "Empty, too long, or with keys in it"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/answer": {
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Answers what an agent asks in its terminal, with one of the lines on the screen.",
+        "operationId": "answer_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal, or writing is off"
+          },
+          "409": {
+            "description": "It asks nothing, or something else than what was read"
+          },
+          "422": {
+            "description": "No such line"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/machines": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "The machines the terminals are joined to, besides this one.",
+        "operationId": "list_machines",
+        "responses": {
+          "200": {
+            "description": "The machines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachinesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/message": {
+      "post": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "Writes to an agent in a terminal, as its owner would.",
+        "operationId": "write_terminal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminalMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Typed and submitted"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal, or writing is off"
+          },
+          "409": {
+            "description": "It asks something, or the program refused"
+          },
+          "422": {
+            "description": "Empty, too long, or with keys in it"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terminals/screen": {
+      "get": {
+        "tags": [
+          "terminals"
+        ],
+        "summary": "What a terminal shows now, with the lines just above.",
+        "operationId": "read_terminal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The text on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalScreen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "404": {
+            "description": "No such terminal"
+          }
+        },
+        "security": [
+          {
+            "bearer_token": []
+          }
+        ]
       }
     },
     "/api/v1/verticals": {
@@ -27796,6 +30117,18 @@
           }
         }
       },
+      "AlivePayload": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The agents at work on the machine of the token, by name."
+          }
+        }
+      },
       "AnswerQuestionPayload": {
         "type": "object",
         "required": [
@@ -28441,6 +30774,18 @@
           }
         }
       },
+      "BackupStarted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "The copy goes on by itself: the reading of the server says when it is made."
+          }
+        }
+      },
       "BenchBoardRecord": {
         "type": "object",
         "required": [
@@ -28643,6 +30988,64 @@
         ],
         "properties": {
           "benchmarkRun": {}
+        }
+      },
+      "BesideAnswer": {
+        "type": "object",
+        "required": [
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BesideNote"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the other Brain, when there is one for who asks."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not answer."
+          }
+        }
+      },
+      "BesideNote": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "when": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was written, as that Brain says it."
+          }
+        }
+      },
+      "BillingExportPayload": {
+        "type": "object",
+        "required": [
+          "export_table"
+        ],
+        "properties": {
+          "export_table": {
+            "type": "string",
+            "description": "`project.dataset.gcp_billing_export_v1_...`"
+          }
         }
       },
       "BillingInvoice": {
@@ -29489,12 +31892,27 @@
           "level",
           "sites",
           "cookies",
+          "accounts",
           "open",
           "url",
           "title",
           "steps"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account of the er0s browser the agents use. Without one they use an empty browser."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts a person can choose. Empty when that browser is not on this machine."
+          },
           "cookies": {
             "type": "array",
             "items": {
@@ -30283,6 +32701,129 @@
           }
         }
       },
+      "ChatPlan": {
+        "type": "object",
+        "description": "A plan of a conversation.",
+        "required": [
+          "turnId",
+          "request",
+          "createdAt",
+          "valid",
+          "problems",
+          "orders",
+          "tasks"
+        ],
+        "properties": {
+          "conversationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The text of each order."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it cannot, one line per reason."
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "request": {
+            "type": "string",
+            "description": "What the person asked, as they wrote it."
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The run it started, when it did."
+          },
+          "runStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanTask"
+            }
+          },
+          "turnId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The answer that holds the plan."
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "Every order can be started."
+          }
+        }
+      },
+      "ChatPlanPatch": {
+        "type": "object",
+        "description": "A change to a plan. A field that is absent stays as it is.",
+        "properties": {
+          "deleted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` takes it out of the list, `false` puts it back."
+          },
+          "orders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The orders, rewritten. Refused once the plan has started."
+          }
+        }
+      },
+      "ChatPlansResponse": {
+        "type": "object",
+        "required": [
+          "plans"
+        ],
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatPlan"
+            }
+          }
+        }
+      },
       "CheckoutRequest": {
         "type": "object",
         "required": [
@@ -30321,6 +32862,12 @@
           "content"
         ],
         "properties": {
+          "afterSha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content": {
             "type": "string"
           },
@@ -30537,6 +33084,61 @@
           }
         }
       },
+      "ClosePayload": {
+        "type": "object",
+        "properties": {
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The row that holds the work, when this one is a double."
+          },
+          "dropped": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it will not be done. Only the owner says it."
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          }
+        }
+      },
+      "CloudCosts": {
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "properties": {
+          "google": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleCosts",
+                "description": "Null when no export is connected: that is not zero."
+              }
+            ]
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixedPrice"
+            }
+          }
+        }
+      },
       "CloudCredentialDeleted": {
         "type": "object",
         "required": [
@@ -30665,6 +33267,113 @@
             "items": {
               "$ref": "#/components/schemas/CloudDeployJob"
             }
+          }
+        }
+      },
+      "CloudLimit": {
+        "type": "object",
+        "required": [
+          "credit_cents",
+          "keep_cents",
+          "currency",
+          "set_at",
+          "counted_cents",
+          "promised_cents",
+          "left_cents",
+          "free_cents"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When Google last said which machines run."
+          },
+          "counted_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Our own count since then, not Google's bill. Traffic, taxes and public addresses are not in it."
+          },
+          "credit_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "free_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What a new machine can cost at most."
+          },
+          "keep_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left of the credit by our count."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promised_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most that the machines now running can still cost before they stop by themselves."
+          },
+          "reached_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when everything is stopped. Null while there is credit."
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CloudLimitAnswer": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CloudLimit",
+                "description": "Null when no credit was written: then nothing is counted and nothing is stopped."
+              }
+            ]
+          }
+        }
+      },
+      "CloudLimitPayload": {
+        "type": "object",
+        "required": [
+          "credit_cents",
+          "keep_cents"
+        ],
+        "properties": {
+          "credit_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is left now, as Google shows it. The count starts again from here."
+          },
+          "keep_cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Everything stops when this much is left."
           }
         }
       },
@@ -31388,6 +34097,23 @@
           },
           "stdout_excerpt": {
             "type": "string"
+          }
+        }
+      },
+      "Counted": {
+        "type": "object",
+        "required": [
+          "total",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -32563,7 +35289,8 @@
             "type": "string"
           },
           "role": {
-            "type": "string"
+            "type": "string",
+            "description": "`runner`, or `agent` for the agents of a machine on the Roadmap."
           }
         }
       },
@@ -33268,6 +35995,171 @@
           }
         }
       },
+      "DefectList": {
+        "type": "object",
+        "required": [
+          "defects"
+        ],
+        "properties": {
+          "defects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefectRecord"
+            }
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DefectSource"
+              }
+            ]
+          }
+        }
+      },
+      "DefectRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "errorCode",
+          "version",
+          "times",
+          "state",
+          "updatedAt"
+        ],
+        "properties": {
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`needs_person`, `not_in_code`, `plan_refused`, `run_failed` or `stopped`."
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "description": "`new`, `person`, `planning`, `working`, `saved`, `repaired`, `released`, `lost` or `gone`."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DefectSource": {
+        "type": "object",
+        "required": [
+          "address",
+          "keyVariable",
+          "keySet",
+          "enabled",
+          "launchesPerDay"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "askedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keySet": {
+            "type": "boolean",
+            "description": "Whether that variable is set on this server."
+          },
+          "keyVariable": {
+            "type": "string",
+            "description": "The name of the variable that holds the key. The key itself is never sent."
+          },
+          "launchesPerDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last round did not work."
+          }
+        }
+      },
+      "DefectSourceBody": {
+        "type": "object",
+        "required": [
+          "address",
+          "keyVariable",
+          "enabled"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keyVariable": {
+            "type": "string"
+          },
+          "launchesPerDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "DeleteAccountPayload": {
         "type": "object",
         "required": [
@@ -33693,6 +36585,37 @@
           }
         }
       },
+      "DraftPayload": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ask"
+        ],
+        "properties": {
+          "ask": {
+            "type": "string",
+            "description": "What it is for, in the words of the person."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryKind"
+          }
+        }
+      },
+      "DraftResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ErosWebhookResponse": {
         "type": "object",
         "required": [
@@ -34057,6 +36980,49 @@
           "wrong",
           "careful"
         ]
+      },
+      "FixedPrice": {
+        "type": "object",
+        "required": [
+          "name",
+          "monthly_cents",
+          "currency",
+          "entered_at"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "entered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a person wrote it."
+          },
+          "monthly_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "FixedPricePayload": {
+        "type": "object",
+        "required": [
+          "monthly_cents",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Three capital letters, such as `EUR`."
+          },
+          "monthly_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "ForkStreamSessionPayload": {
         "type": "object",
@@ -34610,6 +37576,51 @@
           }
         }
       },
+      "GoogleCosts": {
+        "type": "object",
+        "required": [
+          "export_table",
+          "spent",
+          "old"
+        ],
+        "properties": {
+          "export_table": {
+            "type": "string"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The month of the figures, `YYYY-MM`."
+          },
+          "old": {
+            "type": "boolean",
+            "description": "No new row for three days."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last reading failed. Older figures stay, with their dates."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the export was last read well."
+          },
+          "spent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleSpent"
+            }
+          }
+        }
+      },
       "GoogleSignInPayload": {
         "type": "object",
         "required": [
@@ -34618,6 +37629,37 @@
         "properties": {
           "idToken": {
             "type": "string"
+          }
+        }
+      },
+      "GoogleSpent": {
+        "type": "object",
+        "required": [
+          "currency",
+          "cents",
+          "covers_until"
+        ],
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What Google charged this month, credits taken off. Read, not estimated."
+          },
+          "covers_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last use that the figure covers."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "estimate_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Our own estimate of the whole month. Null while there are too few days."
           }
         }
       },
@@ -36649,6 +39691,50 @@
           }
         }
       },
+      "ImportPayload": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "Says what would happen and writes nothing."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedRequest"
+            }
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "required": [
+          "created",
+          "unchanged",
+          "openForLackOfProof"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openForLackOfProof": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Called closed in the register with nothing behind it: they came in open."
+          },
+          "unchanged": {
+            "type": "integer",
+            "description": "Already here. What Kepler holds is never written over.",
+            "minimum": 0
+          }
+        }
+      },
       "ImportSkillPayload": {
         "type": "object",
         "required": [
@@ -36688,6 +39774,82 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ImportedRequest": {
+        "type": "object",
+        "required": [
+          "reference",
+          "projectId",
+          "title",
+          "state"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `reference` of the row that holds the work, for a double."
+          },
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`machine/agent`."
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The name of the row in the register: the same one is never imported twice."
+          },
+          "state": {
+            "type": "string",
+            "description": "open, in_progress, stopped, waiting (for the owner), merged, online, proved, ticked, double or dropped."
+          },
+          "theme": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
           }
         }
       },
@@ -37352,6 +40514,18 @@
               "string",
               "null"
             ]
+          },
+          "save": {
+            "type": "boolean",
+            "description": "Work that passes its check and its review goes on the working branch, as for the lead of a project.\nWithout it the work waits in its own copy: two models compared on one plan must not both land."
+          },
+          "turnId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The answer the plan came from: the launch is written there, so the plan reads as started."
           }
         }
       },
@@ -37445,7 +40619,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When a person verified the lesson. The effect metric splits on this instant."
+            "description": "When the lesson was verified. The effect metric splits on this instant."
           },
           "created_at": {
             "type": "string",
@@ -37523,7 +40697,7 @@
       },
       "LessonEffect": {
         "type": "object",
-        "description": "Whether a lesson holds: the same rule, per review, before and after a person approved it.\n\nThis is a frequency, not proof. A verified lesson does not change a worker's behaviour yet, so a\nfall after approval can be regression to the mean or a hand-written fix. The next step is to put\nthe verified lessons in the mandate and compare against a control window.",
+        "description": "Whether a lesson holds: the same rule, per review, before and after a person approved it.\n\nThis is a frequency, not proof: a fall after approval can also be regression to the mean or a\nfix written by hand.",
         "required": [
           "lesson_id",
           "project_id",
@@ -37622,6 +40796,101 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "LibraryDocument": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LibraryEntry"
+          },
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "string",
+                "description": "Names this text: a save sends it back, so it never covers a change made elsewhere."
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "One file with its text."
+      },
+      "LibraryEntry": {
+        "type": "object",
+        "description": "One file of the library, without its text.",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "description",
+          "byHand",
+          "updatedAt"
+        ],
+        "properties": {
+          "byHand": {
+            "type": "boolean",
+            "description": "A skill only a person starts, by its name."
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Its place in the folder: `rust`, or `video/teaser`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LibraryKind": {
+        "type": "string",
+        "enum": [
+          "skill",
+          "prompt"
+        ]
+      },
+      "LibraryRef": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryKind"
+          }
+        }
+      },
+      "LibraryResponse": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
           }
         }
       },
@@ -37991,6 +41260,22 @@
           }
         }
       },
+      "Machine": {
+        "type": "object",
+        "description": "A machine where a project can live.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`connected`, or what the program says when it is not."
+          }
+        }
+      },
       "MachineChange": {
         "type": "object",
         "required": [
@@ -38330,6 +41615,20 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "MachinesResponse": {
+        "type": "object",
+        "required": [
+          "machines"
+        ],
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Machine"
+            }
           }
         }
       },
@@ -39366,6 +42665,49 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "NewRequest": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "title"
+        ],
+        "properties": {
+          "personal": {
+            "type": "boolean",
+            "description": "Only the owner reads it. Others see that there is one more."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
+      "NewTerminal": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "task"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "task": {
+            "type": "string",
+            "description": "What the agent is asked to do."
           }
         }
       },
@@ -40537,6 +43879,30 @@
           }
         }
       },
+      "PlanTask": {
+        "type": "object",
+        "description": "One worker's job of a plan that started.",
+        "required": [
+          "taskId",
+          "title",
+          "status",
+          "summary"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PlanTaskStatusRecord": {
         "type": "object",
         "required": [
@@ -41288,6 +44654,20 @@
           }
         }
       },
+      "ProjectHome": {
+        "type": "object",
+        "description": "A folder on a machine the terminals are joined to.",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Written from the root; empty forgets the home."
+          },
+          "machine": {
+            "type": "string",
+            "description": "As the program of the terminals names it; empty is this computer."
+          }
+        }
+      },
       "ProjectListResponse": {
         "type": "object",
         "required": [
@@ -41446,6 +44826,7 @@
           "description",
           "status",
           "environment",
+          "private",
           "memberIds",
           "createdAt",
           "updatedAt"
@@ -41467,6 +44848,20 @@
           },
           "environment": {
             "type": "string"
+          },
+          "homeFolder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder where an agent in a terminal starts. Nothing means it was not said."
+          },
+          "homeMachine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine where its folder is, as the program of the terminals names it. Nothing means this computer."
           },
           "id": {
             "type": "string",
@@ -41495,6 +44890,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "private": {
+            "type": "boolean",
+            "description": "The owner's alone: no agent and no other person sees it."
           },
           "status": {
             "type": "string"
@@ -41615,6 +45014,75 @@
             "description": "Target team id for owner -> team, and target agent id for project -> agent.\nTeam -> project resolves to the project's only project team."
           },
           "target_scope": {
+            "type": "string"
+          }
+        }
+      },
+      "Proof": {
+        "type": "object",
+        "required": [
+          "saw"
+        ],
+        "properties": {
+          "machine": {
+            "type": "string",
+            "description": "The machine it was seen on."
+          },
+          "saw": {
+            "type": "string",
+            "description": "What was seen working."
+          },
+          "where": {
+            "type": "string",
+            "description": "The page, the command or the place where it was seen."
+          }
+        }
+      },
+      "ProposePayload": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The folder of the project on this computer."
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "What the owner wants from the project, in their own words."
+          }
+        }
+      },
+      "ProposedMember": {
+        "type": "object",
+        "required": [
+          "agent_id",
+          "why",
+          "skills",
+          "plugins"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plugins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "why": {
             "type": "string"
           }
         }
@@ -42798,6 +46266,12 @@
       "RestoreCheckpointPayload": {
         "type": "object",
         "properties": {
+          "onlyIfUnchanged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "projectId": {
             "type": [
               "string",
@@ -43037,6 +46511,189 @@
           "toolCalls": {
             "type": "array",
             "items": {}
+          }
+        }
+      },
+      "Roadmap": {
+        "type": "object",
+        "required": [
+          "rows",
+          "personal",
+          "round"
+        ],
+        "properties": {
+          "personal": {
+            "$ref": "#/components/schemas/Counted",
+            "description": "The personal rows the caller may not read: only how many."
+          },
+          "round": {
+            "$ref": "#/components/schemas/Round"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoadmapRow"
+            }
+          }
+        }
+      },
+      "RoadmapRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "projectId",
+          "project",
+          "title",
+          "words",
+          "theme",
+          "state",
+          "closed",
+          "personal",
+          "followerStopped",
+          "waitingForOwner",
+          "evidence",
+          "ticked",
+          "mine",
+          "createdAt"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the row that holds the work."
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the card carries as checked."
+          },
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`machine/agent`."
+          },
+          "followerStopped": {
+            "type": "boolean",
+            "description": "The follower was not heard for minutes."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller may tick it and take the tick back."
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it waits for, or why it stopped."
+          },
+          "state": {
+            "type": "string",
+            "description": "open, in_progress, merged, online, proved, double or dropped."
+          },
+          "theme": {
+            "type": "string",
+            "description": "Empty when it has none."
+          },
+          "ticked": {
+            "type": "boolean",
+            "description": "Closed by the owner's own tick."
+          },
+          "title": {
+            "type": "string"
+          },
+          "waitingForOwner": {
+            "type": "boolean"
+          },
+          "words": {
+            "type": "string",
+            "description": "The words it was asked with. Only the person who asked reads them: empty for others and for every agent."
+          }
+        }
+      },
+      "Round": {
+        "type": "object",
+        "description": "The round of whoever leads the work: the same rows, picked.",
+        "required": [
+          "nobodyFollows",
+          "olderThanSevenDays",
+          "closedToday"
+        ],
+        "properties": {
+          "closedToday": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "nobodyFollows": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "olderThanSevenDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -43489,6 +47146,32 @@
           }
         }
       },
+      "SaveLibraryPayload": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryKind"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text this one replaces. Absent for a new file, which never covers one that exists."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ScanLocalAgentsResponse": {
         "type": "object",
         "required": [
@@ -43894,6 +47577,39 @@
           }
         }
       },
+      "ServerBackup": {
+        "type": "object",
+        "required": [
+          "newest_is_proven"
+        ],
+        "properties": {
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`make` or `prove`, when that step failed last."
+          },
+          "made_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "newest_is_proven": {
+            "type": "boolean"
+          },
+          "proven_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a copy was last restored and checked. It can be an older one than the newest."
+          }
+        }
+      },
       "ServerReading": {
         "type": "object",
         "required": [
@@ -43903,6 +47619,17 @@
           "services"
         ],
         "properties": {
+          "backup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerBackup",
+                "description": "Null when that server has no backup set up, or an older `kepler-host`."
+              }
+            ]
+          },
           "disk_percent": {
             "type": [
               "integer",
@@ -44231,6 +47958,13 @@
           "sites"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the accounts of the er0s browser, or nothing for an empty browser."
+          },
           "level": {
             "type": "string"
           },
@@ -44527,6 +48261,17 @@
           }
         }
       },
+      "StartedTerminal": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "StdioPoolEntry": {
         "type": "object",
         "required": [
@@ -44573,6 +48318,22 @@
           "maxConnections": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "StepPayload": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "What the owner has to decide, for `waiting`."
+          },
+          "state": {
+            "type": "string",
+            "description": "in_progress, merged, online or waiting (for the owner)."
           }
         }
       },
@@ -45282,6 +49043,18 @@
           }
         }
       },
+      "TakePayload": {
+        "type": "object",
+        "properties": {
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the owner, who gives the row to an agent: `machine/agent`. An agent takes rows for itself."
+          }
+        }
+      },
       "Task": {
         "type": "object",
         "required": [
@@ -45714,6 +49487,39 @@
           }
         }
       },
+      "TeamProposal": {
+        "type": "object",
+        "required": [
+          "summary",
+          "workers",
+          "by_model"
+        ],
+        "properties": {
+          "by_model": {
+            "type": "boolean",
+            "description": "`false` when no model answered and the files of the project decided."
+          },
+          "reviewer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposedMember"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedMember"
+            }
+          }
+        }
+      },
       "TeamRecord": {
         "type": "object",
         "required": [
@@ -45861,6 +49667,272 @@
             "$ref": "#/components/schemas/ProjectTeam"
           }
         }
+      },
+      "Terminal": {
+        "type": "object",
+        "description": "One terminal with an agent in it.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Its address, with the machine in front when it is another one: `t7`, or `server/t7`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`working`, `blocked` (it asks something), `done`, `idle` or `error`."
+          }
+        }
+      },
+      "TerminalAnswer": {
+        "type": "object",
+        "required": [
+          "id",
+          "mark",
+          "option"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mark": {
+            "type": "string",
+            "description": "The mark of the question the person read."
+          },
+          "option": {
+            "type": "integer",
+            "description": "Which of its lines, from zero.",
+            "minimum": 0
+          }
+        }
+      },
+      "TerminalMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TerminalQuestion": {
+        "type": "object",
+        "required": [
+          "options",
+          "mark"
+        ],
+        "properties": {
+          "mark": {
+            "type": "string",
+            "description": "Stands for the whole question. An answer brings it back: when the screen asks something else, it is refused."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The lines to choose from, as they are written."
+          }
+        }
+      },
+      "TerminalScreen": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "question": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TerminalQuestion",
+                "description": "What it asks, when the answer is one of the lines on the screen."
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "TerminalsResponse": {
+        "type": "object",
+        "required": [
+          "available",
+          "writable",
+          "terminals"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this Kepler shows terminals to who asks."
+          },
+          "terminals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Terminal"
+            }
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether who asks may write in one."
+          }
+        }
+      },
+      "TickPayload": {
+        "type": "object",
+        "required": [
+          "ticked"
+        ],
+        "properties": {
+          "ticked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrashPayload": {
+        "type": "object",
+        "description": "Notes to delete, or to put back.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "restore": {
+            "type": "boolean",
+            "description": "Put them back instead, each with the status it had."
+          }
+        }
+      },
+      "TrashResponse": {
+        "type": "object",
+        "required": [
+          "notes",
+          "refused"
+        ],
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainNoteRecord"
+            },
+            "description": "The notes that moved, as they are now."
+          },
+          "refused": {
+            "type": "integer",
+            "description": "How many stayed where they were, because the caller may not move them.",
+            "minimum": 0
+          }
+        }
+      },
+      "TrialCase": {
+        "type": "object",
+        "required": [
+          "ask",
+          "expected",
+          "withSkill",
+          "without",
+          "verdict",
+          "why"
+        ],
+        "properties": {
+          "ask": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string",
+            "description": "What a good answer must contain."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/TrialVerdict"
+          },
+          "why": {
+            "type": "string"
+          },
+          "withSkill": {
+            "type": "string"
+          },
+          "without": {
+            "type": "string"
+          }
+        }
+      },
+      "TrialPayload": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The whole SKILL.md, saved or not."
+          }
+        }
+      },
+      "TrialResponse": {
+        "type": "object",
+        "required": [
+          "cases"
+        ],
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrialCase"
+            }
+          }
+        }
+      },
+      "TrialVerdict": {
+        "type": "string",
+        "enum": [
+          "better",
+          "same",
+          "worse",
+          "unknown"
+        ]
       },
       "Turn": {
         "type": "object",
@@ -46194,11 +50266,12 @@
           "status"
         ],
         "properties": {
-          "reviewer": {
+          "check": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "How to tell that the defect is gone. Needed to keep a lesson no review has proved."
           },
           "status": {
             "type": "string"
@@ -46310,11 +50383,29 @@
               "null"
             ]
           },
+          "home": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectHome",
+                "description": "Where the project lives. A new home replaces the old one whole."
+              }
+            ]
+          },
           "name": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "private": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only its owner sees it, and no agent does."
           },
           "status": {
             "type": [
@@ -46381,6 +50472,27 @@
           "status"
         ],
         "properties": {
+          "addEvidence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was checked and its result. A card reaches `done` only with one."
+          },
+          "blockedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`owner` puts the card in the column of what waits for a person: money, contracts, releases,\npersonal data. Every other stop is the agents' to clear."
+          },
+          "blockedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a card is `blocked`, in one sentence the person can answer."
+          },
           "result_summary": {
             "type": [
               "string",
@@ -47202,6 +51314,10 @@
       "description": "Agent runtime registry"
     },
     {
+      "name": "terminals",
+      "description": "The agents that run in terminals of this machine"
+    },
+    {
       "name": "teams",
       "description": "Project teams and their immutable roster versions"
     },
@@ -47212,6 +51328,10 @@
     {
       "name": "tasks",
       "description": "Agent tasks"
+    },
+    {
+      "name": "roadmap",
+      "description": "The owner's requests as checkboxes, closed with a proof"
     },
     {
       "name": "memories",

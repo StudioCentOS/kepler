@@ -1,6 +1,8 @@
 // The chat composer: where the work runs on top, what is typed in the middle, and below it the
 // pills that decide who answers and how much it may do by itself. Every choice here reaches the engine.
 import { enterSends } from '../enterSends';
+import { asMessage, searchLibrary } from '../librarySearch';
+import type { LibraryEntry } from '../../../../shared/library';
 import {
   lazy,
   Suspense,
@@ -136,6 +138,7 @@ interface Props {
   onOpenModelSettings?: () => void;
   onOpenRepoStudy?: () => void;
   onOpenBrowser?: (url?: string) => void;
+  onToast: (message: string) => void;
 }
 
 export function AntigravityComposer({
@@ -180,6 +183,7 @@ export function AntigravityComposer({
   readAloud,
   onSpawnSquad,
   onProbeCapabilities,
+  onToast,
   onOpenMandateForm,
   onOpenAgentStudio,
   onOpenModelSettings,
@@ -578,11 +582,21 @@ export function AntigravityComposer({
   const trigger = useMemo(() => detectComposerTrigger(dockPrompt), [dockPrompt]);
   const triggerSignature = trigger ? `${trigger.kind}:${trigger.startIndex}:${trigger.query}` : null;
 
-  const slashItems = useMemo(() => {
+  // The skills and the prompts of the machine, read each time the menu opens: the files change outside too.
+  const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const slashOpen = trigger?.kind === '/';
+  useEffect(() => {
+    if (slashOpen) api.library().then((found) => setLibrary(found.entries), () => setLibrary([]));
+  }, [slashOpen]);
+  const slashItems = useMemo((): Array<SlashWorkflowItem | LibraryEntry> => {
     if (trigger?.kind !== '/') return [];
     // `/swarm` belongs to the local engine: the Orchestrator would only read it as text.
-    return filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, 12);
-  }, [trigger]);
+    const first = dockPrompt.slice(0, trigger.startIndex).trim() === '';
+    const own = first ? filterSlashWorkflows(trigger.query).filter((w) => w.command !== '/swarm').slice(0, trigger.query ? 4 : 12) : [];
+    const found = searchLibrary(library, trigger.query);
+    // Whoever types a name wants what carries it; with nothing typed the whole library is there to scroll.
+    return trigger.query ? [...own, ...found.slice(0, 12)] : [...found, ...own];
+  }, [trigger, library, dockPrompt]);
 
   const activeSlashMode = useMemo<null | { kind: 'browser' | 'btw'; title: string; subtitle: string }>(() => {
     const trimmed = dockPrompt.trim();
@@ -632,9 +646,26 @@ export function AntigravityComposer({
     setHighlightIdx(0);
   }, [triggerSignature]);
 
-  const applySlashWorkflow = (wf: SlashWorkflowItem) => {
+  // The arrows walk a list longer than its box.
+  const optionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    optionsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [highlightIdx, autocompleteVisible]);
+
+  const applySlashWorkflow = (wf: SlashWorkflowItem | LibraryEntry) => {
     setDismissedTrigger(null);
     setMenu(null);
+    if ('kind' in wf) {
+      const before = trigger ? dockPrompt.slice(0, trigger.startIndex) : '';
+      void api.libraryEntry(wf.kind, wf.id).then(
+        (entry) => {
+          onChangePrompt(before + asMessage(entry.kind, entry.id, entry.text));
+          textareaRef.current?.focus();
+        },
+        (cause) => onToast(cause instanceof Error ? cause.message : 'It did not open.'),
+      );
+      return;
+    }
     if (wf.mode === 'action') {
       if (wf.actionId === 'btw') {
         onChangePrompt('/btw ');
@@ -733,20 +764,21 @@ export function AntigravityComposer({
       {/* Live / Slash Workflow or @ Mention Autocomplete Menu */}
       {autocompleteVisible && trigger && (
         <div
+          ref={optionsRef}
           className="ag-autocomplete"
           role="listbox"
           aria-label={trigger.kind === '/' ? 'Slash workflows' : 'Context mentions'}
         >
           <div className="ag-autocomplete-head">
             <span>
-              {trigger.kind === '/' ? 'Slash Workflows' : 'Mention a repo, agent or CLI'}
+              {trigger.kind === '/' ? (library.length > 0 ? 'Actions, skills and prompts: type to search' : 'Actions') : 'Mention a repo, agent or CLI'}
             </span>
             <span className="cc-mono">↑↓ · Enter · Esc</span>
           </div>
           {trigger.kind === '/'
             ? slashItems.map((wf, idx) => (
                 <button
-                  key={wf.command}
+                  key={'kind' in wf ? `${wf.kind}:${wf.id}` : wf.command}
                   type="button"
                   role="option"
                   aria-selected={idx === highlightIdx}
@@ -758,8 +790,8 @@ export function AntigravityComposer({
                   }}
                 >
                   <div className="ag-autocomplete-main">
-                    <span className="ag-autocomplete-cmd">{wf.command}</span>
-                    <span className="ag-autocomplete-title">{wf.title}</span>
+                    <span className="ag-autocomplete-cmd">{'kind' in wf ? `/${wf.id}` : wf.command}</span>
+                    <span className="ag-autocomplete-title">{'kind' in wf ? (wf.kind === 'skill' ? 'Skill' : 'Prompt') : wf.title}</span>
                   </div>
                   <div className="ag-autocomplete-desc">{wf.description}</div>
                 </button>
@@ -895,7 +927,7 @@ export function AntigravityComposer({
 
       <div className="kp-composer-input">
       {attachments.length > 0 && (
-        <div className="kp-ag-attach-row" style={{ padding: '0 4px 6px' }}>
+        <div className="kp-ag-attach-row" style={{ padding: '0 4px 8px' }}>
           {attachments.map((att, idx) => (
             <AttachmentChip key={`${att.name}-${idx}`} attachment={att} onRemove={() => onChangeAttachments?.(attachments.filter((_, i) => i !== idx))} />
           ))}

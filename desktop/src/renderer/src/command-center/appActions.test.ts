@@ -20,7 +20,9 @@ test('action lines leave the answer and fenced or unknown ones stay text', () =>
 });
 
 test('an incomplete action is not offered and a bad schedule is dropped', () => {
-  expect(readAction('{"do":"create_project","name":"shop","agents":[]}')).toBeNull();
+  // Without agents Kepler chooses the team; without a name there is nothing to make.
+  expect(readAction('{"do":"create_project","name":"shop","purpose":"sell bread"}')).toMatchObject({ agents: [], purpose: 'sell bread' });
+  expect(readAction('{"do":"create_project","agents":["Frontend Engineering"]}')).toBeNull();
   expect(readAction('not json')).toBeNull();
   const routine = readAction('{"do":"add_automation","project":"shop","name":"Sweep","prompt":"look","daily":"25:00","every_minutes":1}');
   expect(describeAction(routine!)).toContain('when you press Run');
@@ -129,4 +131,10 @@ test('only a page and a theme that exist are opened', () => {
   expect(readAction('{"do":"open_page","page":"https://example.test"}')).toBeNull();
   expect(readAction('{"do":"set_theme","theme":"blue"}')).toBeNull();
   expect(describeAction(readAction('{"do":"open_page","page":"market","search":"review"}')!)).toBe('Open Market, searching “review”');
+});
+
+test('an install asked in chat waits for the owner and names the program that will run', () => {
+  const install = readAction('{"do":"install","name":"Chrome DevTools MCP"}')!;
+  expect(needsConfirmation(install)).toBe(true);
+  expect(summarizeAction(install)).toContain('npx -y chrome-devtools-mcp@latest');
 });

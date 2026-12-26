@@ -206,7 +206,7 @@ export function TeamsView({ projects, agents }: TeamsViewProps): ReactElement {
   return (
     <div className="cc-stack-md">
       <section className="cc-panel">
-        <div className="cc-panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="cc-panel-head" style={{ flexWrap: 'wrap', gap: 12 }}>
           <div>
             <h2 className="cc-panel-title">Project Team</h2>
             <span className="cc-panel-sub">

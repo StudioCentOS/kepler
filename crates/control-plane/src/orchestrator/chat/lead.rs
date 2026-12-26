@@ -167,8 +167,15 @@ fn compose(projects: &[(Standing, bool)]) -> String {
 }
 
 /// The Orchestrator's block: its leads and where each project the caller can open stands.
-pub async fn projects_block(state: &AppState, context: &AuthContext) -> Option<String> {
-    let rows = standings(&state.db, context.organization.id)
+///
+/// `owner_rules` is whether this answer has the owner's rules in front of it: what a lead said by them goes
+/// nowhere else.
+pub async fn projects_block(
+    state: &AppState,
+    context: &AuthContext,
+    owner_rules: bool,
+) -> Option<String> {
+    let rows = standings(&state.db, context.organization.id, owner_rules)
         .await
         .map_err(|error| tracing::warn!(%error, "failed to read where the projects stand"))
         .ok()?;
@@ -186,7 +193,11 @@ pub async fn projects_block(state: &AppState, context: &AuthContext) -> Option<S
     (!projects.is_empty()).then(|| compose(&projects))
 }
 
-async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>, sqlx::Error> {
+async fn standings(
+    pool: &PgPool,
+    organization_id: Uuid,
+    owner_rules: bool,
+) -> Result<Vec<Standing>, sqlx::Error> {
     sqlx::query_as(
         "SELECT p.id, p.name, \
            (SELECT count(*) FROM tasks t JOIN runs r ON r.id = t.run_id \
@@ -208,13 +219,14 @@ async fn standings(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Standing>
            (SELECT o.content FROM orchestrator_turns o \
              WHERE o.organization_id = p.organization_id AND o.project_id = p.id \
                AND o.conversation_id = p.id::text AND o.role = 'assistant' \
-               AND o.content <> '' ORDER BY o.created_at DESC LIMIT 1) AS said \
-         FROM projects p WHERE p.organization_id = $1 AND p.status <> 'archived' \
+               AND o.content <> '' AND ($4 OR NOT o.owner_rules) ORDER BY o.created_at DESC LIMIT 1) AS said \
+         FROM projects p WHERE p.organization_id = $1 AND p.status <> 'archived' AND NOT p.private \
          ORDER BY p.updated_at DESC",
     )
     .bind(organization_id)
     .bind(UNPROVEN_MARK)
     .bind(LEAD_WINDOW_SECONDS as f64)
+    .bind(owner_rules)
     .fetch_all(pool)
     .await
 }
@@ -316,7 +328,7 @@ fn compose_cut_off(orders: &[String], folders: &[String]) -> Option<String> {
         return None;
     }
     let mut out = String::from(
-        "Kepler restarted while these orders of yours were at work, so they did not end. Nobody \
+        "The server that carried these orders of yours was gone before they ended. Nobody \
          refused them and none of them is still running:\n",
     );
     for title in orders {

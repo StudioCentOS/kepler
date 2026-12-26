@@ -168,10 +168,9 @@ pub async fn check_project(
         },
     )
     .await?;
-    let root =
-        crate::workspace::resolve_root(&state, context.organization.id, Some(project_id), None)
-            .await?
-            .ok_or_else(|| ApiError::conflict("This project has no folder on this machine."))?;
+    let root = crate::workspace::resolve_root(&state, &context, Some(project_id), None)
+        .await?
+        .ok_or_else(|| ApiError::conflict("This project has no folder on this machine."))?;
     let paths = tracked_files(&root.path).await?;
     let result = tokio::task::spawn_blocking(move || read_all(check, &root.path, &paths))
         .await

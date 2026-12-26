@@ -1,0 +1,101 @@
+/* The plans: the list on the left, one plan as a page. */
+.kp-brain-shell:has(.kp-plans) { container: plans / inline-size; display: flex; flex: 1; flex-direction: column; min-height: 0; height: 100%; }
+.kp-plans { position: relative; flex: 1 1 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); min-height: 0; overflow: hidden; color: var(--cc-text); font-size: var(--cc-fs-sm); line-height: 1.5; }
+:where(.kp-plans) :where(h1, h2, p, ul, ol) { margin: 0; padding: 0; }
+:where(.kp-plans) :where(aside, .kp-plan-road, .kp-plan-problems ul) { list-style: none; }
+.kp-plans :focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 1px; }
+.kp-plans-list { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; padding: 12px 24px; border-right: 1px solid var(--cc-border); }
+.kp-plans-list h2 { padding: 0 0 4px; color: var(--cc-text-2); font-size: var(--cc-fs-xs); font-weight: 600; }
+.kp-plans-list h2 span { margin-left: 4px; color: var(--cc-text-3); font-weight: 400; }
+.kp-plans-list > p { padding: 0; color: var(--cc-text-2); }
+.kp-plan-row { display: grid; grid-template-columns: 8px minmax(0, 1fr); column-gap: 12px; align-items: baseline; width: calc(100% + 16px); margin-inline: -8px; padding: 8px 8px; border: 0; border-radius: var(--cc-radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kp-plan-row:hover { background: var(--cc-surface-hover); }
+.kp-plan-row[aria-current] { background: color-mix(in srgb, var(--cc-accent) 16%, transparent); }
+.kp-plan-row strong { display: -webkit-box; overflow: hidden; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-plan-row small { grid-column: 2; display: flex; gap: 8px; margin-top: 2px; color: var(--cc-text-2); font-size: var(--cc-fs-xs); }
+.kp-plan-row small b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.kp-plan-row small span { flex: none; }
+.kp-plan-row small time { flex: none; margin-left: auto; }
+.kp-plan-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cc-text-3); }
+.kp-plan-dot.is-ready { background: transparent; box-shadow: inset 0 0 0 2px var(--cc-accent); }
+.kp-plan-dot.is-working { background: var(--cc-accent); animation: kp-sw-pulse 1.6s ease-in-out infinite; }
+.kp-plan-dot.is-done { background: var(--cc-ok); }
+.kp-plan-dot.is-failed { background: var(--cc-danger); }
+.kp-plan-dot.is-broken { background: var(--cc-warn); }
+.kp-plans-trash { display: flex; align-items: center; gap: 8px; min-height: var(--cc-control-sm); margin-top: auto; margin-inline: -8px; padding: 0 8px; border: 0; border-radius: var(--cc-radius-md); background: none; color: var(--cc-text-2); font: inherit; cursor: pointer; }
+.kp-plans-trash:hover { background: var(--cc-surface-hover); color: var(--cc-text); }
+.kp-plans-none { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+.kp-plans-none h2 { font-size: var(--cc-fs-lg); font-weight: 600; }
+.kp-plans-none p { max-width: 380px; color: var(--cc-text-2); }
+
+.kp-plan { min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 24px 72px; }
+@container plans (min-width: 1100px) { .kp-plan { padding-inline: 48px; } }
+.kp-plan > * { max-width: 860px; margin-inline: auto !important; }
+.kp-plan-bar { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.kp-plan-bar > b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.kp-plan-state { flex: none; display: inline-flex; align-items: center; gap: 8px; color: var(--cc-text-2); }
+@container plans (max-width: 520px) { .kp-plan-bar { flex-wrap: wrap; row-gap: 0; } .kp-plan-bar > b { order: 1; flex-basis: 100%; } }
+.kp-plan-tools { display: flex; gap: 4px; margin-left: auto; }
+.kp-plan-tools button, .kp-plan-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--cc-control-sm); padding: 0 12px; border: 0; border-radius: var(--cc-radius-md); background: none; color: inherit; font: inherit; cursor: pointer; }
+.kp-plan-tools button:hover:not(:disabled), .kp-plan-icon:hover { background: var(--cc-surface-hover); }
+.kp-plan-tools button:disabled { opacity: 0.4; cursor: default; }
+.kp-plan-tools .is-danger { color: var(--cc-danger); }
+.kp-plan-back { display: none; }
+.kp-plan h1 { margin-block: 16px 24px; font-size: clamp(22px, 3.2cqi, 32px); font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; text-wrap: balance; }
+
+.kp-plan h1.is-long { font-size: clamp(19px, 2.4cqi, 23px); line-height: 1.3; letter-spacing: -0.008em; text-wrap: pretty; }
+.kp-plan .kp-plan-into { width: auto; max-width: 240px; }
+.kp-plan-road { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 28px !important; }
+.kp-plan-road li { position: relative; padding: 20px 12px 0 0; color: var(--cc-text-3); }
+.kp-plan-road li::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: var(--cc-border-strong); }
+.kp-plan-road li:last-child::before { right: auto; width: 12px; }
+.kp-plan-road li::after { content: ''; position: absolute; top: 0; left: 0; width: 12px; height: 12px; border: 2px solid var(--cc-border-strong); border-radius: 50%; background: var(--cc-bg); box-sizing: border-box; }
+.kp-plan-road li.is-ok::before { background: var(--cc-ok); }
+.kp-plan-road li.is-ok::after { border-color: var(--cc-ok); background: var(--cc-ok); }
+.kp-plan-road li.is-fail::after { border-color: var(--cc-danger); background: var(--cc-danger); }
+.kp-plan-road li.is-now::after { border-color: var(--cc-accent); background: var(--cc-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--cc-accent) 25%, transparent); }
+.kp-plan-road strong { display: block; font-weight: 600; }
+.kp-plan-road li:not(.is-next) strong { color: var(--cc-text); }
+.kp-plan-road small { display: block; color: var(--cc-text-2); font-size: var(--cc-fs-xs); }
+
+.kp-plan-asked { margin-bottom: 24px !important; padding: 16px 16px; border-radius: var(--cc-radius-lg); background: var(--cc-surface-2); }
+.kp-plan-asked h2 { margin-bottom: 4px; color: var(--cc-text-2); font-size: var(--cc-fs-xs); font-weight: 600; }
+.kp-plan-asked > div { overflow-wrap: anywhere; }
+.kp-plan-asked > div.is-cut { max-height: 84px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.kp-plan-asked > button { min-height: var(--cc-control-sm); padding: 0; border: 0; background: none; color: var(--cc-accent); font: inherit; cursor: pointer; }
+.kp-plan-tabs { width: fit-content; margin-bottom: 16px !important; margin-inline: 0 !important; }
+.kp-plan:has(.kp-plan-tabs) .kp-plan-tabs { margin-inline: max(0px, (100% - 860px) / 2) !important; }
+.kp-plan-swarm { display: flex; min-height: 560px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); overflow: hidden; }
+.kp-plan-problems { margin-bottom: 16px !important; padding: 12px 16px; border-radius: var(--cc-radius-lg); background: var(--cc-warn-subtle); }
+.kp-plan-problems li { list-style: none;  margin-top: 4px; overflow-wrap: anywhere; }
+.kp-plan-team { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px !important; }
+.kp-plan-team > span { display: inline-flex; align-items: center; gap: 12px; }
+.kp-plan-team > span::first-letter { text-transform: uppercase; }
+
+.kp-plan-edit fieldset { position: relative; display: grid; gap: 16px; min-width: 0; margin: 0 0 16px; padding: 16px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); }
+.kp-plan-edit legend { padding: 0 8px; font-weight: 600; }
+.kp-plan-edit label { display: grid; gap: 8px; min-width: 0; color: var(--cc-text-2); }
+.kp-plan-edit textarea { width: 100%; height: auto; padding: 12px 12px; color: var(--cc-text); font-size: var(--cc-fs-md); line-height: 1.5; resize: vertical; }
+.kp-plan-edit textarea.is-code { font-family: var(--cc-font-mono); font-size: var(--cc-fs-xs); }
+.kp-plan-edit fieldset > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.kp-plan-edit .kp-plan-icon { position: absolute; top: 4px; right: 8px; color: var(--cc-text-2); }
+.kp-plan-edit footer { position: sticky; bottom: -72px; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0; background: var(--cc-bg); }
+
+@container plans (max-width: 760px) {
+  .kp-plans { grid-template-columns: minmax(0, 1fr); }
+  /* With no plan yet the list is only the search: what to do first takes the rest. */
+  .kp-plans:has(> .kp-plans-none) { grid-template-rows: auto minmax(0, 1fr); }
+  .kp-plans:not(.has-open) .kp-plan, .kp-plans.has-open .kp-plans-list { display: none; }
+  .kp-plans-list { border-right: 0; }
+  .kp-plan-back { display: inline-flex; margin-left: -12px; }
+  .kp-plan-tools span { display: none; }
+  .kp-plan-tools button, .kp-plan-icon, .kp-plans-trash { min-width: var(--cc-touch-min); min-height: var(--cc-touch-min); }
+}
+@container plans (max-width: 520px) {
+  .kp-plan-road { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .kp-plan-road li { padding: 0 0 16px 28px; }
+  .kp-plan-road li::before, .kp-plan-road li:last-child::before { top: 4px; left: 5px; right: auto; width: 2px; height: 100%; }
+  .kp-plan-road li:last-child::before { height: 0; }
+  .kp-plan-road li::after { top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .kp-plan-dot.is-working { animation: none; } }

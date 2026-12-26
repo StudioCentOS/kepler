@@ -79,10 +79,12 @@ pub async fn list_briefs(
     headers: HeaderMap,
 ) -> Result<Json<Vec<CreativeBriefDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query(
-        "SELECT id, organization_id, project_id, title, art_direction, target_routes, stage, created_at FROM creative_briefs WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50",
+        "SELECT id, organization_id, project_id, title, art_direction, target_routes, stage, created_at FROM creative_briefs WHERE organization_id = $1 AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY created_at DESC LIMIT 50",
     )
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -194,13 +196,15 @@ pub async fn record_brief_qa(
     );
     let next_stage = if report.passed { "output" } else { "brief" };
 
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let affected = sqlx::query(
-        "UPDATE creative_briefs SET qa_report = $3, stage = $4 WHERE id = $1 AND organization_id = $2",
+        "UPDATE creative_briefs SET qa_report = $3, stage = $4 WHERE id = $1 AND organization_id = $2 AND ($5::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($5))",
     )
     .bind(brief_id)
     .bind(context.organization.id)
     .bind(serde_json::to_value(&report).unwrap_or_default())
     .bind(next_stage)
+    .bind(visible.ids())
     .execute(&state.db)
     .await
     .map_err(ApiError::internal)?

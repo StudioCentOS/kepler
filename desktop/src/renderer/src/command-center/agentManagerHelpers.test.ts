@@ -7,12 +7,14 @@ import {
   filterSlashWorkflows,
   formatRelativeTime,
   groupMissionsByWorkspace,
+  withStreamConversations,
   groupPlanStepsByLane,
   projectChatTarget,
   starterPromptsForVertical,
   toneForStatus,
 } from './agentManagerHelpers';
 import type {
+  Project,
   Approval,
   ClosedLoopWorkflow,
   EngineeringVertical,
@@ -42,6 +44,10 @@ test('formatRelativeTime formats seconds, minutes, hours, and days cleanly', () 
 test('detectComposerTrigger detects / slash workflows and @ mentions accurately', () => {
   assert.deepEqual(detectComposerTrigger('/sec'), { kind: '/', query: 'sec', startIndex: 0 });
   assert.equal(detectComposerTrigger('/sec with space'), null);
+  assert.deepEqual(detectComposerTrigger('look at this /rev'), { kind: '/', query: 'rev', startIndex: 13 });
+  assert.deepEqual(detectComposerTrigger('/one /two /th'), { kind: '/', query: 'th', startIndex: 10 });
+  assert.equal(detectComposerTrigger('open src/main'), null);
+  assert.equal(detectComposerTrigger('read /home/me'), null);
   assert.deepEqual(detectComposerTrigger('Route to @claud'), { kind: '@', query: 'claud', startIndex: 9 });
   assert.deepEqual(detectComposerTrigger('@v04'), { kind: '@', query: 'v04', startIndex: 0 });
   assert.equal(detectComposerTrigger('normal text without triggers'), null);
@@ -200,4 +206,16 @@ test('workflow subtitle says "1 step" for one entry and "2 steps" for two', () =
 
   assert.equal(groupMissionsByWorkspace(repos, [wfOne], plans)[0].missions[0].subtitle, '1 step');
   assert.equal(groupMissionsByWorkspace(repos, [wfTwo], plans)[0].missions[0].subtitle, '2 steps');
+});
+
+test('a conversation begun outside the page is listed under its project, once', () => {
+  const projects = [{ id: 'p1', name: 'Shop' }] as Project[];
+  const own = [{ id: 'a', title: 'Mine', projectId: 'p1', status: 'active' as const, messages: [], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }];
+  const at = '2026-01-02T00:00:00Z';
+  const all = withStreamConversations(own, [
+    { sessionId: 'a', lastTurnAt: at, preview: 'the same one', projectId: 'p1' },
+    { sessionId: 'stream-1a2b', lastTurnAt: at, preview: 'fix the discount', projectId: 'p1' },
+  ]);
+  const [shop] = groupMissionsByWorkspace([], [], [], '', projects, all);
+  assert.deepEqual(shop.missions.map((m) => [m.id, m.title]), [['stream-1a2b', 'fix the discount'], ['a', 'Mine']]);
 });

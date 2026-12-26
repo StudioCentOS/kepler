@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { WorkspaceBrowser } from './WorkspaceBrowser';
 import {
   useCallback,
   useEffect,
@@ -31,6 +30,7 @@ import {
   type StreamBrainDispatch,
   type ClientBrainArtifact,
   type ClientBrainAttachment,
+  ApiError,
   type ClientBrainCheckpoint,
   type ClientBrainSessionSummary,
   type ClientBrainToolTrace,
@@ -71,6 +71,7 @@ import {
   leftIsOverlay,
   matchWorkspaceShortcut,
   parseLayoutPrefs,
+  prefsToKeep,
   rightIsOverlay,
   serializeLayoutPrefs,
   toggleNavGroup,
@@ -89,9 +90,8 @@ import type {
 } from '../../../../shared/storeCatalog';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
 import { ActiveWorkspaceCanvas } from '../components/ActiveWorkspaceCanvas';
-import { AgentVerticalizerModal, type AgentStudioMode } from '../components/AgentVerticalizerModal';
-import { AntigravityThreadView } from '../components/AntigravityThreadView';
-import { HerdrXtermSurface } from '../components/HerdrXtermSurface';
+import type { AgentStudioMode } from '../components/AgentVerticalizerModal';
+import { AntigravityThreadView, type RewindOutcome } from '../components/AntigravityThreadView';
 import { KeplerLeftSidebar } from '../components/KeplerLeftSidebar';
 import { pluginPages } from '../ownPlugins';
 import { KeplerRightSidebar, type RightPanelView } from '../components/KeplerRightSidebar';
@@ -100,23 +100,33 @@ import { needsYouEntries } from '../needsYou';
 import { useReadAloud } from '../useReadAloud';
 import { ContextBar } from '../components/ContextBar';
 import { deleteProjectPrompt, type ContextTarget } from '../contextMenu';
-import { LiveWebTerminal } from '../components/LiveWebTerminal';
+import { lazyPage } from '../lazyPage';
 import { isLead, chatRows, isUnfinished, refreshQueue, settledTurns, upsert, useLiveTurns } from '../liveTurns';
 import { ConfirmDialog, StepStateBadge, ViewSkeleton } from '../components/UiStates';
-import { WorkspaceOnboardingModal } from '../components/WorkspaceOnboardingModal';
-import { AgentManagerInspector } from './AgentManagerInspector';
-import { AgentsHubView, type AgentsHubTab } from './AgentsHubView';
+import type { AgentsHubTab } from './AgentsHubView';
 import { SwarmBoardView } from './SwarmBoardView';
-import { HyperBoard } from './HyperBoard';
 import { AntigravityComposer, type ComposerAutonomy, type ComposerMode } from './AntigravityComposer';
-import { AutomationsView, type AutomationsTab } from './AutomationsView';
+import type { AutomationsTab } from './AutomationsView';
 import { TeamDialog } from '../components/TeamDialog';
 import { useAgentAlerts, useAgentRows } from '../useAgentRows';
 import { useOpenOnNewWork } from '../useOpenOnNewWork';
-import { OPEN_SESSION_EVENT } from '../useLiveSessions';
-import { CustomizationsView, type CustomizationsSubView } from './CustomizationsView';
+import { askToOpenSession, OPEN_SESSION_EVENT } from '../useLiveSessions';
+import type { CustomizationsSubView } from './CustomizationsView';
 import type { InboxHubTab } from './InboxHubView';
-import { SettingsHubView, type SettingsHubTab } from './SettingsHubView';
+import type { SettingsHubTab } from './SettingsHubView';
+
+const AgentVerticalizerModal = lazyPage(() => import('../components/AgentVerticalizerModal').then((m) => m.AgentVerticalizerModal));
+const HerdrXtermSurface = lazyPage(() => import('../components/HerdrXtermSurface').then((m) => m.HerdrXtermSurface));
+const LiveWebTerminal = lazyPage(() => import('../components/LiveWebTerminal').then((m) => m.LiveWebTerminal));
+const WorkspaceOnboardingModal = lazyPage(() => import('../components/WorkspaceOnboardingModal').then((m) => m.WorkspaceOnboardingModal));
+const AgentManagerInspector = lazyPage(() => import('./AgentManagerInspector').then((m) => m.AgentManagerInspector));
+const WorkspaceBrowser = lazyPage(() => import('./WorkspaceBrowser').then((m) => m.WorkspaceBrowser));
+const AgentsHubView = lazyPage(() => import('./AgentsHubView').then((m) => m.AgentsHubView), <ViewSkeleton />);
+const AgentsNow = lazyPage(() => import('./AgentsNow').then((m) => m.AgentsNow), <ViewSkeleton />);
+const HyperBoard = lazyPage(() => import('./HyperBoard').then((m) => m.HyperBoard), <ViewSkeleton />);
+const AutomationsView = lazyPage(() => import('./AutomationsView').then((m) => m.AutomationsView), <ViewSkeleton />);
+const CustomizationsView = lazyPage(() => import('./CustomizationsView').then((m) => m.CustomizationsView), <ViewSkeleton />);
+const SettingsHubView = lazyPage(() => import('./SettingsHubView').then((m) => m.SettingsHubView), <ViewSkeleton />);
 
 interface Props {
   activeView: string;
@@ -180,6 +190,8 @@ interface Props {
     sessionId?: string;
     projectId?: string;
     repositoryId?: string;
+    /** What the composer of a new conversation starts with. */
+    prompt?: string;
   } | null;
   onNavigate: (view: string, tab?: string) => void;
   onOpenContext: (target: ContextTarget) => void;
@@ -384,7 +396,8 @@ export function MissionControlView({
   useEffect(() => hush, [activeStreamSessionId, hush]);
   useEffect(() => {
     try {
-      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(layoutPrefs));
+      const saved = parseLayoutPrefs(window.localStorage.getItem(LAYOUT_STORAGE_KEY));
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serializeLayoutPrefs(prefsToKeep(layoutPrefs, saved, leftIsOverlay(), rightIsOverlay())));
     } catch {
       // Ignore storage quota restrictions.
     }
@@ -397,16 +410,18 @@ export function MissionControlView({
   useEffect(() => {
     const leftMq = window.matchMedia(`(max-width: ${LEFT_OVERLAY_MAX}px)`);
     const rightMq = window.matchMedia(`(max-width: ${RIGHT_OVERLAY_MAX}px)`);
-    const onLeftChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setLayoutPrefs((prev) => (prev.leftOpen ? { ...prev, leftOpen: false } : prev));
+    // Closed while there is no room, and back as the person left it when there is.
+    const follow = (side: 'leftOpen' | 'rightOpen') => (e: MediaQueryListEvent) => {
+      let open = false;
+      try {
+        open = !e.matches && parseLayoutPrefs(window.localStorage.getItem(LAYOUT_STORAGE_KEY))[side];
+      } catch {
+        // Without storage it stays closed.
       }
+      setLayoutPrefs((prev) => (prev[side] === open ? prev : { ...prev, [side]: open }));
     };
-    const onRightChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setLayoutPrefs((prev) => (prev.rightOpen ? { ...prev, rightOpen: false } : prev));
-      }
-    };
+    const onLeftChange = follow('leftOpen');
+    const onRightChange = follow('rightOpen');
     leftMq.addEventListener('change', onLeftChange);
     rightMq.addEventListener('change', onRightChange);
     return () => {
@@ -507,6 +522,14 @@ export function MissionControlView({
     setPanelViewRevision((v) => v + 1);
     setRightOpen(true);
   }, [setRightOpen]);
+  const openBoard = (): void => {
+    if (requestedView === 'mission_control') {
+      setCenterMode('board');
+    } else {
+      boardRequestedRef.current = true;
+      onNavigate('mission_control');
+    }
+  };
   const needsYouCount = agentStates.filter((row) => row.state === 'needs_you').length;
   const workingCount = agentStates.filter((row) => row.state === 'working').length;
   useOpenOnNewWork(needsYouCount + workingCount, !loading, () => {
@@ -910,10 +933,11 @@ export function MissionControlView({
   }, [herdrCatalog]);
 
   // The number beside Inbox is the length of the list one finds there.
-  const attentionCount = useMemo(
-    () => needsYouEntries(approvals, projects, pendingActions).length,
+  const needsYou = useMemo(
+    () => needsYouEntries(approvals, projects, pendingActions),
     [approvals, projects, pendingActions],
   );
+  const attentionCount = needsYou.length;
 
   const pinnedSessionIds = useMemo(
     () => new Set(streamSessionMeta.filter((m) => m.pinned).map((m) => m.sessionId)),
@@ -1850,19 +1874,24 @@ export function MissionControlView({
   }, []);
 
   const handleRewindCheckpoint = useCallback(
-    async (checkpointId: string, truncateThread: boolean) => {
+    async (checkpointId: string, truncateThread: boolean, onlyIfUnchanged = false): Promise<RewindOutcome> => {
       try {
         const res = await api.restoreCheckpoint(checkpointId, {
           projectId: dockProjectId || focusedProjectId || undefined,
           truncateThread,
+          onlyIfUnchanged,
         });
         if (activeStreamSessionId) {
           await loadPersistedThreadTurns(activeStreamSessionId);
         }
         await Promise.all([loadData(), onRefresh()]);
         onToast(`Rewound ${res.restoredFiles.length} file(s) cleanly.`);
+        return 'done';
       } catch (err) {
+        // An undo of a file that changed after the edit: the thread asks before it goes on.
+        if (onlyIfUnchanged && err instanceof ApiError && err.status === 412) return 'changed';
         onToast(err instanceof Error ? err.message : 'Failed to rewind checkpoint');
+        return 'failed';
       }
     },
     [activeStreamSessionId, dockProjectId, focusedProjectId, loadPersistedThreadTurns, loadData, onRefresh, onToast],
@@ -2016,6 +2045,7 @@ export function MissionControlView({
         if (paletteCommand.projectId !== undefined) handleSelectProjectContext(paletteCommand.projectId || null);
         if (paletteCommand.repositoryId !== undefined) setDockRepoId(paletteCommand.repositoryId);
         resetStreamConversation();
+        if (paletteCommand.prompt) setDockPrompt(paletteCommand.prompt);
         setSelectedWorkflowId(null);
         setSelectedPlanId(null);
         onNavigate('mission_control');
@@ -2144,6 +2174,7 @@ export function MissionControlView({
 
   const composerElement = (compact: boolean) => (
     <AntigravityComposer
+      onToast={onToast}
       compact={compact}
       busy={busy || streaming}
       streaming={streaming}
@@ -2406,12 +2437,12 @@ export function MissionControlView({
   // A task card or the sidebar can ask for a terminal session from any screen: open the Agents workspace on it.
   useEffect(() => {
     const openSession = (): void => {
-      if (activeView !== 'agents' || centerMode !== 'agents') onNavigate('agents', 'team');
+      if (activeView !== 'agents' || centerMode !== 'agents' || hubTabs.agents === 'now') onNavigate('agents', 'team');
       if (leftIsOverlay()) setSidebarOpen(false);
     };
     window.addEventListener(OPEN_SESSION_EVENT, openSession);
     return () => window.removeEventListener(OPEN_SESSION_EVENT, openSession);
-  }, [activeView, centerMode, onNavigate]);
+  }, [activeView, centerMode, hubTabs.agents, onNavigate]);
 
   const openTaskFromInbox = useCallback(
     (task: Task) => onOpenContext({ kind: 'tasks', projectId: task.projectId, taskId: task.id }),
@@ -2784,7 +2815,16 @@ export function MissionControlView({
               </div>
             )}
             {centerMode === 'module' && <div className="vdo-center-view">{workspaceContent}</div>}
-            {centerMode === 'agents' && (
+            {centerMode === 'agents' && hubTabs.agents === 'now' && (
+              <div className="vdo-center-view">
+                <AgentsNow
+                  rows={agentStates}
+                  projects={projects}
+                  onOpenRow={(row) => (row.sessionId ? askToOpenSession(row.sessionId) : openBoard())}
+                />
+              </div>
+            )}
+            {centerMode === 'agents' && hubTabs.agents !== 'now' && (
               <div className="vdo-center-view">
                 <div className="kp-ag-cust-page">
                   <AgentsHubView
@@ -2841,6 +2881,10 @@ export function MissionControlView({
                   }}
                   onToast={onToast}
                   onNewProject={() => setNewProjectOpen(true)}
+                  asks={needsYou}
+                  onOpenAsks={() => onNavigate('automations', 'approvals')}
+                  onOpenProject={onSelectProject}
+                  onOpenNotes={(projectId) => onProjectAction(projectId, 'brain')}
                   onWorkspaceCreated={async () => {
                     await loadData();
                     await onRefresh();
@@ -2950,7 +2994,7 @@ export function MissionControlView({
                 onShowWorking={showWhoIsWorking}
                 onPickStarter={(prompt) => {
                   setDockPrompt(prompt);
-                  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Ask anything"]')?.focus());
+                  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea:is([aria-label="Ask anything"], [data-name="Ask anything"])')?.focus());
                 }}
                 projectsRow={
                   homeProjects.length > 0 ? (
@@ -3078,7 +3122,7 @@ export function MissionControlView({
                       <div className="ag-dag-strip" aria-label="Parallel execution DAG lanes">
                         <div className="ag-dag-head">
                           <span style={{ fontWeight: 600 }}>Parallel DAG Swimlanes</span>
-                          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                             {activePlanLanes.length} lanes · click node to run on Herdr CLI
                           </span>
                         </div>
@@ -3099,8 +3143,8 @@ export function MissionControlView({
                                         title={`Launch ${step.verticalId} on ${cliName}`}
                                         onClick={() => void handleRunStepOnHerdr(step)}
                                       >
-                                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, width: '100%' }}>
-                                          <span className="cc-mono" style={{ color: 'var(--cc-accent)', fontSize: 11 }}>
+                                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, width: '100%' }}>
+                                          <span className="cc-mono" style={{ color: 'var(--cc-accent)', fontSize: 'var(--cc-fs-xs)' }}>
                                             {step.verticalId}
                                           </span>
                                           <StepStateBadge status={step.status} />
@@ -3164,7 +3208,7 @@ export function MissionControlView({
                                     {isOpen && (
                                       <div className="ag-step-body">
                                         <div>{step.summary}</div>
-                                        <div className="ag-mission-sub" style={{ marginTop: 3 }}>
+                                        <div className="ag-mission-sub" style={{ marginTop: 4 }}>
                                           {step.evidenceRef ? `Artifact ${step.evidenceRef} · ` : ''}
                                           {new Date(step.timestamp).toLocaleTimeString()}
                                         </div>
@@ -3230,10 +3274,10 @@ export function MissionControlView({
                           {/* Human Authorization Gate */}
                           {activeWorkflow.currentStage === 'awaiting_authorization' && (
                             <div className="ag-gate-bar" role="region" aria-label="Protected operation authorization gate">
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                                 <ShieldAlert size={18} style={{ color: 'var(--cc-warn)', flexShrink: 0 }} />
                                 <div>
-                                  <div style={{ fontSize: 13, fontWeight: 600 }}>
+                                  <div style={{ fontSize: 'var(--cc-fs-sm)', fontWeight: 600 }}>
                                     Review Policy Gate ({activeWorkflow.approvalId})
                                   </div>
                                   <div className="ag-mission-sub">
@@ -3338,7 +3382,7 @@ export function MissionControlView({
                                         )}
                                         <span
                                           className="cc-mono"
-                                          style={{ fontSize: 11, color: 'var(--cc-accent)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                          style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-accent)', whiteSpace: 'nowrap', flexShrink: 0 }}
                                         >
                                           {step.verticalId}
                                         </span>
@@ -3346,7 +3390,7 @@ export function MissionControlView({
                                           {step.title}
                                         </span>
                                       </span>
-                                      <span className="ag-mission-sub cc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                      <span className="ag-mission-sub cc-mono" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                                         <span>{cliProfile?.name || boundCliId}</span>
                                         <StepStateBadge status={step.status} />
                                       </span>
@@ -3360,7 +3404,7 @@ export function MissionControlView({
                                             : ''}
                                           {' · '}Risk {step.riskLevel || 'low'}
                                         </div>
-                                        <div className="ag-mission-sub" style={{ marginTop: 3 }}>
+                                        <div className="ag-mission-sub" style={{ marginTop: 4 }}>
                                           Runtime: {cliProfile?.name || boundCliId} (
                                           {cliProfile?.supportsSessionResume ? 'Session Resume' : 'Terminal State'})
                                         </div>
@@ -3385,7 +3429,7 @@ export function MissionControlView({
                                 </div>
                               </div>
                             </div>
-                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                               <button
                                 type="button"
                                 className="cc-btn cc-btn-primary cc-btn-sm"
@@ -3492,8 +3536,8 @@ export function MissionControlView({
                     </div>
 
                     {terminalTab === 'herdr' && activeSession && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                        <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)', marginRight: 4 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
+                        <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)', marginRight: 4 }}>
                           {activeSession.machineLabel ? `@${activeSession.machineLabel} · ` : ''}
                           {activeSession.branchName ? `${activeSession.branchName} · ` : ''}
                           ${(activeSession.costUsd ?? 0).toFixed(4)}
@@ -3575,8 +3619,8 @@ export function MissionControlView({
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 5,
-                            padding: '4px 10px',
+                            gap: 4,
+                            padding: '4px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-bg)',
                             flexWrap: 'wrap',
@@ -3584,7 +3628,7 @@ export function MissionControlView({
                           role="group"
                           aria-label="Herdr interactive pane keys"
                         >
-                          <span className="cc-mono" style={{ fontSize: 10, color: 'var(--cc-text-3)', marginRight: 2 }}>
+                          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)', marginRight: 2 }}>
                             Keys:
                           </span>
                           {(['enter', 'y', 'n', 'esc', 'ctrl+c', 'tab'] as const).map((k) => (
@@ -3592,7 +3636,7 @@ export function MissionControlView({
                               key={k}
                               type="button"
                               className="cc-btn cc-btn-sm cc-mono"
-                              style={{ padding: '1px 7px', fontSize: 10.5 }}
+                              style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)' }}
                               disabled={busy}
                               onClick={() => void handleSendHerdrKey(activeSession.id, k)}
                             >
@@ -3602,7 +3646,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 11, marginLeft: 'auto' }}
+                            style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)', marginLeft: 'auto' }}
                             onClick={() => setHerdrRenderMode((m) => (m === 'xterm' ? 'log' : 'xterm'))}
                           >
                             {herdrRenderMode === 'xterm' ? 'ANSI xterm' : 'Log View'}
@@ -3610,7 +3654,7 @@ export function MissionControlView({
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
-                            style={{ padding: '1px 7px', fontSize: 10.5 }}
+                            style={{ padding: '1px 8px', fontSize: 'var(--cc-fs-xs)' }}
                             disabled={busy}
                             onClick={() => void handleSplitHerdrPane(activeSession.id)}
                           >
@@ -3623,8 +3667,8 @@ export function MissionControlView({
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 6,
-                            padding: '5px 10px',
+                            gap: 8,
+                            padding: '4px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-surface)',
                           }}
@@ -3636,7 +3680,7 @@ export function MissionControlView({
                           <input
                             aria-label="Worktree commit message"
                             className="cc-input"
-                            style={{ fontSize: 12, flex: 1 }}
+                            style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                             placeholder="feat: commit isolated agent worktree changes..."
                             value={herdrCommitMsg}
                             onChange={(e) => setHerdrCommitMsg(e.target.value)}
@@ -3655,10 +3699,10 @@ export function MissionControlView({
                           style={{
                             maxHeight: 150,
                             overflow: 'auto',
-                            padding: '6px 10px',
+                            padding: '8px 12px',
                             borderBottom: '1px solid var(--cc-border)',
                             background: 'var(--cc-bg)',
-                            fontSize: 11,
+                            fontSize: 'var(--cc-fs-xs)',
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -3772,6 +3816,7 @@ export function MissionControlView({
             context={adaptiveContext}
             projects={projects}
             agentRows={agentStates}
+            runs={runs}
             selectedVerticalId={selectedVerticalId}
             onToggleFullscreen={() => setRightFullscreen((v) => !v)}
             onClose={() => {
@@ -3781,14 +3826,7 @@ export function MissionControlView({
             }}
             onCloseBrowser={() => setBrowserOpen(false)}
             onOpenAgents={() => onNavigate('agents', 'team')}
-            onOpenBoard={() => {
-              if (requestedView === 'mission_control') {
-                setCenterMode('board');
-              } else {
-                boardRequestedRef.current = true;
-                onNavigate('mission_control');
-              }
-            }}
+            onOpenBoard={openBoard}
             browserContent={
               <WorkspaceBrowser
                 key={previewSession?.id ?? 'none'}

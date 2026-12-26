@@ -138,6 +138,7 @@ async fn start(state: &AppState, organization: Uuid, task: Uuid) -> Result<(), A
     if claimed.rows_affected() == 0 {
         return Err(ApiError::conflict("This order is at work already."));
     }
+    let carried = cut_off::carry(run);
     state
         .swarm
         .update_run(run, "executing".into(), 0)
@@ -153,6 +154,7 @@ async fn start(state: &AppState, organization: Uuid, task: Uuid) -> Result<(), A
     };
     let state = state.clone();
     tokio::spawn(async move {
+        let _carried = carried;
         let _held = cut_off::hold(&state, run).await;
         // A restart in the middle leaves the run open, and the next server ends it.
         cut_off::unless_stopping(judge(&state, &asked, &root)).await;

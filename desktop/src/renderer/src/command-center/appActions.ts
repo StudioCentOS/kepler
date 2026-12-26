@@ -7,11 +7,13 @@ import { api, ApiError } from './apiClient';
 import { addShapes, readElements, readRows, type BoardShape } from './boardModel';
 import { requestPage, requestTheme } from './appRequests';
 import { installFromMarket } from './marketInstall';
+import { installLine, startsWith } from './installSummary';
 import { placeOf } from './place';
+import { buildTeam, leadOf, readShelf, ticksOf } from './teamBuild';
 import { teamMembers } from './teamChoice';
 
 export type AppAction =
-  | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string }
+  | { do: 'create_project'; name: string; folder?: string; agents: string[]; reviewer?: string; purpose?: string }
   | { do: 'set_team'; project: string; agents: string[]; reviewer?: string }
   | { do: 'add_note'; project: string; for: string; title: string; text: string }
   | { do: 'add_task'; project: string; title: string; text?: string; agent?: string; goal?: string; priority?: 'critical' | 'high' | 'medium' | 'low' }
@@ -65,8 +67,8 @@ export function readAction(json: string): AppAction | null {
   switch (raw.do) {
     case 'create_project': {
       const name = text(raw.name, 100);
-      return name.length >= 2 && names(raw.agents).length > 0
-        ? { do: 'create_project', name, folder: text(raw.folder, 500) || undefined, agents: names(raw.agents), reviewer }
+      return name.length >= 2
+        ? { do: 'create_project', name, folder: text(raw.folder, 500) || undefined, agents: names(raw.agents), reviewer, purpose: text(raw.purpose, 1000) || undefined }
         : null;
     }
     case 'set_team':
@@ -247,7 +249,7 @@ export function describeAction(action: AppAction): string {
       return `Draw on the whiteboard of ${action.project}, ${action.shapes.length} shapes: ${words.join(', ')}`;
     }
     case 'create_project':
-      return `Create the project ${action.name}${action.folder ? ` from ${action.folder}` : ''} with ${team(action.agents, action.reviewer)}`;
+      return `Create the project ${action.name}${action.folder ? ` from ${action.folder}` : ''} with ${action.agents.length > 0 ? team(action.agents, action.reviewer) : 'the team Kepler chooses'}`;
     case 'set_team':
       return `Set the team of ${action.project}: ${team(action.agents, action.reviewer)}`;
     case 'add_note':
@@ -279,7 +281,7 @@ export function describeAction(action: AppAction): string {
     case 'set_theme':
       return `Use the ${action.theme} theme`;
     case 'install':
-      return `Install ${action.name} from the Market`;
+      return `Install ${action.name} from the Market. ${installLine(action.name)}`;
     case 'equip_agent':
       return [action.give.length > 0 && `Give ${action.give.join(', ')} to ${action.agent}`, action.take.length > 0 && `Take ${action.take.join(', ')} from ${action.agent}`]
         .filter(Boolean)
@@ -295,9 +297,9 @@ export function describeAction(action: AppAction): string {
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A human-first automation and what is deleted wait for the owner's confirmation click; everything else runs directly. */
+/** A human-first automation, an install and what is deleted wait for the owner's confirmation click; everything else runs directly. */
 export function needsConfirmation(action: AppAction): boolean {
-  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'delete_task' || action.do === 'delete_automation';
+  return (action.do === 'add_automation' && action.human_first === true) || action.do === 'install' || action.do === 'delete_task' || action.do === 'delete_automation';
 }
 
 async function saveTeam(projectId: string, agents: string[], reviewer: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
@@ -316,6 +318,15 @@ async function saveTeam(projectId: string, agents: string[], reviewer: string | 
     budget_limit_cents: budgetOf.has(member.agent_id) ? (budgetOf.get(member.agent_id) ?? null) : member.role === 'coordinator' ? null : DEFAULT_BUDGET_CENTS,
   }));
   await api.updateProjectTeam(projectId, { members, note: 'Asked to the Orchestrator' });
+}
+
+/** Nobody named the agents: Kepler chooses them, with their skills and plugins. */
+async function kepler(project: Project, purpose: string, folder: string | undefined, verticals: EngineeringVertical[]): Promise<void> {
+  const shelf = await readShelf();
+  const here = folder?.startsWith('/') ? folder : '';
+  const { choice, loadouts } = ticksOf(await api.proposeTeam({ name: project.name, purpose, folder: here }), leadOf(shelf.agents));
+  const { members } = await api.getProjectTeam(project.id);
+  await buildTeam(project, choice, loadouts, shelf, verticals, members, 'Chosen by Kepler');
 }
 
 /** Gives an agent skills, plugins and tool servers of the workspace by name, or takes them back. */
@@ -341,13 +352,26 @@ async function equipAgent(name: string, give: string[], take: string[]): Promise
   await api.updateAgent(agent.id, { assignedSkillSlugs: [...has.skills], assignedPluginIds: [...has.plugins], assignedMcpServerIds: [...has.servers] });
 }
 
+/** The programs and addresses that start with the agent once it has what it is given. Not read: it says so, and the owner still decides. */
+export async function whatStarts(action: AppAction): Promise<string[]> {
+  if (action.do !== 'equip_agent' || action.give.length === 0) return [];
+  try {
+    const [store, tools] = await Promise.all([api.getStorePlugins(), api.getStoreMcpServers()]);
+    const lines = startsWith(action.give, tools.servers, store.plugins);
+    return lines.length > 0 ? [`From then on this starts each time ${action.agent} works, with the permissions of your account.`, ...lines] : [];
+  } catch {
+    return [`Kepler could not read what starts when ${action.agent} has it.`];
+  }
+}
+
 /** Runs one owner-authorized action. Returns the project it touched. */
 export async function runAction(action: AppAction, projects: Project[], verticals: EngineeringVertical[]): Promise<string> {
   const find = (name: string): Project | undefined => projects.find((project) => same(project.name, name));
   if (action.do === 'create_project') {
     if (find(action.name)) throw new Error(`The project ${action.name} already exists.`);
     const { project } = await api.createProject({ name: action.name, environment: 'development' });
-    await saveTeam(project.id, action.agents, action.reviewer, verticals);
+    if (action.agents.length > 0) await saveTeam(project.id, action.agents, action.reviewer, verticals);
+    else await kepler(project, action.purpose ?? '', action.folder, verticals);
     if (action.folder && /^(https:\/\/|git@)/.test(action.folder)) await api.cloneGitHubWorkspace(action.folder, project.id);
     else if (action.folder) await api.attachLocalRepository({ projectId: project.id, localPath: action.folder });
     return project.id;

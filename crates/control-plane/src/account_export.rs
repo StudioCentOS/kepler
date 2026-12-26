@@ -90,6 +90,14 @@ pub async fn export_account(
         user_id,
     )
     .await?;
+    // The words of the person's requests, the personal ones too.
+    let requests = rows(
+        &state,
+        "SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.card_id), '[]'::jsonb) AS rows \
+         FROM card_requests r WHERE r.owner_id = $1",
+        user_id,
+    )
+    .await?;
     let messages = rows(
         &state,
         "SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.created_at), '[]'::jsonb) AS rows \
@@ -122,6 +130,7 @@ pub async fn export_account(
         "projectsOwned": projects,
         "taskCards": cards,
         "goals": goals,
+        "requests": requests,
         "messages": messages,
         "notifications": notifications,
         "pushDevices": push_devices,

@@ -22,6 +22,7 @@ const panel = (open: boolean) =>
     context: {} as never,
     projects: [],
     agentRows: [],
+    runs: [],
     selectedVerticalId: '',
     inspectorContent: createElement('div', { id: 'review' }),
     browserContent: null,
@@ -30,11 +31,14 @@ const panel = (open: boolean) =>
     onOpenBoard: nothing,
   });
 
-it('does not swap who is working for a review on the Automations screen', () => {
+it('draws nothing while closed, and opens on who is working, not on a review', async () => {
   const host = document.createElement('div');
   const root = createRoot(host);
   act(() => root.render(panel(false)));
-  act(() => root.render(panel(true)));
+  await act(async () => { await import('./components/swarm/SwarmHome'); });
+  expect(host.querySelector('.kp-sw-face, canvas')).toBeNull();
+  expect(host.textContent).not.toContain('Nobody is working');
+  await act(async () => root.render(panel(true)));
   expect(host.querySelector('#review')).toBeNull();
   expect(host.textContent).toContain('Nobody is working');
   act(() => root.unmount());

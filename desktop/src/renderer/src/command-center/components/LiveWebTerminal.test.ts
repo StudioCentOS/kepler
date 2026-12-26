@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const server = vi.hoisted(() => ({ alive: new Set<string>(), looking: new Set<string>(), made: 0, places: 99 }));
+const server = vi.hoisted(() => ({ alive: new Set<string>(), looking: new Set<string>(), made: 0, places: 99, busy: true }));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit(): void {} } }));
 vi.mock('@xterm/xterm', () => ({
@@ -29,7 +29,7 @@ vi.mock('../apiClient', () => {
         return { ok: true, session: { id, cwdLabel: projectId, mode: 'pty', createdAt: '' } };
       }),
       listWebPtySessions: vi.fn(async () => ({
-        sessions: [...server.alive].map((id) => ({ id, cwdLabel: id, projectId: id.split('-')[0], running: true, program: 'sleep', createdAt: '2026-01-01T10:00:00Z' })),
+        sessions: [...server.alive].map((id) => ({ id, cwdLabel: id, projectId: id.split('-')[0], running: server.busy, program: server.busy ? 'sleep' : undefined, createdAt: '2026-01-01T10:00:00Z' })),
       })),
       resizeWebPtySession: vi.fn(async (id: string) => {
         if (!server.alive.has(id)) throw new ApiError(404, 'gone');
@@ -58,10 +58,17 @@ const press = async (label: string): Promise<void> => {
   await act(async () => { host.querySelector<HTMLButtonElement>(`[aria-label="${label}"], [title="${label}"]`)!.click(); });
 };
 
+/** The button of the question, on top of the one that opened it. */
+const confirm = async (): Promise<void> => {
+  await act(async () => { host.querySelector<HTMLButtonElement>('dialog .cc-btn-danger')!.click(); });
+};
+
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); };
   vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
   localStorage.clear();
-  server.alive.clear(); server.looking.clear(); server.made = 0; server.places = 99;
+  server.alive.clear(); server.looking.clear(); server.made = 0; server.places = 99; server.busy = true;
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -90,6 +97,10 @@ it('ends it only when asked, and opens a new one when the kept one is gone', asy
   await look('alpha');
   await look('beta');
   await press('End terminal');
+  expect([...server.alive]).toEqual(['alpha-1', 'beta-2']);
+  expect(host.querySelector('dialog')?.textContent).toMatch(/End the terminal\?.*sleep is running in it and stops/);
+  expect(host.querySelector('dialog')?.textContent).not.toContain('text on the screen');
+  await confirm();
   expect([...server.alive]).toEqual(['alpha-1']);
   server.alive.clear();
   vi.mocked(api.resizeWebPtySession).mockClear();
@@ -106,6 +117,8 @@ it('says which terminals are open, and where, when there is no place left', asyn
   expect([...server.alive]).toEqual(['alpha-1', 'beta-2']);
   expect(host.querySelector('[aria-label="Open terminals"]')?.textContent).toMatch(/Alpha.*sleep running.*Beta/);
   await press('End the terminal of Beta');
+  expect(server.alive.has('beta-2')).toBe(true);
+  await confirm();
   expect([...server.alive]).toEqual(['alpha-1', 'gamma-3']);
   expect(host.querySelector('[aria-label="Open terminals"]')).toBeNull();
 });
@@ -122,10 +135,31 @@ it('keeps more than one terminal in a project, named after what runs in them', a
   expect([...server.looking]).toEqual(['alpha-1']);
   // Ending one shows the other instead of opening a new one.
   await press('End terminal');
+  await confirm();
   await look('beta');
   await look('alpha');
   expect([...server.looking]).toEqual(['alpha-3']);
   expect(server.made).toBe(3);
+});
+
+it('asks before a restart too, when a program runs or nobody can tell, and not otherwise', async () => {
+  await look('alpha');
+  await press('Restart terminal');
+  expect([...server.alive]).toEqual(['alpha-1']);
+  await confirm();
+  expect([...server.alive]).toEqual(['alpha-2']);
+  vi.mocked(api.listWebPtySessions).mockRejectedValueOnce(new Error('offline'));
+  await press('Restart terminal');
+  expect(host.querySelector('dialog')?.textContent).toContain('The program running in it stops');
+  await act(async () => { host.querySelector<HTMLButtonElement>('dialog .cc-btn')!.click(); });
+  expect([...server.alive]).toEqual(['alpha-2']);
+  act(() => root.unmount());
+  root = createRoot(host);
+  server.busy = false;
+  await look('alpha');
+  await press('End terminal');
+  expect(host.querySelector('dialog')).toBeNull();
+  expect([...server.alive]).toEqual([]);
 });
 
 it('keeps the panel open or closed for each project', () => {

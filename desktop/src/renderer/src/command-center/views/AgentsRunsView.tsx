@@ -11,6 +11,8 @@ import type {
   Task,
 } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { agentRemoval } from '../installSummary';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { AgentFace } from '../components/AgentFace';
 import { useCommandCenterMode } from '../../affectui';
@@ -44,6 +46,7 @@ export function AgentsRunsView({
   onToast,
   hideHeader = false,
 }: AgentsRunsViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [showRegister, setShowRegister] = useState(false);
@@ -313,9 +316,9 @@ export function AgentsRunsView({
             </label>
             <div className="cc-field">
               <label className="cc-label">Assigned Engineering Verticals</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
                 {verticals.map((v) => (
-                  <label key={v.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', minHeight: 'var(--cc-touch-min)' }}>
+                  <label key={v.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--cc-fs-xs)', cursor: 'pointer', minHeight: 'var(--cc-touch-min)' }}>
                     <input
                       type="checkbox"
                       checked={agentVerticalIds.includes(v.id)}
@@ -431,7 +434,7 @@ export function AgentsRunsView({
                 <button
                   type="button"
                   className="cc-btn cc-btn-sm cc-btn-danger"
-                  onClick={() => void handleDeleteAgent(activeAgent)}
+                  onClick={() => ask(agentRemoval(activeAgent.name), () => void handleDeleteAgent(activeAgent))}
                   title="Remove agent"
                 >
                   <Trash2 size={12} aria-hidden="true" /> Remove
@@ -440,7 +443,7 @@ export function AgentsRunsView({
             </div>
             {activeAgent ? (
               <div className="cc-panel-body">
-                <div className="cc-row-meta" style={{ marginBottom: 10 }}>
+                <div className="cc-row-meta" style={{ marginBottom: 12 }}>
                   Provider: <span className="cc-mono">{activeAgent.provider}</span> · Adapter: {activeAgent.adapterStatus} · Model: {activeAgent.model}
                 </div>
                 {activeAgent.adapterStatus === 'not_implemented' && (
@@ -449,8 +452,8 @@ export function AgentsRunsView({
                   </div>
                 )}
                 {activeAgent.lastError && <div className="cc-alert error">{activeAgent.lastError}</div>}
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Assigned Verticals</div>
-                <div className="cc-row-meta" style={{ marginBottom: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Assigned Verticals</div>
+                <div className="cc-row-meta" style={{ marginBottom: 12 }}>
                   {activeAgent.assignedVerticalIds.length > 0
                     ? activeAgent.assignedVerticalIds
                         .map((vid) => {
@@ -460,22 +463,22 @@ export function AgentsRunsView({
                         .join(' · ')
                     : 'None assigned (general pool)'}
                 </div>
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Capabilities &amp; Supported Tools</div>
-                <div className="cc-row-meta" style={{ marginBottom: 10 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Capabilities &amp; Supported Tools</div>
+                <div className="cc-row-meta" style={{ marginBottom: 12 }}>
                   {activeAgent.capabilities.join(' · ') || 'None specified'}
                   {activeAgent.supportedTools.length > 0 ? ` · Tools: ${activeAgent.supportedTools.join(', ')}` : ''}
                 </div>
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>Availability &amp; Usage</div>
-                <div className="cc-row-meta cc-mono" style={{ marginBottom: 14 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 4 }}>Availability &amp; Usage</div>
+                <div className="cc-row-meta cc-mono" style={{ marginBottom: 16 }}>
                   Availability: {activeAgent.availability} · Tokens: {activeAgent.usage?.totalTokens ?? 0} · Cost: ${activeAgent.totalCostUsd.toFixed(2)}
                 </div>
-                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Recent Runs ({agentRuns.length})</div>
+                <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Recent Runs ({agentRuns.length})</div>
                 {agentRuns.length === 0 ? (
                   <div className="cc-row-meta">No runs dispatched for this agent yet.</div>
                 ) : (
                   agentRuns.slice(0, 6).map((r) => (
-                    <div key={r.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 6 }}>{r.id}</span>{r.summary}</span>
+                    <div key={r.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span><span className="cc-mono" style={{ color: 'var(--cc-text-3)', marginRight: 8 }}>{r.id}</span>{r.summary}</span>
                       <StepStateBadge status={r.unproven ? 'unproven' : r.status} />
                     </div>
                   ))
@@ -489,6 +492,7 @@ export function AgentsRunsView({
             )}
           </div>
         </div>
+        {question}
       </div>
     );
   }
@@ -746,10 +750,10 @@ export function AgentsRunsView({
                 Provider: <span className="cc-mono">{activeRun.provider}</span> · Triggered by {activeRun.triggeredBy} · Cost ${activeRun.costUsd.toFixed(2)}
                 {activeRun.durationMs !== undefined ? ` · ${(activeRun.durationMs / 1000).toFixed(1)}s` : ''}
               </div>
-              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Event Stream</div>
+              <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>Event Stream</div>
               {activeRun.events.map((ev) => (
-                <div key={ev.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--cc-border)' }}>
-                  <div style={{ fontSize: 12, color: ev.level === 'error' ? 'var(--cc-danger)' : ev.level === 'warn' ? 'var(--cc-warn)' : 'var(--cc-text)' }}>
+                <div key={ev.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--cc-border)' }}>
+                  <div style={{ fontSize: 'var(--cc-fs-xs)', color: ev.level === 'error' ? 'var(--cc-danger)' : ev.level === 'warn' ? 'var(--cc-warn)' : 'var(--cc-text)' }}>
                     {ev.step ? `[${ev.step}] ` : ''}{ev.message}
                   </div>
                   <div className="cc-row-meta cc-mono">{new Date(ev.timestamp).toLocaleString()}</div>
@@ -757,8 +761,8 @@ export function AgentsRunsView({
               ))}
               {activeRun.logs.length > 0 && (
                 <>
-                  <div style={{ fontWeight: 600, fontSize: 12, marginTop: 14, marginBottom: 6 }}>Logs</div>
-                  <pre className="cc-mono" style={{ background: 'var(--cc-bg)', border: '1px solid var(--cc-border)', borderRadius: 6, padding: 10, fontSize: 11, overflowX: 'auto', margin: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginTop: 16, marginBottom: 8 }}>Logs</div>
+                  <pre className="cc-mono" style={{ background: 'var(--cc-bg)', border: '1px solid var(--cc-border)', borderRadius: 'var(--cc-radius-sm)', padding: 12, fontSize: 'var(--cc-fs-xs)', overflowX: 'auto', margin: 0 }}>
                     {activeRun.logs.join('\n')}
                   </pre>
                 </>

@@ -238,10 +238,19 @@ async fn worktree_jobs_are_durable_scoped_and_copy_worktree_setup() {
     );
     assert!(!path.join("secret.ignored").exists());
     let link = path.join("cache-link");
-    assert!(std::fs::symlink_metadata(&link)
-        .expect("shared link")
+    // A disk that clones a folder gives each worktree its own; any other one gives a link to the same.
+    let linked = std::fs::symlink_metadata(&link)
+        .expect("shared folder")
         .file_type()
-        .is_symlink());
+        .is_symlink();
+    let own = link
+        .canonicalize()
+        .expect("shared folder")
+        .starts_with(&path);
+    assert_ne!(
+        linked, own,
+        "a link to the shared folder, or a copy of its own"
+    );
     assert_eq!(
         std::fs::read_to_string(link.join("nested/data.txt")).expect("shared content"),
         "shared\n"
@@ -526,4 +535,94 @@ async fn retrying_a_failed_task_reuses_the_existing_worktree_and_branch() {
     assert_eq!(git(&repo, &["branch", "--list"]).lines().count(), 1);
 
     let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn worktree_jobs_follow_the_members_of_the_project() {
+    let _guard = ENV_LOCK.lock().await;
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    let Some(server) = server().await else {
+        return;
+    };
+    let owner = server.register().await;
+    let project = server.project(&owner, "Members Only").await;
+    let job_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO worktree_jobs \
+            (id, organization_id, project_id, kind, branch, path, status) \
+         VALUES ($1, $2, $3, 'workspace', 'kepler/feat/members', '/srv/none', 'queued')",
+    )
+    .bind(job_id)
+    .bind(owner.organization_id)
+    .bind(project)
+    .execute(&server.state.db)
+    .await
+    .expect("job row");
+
+    // Somebody of the same organization, moved there from their own.
+    let email = format!("worktree-member-{}@example.com", Uuid::new_v4());
+    let login = json!({ "email": email, "password": "kepler-test-pass" });
+    let (status, made) = server
+        .call(Method::POST, "/api/v1/auth/register", None, login.clone())
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let user: Uuid = text(&made["user"]["id"]).parse().expect("user id");
+    sqlx::query("UPDATE memberships SET organization_id = $1, role = 'member' WHERE user_id = $2")
+        .bind(owner.organization_id)
+        .bind(user)
+        .execute(&server.state.db)
+        .await
+        .expect("same organization");
+    let (status, session) = server
+        .call(Method::POST, "/api/v1/auth/login", None, login)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let token = text(&session["token"]);
+
+    let every = "/api/v1/workspace/worktrees/jobs".to_string();
+    let of_project = format!("{every}?projectId={project}");
+    let single = format!("{every}/{job_id}");
+    let cancel = format!("{single}/cancel");
+    let (server, token) = (&server, token.as_str());
+    let get = move |path: String| async move {
+        server
+            .call(Method::GET, &path, Some(token), Value::Null)
+            .await
+    };
+
+    let (status, listed) = get(every.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["jobs"], json!([]));
+    assert!(get(of_project.clone()).await.0.is_client_error());
+    assert_eq!(get(single.clone()).await.0, StatusCode::NOT_FOUND);
+    let (status, _) = server
+        .call(Method::POST, &cancel, Some(token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = server
+        .call(
+            Method::POST,
+            &every,
+            Some(token),
+            json!({ "branch": "feat/members", "projectId": project.to_string() }),
+        )
+        .await;
+    assert!(status.is_client_error(), "{status}");
+
+    sqlx::query("INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)")
+        .bind(project)
+        .bind(user)
+        .execute(&server.state.db)
+        .await
+        .expect("project member");
+    for path in [every, of_project] {
+        let (status, listed) = get(path).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["jobs"][0]["id"], json!(job_id));
+    }
+    assert_eq!(get(single).await.0, StatusCode::OK);
+    let (status, cancelled) = server
+        .call(Method::POST, &cancel, Some(token), Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cancelled}");
 }

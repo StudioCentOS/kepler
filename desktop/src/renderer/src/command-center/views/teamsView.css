@@ -10,13 +10,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
   color: var(--cc-text-3);
 }
 
 .kp-team-id {
   font-family: var(--cc-font-mono);
-  font-size: 11.5px;
+  font-size: var(--cc-fs-xs);
   overflow-wrap: anywhere;
 }
 
@@ -45,20 +45,20 @@
 .kp-team-live {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-right: auto;
   color: var(--cc-text-2);
-  font-size: 11.5px;
+  font-size: var(--cc-fs-xs);
 }
 
 /* A roster card is one step tighter than the library's default, to sit with Kepler's panels. */
 .kp-team-card .ui-crd__title {
-  font-size: 13.5px;
+  font-size: var(--cc-fs-md);
   line-height: 18px;
 }
 
 .kp-team-card .ui-crd__desc {
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
   line-height: 17px;
 }
 
@@ -68,7 +68,7 @@
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
   line-height: 17px;
 }
 
@@ -93,7 +93,7 @@
 .kp-team-note {
   max-width: 72ch;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
   line-height: 1.5;
   color: var(--cc-text-3);
 }
@@ -102,8 +102,8 @@
 .kp-team-card.is-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
@@ -115,7 +115,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--cc-space-3);
-  padding: 14px;
+  padding: 16px;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
@@ -145,8 +145,8 @@
   display: grid;
   grid-template-columns: minmax(180px, 2fr) minmax(120px, 1fr) minmax(120px, 1fr) minmax(150px, 1fr) auto;
   align-items: end;
-  gap: 10px;
-  padding: 10px;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-md);
   min-width: 0;
@@ -181,7 +181,7 @@
 .kp-team-error,
 .kp-team-success {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
   line-height: 1.5;
 }
 
@@ -205,7 +205,7 @@
 
 @media (max-width: 767px) {
   .kp-team-editor {
-    padding: 10px;
+    padding: 12px;
   }
 
   .kp-team-editor-row {

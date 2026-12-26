@@ -66,9 +66,11 @@ pub(crate) async fn spawn_agent(
     launch: &AgentLaunch,
     prompt: &str,
     directory: &Path,
+    worker: bool,
 ) -> Result<(AgentSessionSnapshot, Option<Signs>), RuntimeError> {
     let mut env = launch.env.clone();
     let mut signs = None;
+    let mut fence = Vec::new();
     if launch.runtime == OPENCODE_RUNTIME {
         crate::owner::keep_out(&mut env).map_err(|error| {
             RuntimeError::PolicyViolation(format!(
@@ -77,6 +79,14 @@ pub(crate) async fn spawn_agent(
         })?;
         // Without them the worker is still watched, by what it prints.
         signs = Signs::listen(&mut env).unwrap_or_default();
+        if worker && crate::fence::wanted().map_err(RuntimeError::PolicyViolation)? {
+            fence = crate::fence::around(
+                directory,
+                &env,
+                signs.as_ref().map(Signs::folder),
+                launch.model.as_deref(),
+            );
+        }
     }
     let snapshot = manager
         .spawn(SpawnAgentRequest {
@@ -95,6 +105,7 @@ pub(crate) async fn spawn_agent(
                 working_directory: Some(directory.to_path_buf()),
                 timeout_secs: launch.timeout_secs,
                 close_stdin: true,
+                fence,
                 ..ExecutionPolicy::default()
             },
         })

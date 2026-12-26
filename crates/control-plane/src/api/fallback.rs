@@ -43,6 +43,7 @@ fn content_type(path: &Path) -> HeaderValue {
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("json") | Some("map") => "application/json",
+        Some("webmanifest") => "application/manifest+json",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
@@ -73,6 +74,27 @@ fn cache_control(url_path: &str, is_shell: bool) -> &'static str {
     } else {
         "public, max-age=3600"
     }
+}
+
+/// The copies the build leaves beside a file (`desktop/scripts/precompress.ts`), the smallest first.
+const PACKED: [(&str, &str); 2] = [("br", "br"), ("gzip", "gz")];
+
+/// The compressed copy to send, among those the browser takes. `q=0` is a refusal.
+fn packed(accept: &str) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    PACKED.into_iter().filter(move |(name, _)| {
+        accept.split(',').any(|part| {
+            let mut words = part.split(';').map(str::trim);
+            let named = words
+                .next()
+                .is_some_and(|word| word.eq_ignore_ascii_case(name));
+            let refused = words.any(|word| {
+                word.strip_prefix("q=")
+                    .and_then(|q| q.parse::<f32>().ok())
+                    .is_some_and(|q| q <= 0.0)
+            });
+            named && !refused
+        })
+    })
 }
 
 /// Headers every page and file of the interface carries.
@@ -120,15 +142,39 @@ async fn serve_static(request: Request<Body>) -> Response {
         return ApiError::not_found("Not found").into_response();
     };
 
-    let bytes = match tokio::fs::read(&file).await {
-        Ok(bytes) => bytes,
-        Err(_) => return ApiError::not_found("Not found").into_response(),
+    let accept = request
+        .headers()
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let mut sent = None;
+    if url_path.starts_with("/assets/") {
+        for (encoding, suffix) in packed(accept) {
+            let mut copy = file.clone().into_os_string();
+            copy.push(".");
+            copy.push(suffix);
+            if let Ok(bytes) = tokio::fs::read(PathBuf::from(copy)).await {
+                sent = Some((bytes, Some(encoding)));
+                break;
+            }
+        }
+    }
+    let (bytes, encoding) = match sent {
+        Some(sent) => sent,
+        None => match tokio::fs::read(&file).await {
+            Ok(bytes) => (bytes, None),
+            Err(_) => return ApiError::not_found("Not found").into_response(),
+        },
     };
     let mut response = axum::http::Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type(&file))
         .header(header::CONTENT_LENGTH, bytes.len())
-        .header(header::CACHE_CONTROL, cache_control(&url_path, is_shell));
+        .header(header::CACHE_CONTROL, cache_control(&url_path, is_shell))
+        .header(header::VARY, "accept-encoding");
+    if let Some(encoding) = encoding {
+        response = response.header(header::CONTENT_ENCODING, encoding);
+    }
     for (name, value) in HARDENING_HEADERS {
         response = response.header(name, value);
     }
@@ -157,6 +203,16 @@ mod tests {
         assert_eq!(cache_control("/projects/abc", true), "no-store");
         assert_eq!(cache_control("/index.html", true), "no-store");
         assert_eq!(cache_control("/favicon.ico", false), "public, max-age=3600");
+    }
+
+    #[test]
+    fn a_compressed_copy_is_sent_only_to_who_takes_it() {
+        let names = |accept: &str| packed(accept).map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!(names("gzip, deflate, br, zstd"), ["br", "gzip"]);
+        assert_eq!(names("gzip;q=1.0, br;q=0"), ["gzip"]);
+        assert_eq!(names("GZIP"), ["gzip"]);
+        assert!(names("").is_empty());
+        assert!(names("identity, brx").is_empty());
     }
 
     #[test]

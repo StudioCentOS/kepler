@@ -678,6 +678,9 @@ pub async fn export_agent_yaml(
     let Some(agent) = agent.filter(|agent| agent.organization_id == context.organization.id) else {
         return node_error(StatusCode::NOT_FOUND, "Agent not found.");
     };
+    if !crate::governance::can_access_project_id(&state, &context, agent.project_id).await {
+        return node_error(StatusCode::NOT_FOUND, "Agent not found.");
+    }
     let slug_name = slug_part(&agent.name);
     let filename = format!(
         "{}.kepler.yaml",

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import type { EngineeringVertical, KnowledgeDocument, Project, Repository, Task, UserPublic } from '../../../../shared/commandCenter';
 import { api } from '../apiClient';
+import { useMachines } from '../useMachines';
+import { useAsk } from '../components/InstallConfirm';
+import { projectRemoval, removal } from '../installSummary';
 import { splitProjects } from '../projectGroupSplit';
 import { sliceWithShowMore } from '../uiPrimitives';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet, StepStateBadge } from '../components/UiStates';
@@ -22,6 +25,7 @@ import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { formatRelativeTime } from '../agentManagerHelpers';
 import { useFolderChoice } from '../components/useFolderChoice';
 import { CodeMap } from '../components/CodeMap';
+import { ProjectDefects } from './ProjectDefects';
 
 interface ProjectsReposViewProps {
   mode: 'projects' | 'repositories';
@@ -54,6 +58,37 @@ function TextSetting({ id, name, label, note, value, placeholder, onSubmit }: { 
   );
 }
 
+/** Where the project lives: a machine the terminals are joined to, and a folder there. */
+function HomeSetting({ project, onSave }: { project: Project; onSave: (home: { machine: string; folder: string }) => Promise<void> }): ReactElement {
+  const machines = useMachines();
+  const saved = project.homeMachine ?? '';
+  const names = [...new Set([...machines, saved])].filter(Boolean);
+  return (
+    <form
+      className="kp-sf-field"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void onSave({ machine: String(form.get('machine') ?? ''), folder: String(form.get('folder') ?? '').trim() });
+      }}
+    >
+      <div>
+        <label htmlFor="project-home-folder">Where it lives</label>
+        <p id="project-home-note">The machine and the whole path of the folder. Agents started from the Agents page work there, and go on when this computer is off if it is a server.</p>
+      </div>
+      <div className="kp-sf-line">
+        {/* The choice waits for the names: a select without its option would show, and save, another machine. */}
+        <select key={names.join()} name="machine" className="cc-select" aria-label="Machine" defaultValue={saved}>
+          <option value="">This computer</option>
+          {names.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <input id="project-home-folder" name="folder" className="cc-input" defaultValue={project.homeFolder ?? ''} placeholder="/home/me/shop" autoComplete="off" spellCheck={false} aria-describedby="project-home-note" />
+        <button type="submit" className="cc-btn">Save</button>
+      </div>
+    </form>
+  );
+}
+
 export function ProjectsReposView({
   mode,
   projects,
@@ -68,6 +103,7 @@ export function ProjectsReposView({
   onToast,
   hideHeader = false,
 }: ProjectsReposViewProps): ReactElement {
+  const { ask, question } = useAsk();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(focusedProjectId ?? null);
   const [projectSubView, setProjectSubView] = useState<'overview' | 'map'>('overview');
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
@@ -143,6 +179,16 @@ export function ProjectsReposView({
       await api.updateProject(projectId, { buildHost });
       await onRefresh();
       onToast(buildHost ? `Rust is compiled on ${buildHost}` : 'Rust is compiled on this computer');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to update project');
+    }
+  }
+
+  async function handleUpdateHome(projectId: string, home: { machine: string; folder: string }): Promise<void> {
+    try {
+      await api.updateProject(projectId, { home });
+      await onRefresh();
+      onToast(home.folder ? 'Agents of this project start there' : 'The project has no folder');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to update project');
     }
@@ -398,7 +444,7 @@ export function ProjectsReposView({
                   <button
                     type="button"
                     className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                     onClick={() => setProjectSubView('map')}
                   >
                     <Network size={13} aria-hidden="true" />
@@ -413,7 +459,7 @@ export function ProjectsReposView({
             </div>
           </header>
         ) : (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             {activeProject ? (
               <div className="cc-tabs">
                 <button
@@ -426,7 +472,7 @@ export function ProjectsReposView({
                 <button
                   type="button"
                   className={`cc-tab ${projectSubView === 'map' ? 'active' : ''}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   onClick={() => setProjectSubView('map')}
                 >
                   <Network size={13} aria-hidden="true" />
@@ -468,7 +514,7 @@ export function ProjectsReposView({
               <span className="cc-label">Description</span>
               <input className="cc-input" placeholder="What it is for" value={projDesc} onChange={(e) => setProjDesc(e.target.value)} />
             </label>
-            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>Create the project</button>
               <button type="button" className="cc-btn" onClick={() => setShowProjectForm(false)}>Cancel</button>
             </div>
@@ -476,8 +522,8 @@ export function ProjectsReposView({
         </SideSheet>
 
         {projects.length === 0 && !hasProjectQuery && (
-          <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 14 }}>
-            <h2 className="cc-panel-title" style={{ marginBottom: 6 }}>New project</h2>
+          <div className="cc-panel kp-project-onboarding" style={{ padding: 20, marginBottom: 16 }}>
+            <h2 className="cc-panel-title" style={{ marginBottom: 8 }}>New project</h2>
             <p className="cc-row-meta" style={{ marginBottom: 12 }}>
               Create a project or connect a repository to get started.
             </p>
@@ -594,7 +640,7 @@ export function ProjectsReposView({
                         <option value="paused">Paused</option>
                         <option value="archived">Archived</option>
                       </select>
-                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => void handleDeleteProject(activeProject)}>
+                      <button type="button" className="cc-btn" aria-label={`Delete ${activeProject.name}`} title="Delete project" onClick={() => ask(projectRemoval(activeProject.name), () => void handleDeleteProject(activeProject))}>
                         <Trash2 size={14} aria-hidden="true" />
                       </button>
                     </div>
@@ -621,6 +667,7 @@ export function ProjectsReposView({
                     placeholder="This computer"
                     onSubmit={(e) => void handleUpdateBuildHost(e, activeProject.id)}
                   />
+                  <HomeSetting key={`home:${activeProject.id}:${activeProject.homeMachine ?? ''}:${activeProject.homeFolder ?? ''}`} project={activeProject} onSave={(home) => handleUpdateHome(activeProject.id, home)} />
                   {onProjectAction && (
                     <div className="kp-sf-line kp-sf-foot" role="group" aria-label="Project actions">
                       <button className="cc-btn cc-btn-primary cc-btn-sm" type="button" onClick={() => onProjectAction(activeProject.id, 'mission_control')}>Open the chat</button>
@@ -678,6 +725,8 @@ export function ProjectsReposView({
                   </details>
                 </Surface>
 
+                <ProjectDefects key={activeProject.id} projectId={activeProject.id} onToast={onToast} />
+
                 <Surface title={`People (${activeProject.memberIds.length})`}>
                   <ul className="kp-sf-rows">
                     {activeProject.memberIds.map((uid) => {
@@ -688,7 +737,7 @@ export function ProjectsReposView({
                           {activeProject.ownerId === uid ? (
                             <StatePill state="plain">owner</StatePill>
                           ) : (
-                            <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} onClick={() => void handleRemoveProjectMember(activeProject.id, uid)}>Remove</button>
+                            <button type="button" className="cc-btn cc-btn-sm" aria-label={`Remove ${name}`} onClick={() => ask(removal('Remove', name, `They leave the people of ${activeProject.name}. You can add them again.`), () => void handleRemoveProjectMember(activeProject.id, uid))}>Remove</button>
                           )}
                         </SurfaceRow>
                       );
@@ -746,9 +795,9 @@ export function ProjectsReposView({
               <div className="cc-row-meta" style={{ padding: '8px 0' }}>
                 These projects are outside active work.
               </div>
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
                 {archivedProjects.map((project) => (
-                  <li key={project.id} style={{ padding: '3px 0' }}>
+                  <li key={project.id} style={{ padding: '4px 0' }}>
                     <span className="cc-mono">{project.key}</span> · {project.name}
                   </li>
                 ))}
@@ -757,6 +806,7 @@ export function ProjectsReposView({
           )}
         </>
         )}
+        {question}
       </div>
     );
   }
@@ -836,7 +886,7 @@ export function ProjectsReposView({
           <p className="cc-row-meta" style={{ margin: 0 }}>
             Public repositories work immediately. Configure GITHUB_TOKEN in Integrations for private repositories.
           </p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || projects.length === 0}>
               {busy ? 'Syncing...' : 'Connect & Sync'}
             </button>
@@ -922,7 +972,7 @@ export function ProjectsReposView({
                       <button
                         type="button"
                         className="cc-btn cc-btn-sm"
-                        onClick={() => void handleDisconnectRepo(repo.id, repo.fullName)}
+                        onClick={() => ask(removal('Disconnect', repo.fullName, 'Kepler forgets it, its code map and the GitHub requests it kept for it.', 'The code stays where it is.'), () => void handleDisconnectRepo(repo.id, repo.fullName))}
                         aria-label={`Disconnect ${repo.fullName}`}
                         title="Disconnect repository"
                       >
@@ -991,7 +1041,7 @@ export function ProjectsReposView({
                       <div className="cc-row-item" key={pr.number} style={{ padding: '8px 0' }}>
                         <div>
                           <div className="cc-row-title">
-                            <GitPullRequest size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                            <GitPullRequest size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
                             <a href={pr.url} target="_blank" rel="noopener noreferrer" className="cc-link">#{pr.number} {pr.title}</a>
                           </div>
                           <div className="cc-row-meta">{pr.state} · {pr.headRef} → {pr.baseRef} · {pr.author}</div>
@@ -1003,7 +1053,7 @@ export function ProjectsReposView({
                       <div className="cc-row-item" key={c.sha} style={{ padding: '8px 0' }}>
                         <div>
                           <div className="cc-row-title">
-                            <GitCommit size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+                            <GitCommit size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />
                             <a href={c.url} target="_blank" rel="noopener noreferrer" className="cc-link">{c.message}</a>
                           </div>
                           <div className="cc-row-meta"><span className="cc-mono">{c.sha}</span> · {c.author} · {c.date ? new Date(c.date).toLocaleString() : ''}</div>
@@ -1028,7 +1078,7 @@ export function ProjectsReposView({
 
                     {repoTab === 'branches' && (snap.branches.length > 0 ? snap.branches.map((b) => (
                       <div className="cc-row-item" key={b.name} style={{ padding: '8px 0' }}>
-                        <div className="cc-mono"><GitBranch size={12} style={{ marginRight: 5, verticalAlign: 'middle' }} />{b.name}</div>
+                        <div className="cc-mono"><GitBranch size={12} style={{ marginRight: 4, verticalAlign: 'middle' }} />{b.name}</div>
                         <div className="cc-row-meta cc-mono">{b.sha}{b.protected ? ' · protected' : ''}</div>
                       </div>
                     )) : <div className="cc-empty">No branches returned.</div>)}
@@ -1063,6 +1113,7 @@ export function ProjectsReposView({
           )}
         </div>
       </div>
+      {question}
     </div>
   );
 }

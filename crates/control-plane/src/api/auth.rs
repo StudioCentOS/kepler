@@ -168,6 +168,7 @@ pub async fn register(
         user,
         organization: organization.clone(),
         role: Role::Owner,
+        agent: false,
     };
     let public = public_user_or_fallback(&state, &context).await?;
 
@@ -1352,6 +1353,7 @@ pub async fn revoke_invite(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateServiceTokenPayload {
     pub name: String,
+    /// `runner`, or `agent` for the agents of a machine on the Roadmap.
     #[serde(default = "default_service_token_role")]
     pub role: String,
 }
@@ -1427,12 +1429,25 @@ pub async fn create_service_token(
             "Token name is required and must be at most 120 characters",
         ));
     }
-    if payload.role != "runner" {
-        return Err(ApiError::validation("Service token role must be runner"));
+    if !matches!(payload.role.as_str(), "runner" | "agent") {
+        return Err(ApiError::validation(
+            "Service token role must be runner or agent",
+        ));
+    }
+    // The name of an agent token is the machine its agents are on, and it is shown as theirs.
+    if payload.role == "agent" && !crate::roadmap::machine_name(name) {
+        return Err(ApiError::validation(
+            "An agent token has the name of its machine: small letters, digits, dots and dashes, not kepler",
+        ));
     }
     let (service_token, token) = state
         .auth
-        .create_service_token(context.organization.id, context.user.id, name)
+        .create_service_token(
+            context.organization.id,
+            context.user.id,
+            name,
+            &payload.role,
+        )
         .await
         .map_err(ApiError::internal)?;
     Ok((

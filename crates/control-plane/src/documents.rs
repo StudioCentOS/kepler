@@ -162,10 +162,13 @@ pub async fn list_documents(
     headers: HeaderMap,
 ) -> Result<Json<DocumentListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, DocumentRow>(&format!(
-        "SELECT {COLUMNS} FROM knowledge_documents WHERE organization_id = $1 ORDER BY created_at DESC"
+        "SELECT {COLUMNS} FROM knowledge_documents WHERE organization_id = $1 \
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY created_at DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -378,6 +381,9 @@ pub async fn patch_document(
     let Some(existing) = existing else {
         return node_error(StatusCode::NOT_FOUND, "Document not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, existing.project_id).await {
+        return node_error(StatusCode::NOT_FOUND, "Document not found");
+    }
     let title = payload
         .title
         .as_deref()
@@ -462,10 +468,15 @@ pub async fn delete_document(
     if let Err(response) = require_writer_node(context.role, "docs:write") {
         return response;
     }
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let result =
-        sqlx::query("DELETE FROM knowledge_documents WHERE id = $1 AND organization_id = $2")
+        sqlx::query("DELETE FROM knowledge_documents WHERE id = $1 AND organization_id = $2 AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3))")
             .bind(document_id)
             .bind(context.organization.id)
+            .bind(visible.ids())
             .execute(&state.db)
             .await;
     match result {

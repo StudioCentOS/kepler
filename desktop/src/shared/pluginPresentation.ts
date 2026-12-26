@@ -100,19 +100,6 @@ export function pluginStage(
   return 'installed';
 }
 
-/** One sentence per thing that stops the plugin from working, in the order a reader can fix it. */
-export function pluginDiagnostics(facts: PluginFacts & { installed: boolean }, context: PluginContext): string[] {
-  const out: string[] = [];
-  for (const requirement of pluginRequirements(facts, context)) {
-    if (requirement.met) continue;
-    out.push(`${requirement.label} is not set, so the plugin cannot authenticate.`);
-  }
-  if (facts.installed && facts.enabled === false) {
-    out.push('The plugin is installed but disabled, so none of its capabilities run.');
-  }
-  return out;
-}
-
 export function pluginKindExplanation(stage: PluginStage): string {
   switch (stage) {
     case 'not-connected':
@@ -124,9 +111,9 @@ export function pluginKindExplanation(stage: PluginStage): string {
     case 'configured':
       return 'Installed and configured: every declared requirement is present.';
     case 'needs-setup':
-      return 'Installed but not usable yet: at least one declared requirement is missing.';
+      return 'Installed. It works once what is missing below is there.';
     case 'disabled':
-      return 'Installed in this workspace, but paused.';
+      return 'Installed in this workspace, but turned off: none of its capabilities run.';
     case 'available':
     default:
       return 'In the catalog. Not installed in this workspace yet.';

@@ -279,11 +279,13 @@ pub async fn list_automations(
     headers: HeaderMap,
 ) -> Result<Json<Vec<AutomationRecord>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let list = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut list = state
         .automations
         .list(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    list.retain(|automation| visible.sees(automation.project_id));
     Ok(Json(list))
 }
 
@@ -389,6 +391,9 @@ pub async fn update_automation(
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Automation not found"))?;
+    if !crate::governance::can_access_project_id(&state, &context, existing.project_id).await {
+        return Err(ApiError::validation("Automation not found"));
+    }
     if existing.kind == "daily_self_evolve" && payload.prompt.is_some() {
         return Err(ApiError::validation(
             "The daily order is fixed by the server and its prompt cannot be edited",
@@ -454,6 +459,9 @@ pub async fn trigger_automation(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Automation not found"))?;
 
+    if !crate::governance::can_access_project_id(&state, &context, auto.project_id).await {
+        return Err(ApiError::validation("Automation not found"));
+    }
     execute_automation(&state, &auto).await;
 
     let updated = state
@@ -573,7 +581,7 @@ async fn daily_self_evolve_report(pool: &PgPool, organization_id: Uuid) -> (RunO
     let drafts: Result<(i64, i64), sqlx::Error> = sqlx::query_as(
         "SELECT count(*)::bigint, count(*) FILTER (WHERE (SELECT count(*) FROM lesson_occurrences lo WHERE lo.lesson_id = l.id) >= 2)::bigint \
          FROM lessons l JOIN projects p ON p.id = l.project_id \
-         WHERE p.organization_id = $1 AND l.status = 'draft' AND l.source IN ('review', 'review_infra')",
+         WHERE p.organization_id = $1 AND l.status = 'draft' AND l.source = 'review'",
     )
     .bind(organization_id)
     .fetch_one(pool)
@@ -618,7 +626,7 @@ async fn daily_self_evolve_report(pool: &PgPool, organization_id: Uuid) -> (RunO
     (
         RunOutcome::Triggered,
         format!(
-            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A person verifies a rule before it can reach an agent; this order changes nothing."
+            "{drafts} open draft(s), {recurring} rule(s) seen more than once, {failed_reviews} failed review(s) in 24h. A rule reaches an agent when a person keeps it; this order changes nothing."
         ),
     )
 }

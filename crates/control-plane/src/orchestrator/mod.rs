@@ -9,7 +9,7 @@ pub mod manipulator;
 pub mod orders;
 pub mod review;
 pub mod review_again;
-mod safekeeping;
+pub(crate) mod safekeeping;
 pub mod take_back;
 
 use anyhow::{Context, Result};

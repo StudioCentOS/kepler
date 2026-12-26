@@ -1,7 +1,8 @@
 {
   "web": {
-    "all_js_kib": 1516,
+    "all_js_kib": 960,
     "all_css_kib": 76,
-    "largest_js_kib": 824
+    "largest_js_kib": 340,
+    "largest_language_kib": 110
   }
 }

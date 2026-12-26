@@ -1,12 +1,21 @@
+import { keepWhatPeopleWrote } from '../i18n/language';
+import type { Lesson } from '../../../shared/lessons';
+import type { PushDevice, PushPreferences } from '../../../shared/push';
 import type { CatalogAgent, CatalogEntry } from '../../../shared/agentCatalog';
+import type { SwarmTask } from './swarmScene';
 import type { TeamSwarmResponse } from './teamSwarm';
 import type { BrainNoteRecord, BrainNoteScope, BrainNotesView } from '../../../shared/brainNotes';
+import type { Roadmap, RoadmapRow } from '../../../shared/roadmap';
+import type { AgentTerminal, TerminalMachine, TerminalQuestion } from '../../../shared/terminals';
+import type { ChatPlan } from '../../../shared/chatPlans';
+import type { LibraryDocument, LibraryEntry, LibraryKind, SkillTrialCase } from '../../../shared/library';
 import type { AwayReport, Routine } from '../../../shared/routines';
 import { INITIAL_REALTIME_STATUS, reduceRealtime, type RealtimeStatus } from './realtimeStatus';
 import { completeBrowserAuth } from './desktopAuth';
 import type { N8nDraft, WorkflowSummary, WorkflowGraph, WorkflowNodeSpec, WorkflowRun } from "../../../shared/workflows";
 import type { DockerContainer, GitHubWorkspace, McpRegistryEntry, OpenVsxExtension, WorkspaceUpdateInfo } from '../../../shared/workspaceTools';
 import type { SwarmBoardSummary, SwarmBoardView } from '../../../shared/swarmBoard';
+import type { TeamProposal } from './teamBuild';
 import type { RunStreamEvent } from '../../../shared/runActivity';
 import type {
   ChromeDevToolsMcpStatus,
@@ -45,6 +54,7 @@ import type {
   ClosedLoopWorkflow,
   CodeFile,
   CodeMap,
+  CloudCosts,
   CloudCredentialSummary,
   CloudDeployJob,
   CloudGcpInstance,
@@ -236,6 +246,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (status < 200 || status >= 300) {
     throw new ApiError(status, errorMessage(parsed) ?? `Request failed (HTTP ${status})`);
   }
+  keepWhatPeopleWrote(parsed);
   return parsed as T;
 }
 
@@ -481,6 +492,37 @@ function registrationToAgent(record: AgentRegistration): Agent {
   };
 }
 
+export interface DefectSource {
+  address: string;
+  /** The name of the variable. The key is never sent. */
+  keyVariable: string;
+  keySet: boolean;
+  enabled: boolean;
+  launchesPerDay: number;
+  askedAt: string | null;
+  problem: string | null;
+}
+
+export interface DefectRecord {
+  id: string;
+  kind: string;
+  subject: string;
+  errorCode: string;
+  version: string;
+  times: number;
+  since: string | null;
+  state: 'new' | 'person' | 'planning' | 'working' | 'saved' | 'repaired' | 'released' | 'lost' | 'gone';
+  reason: string | null;
+  runId: string | null;
+  commit: string | null;
+  updatedAt: string;
+}
+
+export interface DefectList {
+  source: DefectSource | null;
+  defects: DefectRecord[];
+}
+
 export const api = {
   listSwarmBoards: () => request<{ root: string; boards: SwarmBoardSummary[] }>('/swarm/boards'),
   swarmBoard: (id: string) => request<{ board: SwarmBoardView }>(`/swarm/boards/${encodeURIComponent(id)}`),
@@ -556,6 +598,13 @@ export const api = {
   getCloudServers: () => request<CloudServersResponse>('/cloud/servers'),
   restartServerService: (server: string, service: string) =>
     request<{ running: boolean | null; accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/restart`, { method: 'POST', body: JSON.stringify({ service }) }),
+  backupServer: (server: string) => request<{ accepted: boolean }>(`/cloud/servers/${encodeURIComponent(server)}/backup`, { method: 'POST' }),
+  getCloudCosts: () => request<CloudCosts>('/cloud/costs'),
+  setServerPrice: (name: string, monthlyCents: number, currency: string) =>
+    request<CloudCosts>(`/cloud/costs/servers/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ monthly_cents: monthlyCents, currency }) }),
+  removeServerPrice: (name: string) => request<CloudCosts>(`/cloud/costs/servers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  connectBillingExport: (exportTable: string) => request<CloudCosts>('/cloud/costs/google', { method: 'PUT', body: JSON.stringify({ export_table: exportTable }) }),
+  disconnectBillingExport: () => request<CloudCosts>('/cloud/costs/google', { method: 'DELETE' }),
   getCloudResources: () => request<{ resources: CloudResource[] }>('/cloud/resources'),
   getCloudCredentials: () => request<CloudCredentialSummary[]>('/cloud/credentials'),
   getCloudGcpProjects: () => request<GcpProjectsResponse>('/cloud/gcp/projects'),
@@ -633,8 +682,11 @@ export const api = {
     ),
 
   getProjects: () => request<{ projects: Project[] }>('/projects'),
-  getBrainNotes: (projectId: string) =>
-    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes`),
+  getBrainNotes: (projectId: string, trash = false) =>
+    request<BrainNotesView>(`/projects/${encodeURIComponent(projectId)}/brain-notes${trash ? '?trash=true' : ''}`),
+  /** Deletes notes, or puts them back: they can come back for 30 days. */
+  trashBrainNotes: (projectId: string, ids: string[], restore = false) =>
+    request<{ notes: BrainNoteRecord[]; refused: number }>(`/projects/${encodeURIComponent(projectId)}/brain-notes/trash`, { method: 'POST', body: JSON.stringify({ ids, restore }) }),
   createBrainNote: (projectId: string, body: { scope: BrainNoteScope; agentId?: string; kind: string; title: string; content: string }) =>
     request<{ note: BrainNoteRecord }>(`/projects/${encodeURIComponent(projectId)}/brain-notes`, { method: 'POST', body: JSON.stringify(body) }),
   updateBrainNote: (projectId: string, noteId: string, body: { title?: string; content?: string; status?: string; tags?: string[] }) =>
@@ -648,6 +700,13 @@ export const api = {
     request<{ version: number }>(`/projects/${encodeURIComponent(projectId)}/board`, { method: 'PUT', body: JSON.stringify(board) }),
   /** What the chat menus may offer: models, agents and subscription use. */
   chatOptions: () => request<ChatOptions>('/orchestrator/options'),
+  pushConfig: () => request<{ publicKey: string }>('/push/config'),
+  pushDevices: () => request<{ subscriptions: PushDevice[] }>('/push/subscriptions'),
+  addPushDevice: (device: PushSubscriptionJSON & { userAgent: string }) => request<unknown>('/push/subscriptions', { method: 'POST', body: JSON.stringify(device) }),
+  removePushDevice: (id: string) => request<unknown>(`/push/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testPush: () => request<{ sent: number; gone: number; failed: number }>('/push/test', { method: 'POST' }),
+  pushPreferences: () => request<{ preferences: PushPreferences }>('/push/preferences'),
+  choosePush: (change: Partial<PushPreferences>) => request<{ preferences: PushPreferences }>('/push/preferences', { method: 'PATCH', body: JSON.stringify(change) }),
   boardPresence: (projectId: string, peer: BoardPeer) =>
     request<{ peers: BoardPeer[]; version: number }>(`/projects/${encodeURIComponent(projectId)}/board/presence`, { method: 'POST', body: JSON.stringify(peer) }),
   getOrganisationAgents: () => request<{ agents: TeamAssignableAgent[] }>('/agents'),
@@ -662,6 +721,15 @@ export const api = {
         command: 'opencode',
       }),
     }).then((agent) => ({ id: agent.id })),
+  /** What the copy of an agent carries on its project. An empty model leaves the choice to Kepler. */
+  equipCopy: (id: string, loadout: { skills: string[]; plugins: string[]; model: string }) =>
+    request<AgentRegistration>(`/agents/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ assigned_skill_slugs: loadout.skills, assigned_plugin_ids: loadout.plugins, model: loadout.model.trim() }),
+    }),
+  /** The team Kepler would give a project. Nothing is saved. */
+  proposeTeam: (body: { name: string; purpose: string; folder: string }) =>
+    request<TeamProposal>('/teams/propose', { method: 'POST', body: JSON.stringify(body) }),
   removeAgent: (agentId: string) => request<{ ok: boolean }>(`/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }),
   getProjectTeam: (projectId: string) =>
     request<TeamView>(`/projects/${encodeURIComponent(projectId)}/team`),
@@ -670,9 +738,14 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+  projectDefects: (projectId: string) => request<DefectList>(`/projects/${encodeURIComponent(projectId)}/defects`),
+  setDefectSource: (projectId: string, body: Pick<DefectSource, 'address' | 'keyVariable' | 'enabled' | 'launchesPerDay'>) =>
+    request<DefectSource>(`/projects/${encodeURIComponent(projectId)}/defect-source`, { method: 'PUT', body: JSON.stringify(body) }),
+  startDefect: (projectId: string, id: string) =>
+    request<void>(`/projects/${encodeURIComponent(projectId)}/defects/${encodeURIComponent(id)}/start`, { method: 'POST' }),
   createProject: (body: { name: string; key?: string; description?: string; environment?: Project['environment'] }) =>
     request<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>>) =>
+  updateProject: (id: string, body: Partial<Pick<Project, 'name' | 'description' | 'status' | 'environment' | 'workBranch' | 'buildHost'>> & { home?: { machine: string; folder: string } }) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   addProjectMember: (projectId: string, userId: string) =>
     request<{ project: Project }>(`/projects/${encodeURIComponent(projectId)}/members`, {
@@ -705,6 +778,9 @@ export const api = {
   /** Puts a card under `parentId` (none for the top level), before `beforeId` (none for the end). */
   moveTask: (id: string, place: { parentId?: string; beforeId?: string }) =>
     request<{ task: Task }>(`/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: JSON.stringify(place) }),
+  roadmap: (today: string) => request<Roadmap>(`/roadmap?${new URLSearchParams({ today })}`),
+  tickRequest: (id: string, ticked: boolean) =>
+    request<RoadmapRow>(`/roadmap/${encodeURIComponent(id)}/tick`, { method: 'POST', body: JSON.stringify({ ticked }) }),
   getGoals: (projectId: string) =>
     request<{ goals: Goal[] }>(`/goals?projectId=${encodeURIComponent(projectId)}`),
   createGoal: (body: { projectId: string; title: string; description?: string; dueDate?: string }) =>
@@ -753,6 +829,8 @@ export const api = {
     request<{ ok: boolean }>(`/agents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   getRuns: () => request<{ runs: AgentRun[] }>('/runs'),
+  projectTree: (projectId: string) =>
+    request<{ runs: { run: { id: string }; agents: { tasks: SwarmTask[] }[] }[] }>(`/projects/${encodeURIComponent(projectId)}/tree`),
   dispatchRun: (body: Record<string, unknown>) =>
     request<{ run: AgentRun }>('/runs', { method: 'POST', body: JSON.stringify(body) }),
   /** What answers in chat proposed and wait for a person, from every project. */
@@ -839,8 +917,8 @@ export const api = {
 
   getBrowser: () => request<BrowserPluginState>('/plugins/browser'),
   getBrowserPicture: () => request<{ jpeg?: string | null }>('/plugins/browser/picture'),
-  setBrowser: (level: BrowserLevel, sites: string[]) =>
-    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites }) }),
+  setBrowser: (level: BrowserLevel, sites: string[], account: string | null) =>
+    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites, account }) }),
   setBrowserCookies: (file: unknown) =>
     request<{ kept: number; left_out: number }>('/plugins/browser/cookies', { method: 'PUT', body: JSON.stringify({ file }) }),
   forgetBrowserCookies: (site: string) =>
@@ -867,11 +945,38 @@ export const api = {
       projectId ? `/brain/context?projectId=${encodeURIComponent(projectId)}` : '/brain/context',
     ),
   /** The project brain from the Rust control plane, not the local JSON store. */
-  launchPlan: (body: { projectId: string; goal: string; orders: string[] }) =>
+  launchPlan: (body: { projectId: string; goal: string; orders: string[]; turnId?: string; save?: boolean }) =>
     request<{ runId: string; tasks: Array<{ taskId: string; title: string; agent: string }> }>('/brain/launch', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  /** The plans of the chat, newest first. */
+  chatPlans: (deleted = false) => request<{ plans: ChatPlan[] }>(`/orchestrator/plans${deleted ? '?deleted=true' : ''}`),
+  updateChatPlan: (turnId: string, body: { deleted?: boolean; orders?: string[] }) =>
+    request<ChatPlan>(`/orchestrator/plans/${encodeURIComponent(turnId)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** What another Brain knows, asked now and kept nowhere. No name when there is none for who asks. */
+  askBrainBeside: (q: string) => request<{ name: string | null; problem: string | null; found: Array<{ title: string; text: string; when: string | null }> }>(`/brain/beside?${new URLSearchParams({ q })}`),
+  /** The agents in terminals of the machine of the server, for who set it up. */
+  terminals: () => request<{ available: boolean; writable: boolean; terminals: AgentTerminal[] }>('/terminals'),
+  writeTerminal: (id: string, text: string) => request<void>('/terminals/message', { method: 'POST', body: JSON.stringify({ id, text }) }),
+  /** The other machines where a project can live. */
+  answerTerminal: (id: string, mark: string, option: number) => request<void>('/terminals/answer', { method: 'POST', body: JSON.stringify({ id, mark, option }) }),
+  terminalMachines: () => request<{ machines: TerminalMachine[] }>('/terminals/machines'),
+  /** Starts an agent where the project lives. It goes on when the app is closed. */
+  startTerminal: (projectId: string, task: string) => request<{ id: string }>('/terminals', { method: 'POST', body: JSON.stringify({ projectId, task }) }),
+  terminalScreen: (id: string) => request<{ text: string; question?: TerminalQuestion }>(`/terminals/screen?${new URLSearchParams({ id })}`),
+  /** The skills and the prompts kept as files on the machine of the server. */
+  library: () => request<{ entries: LibraryEntry[] }>('/library'),
+  libraryEntry: (kind: LibraryKind, id: string) => request<LibraryDocument>(`/library/entry?${new URLSearchParams({ kind, id })}`),
+  saveLibrary: (body: { kind: LibraryKind; id: string; text: string; revision?: string }) =>
+    request<LibraryDocument>('/library/entry', { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLibrary: (kind: LibraryKind, id: string) => request<void>(`/library/entry?${new URLSearchParams({ kind, id })}`, { method: 'DELETE' }),
+  restoreLibrary: (kind: LibraryKind, id: string) => request<LibraryDocument>('/library/restore', { method: 'POST', body: JSON.stringify({ kind, id }) }),
+  /** A first version, written from a sentence and not saved. */
+  draftLibrary: (kind: LibraryKind, ask: string) => request<{ id: string; text: string }>('/library/draft', { method: 'POST', body: JSON.stringify({ kind, ask }) }),
+  trySkill: (text: string) => request<{ cases: SkillTrialCase[] }>('/library/trial', { method: 'POST', body: JSON.stringify({ text }) }),
+  lessons: (projectId: string) => request<Lesson[]>(`/projects/${encodeURIComponent(projectId)}/lessons`),
+  decideLesson: (id: string, status: Lesson['status'], check?: string) => request<Lesson>(`/lessons/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status, check }) }),
   planTasks: (ids: string[]) =>
     request<{ tasks: Array<{ taskId: string; status: string; summary?: string }> }>(`/plan/tasks?ids=${encodeURIComponent(ids.join(','))}`),
   getBrainSessions: () => request<{ sessions: BrainSession[] }>('/brain/sessions'),
@@ -1464,7 +1569,7 @@ export const api = {
       `/brain/stream/sessions/${encodeURIComponent(sessionId)}/checkpoints`,
     ),
 
-  restoreCheckpoint: (checkpointId: string, body?: { projectId?: string; truncateThread?: boolean }) =>
+  restoreCheckpoint: (checkpointId: string, body?: { projectId?: string; truncateThread?: boolean; onlyIfUnchanged?: boolean }) =>
     request<{ ok: boolean; restoredFiles: string[]; truncatedTurns: number; checkpoint: ClientBrainCheckpoint }>(
       `/brain/stream/checkpoints/${encodeURIComponent(checkpointId)}/restore`,
       { method: 'POST', body: JSON.stringify(body ?? {}) },
@@ -1863,7 +1968,7 @@ export interface ClientBrainCheckpoint {
   turnId?: string;
   projectId?: string;
   label: string;
-  files: Array<{ filePath: string; existed: boolean; content: string }>;
+  files: Array<{ filePath: string; existed: boolean; content: string; afterSha256?: string }>;
   createdAt: string;
 }
 

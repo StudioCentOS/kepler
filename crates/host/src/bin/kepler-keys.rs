@@ -8,7 +8,7 @@ use kepler_host::Order;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(ask) = Ask::read(&args) else {
-        eprintln!("list | status SERVER | restart SERVER SERVICE | add SERVER ACCOUNT@HOST[:PORT]");
+        eprintln!("list | status SERVER | restart SERVER SERVICE | backup SERVER | add SERVER ACCOUNT@HOST[:PORT]");
         return ExitCode::from(2);
     };
     let keys = Keys::at(STORE);
@@ -16,6 +16,7 @@ fn main() -> ExitCode {
         Ask::List => keys.list().map(|names| (names.join("\n"), true)),
         Ask::Add { server, address } => keys.add(server, address).map(|text| (text, true)),
         Ask::Status { server } => keys.ask(server, &Order::Status),
+        Ask::Backup { server } => keys.ask(server, &Order::Backup),
         Ask::Restart { server, service } => keys.ask(server, &Order::Restart(service.clone())),
     };
     match said {

@@ -37,12 +37,16 @@ pub const EXCLUDED: &[(&str, &str)] = &[
         "delete_account",
         "ends the account this server works with: a person does it, in Kepler",
     ),
+    ("list_terminals", SCREENS),
+    ("read_terminal", SCREENS),
+    ("write_terminal", SCREENS),
     ("set_browser", DECIDES),
     ("set_browser_cookies", DECIDES),
     ("forget_browser_cookies", DECIDES),
 ];
 
 const DECIDES: &str = "gives the permission an agent asks for: only a person can";
+const SCREENS: &str = "the terminals of the owner are for the owner, on the page";
 const COSTS: &str = "spends the owner's money or deletes a machine: a person does it on the page";
 
 pub const PROJECT_GET: &str = "kepler_project_get";

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
+  pluginKindExplanation,
   PLUGIN_STAGE_LABELS,
-  pluginDiagnostics,
   pluginRequirements,
   pluginStage,
   pluginStageTone,
@@ -46,32 +46,14 @@ test('a companion MCP server comes with the plugin, installed by itself or not',
   );
 });
 
-test('diagnostics name the missing credential', () => {
-  const facts = {
-    installed: true,
-    setupRequired: true,
-    enabled: true,
-    hasSecret: false,
-    secretEnvVar: 'FIGMA_TOKEN',
-    companionMcpSlug: 'figma-mcp',
-  };
-  assert.deepEqual(pluginDiagnostics(facts, noMcp), [
-    'Credential FIGMA_TOKEN is not set, so the plugin cannot authenticate.',
-  ]);
-  assert.deepEqual(pluginDiagnostics({ ...facts, hasSecret: true }, withMcp('figma-mcp')), []);
-});
-
 test('a disabled plugin keeps its requirements but is reported as disabled', () => {
   const facts = { installed: true, enabled: false, builtIn: true };
   assert.equal(pluginStage(facts, noMcp), 'disabled');
-  assert.deepEqual(pluginDiagnostics(facts, noMcp), [
-    'The plugin is installed but disabled, so none of its capabilities run.',
-  ]);
+  assert.match(pluginKindExplanation('disabled'), /none of its capabilities run/);
 });
 
 test('a catalog item is available, not installed', () => {
   assert.equal(pluginStage({ installed: false, builtIn: true }, noMcp), 'available');
-  assert.deepEqual(pluginDiagnostics({ installed: false }, noMcp), []);
 });
 
 test('a plugin with nothing behind it never reads as installed or ready', () => {

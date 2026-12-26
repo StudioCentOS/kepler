@@ -470,8 +470,16 @@ async fn question_lifecycle_scope_audit_events_and_notifications() {
     assert!(own["questions"].as_array().is_some_and(Vec::is_empty));
 
     // A viewer can read but cannot create, answer or cancel.
-    let (_viewer_id, viewer_token) =
+    let (viewer_id, viewer_token) =
         same_org_user(&server, owner.organization_id, owner.user_id, "viewer").await;
+    let (_, unassigned_token) =
+        same_org_user(&server, owner.organization_id, owner.user_id, "viewer").await;
+    sqlx::query("INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)")
+        .bind(work.project)
+        .bind(viewer_id)
+        .execute(&server.state.db)
+        .await
+        .expect("viewer of the project");
     let viewer = Account {
         user_id: Uuid::nil(),
         organization_id: owner.organization_id,
@@ -505,6 +513,19 @@ async fn question_lifecycle_scope_audit_events_and_notifications() {
         .get(&format!("/api/v1/tasks/{}/questions", work.task), &viewer)
         .await;
     assert_eq!(status, StatusCode::OK, "{viewer_list}");
+    // Who is not in the project does not read them.
+    let unassigned = Account {
+        user_id: Uuid::nil(),
+        organization_id: owner.organization_id,
+        token: unassigned_token,
+    };
+    let (status, _) = server
+        .get(
+            &format!("/api/v1/tasks/{}/questions", work.task),
+            &unassigned,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Answering resolves the request, records actor/time, an event and an audit entry.
     let (status, answered) = server

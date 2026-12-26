@@ -89,9 +89,11 @@ interface OrchestratorProps {
   onOpenModelSettings?: () => void;
 }
 
-/** Claude Code lists its families in lower case (`sonnet`); in a menu they read as names. */
-export function cliModelLabel(cli: { id: string }, name: string): string {
+/** Claude Code lists its families in lower case (`sonnet`); in a menu they read as names, with the version when the server knows it. */
+export function cliModelLabel(cli: { id: string }, name: string, models: readonly Pick<ChatModel, 'id' | 'label'>[] = []): string {
   if (!name) return 'Its own default';
+  const listed = cli.id === 'claude-code' && models.find((model) => model.id === encodeChatModel(cli.id, name));
+  if (listed) return listed.label.replace(/^Claude /, '');
   if (cli.id === 'opencode') return openCodeParts(name).model;
   return cli.id === 'claude-code' ? name.charAt(0).toUpperCase() + name.slice(1) : name;
 }
@@ -145,7 +147,7 @@ export function ModelMenu(props: OrchestratorProps): ReactElement {
       <MenuItem
         key={id}
         icon={<Cpu size={14} />}
-        label={cliModelLabel(cli, name)}
+        label={cliModelLabel(cli, name, models)}
         hint={(id === modelId && cli.efforts.length > 0 && effortLabel(effort)) || (cli.id === 'opencode' && name ? openCodeParts(name).provider : undefined)}
         checked={id === modelId}
         onClick={() => chooseEncoded(id)}

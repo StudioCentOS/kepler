@@ -43,7 +43,9 @@ async fn a_lead_corrects_an_order_written_outside_a_block() {
         &["init", "-q", "--bare", "-b", "dev", "origin.git"],
     );
     git(&work, &["init", "-q", "-b", "dev"]);
-    git(&work, &["commit", "-q", "--allow-empty", "-m", "start"]);
+    std::fs::write(work.join("seen.py"), "").expect("file");
+    git(&work, &["add", "seen.py"]);
+    git(&work, &["commit", "-q", "-m", "start"]);
     git(
         &work,
         &["remote", "add", "origin", &origin.to_string_lossy()],
@@ -132,6 +134,12 @@ async fn a_lead_corrects_an_order_written_outside_a_block() {
     .execute(&state.db)
     .await
     .expect("repository");
+
+    // Nobody indexed this folder: its files reach the model all the same.
+    let id: Uuid = project.parse().expect("id");
+    let known = kepler_control_plane::orchestrator::chat::context::load(&state.db, id, "greet");
+    let known = known.await.expect("the attached folder was not read");
+    assert!(known.contains("seen.py"), "{known}");
 
     // The conversation with the lead has the id of the project.
     let body = json!({

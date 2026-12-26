@@ -11,6 +11,8 @@ interface SwarmPanelProps {
   projects: Project[];
   onOpenAgents: () => void;
   onOpenBoard: () => void;
+  /** The swarm of a run, for the rows that are one. */
+  onOpenRun?: (runId: string) => void;
   /** Sections that bring their own data, such as TeamSwarm's noticeboard. */
   children?: ReactNode;
 }
@@ -31,8 +33,9 @@ export function sinceLabel(at: string, now = Date.now()): string {
  * Who is working, for every project, in one place: what needs the owner first, then what is moving,
  * what is queued and what has just finished. Terminals and board cards share one vocabulary.
  */
-export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children }: SwarmPanelProps): ReactElement {
+export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, onOpenRun, children }: SwarmPanelProps): ReactElement {
   const open = (row: AgentRow): void => {
+    if (onOpenRun && row.key.startsWith('run:')) return onOpenRun(row.key.slice(4));
     if (!row.sessionId) return onOpenBoard();
     askToOpenSession(row.sessionId);
     onOpenAgents();
@@ -42,7 +45,7 @@ export function SwarmPanel({ rows, projects, onOpenAgents, onOpenBoard, children
   return (
     <div className="kp-sp">
       <header className="kp-sp-head">
-        <h2 className="kp-sp-title">Swarm</h2>
+        <h2 className="kp-sp-title">At work now</h2>
         <ul className="kp-sp-counts" aria-label="Agents by state">
           {HEADLINE.map((state) => (
             <li key={state} className={count(state) > 0 ? `is-${state}` : 'is-zero'}>

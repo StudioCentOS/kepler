@@ -353,14 +353,16 @@ impl KnowledgeStore {
     pub async fn query_nodes(
         &self,
         organization_id: Uuid,
+        visible: Option<Vec<Uuid>>,
         q: &str,
     ) -> anyhow::Result<Vec<KnowledgeNodeDto>> {
         let pattern = format!("%{}%", q.trim());
         let rows = sqlx::query(
-            "SELECT id, repository_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha FROM knowledge_nodes WHERE organization_id = $1 AND (name ILIKE $2 OR file_path ILIKE $2) ORDER BY name ASC LIMIT 200",
+            "SELECT id, repository_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha FROM knowledge_nodes WHERE organization_id = $1 AND (name ILIKE $2 OR file_path ILIKE $2) AND ($3::uuid[] IS NULL OR repository_id IN (SELECT id FROM knowledge_repositories WHERE project_id IS NULL OR project_id = ANY($3))) ORDER BY name ASC LIMIT 200",
         )
         .bind(organization_id)
         .bind(pattern)
+        .bind(visible)
         .fetch_all(&self.pool)
         .await?;
 
@@ -370,13 +372,15 @@ impl KnowledgeStore {
     pub async fn explain_symbol(
         &self,
         organization_id: Uuid,
+        visible: Option<Vec<Uuid>>,
         symbol: &str,
     ) -> anyhow::Result<ExplainSymbolResponse> {
         let def_rows = sqlx::query(
-            "SELECT id, repository_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha FROM knowledge_nodes WHERE organization_id = $1 AND name = $2 ORDER BY file_path ASC LIMIT 50",
+            "SELECT id, repository_id, node_key, kind, name, file_path, start_line, end_line, language, commit_sha FROM knowledge_nodes WHERE organization_id = $1 AND name = $2 AND ($3::uuid[] IS NULL OR repository_id IN (SELECT id FROM knowledge_repositories WHERE project_id IS NULL OR project_id = ANY($3))) ORDER BY file_path ASC LIMIT 50",
         )
         .bind(organization_id)
         .bind(symbol)
+        .bind(visible.clone())
         .fetch_all(&self.pool)
         .await?;
         let definitions: Vec<KnowledgeNodeDto> = def_rows
@@ -395,10 +399,11 @@ impl KnowledgeStore {
         }
 
         let inc_rows = sqlx::query(
-            "SELECT id, repository_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line FROM knowledge_edges WHERE organization_id = $1 AND target_key = ANY($2) LIMIT 200",
+            "SELECT id, repository_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line FROM knowledge_edges WHERE organization_id = $1 AND target_key = ANY($2) AND ($3::uuid[] IS NULL OR repository_id IN (SELECT id FROM knowledge_repositories WHERE project_id IS NULL OR project_id = ANY($3))) LIMIT 200",
         )
         .bind(organization_id)
         .bind(&keys)
+        .bind(visible.clone())
         .fetch_all(&self.pool)
         .await?;
         let incoming = inc_rows
@@ -407,10 +412,11 @@ impl KnowledgeStore {
             .collect::<anyhow::Result<_>>()?;
 
         let out_rows = sqlx::query(
-            "SELECT id, repository_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line FROM knowledge_edges WHERE organization_id = $1 AND source_key = ANY($2) LIMIT 200",
+            "SELECT id, repository_id, source_key, target_key, relation, confidence_kind, confidence_score, evidence_file, evidence_line FROM knowledge_edges WHERE organization_id = $1 AND source_key = ANY($2) AND ($3::uuid[] IS NULL OR repository_id IN (SELECT id FROM knowledge_repositories WHERE project_id IS NULL OR project_id = ANY($3))) LIMIT 200",
         )
         .bind(organization_id)
         .bind(&keys)
+        .bind(visible.clone())
         .fetch_all(&self.pool)
         .await?;
         let outgoing = out_rows
@@ -429,13 +435,15 @@ impl KnowledgeStore {
     pub async fn load_graph(
         &self,
         organization_id: Uuid,
+        visible: Option<Vec<Uuid>>,
         repository_id: Uuid,
     ) -> anyhow::Result<Option<KnowledgeGraph>> {
         let repo_row = sqlx::query(
-            "SELECT root_path, last_commit_sha, indexed_at, files_indexed FROM knowledge_repositories WHERE id = $1 AND organization_id = $2",
+            "SELECT root_path, last_commit_sha, indexed_at, files_indexed FROM knowledge_repositories WHERE id = $1 AND organization_id = $2 AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3))",
         )
         .bind(repository_id)
         .bind(organization_id)
+        .bind(visible)
         .fetch_optional(&self.pool)
         .await?;
         let Some(repo_row) = repo_row else {
@@ -622,11 +630,13 @@ pub async fn list_repos(
     headers: HeaderMap,
 ) -> Result<Json<Vec<KnowledgeRepositoryRecord>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let repos = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut repos = state
         .knowledge
         .list_repositories(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    repos.retain(|repository| visible.sees(repository.project_id));
     Ok(Json(repos))
 }
 
@@ -646,9 +656,14 @@ pub async fn query_graph(
     Query(params): Query<KnowledgeQueryParams>,
 ) -> Result<Json<Vec<KnowledgeNodeDto>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let nodes = state
         .knowledge
-        .query_nodes(context.organization.id, params.q.as_deref().unwrap_or(""))
+        .query_nodes(
+            context.organization.id,
+            visible.ids(),
+            params.q.as_deref().unwrap_or(""),
+        )
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(nodes))
@@ -670,9 +685,10 @@ pub async fn explain_symbol(
     Query(params): Query<ExplainSymbolParams>,
 ) -> Result<Json<ExplainSymbolResponse>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let explanation = state
         .knowledge
-        .explain_symbol(context.organization.id, &params.symbol)
+        .explain_symbol(context.organization.id, visible.ids(), &params.symbol)
         .await
         .map_err(ApiError::internal)?;
     Ok(Json(explanation))
@@ -695,9 +711,14 @@ pub async fn impact_analysis(
     Json(payload): Json<ImpactAnalysisPayload>,
 ) -> Result<Json<ImpactAnalysisResponse>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let kg = state
         .knowledge
-        .load_graph(context.organization.id, payload.repository_id)
+        .load_graph(
+            context.organization.id,
+            visible.ids(),
+            payload.repository_id,
+        )
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Knowledge repository not found"))?;
@@ -728,9 +749,14 @@ pub async fn rank_files(
     Json(payload): Json<RankFilesPayload>,
 ) -> Result<Json<RankFilesResponse>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let kg = state
         .knowledge
-        .load_graph(context.organization.id, payload.repository_id)
+        .load_graph(
+            context.organization.id,
+            visible.ids(),
+            payload.repository_id,
+        )
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::validation("Knowledge repository not found"))?;
@@ -766,6 +792,7 @@ pub async fn cross_repo_impact(
     Json(payload): Json<CrossRepoImpactPayload>,
 ) -> Result<Json<Vec<CrossRepoImpactItem>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let repos = state
         .knowledge
         .list_repositories(context.organization.id)
@@ -775,7 +802,11 @@ pub async fn cross_repo_impact(
 
     let matching = state
         .knowledge
-        .query_nodes(context.organization.id, &payload.symbol_or_package)
+        .query_nodes(
+            context.organization.id,
+            visible.ids(),
+            &payload.symbol_or_package,
+        )
         .await
         .map_err(ApiError::internal)?;
 

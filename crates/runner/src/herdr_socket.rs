@@ -190,6 +190,11 @@ impl Herdr {
         let timeout = self.timeout;
         let method_owned = method.to_string();
         let method_owned_for_unwrap = method.to_string();
+        let mut params = serde_json::to_value(params).map_err(Error::HerdrJson)?;
+        if params.is_null() {
+            // Herdr 0.9 reads an object even when a method takes nothing, and refuses `null`.
+            params = serde_json::json!({});
+        }
         let request_json = serde_json::to_string(&serde_json::json!({
             "id": uuid::Uuid::new_v4().to_string(),
             "method": method,
@@ -595,6 +600,29 @@ impl PaneInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_method_without_parameters_sends_an_object() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let path = std::env::temp_dir().join(format!("kepler-{}.sock", uuid::Uuid::new_v4()));
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let asked: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let answer = serde_json::json!({"id": asked["id"], "result": {"type": "pane_list", "panes": []}});
+            let answer = format!("{answer}\n");
+            stream.get_mut().write_all(answer.as_bytes()).await.unwrap();
+            asked
+        });
+        let panes = Herdr::with_socket_path(path.clone()).pane_list().await;
+        let asked = server.await.unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(asked["params"], serde_json::json!({}));
+        assert!(panes.unwrap().is_empty());
+    }
 
     #[test]
     fn agent_start_reads_the_object_form_of_herdr_0_9_and_the_flat_form() {

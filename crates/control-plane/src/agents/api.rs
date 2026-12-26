@@ -37,6 +37,7 @@ use super::models::{
 };
 use super::runtime::runtime_for;
 use crate::api::guards;
+use crate::auth::AuthContext;
 use crate::error::ApiError;
 use crate::state::AppState;
 
@@ -260,17 +261,7 @@ async fn accessible_project_set(
     state: &AppState,
     context: &crate::auth::AuthContext,
 ) -> std::collections::HashSet<Uuid> {
-    sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
-    )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default()
-    .into_iter()
-    .collect()
+    crate::brain::plans::accessible_project_ids(state, context).await
 }
 
 #[utoipa::path(
@@ -875,11 +866,13 @@ pub async fn list_agent_sessions(
     headers: HeaderMap,
 ) -> Result<Json<Vec<AgentSessionRecord>>, ApiError> {
     let context = guards::require_auth_context(&state, &headers).await?;
-    let sessions = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut sessions = state
         .agents
         .list_sessions(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+    sessions.retain(|session| visible.sees(session.project_id));
     Ok(Json(sessions))
 }
 
@@ -1027,6 +1020,8 @@ pub async fn spawn_agent_session(
                     TerminalMode::Pipe
                 },
                 close_stdin,
+                // A person opened this session and sits in front of it.
+                fence: Vec::new(),
             },
         })
         .await
@@ -1136,7 +1131,7 @@ pub async fn spawn_agent_session(
     path = "/api/v1/agents/sessions/kill-switch",
     tag = "agents",
     responses(
-        (status = 200, description = "All running sessions terminated", body = KillSwitchResponse),
+        (status = 200, description = "The running sessions of the projects the caller can open, terminated", body = KillSwitchResponse),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError)
     )
@@ -1152,9 +1147,10 @@ pub async fn kill_switch_sessions(
         ));
     }
 
+    let visible = guards::visible_projects(&state, &context).await?;
     let db_terminated = state
         .agents
-        .terminate_org_running_sessions(context.organization.id)
+        .terminate_running_sessions(context.organization.id, visible.ids())
         .await
         .map_err(ApiError::internal)?;
 
@@ -1165,6 +1161,39 @@ pub async fn kill_switch_sessions(
     Ok(Json(KillSwitchResponse {
         terminated_session_ids: db_terminated,
     }))
+}
+
+/// A session of a project the person may open. Any other answers as one that does not exist.
+async fn session_in_reach(
+    state: &AppState,
+    headers: &HeaderMap,
+    session_id: Uuid,
+) -> Result<(AuthContext, AgentSessionRecord), ApiError> {
+    let context = guards::require_auth_context(state, headers).await?;
+    let not_found = || ApiError::validation("Agent session not found");
+    let session = state
+        .agents
+        .get_session(context.organization.id, session_id)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(not_found)?;
+    if !crate::governance::can_access_project_id(state, &context, session.project_id).await {
+        return Err(not_found());
+    }
+    Ok((context, session))
+}
+
+/// The same, for who types in it or stops it: a viewer only looks.
+async fn session_to_drive(
+    state: &AppState,
+    headers: &HeaderMap,
+    session_id: Uuid,
+) -> Result<(), ApiError> {
+    let (context, _) = session_in_reach(state, headers, session_id).await?;
+    if !context.role.can_create_project() {
+        return Err(ApiError::forbidden("Viewers have read-only access"));
+    }
+    Ok(())
 }
 
 #[utoipa::path(
@@ -1183,13 +1212,7 @@ pub async fn get_agent_session(
     headers: HeaderMap,
     Path(session_id): Path<Uuid>,
 ) -> Result<Json<AgentSessionDetail>, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
-    let session = state
-        .agents
-        .get_session(context.organization.id, session_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+    let (_, session) = session_in_reach(&state, &headers, session_id).await?;
 
     let events = state
         .agents
@@ -1227,6 +1250,7 @@ pub async fn get_agent_session(
     responses(
         (status = 204, description = "Input delivered"),
         (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Viewers only look", body = ApiError),
         (status = 422, description = "Session not found or not running", body = ApiError)
     )
 )]
@@ -1236,13 +1260,7 @@ pub async fn send_session_input(
     Path(session_id): Path<Uuid>,
     Json(payload): Json<SendSessionInputPayload>,
 ) -> Result<StatusCode, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
-    state
-        .agents
-        .get_session(context.organization.id, session_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+    session_to_drive(&state, &headers, session_id).await?;
 
     state
         .runtime
@@ -1261,6 +1279,7 @@ pub async fn send_session_input(
     responses(
         (status = 204, description = "Session interrupted"),
         (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Viewers only look", body = ApiError),
         (status = 422, description = "Session not found", body = ApiError)
     )
 )]
@@ -1269,13 +1288,7 @@ pub async fn interrupt_session(
     headers: HeaderMap,
     Path(session_id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
-    state
-        .agents
-        .get_session(context.organization.id, session_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+    session_to_drive(&state, &headers, session_id).await?;
 
     state
         .runtime
@@ -1299,6 +1312,7 @@ pub async fn interrupt_session(
     responses(
         (status = 204, description = "Session terminated"),
         (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 403, description = "Viewers only look", body = ApiError),
         (status = 422, description = "Session not found", body = ApiError)
     )
 )]
@@ -1307,13 +1321,7 @@ pub async fn terminate_session(
     headers: HeaderMap,
     Path(session_id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
-    state
-        .agents
-        .get_session(context.organization.id, session_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+    session_to_drive(&state, &headers, session_id).await?;
 
     state
         .runtime
@@ -1351,13 +1359,7 @@ pub async fn stream_session_output(
     headers: HeaderMap,
     Path(session_id): Path<Uuid>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
-    let context = guards::require_auth_context(&state, &headers).await?;
-    state
-        .agents
-        .get_session(context.organization.id, session_id)
-        .await
-        .map_err(ApiError::internal)?
-        .ok_or_else(|| ApiError::validation("Agent session not found"))?;
+    session_in_reach(&state, &headers, session_id).await?;
 
     let since = headers
         .get("last-event-id")

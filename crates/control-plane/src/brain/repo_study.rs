@@ -855,13 +855,16 @@ async fn insert_report(
 async fn load_report(
     state: &AppState,
     organization_id: Uuid,
+    visible: Option<Vec<Uuid>>,
     report_id: &str,
 ) -> anyhow::Result<Option<RepoStudyReportRecord>> {
     let row: Option<Value> = sqlx::query_scalar(
-        "SELECT document FROM repo_study_reports WHERE organization_id = $1 AND id = $2",
+        "SELECT document FROM repo_study_reports WHERE organization_id = $1 AND id = $2 \
+         AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3))",
     )
     .bind(organization_id)
     .bind(report_id)
+    .bind(visible)
     .fetch_optional(&state.db)
     .await?;
     match row {
@@ -990,11 +993,16 @@ pub async fn list_reports(State(state): State<AppState>, headers: HeaderMap) -> 
         Ok(context) => context,
         Err(response) => return response,
     };
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let rows: Vec<Value> = sqlx::query_scalar(
-        "SELECT document FROM repo_study_reports WHERE organization_id = $1 \
+        "SELECT document FROM repo_study_reports WHERE organization_id = $1 AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) \
          ORDER BY created_at DESC LIMIT 10",
     )
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .unwrap_or_default();
@@ -1073,12 +1081,14 @@ pub async fn create_report(
 
     let project_uuid = project_raw
         .as_deref()
-        .and_then(|raw| raw.parse::<Uuid>().ok())
-        .filter(|pid| {
-            // Existence is checked below per branch; access via can_access at use sites.
-            let _ = pid;
-            true
-        });
+        .and_then(|raw| raw.parse::<Uuid>().ok());
+    if !crate::governance::can_access_project_id(&state, &context, project_uuid).await {
+        return node_error(StatusCode::NOT_FOUND, "Project not found");
+    }
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
 
     let target_dir: PathBuf;
     let repo_label: String;
@@ -1158,9 +1168,10 @@ pub async fn create_report(
             .await
             .unwrap_or(None),
             None => sqlx::query_as::<_, (Uuid, String)>(
-                "SELECT id, key FROM projects WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1",
+                "SELECT id, key FROM projects WHERE organization_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2)) ORDER BY created_at ASC LIMIT 1",
             )
             .bind(org)
+            .bind(visible.ids())
             .fetch_optional(&state.db)
             .await
             .unwrap_or(None),
@@ -1216,10 +1227,11 @@ pub async fn create_report(
         let repo_row: Option<(Option<String>, String, String)> = match repo_uuid {
             Some(uuid) => sqlx::query_as(
                 "SELECT local_path, full_name, url FROM repositories \
-                 WHERE organization_id = $1 AND id = $2",
+                 WHERE organization_id = $1 AND id = $2 AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3))",
             )
             .bind(org)
             .bind(uuid)
+            .bind(visible.ids())
             .fetch_optional(&state.db)
             .await
             .unwrap_or(None),
@@ -1263,10 +1275,12 @@ pub async fn create_report(
             "SELECT id, local_path, full_name, url FROM repositories \
              WHERE organization_id = $1 AND local_path IS NOT NULL \
                AND ($2::uuid IS NULL OR project_id = $2) \
+               AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3)) \
              ORDER BY created_at DESC LIMIT 1",
         )
         .bind(org)
         .bind(project_uuid)
+        .bind(visible.ids())
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
@@ -1459,7 +1473,11 @@ pub async fn ingest_report(
     }
     let org = context.organization.id;
     let report_id = report_id.trim().chars().take(80).collect::<String>();
-    let mut report = match load_report(&state, org, &report_id).await {
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
+    let mut report = match load_report(&state, org, visible.ids(), &report_id).await {
         Ok(report) => report,
         Err(error) => return ApiError::internal(error).into_response(),
     };
@@ -1545,10 +1563,15 @@ pub async fn delete_report(
         return response;
     }
     let report_id = report_id.trim().chars().take(80).collect::<String>();
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let deleted =
-        sqlx::query("DELETE FROM repo_study_reports WHERE organization_id = $1 AND id = $2")
+        sqlx::query("DELETE FROM repo_study_reports WHERE organization_id = $1 AND id = $2 AND ($3::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($3))")
             .bind(context.organization.id)
             .bind(&report_id)
+            .bind(visible.ids())
             .execute(&state.db)
             .await;
     match deleted {

@@ -20,8 +20,9 @@ export function AuthGate({ status, theme, onSelectTheme, onAuthenticated }: Auth
     <main className="cc-auth-page" data-cc-theme={theme} data-cc-mode={themeMode}>
       <div className="cc-auth-card">
         <div className="cc-auth-brand">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <KeplerLockup width={176} />
+            <span className="cc-auth-family">by er0s</span>
           </div>
           <label className="cc-auth-theme-wrap" title="Select workspace theme">
             <Palette size={14} aria-hidden="true" />

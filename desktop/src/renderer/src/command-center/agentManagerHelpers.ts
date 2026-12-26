@@ -253,11 +253,14 @@ export function formatRelativeTime(iso?: string, nowMs = Date.now()): string {
   const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
   if (diffSec < 60) return 'now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  // The words are too short for the catalog of the languages: the browser knows them.
+  const language = globalThis.document?.documentElement.lang || 'en';
+  const ago = (count: number, unit: 'minute' | 'hour' | 'day'): string =>
+    new Intl.RelativeTimeFormat(language, { style: 'narrow' }).format(-count, unit);
+  if (diffMin < 60) return ago(diffMin, 'minute');
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
+  if (diffHr < 24) return ago(diffHr, 'hour');
+  return ago(Math.floor(diffHr / 24), 'day');
 }
 
 export function detectComposerTrigger(text: string): ComposerTrigger | null {
@@ -270,6 +273,11 @@ export function detectComposerTrigger(text: string): ComposerTrigger | null {
       query: trimmedStart.slice(1).toLowerCase(),
       startIndex,
     };
+  }
+  // After other words only a skill or a prompt can be called: `look at this /review`.
+  const called = text.match(/\s\/([^\s/]*)$/);
+  if (called) {
+    return { kind: '/', query: called[1].toLowerCase(), startIndex: text.lastIndexOf('/') };
   }
   const match = text.match(/(?:^|\s)@([^\s]*)$/);
   if (match) {
@@ -467,6 +475,29 @@ export function starterPromptsForVertical(
       prompt: `Inspect the test suite and build pipeline in ${target} and identify any regressions or missing coverage.`,
     },
   ];
+}
+
+/**
+ * The conversations of the page, and the ones begun elsewhere (`kepler do`, the voice): the server keeps
+ * those only as turns, so without this they are in no list.
+ */
+export function withStreamConversations(
+  sessions: BrainSession[],
+  streams: ReadonlyArray<{ sessionId: string; lastTurnAt: string; preview: string; title?: string; projectId?: string }>,
+): BrainSession[] {
+  const known = new Set(sessions.map((session) => session.id));
+  const others = streams
+    .filter((stream) => !known.has(stream.sessionId))
+    .map((stream): BrainSession => ({
+      id: stream.sessionId,
+      title: stream.title || stream.preview,
+      projectId: stream.projectId,
+      status: 'active',
+      messages: [],
+      createdAt: stream.lastTurnAt,
+      updatedAt: stream.lastTurnAt,
+    }));
+  return [...sessions, ...others];
 }
 
 export function groupMissionsByWorkspace(

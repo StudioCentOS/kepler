@@ -428,3 +428,12 @@ export function deriveRightContext(input: AdaptiveRightContextInput): AdaptiveRi
     contextSubjectLabel,
   };
 }
+
+/** What to remember: a sidebar that a narrow window closed is not one that the person closed. */
+export function prefsToKeep(now: WorkspaceLayoutPrefs, saved: WorkspaceLayoutPrefs, narrowLeft: boolean, narrowRight: boolean): WorkspaceLayoutPrefs {
+  return {
+    ...now,
+    leftOpen: narrowLeft ? saved.leftOpen : now.leftOpen,
+    rightOpen: narrowLeft || narrowRight ? saved.rightOpen : now.rightOpen,
+  };
+}

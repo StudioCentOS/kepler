@@ -213,11 +213,13 @@ pub async fn list_repositories(
     headers: HeaderMap,
 ) -> Result<Json<RepositoryListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, RepositoryRow>(&format!(
         "SELECT {COLUMNS} FROM repositories r JOIN projects p ON p.id = r.project_id \
-         WHERE p.organization_id = $1 ORDER BY r.created_at DESC"
+         WHERE p.organization_id = $1 AND ($2::uuid[] IS NULL OR r.project_id IS NULL OR r.project_id = ANY($2)) ORDER BY r.created_at DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -334,7 +336,9 @@ pub async fn create_repository(
             "Select an existing project to attach this repository",
         );
     };
-    if project.organization_id != context.organization.id {
+    if project.organization_id != context.organization.id
+        || !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return node_error(
             StatusCode::FORBIDDEN,
             "Access denied: you are not assigned to this project",
@@ -806,6 +810,10 @@ pub async fn sync_repository(
     else {
         return node_error(StatusCode::NOT_FOUND, "Repository not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(existing.project_id)).await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     if existing.provider != "github" {
         let updated = touch_sync_error(
             &state,
@@ -921,6 +929,11 @@ pub async fn delete_repository(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Repository not found"),
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(repository.project_id))
+        .await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
@@ -1108,7 +1121,7 @@ fn parse_remote_github_slug(url: &str) -> Option<String> {
     parse_github_slug(rest).map(|(_, _, full)| full)
 }
 
-fn validate_local_path(input: &str) -> Result<PathBuf, String> {
+pub(crate) fn validate_local_path(input: &str) -> Result<PathBuf, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() || trimmed.contains('\0') {
         return Err("Invalid local repository path".to_string());
@@ -1125,7 +1138,25 @@ fn validate_local_path(input: &str) -> Result<PathBuf, String> {
     if !canonical.is_dir() {
         return Err("Local repository path must be a directory".to_string());
     }
+    refuse_whole_home(&canonical)?;
     Ok(canonical)
+}
+
+/// Agents work on every file of a project: the whole home, or a folder above it, would hand them
+/// everything the owner has. Every way to attach a folder goes through here.
+pub(crate) fn refuse_whole_home(canonical: &Path) -> Result<(), String> {
+    let home = home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+    refuse_folder_above(canonical, home.as_deref())
+}
+
+fn refuse_folder_above(folder: &Path, home: Option<&Path>) -> Result<(), String> {
+    if home.is_some_and(|home| home.starts_with(folder)) {
+        return Err(
+            "This is your whole home folder, not a project. Choose the folder of the project inside it."
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 fn name_taken_response(constraint: Option<&str>, name: &str) -> Option<Response> {
@@ -1209,7 +1240,9 @@ pub async fn attach_local(
             "Select an existing project to attach this local repository",
         );
     };
-    if project.organization_id != context.organization.id {
+    if project.organization_id != context.organization.id
+        || !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await
+    {
         return node_error(
             StatusCode::FORBIDDEN,
             "Access denied: you are not assigned to this project",
@@ -1420,6 +1453,11 @@ pub async fn index_repository(
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "Repository not found"),
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if !crate::governance::can_access_project_id(&state, &context, Some(repository.project_id))
+        .await
+    {
+        return node_error(StatusCode::NOT_FOUND, "Repository not found");
+    }
     let Some(local_path) = repository.local_path.clone() else {
         return node_error(
             StatusCode::NOT_IMPLEMENTED,
@@ -1504,6 +1542,23 @@ pub async fn index_repository(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_whole_home_and_what_is_above_it_are_never_a_project() {
+        let home = Some(Path::new("/home/someone"));
+        for folder in ["/", "/home", "/home/someone"] {
+            assert!(
+                refuse_folder_above(Path::new(folder), home).is_err(),
+                "{folder}"
+            );
+        }
+        for folder in ["/home/someone/shop", "/home/someone-else", "/srv/shop"] {
+            assert!(
+                refuse_folder_above(Path::new(folder), home).is_ok(),
+                "{folder}"
+            );
+        }
+    }
 
     #[test]
     fn github_slugs_follow_the_node_rules() {

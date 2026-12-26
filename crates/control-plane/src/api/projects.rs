@@ -39,14 +39,18 @@ pub async fn list_projects(
     headers: HeaderMap,
 ) -> Result<Json<ProjectListResponse>, ApiError> {
     let context = require_auth(&state, &headers).await?;
-    let projects = state
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut projects = state
         .list_projects(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
-    let records = state
+    let mut records = state
         .list_project_records(context.organization.id)
         .await
         .map_err(ApiError::internal)?;
+
+    projects.retain(|project| visible.sees(Some(project.id)));
+    records.retain(|project| visible.sees(Some(project.id)));
 
     Ok(Json(ProjectListResponse {
         items: projects,
@@ -175,6 +179,44 @@ pub struct UpdateProjectPayload {
     /// Where checks that compile Rust run, as `ssh` names it; empty is this computer.
     #[serde(default, rename = "buildHost")]
     pub build_host: Option<String>,
+    /// Where the project lives. A new home replaces the old one whole.
+    #[serde(default)]
+    pub home: Option<ProjectHome>,
+    /// Only its owner sees it, and no agent does.
+    #[serde(default)]
+    pub private: Option<bool>,
+}
+
+/// A folder on a machine the terminals are joined to.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProjectHome {
+    /// As the program of the terminals names it; empty is this computer.
+    #[serde(default)]
+    pub machine: String,
+    /// Written from the root; empty forgets the home.
+    #[serde(default)]
+    pub folder: String,
+}
+
+impl ProjectHome {
+    /// Why it cannot be a home. Both words reach the program of the terminals, so neither may look like an option.
+    fn refusal(&self) -> Option<&'static str> {
+        let plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
+        if self.machine.len() > 64
+            || self.machine.starts_with('-')
+            || !self.machine.chars().all(plain)
+        {
+            return Some("Choose one of the machines the terminals are joined to.");
+        }
+        let folder = &self.folder;
+        if folder.is_empty() {
+            return (!self.machine.is_empty()).then_some("Write the folder of the project too.");
+        }
+        let steps_back = folder.split('/').any(|part| part == "..");
+        let odd = folder.len() > 400 || folder.contains(char::is_control);
+        (!folder.starts_with('/') || steps_back || odd)
+            .then_some("Write the whole path of the folder, from the root.")
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -287,6 +329,40 @@ pub async fn update_project(
             .into_response();
         }
     }
+    let home = payload.home.map(|home| ProjectHome {
+        machine: home.machine.trim().to_string(),
+        folder: home.folder.trim().to_string(),
+    });
+    if let Some(home) = home.as_ref() {
+        // An agent starts there with the rights of its owner: a person says where.
+        if crate::api::auth::is_agent(&headers) {
+            return node_error(
+                StatusCode::FORBIDDEN,
+                "Only a person chooses where a project lives.",
+            );
+        }
+        if let Some(why) = home.refusal() {
+            return ApiError::validation(why).into_response();
+        }
+    }
+    if payload.private.is_some() {
+        if crate::api::auth::is_agent(&headers) {
+            return node_error(
+                StatusCode::FORBIDDEN,
+                "Only a person makes a project private.",
+            );
+        }
+        match state.get_project_record(project_id).await {
+            Ok(Some(project)) if project.owner_id == Some(context.user.id) => {}
+            Ok(_) => {
+                return node_error(
+                    StatusCode::FORBIDDEN,
+                    "Only the owner of a project makes it private.",
+                )
+            }
+            Err(error) => return ApiError::internal(error).into_response(),
+        }
+    }
     match state
         .update_project_record(
             project_id,
@@ -296,6 +372,9 @@ pub async fn update_project(
             environment.as_deref(),
             work_branch.as_deref(),
             build_host.as_deref(),
+            home.as_ref()
+                .map(|home| (home.machine.as_str(), home.folder.as_str())),
+            payload.private,
         )
         .await
     {

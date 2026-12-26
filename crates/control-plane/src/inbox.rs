@@ -1,7 +1,7 @@
 //! Team inbox and incident log (R4a): notifications produced server-side and the incident
 //! register the Command Center renders. Shapes mirror the Node store's `TeamNotification`
-//! and `Incident` types exactly; access is organization-scoped like the rest of the Rust
-//! control plane (per-project membership stays a Node-side notion until R8).
+//! and `Incident` types exactly. What belongs to a project is for the people who may open it; the
+//! rest is for the whole organization.
 
 use axum::{
     extract::{Path, State},
@@ -263,16 +263,18 @@ pub async fn list_notifications(
     headers: HeaderMap,
 ) -> Result<Json<NotificationListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, NotificationRow>(&format!(
         r#"
         SELECT {NOTIFICATION_COLUMNS}
         FROM notifications
-        WHERE organization_id = $1
+        WHERE organization_id = $1 AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2))
         ORDER BY created_at DESC
         LIMIT 500
         "#
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -318,6 +320,10 @@ pub async fn patch_notification(
         Ok(context) => context,
         Err(error) => return error.into_response(),
     };
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let updated = sqlx::query_as::<_, NotificationRow>(&format!(
         r#"
         UPDATE notifications
@@ -330,7 +336,7 @@ pub async fn patch_notification(
                 WHEN $7::timestamptz IS NOT NULL THEN $7
                 ELSE acknowledged_at
             END
-        WHERE id = $1 AND organization_id = $2
+        WHERE id = $1 AND organization_id = $2 AND ($8::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($8))
         RETURNING {NOTIFICATION_COLUMNS}
         "#
     ))
@@ -341,6 +347,7 @@ pub async fn patch_notification(
     .bind(payload.muted)
     .bind(payload.acknowledged)
     .bind(payload.acknowledged_at)
+    .bind(visible.ids())
     .fetch_optional(&state.db)
     .await;
     match updated {
@@ -370,10 +377,16 @@ pub async fn mark_all_notifications_read(
         Ok(context) => context,
         Err(error) => return error.into_response(),
     };
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     match sqlx::query(
-        "UPDATE notifications SET read = true WHERE organization_id = $1 AND NOT read",
+        "UPDATE notifications SET read = true WHERE organization_id = $1 AND NOT read \
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2))",
     )
     .bind(context.organization.id)
+    .bind(visible.ids())
     .execute(&state.db)
     .await
     {
@@ -497,10 +510,13 @@ pub async fn list_incidents(
     headers: HeaderMap,
 ) -> Result<Json<IncidentListResponse>, ApiError> {
     let context = crate::api::auth::require_auth(&state, &headers).await?;
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, IncidentRow>(&format!(
-        "SELECT {INCIDENT_COLUMNS} FROM incidents WHERE organization_id = $1 ORDER BY created_at DESC"
+        "SELECT {INCIDENT_COLUMNS} FROM incidents WHERE organization_id = $1 \
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY created_at DESC"
     ))
     .bind(context.organization.id)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -718,6 +734,9 @@ pub async fn patch_incident(
     let Some(existing) = existing else {
         return node_error(StatusCode::NOT_FOUND, "Incident not found");
     };
+    if !crate::governance::can_access_project_id(&state, &context, existing.project_id).await {
+        return node_error(StatusCode::NOT_FOUND, "Incident not found");
+    }
     let now = Utc::now();
     let mut timeline: Vec<Value> = existing.timeline.as_array().cloned().unwrap_or_default();
     let actor = actor_name(&state, context.user.id, &context.user.email).await;

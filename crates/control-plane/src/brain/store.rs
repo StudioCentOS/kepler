@@ -216,12 +216,10 @@ impl BrainStore {
     /// review that produced each draft.
     ///
     /// The occurrence table is keyed by `(lesson, review)`, so re-processing the same review is a
-    /// no-op. A review that failed before any code could be read is `review_infra`: same pipeline,
-    /// distinct category, no file to blame.
+    /// no-op.
     ///
     /// The notes are untrusted: `lessons::drafts_from_review` cleans and caps them, and nothing
-    /// here promotes a lesson. Only a person can verify it, and only a verified lesson is
-    /// returned by the Brain search.
+    /// here promotes a lesson: only a person does.
     #[allow(clippy::too_many_arguments)] // The store boundary mirrors the review it records.
     pub async fn record_review_lessons(
         &self,
@@ -276,16 +274,12 @@ impl BrainStore {
         let mut tx = self.pool.begin().await?;
         let mut ids = Vec::with_capacity(drafts.len());
         for draft in drafts {
-            let source = if draft.file_path.is_empty() {
-                "review_infra"
-            } else {
-                "review"
-            };
             let id: Uuid = sqlx::query_scalar(
                 "INSERT INTO lessons (id, project_id, statement, evidence, root_cause, remediation, regression_test, status, version, reviewer, source, rule, file_path, last_seen_at, approved_at, created_at, updated_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, NULL, 'draft', 1, NULL, $7, $8, $9, now(), NULL, now(), now()) \
+                 VALUES ($1, $2, $3, $4, $5, $6, NULL, 'draft', 1, NULL, 'review', $7, $8, now(), NULL, now(), now()) \
                  ON CONFLICT (project_id, file_path, rule) WHERE source IN ('review', 'review_infra') \
-                 DO UPDATE SET last_seen_at = now(), evidence = EXCLUDED.evidence, updated_at = now() \
+                 DO UPDATE SET last_seen_at = now(), evidence = EXCLUDED.evidence, updated_at = now(), \
+                   regression_test = CASE WHEN lessons.status = 'draft' THEN NULL ELSE lessons.regression_test END \
                  RETURNING id",
             )
             .bind(Uuid::new_v4())
@@ -294,7 +288,6 @@ impl BrainStore {
             .bind(&draft.evidence)
             .bind(&draft.root_cause)
             .bind(&draft.remediation)
-            .bind(source)
             .bind(&draft.rule)
             .bind(&draft.file_path)
             .fetch_one(&mut *tx)
@@ -317,6 +310,30 @@ impl BrainStore {
             }
         }
         Ok(saved)
+    }
+
+    /// Writes on the drafts about `files` that a later review of a change to them passed. That is what
+    /// a person reads before keeping one: the draft stays a draft, because a model wrote its text and
+    /// every later agent of the project would follow it. Returns how many got their proof.
+    pub async fn prove_lessons(
+        &self,
+        project_id: Uuid,
+        review_id: Uuid,
+        files: &[String],
+    ) -> anyhow::Result<u64> {
+        let proved = sqlx::query(
+            "UPDATE lessons l SET updated_at = now(), regression_test = \
+               'A later review of a change to ' || l.file_path || ' passed (review ' || tr.id || ').' \
+             FROM task_reviews tr WHERE tr.id = $2 AND tr.verdict = 'ok' AND l.project_id = $1 \
+               AND l.source = 'review' AND l.status = 'draft' AND l.regression_test IS NULL \
+               AND l.file_path = ANY($3) AND l.last_seen_at < tr.created_at",
+        )
+        .bind(project_id)
+        .bind(review_id)
+        .bind(files)
+        .execute(&self.pool)
+        .await?;
+        Ok(proved.rows_affected())
     }
 
     /// Whether the lesson holds, read from the review instants: occurrences before and after
@@ -447,6 +464,7 @@ impl BrainStore {
         lesson_id: Uuid,
         status: String,
         reviewer: Option<String>,
+        check: Option<String>,
     ) -> anyhow::Result<Option<Lesson>> {
         if !LESSON_STATUSES.contains(&status.as_str()) {
             anyhow::bail!("invalid lesson status: {status}");
@@ -465,7 +483,7 @@ impl BrainStore {
                 anyhow::bail!("a verified lesson requires a reviewer");
             }
 
-            if !has_text(existing.regression_test.as_deref()) {
+            if !has_text(check.as_deref()) && !has_text(existing.regression_test.as_deref()) {
                 anyhow::bail!("a verified lesson requires a regression test");
             }
         }
@@ -479,12 +497,13 @@ impl BrainStore {
         sqlx::query(
             "UPDATE lessons SET status = $1, reviewer = COALESCE($2, reviewer), \
              approved_at = CASE WHEN $1 = 'verified' THEN COALESCE(approved_at, $3) ELSE approved_at END, \
-             updated_at = $3 WHERE id = $4",
+             regression_test = COALESCE($5, regression_test), updated_at = $3 WHERE id = $4",
         )
         .bind(&status)
         .bind(&reviewer)
         .bind(now)
         .bind(lesson_id)
+        .bind(check.filter(|text| has_text(Some(text.as_str()))))
         .execute(&self.pool)
         .await?;
 

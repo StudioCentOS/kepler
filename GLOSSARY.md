@@ -4,12 +4,11 @@ The words Kepler uses, in code, in the interface and in reports.
 
 | Term | Meaning |
 |---|---|
-| **Control plane** | The Rust service (`crates/control-plane`, binary `kepler-api`) with its PostgreSQL database. It owns domain state. |
+| **Control plane** | The Rust service (`crates/control-plane`, binary `kepler-api`) with its PostgreSQL database. It owns domain state and serves the Command Center. |
 | **Command Center** | The React interface in `desktop/src/renderer/src/command-center`, the screen people use. |
-| **Interface server** | The Node server in `desktop/server.ts`. It serves the Command Center and the routes not yet moved to Rust. |
 | **Orchestrator** | The chat that reads a project, asks when a request is ambiguous and writes orders. It never edits code. |
 | **Order** | The mandate for one worker: model, kind of work, the only files it may touch, files to read, one goal, numbered steps and checks. An order that leaves a choice open is refused. |
-| **Worker** | The coding CLI that carries out one order in its own git worktree. |
+| **Worker** | The coding CLI that carries out one order in its own copy of the repository. |
 | **Reviewer** | A second model that reads the diff against the order. It is never the model that wrote the change. |
 | **Verify command** | The shell command of an order that must exit 0 before review. |
 | **Run** | One dispatch of one or more orders, with its evidence. |

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useAsk } from './InstallConfirm';
+import { rewindRemoval, undoRemoval } from '../installSummary';
 import { AttachmentChip } from './AttachmentChip';
 import {
   AlertTriangle,
@@ -93,7 +95,7 @@ export interface AntigravityThreadViewProps {
   ) => void;
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
-  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
+  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean, onlyIfUnchanged?: boolean) => Promise<RewindOutcome>;
   onCheckpointCreated?: () => void;
   onOpenFile?: (filePath: string, line?: number) => void;
   onOpenReview?: () => void;
@@ -674,11 +676,14 @@ export function PlanLaunch({
   projectId,
   goal,
   orders,
+  turnId,
   autoLaunch,
   onLaunched,
   onToast,
 }: {
   projectId?: string;
+  /** The answer the plan came from, so that it reads as started from then on. */
+  turnId?: string;
   goal: string;
   orders: string[];
   /** Press the button once by itself: the owner already asked for the work in chat. */
@@ -698,7 +703,7 @@ export function PlanLaunch({
     setBusy(true);
     setRefused(null);
     try {
-      const res = await api.launchPlan({ projectId, goal, orders });
+      const res = await api.launchPlan({ projectId, goal, orders, turnId, save: true });
       onLaunched(res.tasks.map((t) => ({ taskId: t.taskId, title: t.title, status: 'running', runId: res.runId })));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to launch workers';
@@ -733,6 +738,9 @@ export function PlanLaunch({
   );
 }
 
+/** How a rewind ended. `changed`: nothing was touched, because a file is no longer as the edit left it. */
+export type RewindOutcome = 'done' | 'changed' | 'failed';
+
 export function ArtifactCard({
   artifact,
   verticals,
@@ -747,7 +755,10 @@ export function ArtifactCard({
   onToast,
   autoLaunch = false,
   attempt,
+  checkpoints = [],
 }: {
+  /** The copies kept before the edits of this conversation. */
+  checkpoints?: ClientBrainCheckpoint[];
   artifact: ClientBrainArtifact;
   verticals: EngineeringVertical[];
   projectId?: string;
@@ -759,11 +770,12 @@ export function ArtifactCard({
   attempt?: { number: number; of: number };
   onDispatchStepToHerdr?: (stepTitle: string, verticalCode?: string, cliId?: string) => void;
   onSteerWithComment?: (steerPrompt: string) => void;
-  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean) => Promise<void>;
+  onRewindCheckpoint?: (checkpointId: string, truncateThread: boolean, onlyIfUnchanged?: boolean) => Promise<RewindOutcome>;
   onCheckpointCreated?: () => void;
   onOpenFile?: (filePath: string, line?: number) => void;
   onToast: (msg: string) => void;
 }): ReactElement {
+  const { ask, question } = useAsk();
   const [stepComments, setStepComments] = useState<Record<string, string>>({});
   const [commentingStepId, setCommentingStepId] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
@@ -787,6 +799,38 @@ export function ArtifactCard({
   );
   const [diffLineDraft, setDiffLineDraft] = useState('');
   const runId = artifact.runId ?? launched.find((task) => task.runId)?.runId;
+
+  /** Puts the file back as it was before one edit. When it changed after that edit, the owner is asked first. */
+  async function undoHunk(hunk: ClientBrainDiffHunk, checkpointId: string, onlyIfUnchanged: boolean): Promise<void> {
+    if (!onRewindCheckpoint) return;
+    setRewindingId(checkpointId);
+    try {
+      const outcome = await onRewindCheckpoint(checkpointId, false, onlyIfUnchanged);
+      if (outcome === 'changed') {
+        const kept = checkpoints.find((cp) => cp.id === checkpointId)?.files.find((file) => file.filePath === hunk.filePath);
+        ask(undoRemoval({ ...kept, filePath: hunk.filePath }), () => void undoHunk(hunk, checkpointId, false));
+      }
+      if (outcome !== 'done') return;
+      // The whole file went back, so the edits accepted on it after this one are gone too.
+      const when = (id?: string): string => checkpoints.find((cp) => cp.id === id)?.createdAt ?? '';
+      const copyOf = (other: ClientBrainDiffHunk): string | undefined => hunkCheckpoints[other.id] ?? other.checkpointId;
+      const undone = (artifact.diffs ?? []).filter(
+        (other) =>
+          other.id === hunk.id ||
+          (other.filePath === hunk.filePath && (hunkStates[other.id] ?? other.status) === 'accepted' && when(copyOf(other)) > when(checkpointId)),
+      );
+      setHunkStates((prev) => ({ ...prev, ...Object.fromEntries(undone.map((other) => [other.id, 'pending' as const])) }));
+      if (sessionId && turnId) {
+        for (const other of undone) {
+          void api
+            .updateDiffHunkStatus({ sessionId, turnId, artifactId: artifact.id, hunkId: other.id, status: 'pending' })
+            .catch(() => undefined);
+        }
+      }
+    } finally {
+      setRewindingId(null);
+    }
+  }
 
   async function handleAcceptHunk(hunk: ClientBrainDiffHunk): Promise<void> {
     setApplyingHunkId(hunk.id);
@@ -855,6 +899,7 @@ export function ArtifactCard({
             <>
               <PlanLaunch
                 projectId={projectId}
+                turnId={/^art-([0-9a-f-]{36})$/.exec(artifact.id)?.[1]}
                 goal={artifact.steps?.[0]?.title ?? artifact.title}
                 orders={artifact.orders}
                 autoLaunch={autoLaunch && launched.length === 0 && !runId}
@@ -877,6 +922,7 @@ export function ArtifactCard({
 
   return (
     <div className="kp-ag-artifact-card">
+      {question}
       <div className="kp-ag-artifact-head">
         <div className="kp-ag-artifact-title-row">
           {artifact.kind === 'diff' ? (
@@ -986,7 +1032,7 @@ export function ArtifactCard({
                         {hunk.filePath}
                       </button>
                     ) : (
-                      <span className="cc-mono" style={{ fontSize: 11.5 }}>{hunk.filePath}</span>
+                      <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)' }}>{hunk.filePath}</span>
                     )}
                     <span className="kp-ag-tile-sub">· {hunk.summary}</span>
                   </div>
@@ -1038,26 +1084,7 @@ export function ArtifactCard({
                             className="kp-ag-mini-btn"
                             title="Undo this edit from Time-Travel Checkpoint"
                             disabled={rewindingId === cpId}
-                            onClick={async () => {
-                              setRewindingId(cpId);
-                              try {
-                                await onRewindCheckpoint(cpId, false);
-                                setHunkStates((prev) => ({ ...prev, [hunk.id]: 'pending' }));
-                                if (sessionId && turnId) {
-                                  void api
-                                    .updateDiffHunkStatus({
-                                      sessionId,
-                                      turnId,
-                                      artifactId: artifact.id,
-                                      hunkId: hunk.id,
-                                      status: 'pending',
-                                    })
-                                    .catch(() => undefined);
-                                }
-                              } finally {
-                                setRewindingId(null);
-                              }
-                            }}
+                            onClick={() => void undoHunk(hunk, cpId, true)}
                           >
                             <RotateCcw size={10} />
                           </button>
@@ -1146,7 +1173,7 @@ export function ArtifactCard({
                     <MessageSquarePlus size={12} style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />
                     <input
                       className="cc-input"
-                      style={{ fontSize: 12, flex: 1 }}
+                      style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                       placeholder={`Comment on ${hunk.filePath}:${diffLineCommentTarget.lineNum} to steer the agent…`}
                       value={diffLineDraft}
                       onChange={(e) => setDiffLineDraft(e.target.value)}
@@ -1173,7 +1200,7 @@ export function ArtifactCard({
                     <Brain size={12} style={{ color: 'var(--cc-accent)', flexShrink: 0 }} />
                     <input
                       className="cc-input"
-                      style={{ fontSize: 12, flex: 1 }}
+                      style={{ fontSize: 'var(--cc-fs-xs)', flex: 1 }}
                       value={learningHunk.ruleDraft}
                       onChange={(e) => setLearningHunk({ ...learningHunk, ruleDraft: e.target.value })}
                       aria-label="Preference rule for Central Brain"
@@ -1420,10 +1447,10 @@ function AssistantTurnActions({
 
       {lessonOpen && (
         <div className="kp-ag-reprompt-panel" role="region" aria-label="Save lesson or best practice to Brain">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
               className="cc-input"
-              style={{ flex: 1, minWidth: 200, fontSize: 12 }}
+              style={{ flex: 1, minWidth: 200, fontSize: 'var(--cc-fs-xs)' }}
               value={lessonTitle}
               onChange={(e) => setLessonTitle(e.target.value)}
               placeholder="Best practice or lesson title"
@@ -1441,11 +1468,11 @@ function AssistantTurnActions({
           <textarea
             className="cc-textarea"
             rows={2}
-            style={{ fontSize: 12 }}
+            style={{ fontSize: 'var(--cc-fs-xs)' }}
             value={lessonBody}
             onChange={(e) => setLessonBody(e.target.value)}
           />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button type="button" className="cc-btn cc-btn-sm" onClick={() => setLessonOpen(false)}>
               Cancel
             </button>
@@ -1612,6 +1639,15 @@ export function AntigravityThreadView({
   const [shellOutput, setShellOutput] = useState<string>('');
   const [runningCmd, setRunningCmd] = useState<string | null>(null);
   const [rewindingCpId, setRewindingCpId] = useState<string | null>(null);
+  const { ask, question } = useAsk();
+  const rewind = async (checkpointId: string, truncateThread: boolean): Promise<void> => {
+    setRewindingCpId(checkpointId);
+    try {
+      await onRewindCheckpoint?.(checkpointId, truncateThread);
+    } finally {
+      setRewindingCpId(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -1735,14 +1771,7 @@ export function AntigravityThreadView({
                       className="kp-ag-rewind-btn"
                       disabled={rewindingCpId === turnCheckpoint.id}
                       title={`Time-Travel Rewind: restore ${turnCheckpoint.files.map((f) => f.filePath).join(', ')}`}
-                      onClick={async () => {
-                        setRewindingCpId(turnCheckpoint.id);
-                        try {
-                          await onRewindCheckpoint(turnCheckpoint.id, true);
-                        } finally {
-                          setRewindingCpId(null);
-                        }
-                      }}
+                      onClick={() => ask(rewindRemoval(turnCheckpoint.files, true), () => void rewind(turnCheckpoint.id, true))}
                     >
                       <RotateCcw size={10} />
                       <span>{rewindingCpId === turnCheckpoint.id ? 'Rewinding…' : 'Rewind'}</span>
@@ -1791,6 +1820,7 @@ export function AntigravityThreadView({
                     onDispatchStepToHerdr={onDispatchStepToHerdr}
                     onSteerWithComment={onSteerWithComment}
                     onRewindCheckpoint={onRewindCheckpoint}
+                    checkpoints={checkpoints}
                     onCheckpointCreated={onCheckpointCreated}
                     onOpenFile={onOpenFile}
                     onToast={onToast}
@@ -1883,6 +1913,7 @@ export function AntigravityThreadView({
                 onDispatchStepToHerdr={onDispatchStepToHerdr}
                 onSteerWithComment={onSteerWithComment}
                 onRewindCheckpoint={onRewindCheckpoint}
+                checkpoints={checkpoints}
                 onCheckpointCreated={onCheckpointCreated}
                 onOpenFile={onOpenFile}
                 onToast={onToast}
@@ -1916,14 +1947,7 @@ export function AntigravityThreadView({
                 className="kp-ag-rewind-btn"
                 disabled={rewindingCpId === cp.id}
                 title={`Restore pre-edit snapshot: ${cp.files.map((f) => f.filePath).join(', ')}`}
-                onClick={async () => {
-                  setRewindingCpId(cp.id);
-                  try {
-                    await onRewindCheckpoint(cp.id, false);
-                  } finally {
-                    setRewindingCpId(null);
-                  }
-                }}
+                onClick={() => ask(rewindRemoval(cp.files, false), () => void rewind(cp.id, false))}
               >
                 <RotateCcw size={10} />
                 <span className="kp-ag-truncate" style={{ maxWidth: 160 }}>{cp.label}</span>
@@ -2011,6 +2035,7 @@ export function AntigravityThreadView({
           </div>
         )}
       </div>
+      {question}
     </div>
   );
 }

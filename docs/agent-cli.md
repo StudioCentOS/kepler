@@ -28,7 +28,8 @@ session. They are the same variables `kepler-mcp` reads.
 | Variable | Meaning |
 |---|---|
 | `KEPLER_API_URL` | The API origin, default `http://127.0.0.1:8080`. Plain `http` only to a loopback address. |
-| `KEPLER_API_TOKEN` | A session token. |
+| `KEPLER_API_TOKEN` | A session token, or the agent token of this machine, which opens only the Roadmap. |
+| `KEPLER_AGENT` | The name of this agent on the Roadmap, for example `t6`. |
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in and keeps the session in memory. |
 
 `kepler login --token-file <path>` writes only the token to a new file (mode 600) instead, for a
@@ -43,6 +44,7 @@ secret store. A runner service token does not work here: those are for runners o
 | `kepler team <project>` | The team of a project: members, roles, budgets. |
 | `kepler brain <project>` | The Brain notes of a project and of its agents. |
 | `kepler ask <project> <message...> [--model <id>] [--json]` | Sends a message to the Orchestrator and prints the answer. A plan is shown, never started. |
+| `kepler do <project> <message...> [--model <id>]` | Hands the work to the chat of the project, where Claude Code does it in its own copy. Returns as soon as it began; the work is in the chat of Kepler, and where there is a screen the desktop app opens on that conversation |
 | `kepler tools [filter]` | One tool per operation of `contracts/openapi.json`. |
 | `kepler call <tool> [<json>\|-]` | Runs a tool with JSON arguments. `-` reads them from stdin. |
 | `kepler get\|post\|put\|patch\|delete <path> [<json>\|-]` | Any `/api/v1` path. |

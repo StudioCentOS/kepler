@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, type InstallSummary } from '../installSummary';
-import { InstallConfirm } from './InstallConfirm';
+import { curatedMcpSummary, curatedPluginSummary, extensionSummary, registryMcpSummary, skillSummary, pluginRemoval, secretRemoval, serverRemoval } from '../installSummary';
+import { useAsk, usersOf } from './InstallConfirm';
 import {
   Activity,
   Check,
@@ -145,9 +145,15 @@ export function SkillsMarketplaceView({
   const [viewScope, setViewScope] = useState<'all' | 'marketplace' | 'installed'>('all');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  // Every install waits here until the person has read what it brings.
-  const [pendingInstall, setPendingInstall] = useState<{ summary: InstallSummary; run: () => void } | null>(null);
-  const askInstall = (summary: InstallSummary, run: () => void) => setPendingInstall({ summary, run });
+  // Every install and every removal waits here until the person has read what it brings or takes away.
+  const { ask, question } = useAsk();
+  const askUninstallMcp = async (server: InstalledMcpServer) =>
+    ask(serverRemoval(server, plugins, await usersOf('assigned_mcp_server_ids', server.id)), () => void handleUninstallMcp(server));
+  const askUninstallPlugin = async (plugin: InstalledPlugin) =>
+    ask(pluginRemoval(plugin, mcpServers, await usersOf('assigned_plugin_ids', plugin.id)), () => {
+      setDetailPlugin(null);
+      void handleUninstallPlugin(plugin);
+    });
   const [skillsLimit, setSkillsLimit] = useState(12);
   const [mcpLimit, setMcpLimit] = useState(12);
 
@@ -966,7 +972,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(skillSummary(bp), () => void handleInstallBlueprint(bp))}
+                        onClick={() => ask(skillSummary(bp), () => void handleInstallBlueprint(bp))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1068,7 +1074,7 @@ export function SkillsMarketplaceView({
                 <div key={srv.id} className="kp-market-card">
                   <div className="kp-market-card-head">
                     <div style={{ minWidth: 0 }}>
-                      <div className="kp-market-card-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="kp-market-card-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span>{srv.name}</span>
                         {srv.hasSecret && (
                           <span
@@ -1076,10 +1082,10 @@ export function SkillsMarketplaceView({
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 3,
-                              fontSize: 10,
-                              padding: '1px 5px',
-                              borderRadius: 4,
+                              gap: 4,
+                              fontSize: 'var(--cc-fs-xs)',
+                              padding: '1px 4px',
+                              borderRadius: 'var(--cc-radius-sm)',
                               background: 'color-mix(in srgb, var(--cc-ok) 15%, transparent)',
                               color: 'var(--cc-ok)',
                             }}
@@ -1100,7 +1106,7 @@ export function SkillsMarketplaceView({
                     {srv.endpointUrl || srv.command || srv.slug}
                   </div>
                   {srv.lastError && (
-                    <div style={{ fontSize: 11, color: 'var(--cc-danger)' }}>{srv.lastError}</div>
+                    <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-danger)' }}>{srv.lastError}</div>
                   )}
                   {vaultServerId === srv.id && canGovern && (
                     <form
@@ -1108,10 +1114,10 @@ export function SkillsMarketplaceView({
                       style={{
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 6,
+                        gap: 8,
                         padding: 8,
                         marginTop: 4,
-                        borderRadius: 6,
+                        borderRadius: 'var(--cc-radius-sm)',
                         border: '1px solid var(--cc-border)',
                         background: 'var(--cc-bg)',
                       }}
@@ -1133,14 +1139,14 @@ export function SkillsMarketplaceView({
                         value={vaultEnvVar}
                         onChange={(e) => setVaultEnvVar(e.target.value)}
                       />
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
                         {srv.hasSecret && (
                           <button
                             type="button"
                             className="cc-btn cc-btn-sm"
                             style={{ marginRight: 'auto', color: 'var(--cc-danger)' }}
                             disabled={busy}
-                            onClick={() => void handleClearMcpSecret(srv)}
+                            onClick={() => ask(secretRemoval(srv.name, srv.secretEnvVar), () => void handleClearMcpSecret(srv))}
                           >
                             Clear Vault
                           </button>
@@ -1159,7 +1165,7 @@ export function SkillsMarketplaceView({
                       {srv.tools.slice(0, 3).join(', ')}
                     </span>
                     {canGovern && (
-                      <div style={{ display: 'flex', gap: 5 }}>
+                      <div style={{ display: 'flex', gap: 4 }}>
                         <button
                           type="button"
                           className="cc-btn cc-btn-sm"
@@ -1198,7 +1204,7 @@ export function SkillsMarketplaceView({
                           className="cc-btn cc-btn-sm"
                           disabled={busy}
                           aria-label={`Remove ${srv.name}`}
-                          onClick={() => void handleUninstallMcp(srv)}
+                          onClick={() => void askUninstallMcp(srv)}
                         >
                           <Trash2 size={11} />
                         </button>
@@ -1237,7 +1243,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(curatedMcpSummary(item), () => void handleInstallCuratedMcp(item.slug, item.name))}
+                        onClick={() => ask(curatedMcpSummary(item), () => void handleInstallCuratedMcp(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1266,7 +1272,7 @@ export function SkillsMarketplaceView({
             </div>
             {mcpRegistryNote && <div className="cc-row-meta">{mcpRegistryNote}</div>}
             {mcpRegistryEntries.length > 0 && (
-              <div className="kp-market-grid" style={{ marginTop: 10 }}>
+              <div className="kp-market-grid" style={{ marginTop: 12 }}>
                 {mcpRegistryEntries.map((entry) => (
                   <div key={entry.name} className="kp-market-card">
                     <div className="kp-market-card-head">
@@ -1286,7 +1292,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => askInstall(registryMcpSummary(entry), () => void handleInstallRegistryMcp(entry))}
+                        onClick={() => ask(registryMcpSummary(entry), () => void handleInstallRegistryMcp(entry))}
                       >
                         <Download size={12} />
                         Install
@@ -1418,10 +1424,7 @@ export function SkillsMarketplaceView({
                       type="button"
                       className="cc-btn cc-btn-ghost"
                       disabled={busy}
-                      onClick={() => {
-                        setDetailPlugin(null);
-                        void handleUninstallPlugin(detailPluginCurrent);
-                      }}
+                      onClick={() => void askUninstallPlugin(detailPluginCurrent)}
                     >
                       <Trash2 size={12} />
                       Remove
@@ -1453,7 +1456,7 @@ export function SkillsMarketplaceView({
                     <span className="cc-row-meta cc-mono" style={{ marginTop: 0 }}>
                       {plg.capabilities.slice(0, 3).join(', ')}
                     </span>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 4 }}>
                       <button
                         type="button"
                         className="cc-btn cc-btn-sm"
@@ -1477,7 +1480,7 @@ export function SkillsMarketplaceView({
                             className="cc-btn cc-btn-sm"
                             disabled={busy}
                             aria-label={`Uninstall ${plg.name}`}
-                            onClick={() => void handleUninstallPlugin(plg)}
+                            onClick={() => void askUninstallPlugin(plg)}
                           >
                             <Trash2 size={11} />
                           </button>
@@ -1517,7 +1520,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className={isInstalled ? 'cc-btn cc-btn-sm' : 'cc-btn cc-btn-primary cc-btn-sm'}
                         disabled={busy || isInstalled || !canGovern}
-                        onClick={() => askInstall(curatedPluginSummary(item), () => void handleInstallCuratedPlugin(item.slug, item.name))}
+                        onClick={() => ask(curatedPluginSummary(item), () => void handleInstallCuratedPlugin(item.slug, item.name))}
                       >
                         {isInstalled ? <Check size={12} /> : <Download size={12} />}
                         {isInstalled ? 'Installed' : 'Install'}
@@ -1546,7 +1549,7 @@ export function SkillsMarketplaceView({
             </div>
             {vsxNote && <div className="cc-row-meta">{vsxNote}</div>}
             {vsxEntries.length > 0 && (
-              <div className="kp-market-grid" style={{ marginTop: 10 }}>
+              <div className="kp-market-grid" style={{ marginTop: 12 }}>
                 {vsxEntries.map((ext) => (
                   <div key={`${ext.namespace}.${ext.name}`} className="kp-market-card">
                     <div className="kp-market-card-head">
@@ -1566,7 +1569,7 @@ export function SkillsMarketplaceView({
                         type="button"
                         className="cc-btn cc-btn-primary cc-btn-sm"
                         disabled={busy || !canGovern}
-                        onClick={() => askInstall(extensionSummary(ext), () => void handleInstallVsxPlugin(ext))}
+                        onClick={() => ask(extensionSummary(ext), () => void handleInstallVsxPlugin(ext))}
                       >
                         <Download size={12} />
                         Install
@@ -1603,9 +1606,9 @@ export function SkillsMarketplaceView({
                       ? 'require_approval'
                       : 'allow';
                   return (
-                    <div key={tool.name} className="kp-market-card-foot" style={{ paddingTop: 6 }}>
+                    <div key={tool.name} className="kp-market-card-foot" style={{ paddingTop: 8 }}>
                       <div style={{ minWidth: 0 }}>
-                        <div className="cc-mono" style={{ fontSize: 12, color: 'var(--cc-text)' }}>
+                        <div className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text)' }}>
                           {tool.name}
                         </div>
                         <div className="cc-row-meta" style={{ marginTop: 1 }}>
@@ -1640,16 +1643,7 @@ export function SkillsMarketplaceView({
         </div>
       )}
 
-      {pendingInstall && (
-        <InstallConfirm
-          summary={pendingInstall.summary}
-          onCancel={() => setPendingInstall(null)}
-          onConfirm={() => {
-            setPendingInstall(null);
-            pendingInstall.run();
-          }}
-        />
-      )}
+      {question}
     </div>
   );
 }

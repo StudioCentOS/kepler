@@ -4,10 +4,10 @@
   width: min(460px, calc(100vw - 32px));
   padding: 20px;
   border: 1px solid var(--cc-border-strong);
-  border-radius: 14px;
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
   color: var(--cc-text);
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
 }
 
 .kp-install::backdrop {
@@ -15,20 +15,20 @@
 }
 
 .kp-install h2 {
-  margin: 0 0 14px;
-  font-size: 16px;
+  margin: 0 0 16px;
+  font-size: var(--cc-fs-base);
   overflow-wrap: anywhere;
 }
 
 .kp-install h3 {
-  margin: 14px 0 6px;
-  font-size: 13px;
+  margin: 16px 0 8px;
+  font-size: var(--cc-fs-sm);
 }
 
 .kp-install dl {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
-  gap: 4px 10px;
+  gap: 4px 12px;
   margin: 0;
 }
 
@@ -47,7 +47,7 @@
 
 .kp-install ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 20px;
 }
 
 .kp-install-warning {
@@ -60,10 +60,12 @@
   justify-content: flex-end;
   align-items: stretch;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .kp-install footer button {
+  box-sizing: border-box;
+  height: auto;
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 16px;
 }

@@ -34,6 +34,8 @@ import {
   type InstalledPlugin,
 } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { useAsk } from './InstallConfirm';
+import { agentRemoval, verticalRemoval } from '../installSummary';
 
 export type AgentStudioMode = 'agent' | 'vertical';
 
@@ -126,6 +128,7 @@ export function AgentVerticalizerModal({
   onRefreshAll,
   onToast,
 }: AgentVerticalizerModalProps): ReactElement | null {
+  const { ask, question } = useAsk();
   const [mode, setMode] = useState<AgentStudioMode>(initialMode);
   const [submitting, setSubmitting] = useState(false);
 
@@ -556,7 +559,7 @@ export function AgentVerticalizerModal({
             <div className="kp-studio-roster">
               <div className="kp-studio-roster-head">
                 <span>{agents.length > 0 ? 'Registered Agents — click to edit or export kepler.yaml' : 'Shareable Agent Personas (kepler.yaml)'}</span>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
                   <button
                     type="button"
                     className="kp-ag-text-link"
@@ -571,7 +574,7 @@ export function AgentVerticalizerModal({
               </div>
 
               {showYamlImport && (
-                <div className="kp-ag-inline-drawer" style={{ marginTop: 6 }}>
+                <div className="kp-ag-inline-drawer" style={{ marginTop: 8 }}>
                   <textarea
                     className="cc-textarea cc-mono"
                     rows={5}
@@ -579,14 +582,14 @@ export function AgentVerticalizerModal({
                     value={yamlDraft}
                     onChange={(e) => setYamlDraft(e.target.value)}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                     <button type="button" className="cc-btn cc-btn-sm" onClick={() => setShowYamlImport(false)}>
                       Cancel
                     </button>
                     <button
                       type="button"
                       className="kp-gold-cta"
-                      style={{ fontSize: 11.5 }}
+                      style={{ fontSize: 'var(--cc-fs-xs)' }}
                       disabled={submitting || !yamlDraft.trim()}
                       onClick={() => void handleImportAgentYaml()}
                     >
@@ -636,7 +639,7 @@ export function AgentVerticalizerModal({
                         className="kp-ag-head-icon"
                         title={`Delete ${a.name}`}
                         disabled={submitting}
-                        onClick={() => void handleDeleteAgent(a)}
+                        onClick={() => ask(agentRemoval(a.name), () => void handleDeleteAgent(a))}
                       >
                         <Trash2 size={11} />
                       </button>
@@ -806,9 +809,9 @@ export function AgentVerticalizerModal({
             </div>
 
             <div className="kp-field">
-              <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <span>Agent System Prompt &amp; Guardrails</span>
-                <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
                   {AGENT_PROMPT_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
@@ -833,7 +836,7 @@ export function AgentVerticalizerModal({
             {/* Per-Agent Skill Assignment Picker */}
             {approvedSkills.length > 0 && (
               <div className="kp-field">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Sparkles size={11} style={{ color: 'var(--cc-accent)' }} />
                   Assigned Skills ({agentSkills.length} selected)
                 </span>
@@ -858,7 +861,7 @@ export function AgentVerticalizerModal({
             {/* Per-Agent MCP Server & Capability Assignment Picker */}
             {(mcpServers.length > 0 || capabilities.length > 0) && (
               <div className="kp-field">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Plug size={11} style={{ color: 'var(--kp-blue-bright)' }} />
                   Assigned MCP Servers ({agentMcps.length} selected)
                 </span>
@@ -897,7 +900,7 @@ export function AgentVerticalizerModal({
             {/* Per-Agent IDE Plugins Assignment Picker */}
             {plugins.length > 0 && (
               <div className="kp-field">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Puzzle size={11} style={{ color: 'var(--cc-accent)' }} />
                   Assigned IDE Plugins ({agentPlugins.length} selected)
                 </span>
@@ -1030,7 +1033,7 @@ export function AgentVerticalizerModal({
                         className="kp-ag-head-icon"
                         title={`Delete custom vertical ${v.code}`}
                         disabled={submitting}
-                        onClick={() => void handleDeleteVertical(v)}
+                        onClick={() => ask(verticalRemoval(v), () => void handleDeleteVertical(v))}
                       >
                         <Trash2 size={11} />
                       </button>
@@ -1092,7 +1095,7 @@ export function AgentVerticalizerModal({
             {/* Per-Vertical Skill Assignment */}
             {approvedSkills.length > 0 && (
               <div className="kp-field">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Sparkles size={11} style={{ color: 'var(--cc-accent)' }} />
                   Vertical Skills ({vertSkills.length} selected)
                 </span>
@@ -1189,7 +1192,7 @@ export function AgentVerticalizerModal({
                   className="cc-btn"
                   style={{ marginRight: 'auto', color: 'var(--cc-danger)' }}
                   disabled={submitting}
-                  onClick={() => void handleDeleteVertical(editingVerticalObj)}
+                  onClick={() => ask(verticalRemoval(editingVerticalObj), () => void handleDeleteVertical(editingVerticalObj))}
                 >
                   <Trash2 size={12} /> Delete Vertical
                 </button>
@@ -1215,6 +1218,7 @@ export function AgentVerticalizerModal({
           </form>
         )}
       </div>
+      {question}
     </div>
   );
 }

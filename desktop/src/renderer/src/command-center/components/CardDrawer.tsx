@@ -224,7 +224,7 @@ export function CardDrawer({
           <label>
             Parent
             <select className="cc-input" aria-label="Parent" value={task.parentId ?? ''} onChange={(e) => attempt(onReparent(task.id, e.target.value || undefined))}>
-              <option value="">None (top level)</option>
+              <option value="">None</option>
               {parentChoices.map((choice) => (
                 <option key={choice.id} value={choice.id}>{choice.key} {choice.title}</option>
               ))}

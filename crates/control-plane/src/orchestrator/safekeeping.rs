@@ -71,6 +71,80 @@ async fn push_with(root: &Path, branch: &str, working: &str, scanner: &str) -> R
         .map_err(|error| said("The remote refused the push", &error))
 }
 
+/// Pushes the commit of `copy` to the remote of `project`, beside the branches, as `reference`, and says which commit it is and which
+/// files it changes against the `working` branch. When the name already holds other work, `again` is
+/// added to it: nothing is overwritten. The address comes from the project: the copies of workers have no
+/// remote, and one that a worker wrote there is not followed.
+pub(crate) async fn put_aside(
+    project: &Path,
+    copy: &Path,
+    working: &str,
+    reference: &str,
+    again: &str,
+) -> Result<(String, String, Vec<String>), String> {
+    put_aside_with(project, copy, working, reference, again, SCANNER).await
+}
+
+async fn put_aside_with(
+    project: &Path,
+    copy: &Path,
+    working: &str,
+    reference: &str,
+    again: &str,
+    scanner: &str,
+) -> Result<(String, String, Vec<String>), String> {
+    let remote = git_output(project, &["remote", "get-url", "origin"], LOCAL)
+        .await
+        .map_err(|_| "The project has no remote to push to.".to_string())?;
+    let remote = remote.trim();
+    let listed = git_output(copy, &["ls-remote", remote], NETWORK)
+        .await
+        .map_err(|error| said("The remote did not answer", &error))?;
+    let on_remote = |name: &str| {
+        listed
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(_, known)| *known == name)
+            .map(|(commit, _)| commit.to_string())
+    };
+    let branch = format!("refs/heads/{working}");
+    let tip = on_remote(&branch).ok_or_else(|| missing(working))?;
+    git_output(copy, &["fetch", "-q", remote, &branch], NETWORK)
+        .await
+        .map_err(|error| said("The remote branch could not be read", &error))?;
+    let read = |error: String| said("The repair could not be read", &error);
+    let commit = git_output(copy, &["rev-parse", "HEAD"], LOCAL)
+        .await
+        .map_err(read)?;
+    let commit = commit.trim().to_string();
+    let base = git_output(copy, &["merge-base", &commit, &tip], LOCAL)
+        .await
+        .map_err(read)?;
+    let base = base.trim();
+    if base == commit {
+        return Err("The repair changes nothing.".to_string());
+    }
+    // Both names of a file that moved.
+    let changes = ["diff", "--name-only", "--no-renames", "-z", base, &commit];
+    let files: Vec<String> = git_output(copy, &changes, LOCAL)
+        .await
+        .map_err(read)?
+        .split('\0')
+        .filter(|file| !file.is_empty())
+        .map(str::to_string)
+        .collect();
+    let reference = match on_remote(reference) {
+        Some(known) if known != commit => format!("{reference}{again}"),
+        _ => reference.to_string(),
+    };
+    scan(copy, &format!("{base}..{commit}"), scanner).await?;
+    let what = format!("{commit}:{reference}");
+    git_output(copy, &["push", "-q", remote, &what], NETWORK)
+        .await
+        .map_err(|error| said("The remote refused the push", &error))?;
+    Ok((commit, reference, files))
+}
+
 /// Brings in what others pushed. A conflict is undone and left to a person.
 async fn join(root: &Path, branch: &str, known: &str) -> Result<(), String> {
     let behind = ["merge-base", "--is-ancestor", known, "HEAD"];
@@ -166,6 +240,71 @@ mod tests {
         git(dir, &["add", file]);
         git(dir, &["commit", "-q", "-m", file]);
         git(dir, &["rev-parse", "HEAD"])
+    }
+
+    #[tokio::test]
+    async fn a_repair_goes_beside_the_branch_and_never_over_other_work() {
+        let base = std::env::temp_dir().join(format!("kepler-aside-{}", Uuid::new_v4()));
+        let (remote, work) = (base.join("remote.git"), base.join("work"));
+        for folder in [&remote, &work] {
+            std::fs::create_dir_all(folder).expect("folder");
+        }
+        git(&remote, &["init", "-q", "--bare", "-b", "dev"]);
+        git(&work, &["init", "-q", "-b", "dev"]);
+        git(
+            &work,
+            &["remote", "add", "origin", remote.to_str().expect("path")],
+        );
+        let start = commit(&work, "start");
+        git(&work, &["push", "-q", "origin", "dev"]);
+        // Like the copy of a worker: no remote of its own, or one that the worker wrote.
+        let (project, work) = (work, base.join("copy"));
+        let (from, to) = (
+            project.to_str().expect("path"),
+            work.to_str().expect("path"),
+        );
+        git(&base, &["clone", "-q", from, to]);
+        git(&work, &["remote", "remove", "origin"]);
+        let clean = |code: u8| {
+            let scanner = base.join(format!("scan{code}"));
+            let text = format!("#!/bin/sh\n[ \"$1\" = version ] || exit {code}\n");
+            std::fs::write(&scanner, text).expect("scanner");
+            std::fs::set_permissions(&scanner, std::fs::Permissions::from_mode(0o755))
+                .expect("mode");
+            scanner.display().to_string()
+        };
+        let (passes, finds) = (clean(0), clean(1));
+        let name = "refs/salvataggio/kepler-a";
+        let put = |scanner: String| {
+            let (project, work) = (project.clone(), work.clone());
+            async move { put_aside_with(&project, &work, "dev", name, "-again", &scanner).await }
+        };
+        assert!(put(passes.clone()).await.is_err(), "nothing changed");
+        let first = commit(&work, "fix.rs");
+        assert!(put(finds).await.is_err(), "a secret stays here");
+        let refs = || {
+            git(
+                &remote,
+                &["for-each-ref", "--format=%(refname) %(objectname)"],
+            )
+        };
+        assert_eq!(refs(), format!("refs/heads/dev {start}"));
+
+        let done = put(passes.clone()).await.expect("aside");
+        assert_eq!(
+            done,
+            (first.clone(), name.to_string(), vec!["fix.rs".to_string()])
+        );
+        assert_eq!(put(passes.clone()).await, Ok(done), "twice is once");
+        let second = commit(&work, "more.rs");
+        git(&work, &["remote", "add", "origin", "/nowhere/remote"]);
+        let done = put(passes).await.expect("aside");
+        assert_eq!(done.1, format!("{name}-again"));
+        assert_eq!(
+            refs(),
+            format!("refs/heads/dev {start}\n{name} {first}\n{name}-again {second}")
+        );
+        std::fs::remove_dir_all(&base).expect("clean");
     }
 
     /// The commit a branch of the remote is on, or nothing.

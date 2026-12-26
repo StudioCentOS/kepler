@@ -1,4 +1,4 @@
-//! A run whose server died is ended by the next one, which says where its work is.
+//! A run whose server died is ended by the next one, which says where its work is, on its card too.
 //!
 //! Runs only with `KEPLER_TEST_DATABASE_URL`. It is its own test binary because it sets where the copies are.
 
@@ -6,6 +6,7 @@ use kepler_control_plane::orchestrator::{chat::lead, cut_off};
 use kepler_control_plane::state::AppState;
 use kepler_control_plane::swarm::attempts;
 use sqlx::Connection;
+use std::time::Duration;
 use uuid::Uuid;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -29,8 +30,22 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     .await
     .expect("project");
 
+    let person: Uuid = sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, name) VALUES ($1, 'none', 'Cards') RETURNING id",
+    )
+    .bind(format!("cards-{organization}@example.com"))
+    .fetch_one(&state.db)
+    .await
+    .expect("user");
+
     let mut runs = Vec::new();
-    for title in ["Fix the login", "Fix the menu", "By hand"] {
+    for title in [
+        "Fix the login",
+        "Fix the menu",
+        "By hand",
+        "Card behind",
+        "Taken up again",
+    ] {
         let run = state.swarm.create_run(project, "goal".into(), None).await;
         let run = run.expect("run").id;
         let task = state
@@ -43,13 +58,33 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
             let attempt = attempts::start_attempt(&state.db, task, None, 3600).await;
             attempt.expect("attempt").expect("free");
         }
-        for (table, id, status) in [("runs", run, "executing"), ("tasks", task, "running")] {
-            sqlx::query(&format!("UPDATE {table} SET status = $2 WHERE id = $1"))
-                .bind(id)
-                .bind(status)
-                .execute(&state.db)
-                .await
-                .expect("status");
+        // The last one ended, and its server died before the card followed.
+        let (of_run, of_task) = match title {
+            "Card behind" | "Taken up again" => ("failed", "failed"),
+            _ => ("executing", "running"),
+        };
+        sqlx::query(
+            "INSERT INTO project_task_cards \
+               (organization_id, project_id, key, title, status, control_plane_task_id, created_by) \
+             VALUES ($1, $2, $3, $3, 'in_progress', $4, $5)",
+        )
+        .bind(organization)
+        .bind(project)
+        .bind(title)
+        .bind(task)
+        .bind(person)
+        .execute(&state.db)
+        .await
+        .expect("card");
+        for (table, id, status) in [("runs", run, of_run), ("tasks", task, of_task)] {
+            sqlx::query(&format!(
+                "UPDATE {table} SET status = $2, updated_at = now() WHERE id = $1"
+            ))
+            .bind(id)
+            .bind(status)
+            .execute(&state.db)
+            .await
+            .expect("status");
         }
         runs.push(run);
     }
@@ -67,7 +102,29 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
         .await
         .expect("lock");
 
-    assert!(cut_off::close(&state).await.expect("close") >= 1);
+    // A person put this one back in progress after its order had ended.
+    sqlx::query("UPDATE project_task_cards SET updated_at = now() WHERE project_id = $1 AND title = 'Taken up again'")
+        .bind(project)
+        .execute(&state.db)
+        .await
+        .expect("moved by hand");
+    let card = |title: &'static str| {
+        sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT status, blocked_reason FROM project_task_cards WHERE project_id = $1 AND title = $2",
+        )
+        .bind(project)
+        .bind(title)
+        .fetch_one(&state.db)
+    };
+    // What changed a moment ago may be starting: a server that is alive leaves it alone.
+    cut_off::close(&state, Duration::from_secs(3600))
+        .await
+        .expect("too early");
+    for title in ["Fix the login", "Card behind"] {
+        assert_eq!(card(title).await.expect("card").0, "in_progress", "{title}");
+    }
+
+    assert!(cut_off::close(&state, Duration::ZERO).await.expect("close") >= 1);
 
     let status = |run: Uuid| {
         sqlx::query_as::<_, (String, String)>(
@@ -81,6 +138,15 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     for left_alone in [alive, by_hand] {
         let found = status(left_alone).await.expect("status");
         assert_eq!(found, pair("executing", "running"));
+    }
+    let (stopped, why) = card("Fix the login").await.expect("card");
+    assert_eq!(stopped, "blocked");
+    let why = why.expect("a reason");
+    let left = kept.join("task-login").display().to_string();
+    assert!(why.contains(&left), "{why}");
+    assert_eq!(card("Card behind").await.expect("card").0, "blocked");
+    for title in ["Fix the menu", "By hand", "Taken up again"] {
+        assert_eq!(card(title).await.expect("card").0, "in_progress", "{title}");
     }
     let said: Vec<String> =
         sqlx::query_scalar("SELECT body FROM notifications WHERE organization_id = $1")
@@ -99,6 +165,16 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     assert!(note.contains("- Fix the login"), "{note}");
     assert!(!note.contains("Fix the menu"), "{note}");
     assert!(note.contains(&folder), "{note}");
+    // The orchestrator is made only for an organization somebody is in.
+    sqlx::query(
+        "WITH person AS (INSERT INTO users (email, password_hash, name) VALUES ($1, 'none', 'Cut off') RETURNING id) \
+         INSERT INTO memberships (organization_id, user_id, role) SELECT $2, id, 'owner' FROM person",
+    )
+    .bind(format!("cut-off-{organization}@example.com"))
+    .bind(organization)
+    .execute(&state.db)
+    .await
+    .expect("person");
     let agent = state.agents.ensure_orchestrator(organization).await;
     let agent = agent.expect("orchestrator");
     sqlx::query(
@@ -115,11 +191,17 @@ async fn a_run_cut_off_by_a_restart_is_ended_and_says_where_its_work_is() {
     .expect("answer");
     assert_eq!(lead::cut_off_note(&state.db, project).await, None);
 
-    sqlx::query("DELETE FROM organizations WHERE id = $1")
-        .bind(organization)
-        .execute(&state.db)
-        .await
-        .expect("clean up");
+    // The project goes first: an organization that still has one cannot be deleted.
+    for clean in [
+        "DELETE FROM projects WHERE organization_id = $1",
+        "DELETE FROM organizations WHERE id = $1",
+    ] {
+        sqlx::query(clean)
+            .bind(organization)
+            .execute(&state.db)
+            .await
+            .expect("clean up");
+    }
     let _ = std::fs::remove_dir_all(&copies);
 }
 

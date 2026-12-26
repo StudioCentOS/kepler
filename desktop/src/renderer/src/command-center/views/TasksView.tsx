@@ -174,7 +174,7 @@ function TaskInspector({
 
   return (
     <>
-      <p className="cc-row-meta" style={{ marginBottom: 10 }}>
+      <p className="cc-row-meta" style={{ marginBottom: 12 }}>
         Project {projectName}
         {repositoryName ? ` · Repository ${repositoryName}` : ''}
         {task.linkedPrUrl ? (
@@ -369,7 +369,7 @@ function TaskInspector({
           <p className="cc-row-meta">No events yet.</p>
         ) : (
           task.events.map((ev) => (
-            <div key={ev.id} className="cc-row-meta" style={{ padding: '5px 0', borderBottom: '1px solid var(--cc-border)' }}>
+            <div key={ev.id} className="cc-row-meta" style={{ padding: '4px 0', borderBottom: '1px solid var(--cc-border)' }}>
               {ev.actor}: {ev.summary} · {new Date(ev.timestamp).toLocaleString()}
             </div>
           ))
@@ -719,7 +719,7 @@ export function TasksView({
               </div>
             </div>
           )}
-          <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <button type="submit" className="cc-btn cc-btn-primary" disabled={busy || projects.length === 0}>Create Task</button>
             <button type="button" className="cc-btn" onClick={() => setShowCreate(false)}>Cancel</button>
           </div>
@@ -797,7 +797,7 @@ export function TasksView({
                               <select
                                 aria-label={`Status for ${t.key}`}
                                 className="cc-select"
-                                style={{ padding: '3px 6px', fontSize: 12 }}
+                                style={{ padding: '4px 8px', fontSize: 'var(--cc-fs-xs)' }}
                                 value={t.status}
                                 onChange={(e) => void handleStatusChange(t.id, e.target.value as TaskStatus)}
                               >
@@ -814,7 +814,7 @@ export function TasksView({
                             </span>
                           </td>
                           <td data-label="Assignee">{userName(t.assigneeUserId)}</td>
-                          <td data-label="Due" className="cc-mono" style={{ fontSize: 12 }}>{t.dueDate || 'None'}</td>
+                          <td data-label="Due" className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)' }}>{t.dueDate || 'None'}</td>
                         </tr>
                       ))}
                     </tbody>

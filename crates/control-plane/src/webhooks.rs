@@ -320,11 +320,14 @@ fn append_buffer_line(
 // ---------------------------------------------------------------------------
 
 async fn oldest_organization(state: &AppState) -> Option<Uuid> {
-    sqlx::query_scalar("SELECT id FROM organizations ORDER BY created_at ASC, id ASC LIMIT 1")
-        .fetch_optional(&state.db)
-        .await
-        .ok()
-        .flatten()
+    sqlx::query_scalar(
+        "SELECT id FROM organizations WHERE id <> $1 ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(Uuid::nil())
+    .fetch_optional(&state.db)
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn repo_organizations(state: &AppState, repo_full_name_lower: &str) -> BTreeSet<Uuid> {

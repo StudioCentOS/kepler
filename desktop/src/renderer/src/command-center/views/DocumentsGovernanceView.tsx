@@ -37,6 +37,8 @@ import type {
 } from '../../../../shared/commandCenter';
 import { StatePill, Surface, SurfaceRow } from '../components/Surface';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { integrationRemoval, removal } from '../installSummary';
 import { ModelRoutesPanel } from './ModelRoutesPanel';
 import { ChatModelNow } from '../components/ChatModelNow';
 import { MarkdownView } from '../MarkdownView';
@@ -108,6 +110,7 @@ export function DocumentsGovernanceView({
   hideGovTabs = false,
 }: DocumentsGovernanceViewProps): ReactElement {
   // Knowledge sub-tab (Documents vs Central Brain Memory)
+  const { ask, question } = useAsk();
   const [knowledgeTabState, setKnowledgeTabState] = useState<'docs' | 'memory'>(forcedKnowledgeTab ?? 'docs');
   const knowledgeTab = forcedKnowledgeTab ?? knowledgeTabState;
   const setKnowledgeTab = setKnowledgeTabState;
@@ -638,8 +641,8 @@ export function DocumentsGovernanceView({
                       const proj = projects.find((p) => p.id === entry.projectId);
                       const vert = verticals.find((v) => v.id === entry.verticalId);
                       return (
-                        <div className="cc-row-item" key={entry.id} style={{ flexDirection: 'column', gap: 6 }}>
-                          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                        <div className="cc-row-item" key={entry.id} style={{ flexDirection: 'column', gap: 8 }}>
+                          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div>
                               <div className="cc-row-title">
                                 {entry.title}{' '}
@@ -675,9 +678,9 @@ export function DocumentsGovernanceView({
                               )}
                             </div>
                           </div>
-                          <div style={{ fontSize: 12, color: 'var(--cc-text-2)', whiteSpace: 'pre-wrap' }}>{entry.content}</div>
+                          <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)', whiteSpace: 'pre-wrap' }}>{entry.content}</div>
                           {supersedeId === entry.id && (
-                            <div style={{ width: '100%', marginTop: 6, padding: 10, border: '1px solid var(--cc-border)', borderRadius: 6, background: 'var(--cc-surface-2)' }}>
+                            <div style={{ width: '100%', marginTop: 8, padding: 12, border: '1px solid var(--cc-border)', borderRadius: 'var(--cc-radius-sm)', background: 'var(--cc-surface-2)' }}>
                               <div className="cc-label" style={{ marginBottom: 4 }}>Create Version v{entry.version + 1} (preserves audit trail of v{entry.version})</div>
                               <textarea className="cc-textarea" style={{ minHeight: 64 }} value={supersedeContent} onChange={(e) => setSupersedeContent(e.target.value)} />
                               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -810,13 +813,13 @@ export function DocumentsGovernanceView({
                     )}
                   </div>
                   {activeDoc && (
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 8 }}>
                       {editDraft === null ? (
                         <>
                           <button type="button" className="cc-btn cc-btn-sm" onClick={() => setEditDraft(activeDoc.contentMarkdown)}>
                             Edit Markdown
                           </button>
-                          <button type="button" className="cc-btn cc-btn-sm cc-btn-danger" onClick={() => void handleDeleteDoc(activeDoc)}>
+                          <button type="button" className="cc-btn cc-btn-sm cc-btn-danger" onClick={() => ask(removal('Delete', activeDoc.title, 'Its text is deleted from Kepler, and Kepler has no other copy of it.'), () => void handleDeleteDoc(activeDoc))}>
                             <Trash2 size={12} aria-hidden="true" /> Delete
                           </button>
                         </>
@@ -843,7 +846,7 @@ export function DocumentsGovernanceView({
                           value={editDraft}
                           onChange={(e) => setEditDraft(e.target.value)}
                         />
-                        <div style={{ border: '1px solid var(--cc-border)', borderRadius: 6, padding: 12 }}>
+                        <div style={{ border: '1px solid var(--cc-border)', borderRadius: 'var(--cc-radius-sm)', padding: 12 }}>
                           <MarkdownView markdown={editDraft} />
                         </div>
                       </div>
@@ -861,6 +864,7 @@ export function DocumentsGovernanceView({
             </div>
           </>
         )}
+        {question}
       </div>
     );
   }
@@ -1150,7 +1154,7 @@ export function DocumentsGovernanceView({
             </label>
             <label className="cc-field">
               <span className="cc-label">Cost / Latency</span>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
                 <select className="cc-select" value={rtCostTier} onChange={(e) => setRtCostTier(e.target.value as 'low' | 'medium' | 'high')}>
                   <option value="low">Low $</option>
                   <option value="medium">Med $$</option>
@@ -1171,7 +1175,7 @@ export function DocumentsGovernanceView({
               {modelRoutes.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.modelId})</option>)}
             </select>
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--cc-fs-xs)', minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={rtConfigured} onChange={(e) => setRtConfigured(e.target.checked)} />
             Provider credentials are configured in backend runtime
           </label>
@@ -1212,7 +1216,7 @@ export function DocumentsGovernanceView({
       </SideSheet>
 
       {govTab === 'integrations' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: 16 }}>
           {integrations.map((item) => {
             const draft = intEdits[item.id] ?? { endpointUrl: item.endpointUrl ?? '', secret: '' };
             const isNotImpl = item.status === 'not_implemented';
@@ -1226,10 +1230,10 @@ export function DocumentsGovernanceView({
                   <StepStateBadge status={item.status} />
                 </div>
                 <div className="cc-panel-body">
-                  <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--cc-text-2)' }}>{item.description}</p>
+                  <p style={{ margin: '0 0 12px', fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{item.description}</p>
                   {item.lastError && <div className="cc-alert error">{item.lastError}</div>}
                   {item.discoveredTools && item.discoveredTools.length > 0 && (
-                    <div className="cc-row-meta" style={{ marginBottom: 10 }}>
+                    <div className="cc-row-meta" style={{ marginBottom: 12 }}>
                       Discovered MCP tools: <span className="cc-mono">{item.discoveredTools.join(', ')}</span>
                     </div>
                   )}
@@ -1271,7 +1275,7 @@ export function DocumentsGovernanceView({
                           <RefreshCw size={12} /> {testingInt === item.id ? 'Testing...' : 'Health Check'}
                         </button>
                         {item.hasSecret && (
-                          <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => void handleDisconnectIntegration(item.id)}>
+                          <button type="button" className="cc-btn cc-btn-sm cc-btn-ghost" onClick={() => ask(integrationRemoval(item), () => void handleDisconnectIntegration(item.id))}>
                             <Unplug size={12} /> Disconnect
                           </button>
                         )}
@@ -1286,7 +1290,7 @@ export function DocumentsGovernanceView({
       )}
 
       {govTab === 'team' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <Surface
             title={`People (${members.length})`}
             side={
@@ -1355,7 +1359,7 @@ export function DocumentsGovernanceView({
                 {invites.map((inv) => (
                   <SurfaceRow key={inv.id} title={inv.email} note={`${inv.role} · until ${new Date(inv.expiresAt).toLocaleString()}`}>
                     <StatePill state={inv.status === 'accepted' ? 'ok' : inv.status === 'pending' ? 'plain' : 'bad'}>{inv.status}</StatePill>
-                    <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Revoke invite for ${inv.email}`} onClick={() => void handleRevokeInvite(inv)}>
+                    <button type="button" className="cc-btn cc-btn-sm" disabled={busy} aria-label={`Revoke invite for ${inv.email}`} onClick={() => ask(removal('Revoke', `the invite for ${inv.email}`, 'The link they were given stops working.'), () => void handleRevokeInvite(inv))}>
                       Revoke
                     </button>
                   </SurfaceRow>
@@ -1380,7 +1384,7 @@ export function DocumentsGovernanceView({
             onAdd={() => setShowAddRouteSheet(true)}
             onTest={() => void handleTestRouterResolve()}
             onToggle={(route) => void handleToggleRoute(route)}
-            onDelete={(id) => void handleDeleteRoute(id)}
+            onDelete={(id) => ask(removal('Delete', modelRoutes.find((route) => route.id === id)?.name ?? 'this model', 'Its settings are deleted, and no order can be sent to it.'), () => void handleDeleteRoute(id))}
           />
         </div>
       )}
@@ -1402,7 +1406,7 @@ export function DocumentsGovernanceView({
                   <span className="cc-num">
                     ${b.spentUsd.toFixed(2)} of ${b.monthlyLimitUsd.toFixed(2)}
                   </span>
-                  <button type="button" className="cc-btn cc-btn-sm" title="Delete limit" aria-label={`Delete limit ${b.scopeName}`} onClick={() => void handleDeleteBudget(b.id)}>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete limit" aria-label={`Delete limit ${b.scopeName}`} onClick={() => ask(removal('Delete', `the limit of ${b.scopeName}`, `Orders no longer stop when they reach $${b.monthlyLimitUsd.toFixed(2)} in a month.`), () => void handleDeleteBudget(b.id))}>
                     <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </SurfaceRow>
@@ -1415,7 +1419,7 @@ export function DocumentsGovernanceView({
               {policies.map((p) => (
                 <SurfaceRow key={p.id} title={p.name} note={`${p.description} · asks for: ${p.requireApprovalFor.join(', ') || 'nothing'}`}>
                   <StatePill state={p.enforcement === 'enforce' ? 'ok' : 'off'}>{p.enforcement}</StatePill>
-                  <button type="button" className="cc-btn cc-btn-sm" title="Delete policy" aria-label={`Delete policy ${p.name}`} onClick={() => void handleDeletePolicy(p.id)}>
+                  <button type="button" className="cc-btn cc-btn-sm" title="Delete policy" aria-label={`Delete policy ${p.name}`} onClick={() => ask(removal('Delete', p.name, `It no longer makes work wait for a person: ${p.requireApprovalFor.join(', ') || 'nothing'}.`), () => void handleDeletePolicy(p.id))}>
                     <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </SurfaceRow>
@@ -1514,6 +1518,7 @@ export function DocumentsGovernanceView({
           </Surface>
         </div>
       )}
+      {question}
     </div>
   );
 }

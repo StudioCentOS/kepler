@@ -38,17 +38,27 @@ async fn main() {
         .await
         .expect("failed to initialize application state");
 
-    match kepler_control_plane::orchestrator::cut_off::close(&state).await {
+    match kepler_control_plane::orchestrator::cut_off::close(&state, std::time::Duration::ZERO)
+        .await
+    {
         Ok(count) if count > 0 => tracing::warn!(count, "ended the runs cut off by a restart"),
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "failed to look for runs cut off by a restart"),
     }
+    tokio::spawn(kepler_control_plane::orchestrator::cut_off::keep_looking(
+        state.clone(),
+    ));
+    tokio::spawn(kepler_control_plane::terminal_cards::keep_looking(
+        state.clone(),
+    ));
 
     match kepler_control_plane::browse::close_left_open(&state.db).await {
         Ok(count) if count > 0 => tracing::info!(count, "closed the browser questions left open"),
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "failed to look for browser questions left open"),
     }
+    // The list of models takes seconds to come: asked for now, the first menu opens at once.
+    tokio::spawn(kepler_control_plane::orchestrator::chat::options::warm());
     let recovery_state = state.clone();
     tokio::spawn(async move {
         loop {
@@ -111,6 +121,24 @@ async fn main() {
                 }
                 Err(error) => tracing::warn!(%error, "failed to claim the due routines"),
             }
+
+            // On its own too: a credit is looked at also when something else is slow.
+            let state = recovery_state.clone();
+            tokio::spawn(async move {
+                if let Err(error) = kepler_control_plane::cloud::round(&state).await {
+                    tracing::warn!(%error, "the cloud credits were not looked at");
+                }
+            });
+
+            // On its own: a product that does not answer holds nothing else.
+            let state = recovery_state.clone();
+            tokio::spawn(async move {
+                if let Err(error) =
+                    kepler_control_plane::defects::round(&state, chrono::Utc::now()).await
+                {
+                    tracing::warn!(%error, "the defects of the products were not read");
+                }
+            });
 
             tokio::time::sleep(Duration::from_secs(30)).await;
         }

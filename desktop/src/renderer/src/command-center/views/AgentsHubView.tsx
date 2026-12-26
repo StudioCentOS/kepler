@@ -34,6 +34,8 @@ import type {
 import { BUILTIN_DYNAMIC_MODELS } from '../../../../shared/storeCatalog';
 import { humanStatus, toneForStatus } from '../agentManagerHelpers';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { agentRemoval } from '../installSummary';
 import { AGENT_PROMPT_PRESETS, AGENT_TOOL_PRESETS } from '../components/AgentVerticalizerModal';
 import { EmptyStateCard, StepStateBadge } from '../components/UiStates';
 import type { MissionRuntimeBridge } from '../missionRuntimeTypes';
@@ -42,7 +44,7 @@ import { AgentsWorkspace } from './AgentsWorkspace';
 import { TeamsView } from './TeamsView';
 import { VerticalsView } from './VerticalsView';
 
-export type AgentsHubTab = 'team' | 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
+export type AgentsHubTab = 'now' | 'team' | 'market' | 'agents' | 'studio' | 'verticals' | 'runs' | 'herdr' | 'grid' | 'teams';
 
 interface AgentsHubViewProps {
   /** The project open in the workspace: a new agent starts there. */
@@ -97,6 +99,7 @@ export function AgentsHubView({
   const installedCliCount = runtime.herdrCatalog.filter((c) => c.binaryInstalledLocally).length;
 
   // Inline Agent Studio builder state
+  const { ask, question } = useAsk();
   const [studioSearch, setStudioSearch] = useState('');
   const [studioEditingId, setStudioEditingId] = useState<string | null>(null);
   const [studioName, setStudioName] = useState('');
@@ -424,7 +427,7 @@ export function AgentsHubView({
                 <h2 className="cc-panel-title">Agent Personas ({filteredStudioAgents.length})</h2>
                 <span className="cc-panel-sub">Select an agent to customize or start fresh</span>
               </div>
-              <div style={{ display: 'inline-flex', gap: 6 }}>
+              <div style={{ display: 'inline-flex', gap: 8 }}>
                 <button
                   type="button"
                   className="cc-btn cc-btn-sm"
@@ -463,7 +466,7 @@ export function AgentsHubView({
                     value={studioYamlDraft}
                     onChange={(e) => setStudioYamlDraft(e.target.value)}
                   />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                     <button type="button" className="cc-btn cc-btn-sm" onClick={() => setStudioShowYaml(false)}>
                       Cancel
                     </button>
@@ -525,7 +528,7 @@ export function AgentsHubView({
                           className="kp-ag-mini-btn"
                           title="Delete agent"
                           disabled={studioSaving}
-                          onClick={() => void handleStudioDeleteAgent(agent)}
+                          onClick={() => ask(agentRemoval(agent.name), () => void handleStudioDeleteAgent(agent))}
                         >
                           <Trash2 size={11} />
                         </button>
@@ -618,7 +621,7 @@ export function AgentsHubView({
                     </select>
                   )}
                   {cliModels.length > 0 && (
-                    <span className="cc-panel-sub" style={{ fontSize: 11 }}>
+                    <span className="cc-panel-sub" style={{ fontSize: 'var(--cc-fs-xs)' }}>
                       Models {studioCliId} accepts on its own command line.
                     </span>
                   )}
@@ -714,9 +717,9 @@ export function AgentsHubView({
               </div>
 
               <div className="kp-field">
-                <span style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                   <span>System Instructions &amp; Guardrails</span>
-                  <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
                     {AGENT_PROMPT_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
@@ -778,7 +781,7 @@ export function AgentsHubView({
               {/* Skills / MCPs / Plugins assignment */}
               {approvedSkills.length > 0 && (
                 <div className="kp-field">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Sparkles size={11} style={{ color: 'var(--cc-accent)' }} />
                     Skills ({studioSkills.length})
                   </span>
@@ -802,7 +805,7 @@ export function AgentsHubView({
 
               {runtime.storeMcpServers.length > 0 && (
                 <div className="kp-field">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Plug size={11} style={{ color: 'var(--kp-blue-bright)' }} />
                     MCP Servers ({studioMcps.length})
                   </span>
@@ -826,7 +829,7 @@ export function AgentsHubView({
 
               {usefulPlugins.length > 0 && (
                 <div className="kp-field">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Puzzle size={11} style={{ color: 'var(--cc-accent)' }} />
                     Plugins ({studioPlugins.length})
                   </span>
@@ -891,7 +894,7 @@ export function AgentsHubView({
                 }}
               />
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', paddingTop: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', paddingTop: 8 }}>
                 <button
                   type="submit"
                   className="cc-btn cc-btn-sm"
@@ -989,8 +992,8 @@ export function AgentsHubView({
                 />
               </div>
               <div className="cc-panel-body cc-stack-sm">
-                <div style={{ fontSize: 13, color: 'var(--cc-text-2)' }}>{runtime.herdrRuntime.detail}</div>
-                <div style={{ fontSize: 13, color: 'var(--cc-text-2)' }}>
+                <div style={{ fontSize: 'var(--cc-fs-sm)', color: 'var(--cc-text-2)' }}>{runtime.herdrRuntime.detail}</div>
+                <div style={{ fontSize: 'var(--cc-fs-sm)', color: 'var(--cc-text-2)' }}>
                   {runtime.herdrRuntime.persistenceSemantics}
                 </div>
                 {runtime.herdrRuntime.remediationHint && (
@@ -1001,7 +1004,7 @@ export function AgentsHubView({
           )}
 
           <section className="cc-panel">
-            <div className="cc-panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div className="cc-panel-head" style={{ flexWrap: 'wrap', gap: 12 }}>
               <div>
                 <h2 className="cc-panel-title">Brain Plan to Multi-CLI Router</h2>
                 <span className="cc-panel-sub">
@@ -1074,7 +1077,7 @@ export function AgentsHubView({
                 <div key={cli.id} className="cc-panel">
                   <div className="cc-panel-body cc-stack-sm">
                     <div className="ag-inspector-row">
-                      <strong style={{ fontSize: 13 }}>{cli.name}</strong>
+                      <strong style={{ fontSize: 'var(--cc-fs-sm)' }}>{cli.name}</strong>
                       <StepStateBadge
                         status={cli.supportsSessionResume ? 'verified' : 'waiting_machine'}
                         detail={cli.supportsSessionResume ? 'Session Resume' : 'Terminal State'}
@@ -1084,8 +1087,8 @@ export function AgentsHubView({
                       Binary <code className="cc-mono">{cli.binary}</code> ·{' '}
                       {cli.binaryInstalledLocally ? `Detected (${cli.localVersion || 'ok'})` : 'Not in PATH'}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--cc-text-2)' }}>{cli.notes}</div>
-                    <div className="ag-inspector-row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                    <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{cli.notes}</div>
+                    <div className="ag-inspector-row" style={{ marginTop: 'auto', paddingTop: 8 }}>
                       <span className="cc-row-meta cc-mono">{cli.recommendedVerticalIds.slice(0, 2).join(', ')}</span>
                       <button
                         type="button"
@@ -1182,7 +1185,7 @@ export function AgentsHubView({
                   <input
                     aria-label="Initial prompt for new agent pane"
                     className="cc-input"
-                    style={{ flex: 1, minWidth: 180, fontSize: 12 }}
+                    style={{ flex: 1, minWidth: 180, fontSize: 'var(--cc-fs-xs)' }}
                     placeholder="Optional initial prompt for this specialist pane..."
                     value={runtime.gridPrompt}
                     onChange={(e) => runtime.setGridPrompt(e.target.value)}
@@ -1195,14 +1198,14 @@ export function AgentsHubView({
 
                 {runtime.activePtyCount > 0 && (
                   <form className="ag-grid-form" onSubmit={(e) => void runtime.onBroadcastAllPanes(e)}>
-                    <span className="ag-mission-sub cc-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                    <span className="ag-mission-sub cc-num" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                       <Radio size={12} aria-hidden="true" style={{ color: 'var(--cc-accent)' }} />
                       Broadcast ({runtime.activePtyCount})
                     </span>
                     <input
                       aria-label="Broadcast prompt to all active Herdr panes"
                       className="cc-input"
-                      style={{ flex: 1, fontSize: 12 }}
+                      style={{ flex: 1, fontSize: 'var(--cc-fs-xs)' }}
                       placeholder="Send a coordinated instruction to all active agent panes..."
                       value={runtime.broadcastText}
                       onChange={(e) => runtime.setBroadcastText(e.target.value)}
@@ -1286,7 +1289,7 @@ export function AgentsHubView({
                     )}
 
                     <div className="ag-agent-tile-foot">
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 8 }}>
                         <button
                           type="button"
                           className="cc-btn cc-btn-sm"
@@ -1320,6 +1323,7 @@ export function AgentsHubView({
           )}
         </div>
       )}
+      {question}
     </div>
   );
 }

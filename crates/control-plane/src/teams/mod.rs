@@ -1,5 +1,6 @@
 pub mod api;
 pub mod models;
+pub mod propose;
 pub mod store;
 
 pub use models::{

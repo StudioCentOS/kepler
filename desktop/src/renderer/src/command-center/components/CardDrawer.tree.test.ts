@@ -51,7 +51,7 @@ describe('card drawer tree', () => {
   it('offers as parent only cards of its project that are not below it', () => {
     render(tasks[1]);
     const options = [...host.querySelectorAll('select[aria-label="Parent"] option')].map((o) => o.textContent);
-    expect(options).toEqual(['None (top level)', 'K-1 card 1', 'K-4 card 4', 'K-5 card 5']);
+    expect(options).toEqual(['None', 'K-1 card 1', 'K-4 card 4', 'K-5 card 5']);
   });
 
   it('moves the card when another parent is chosen, or to the top level', () => {

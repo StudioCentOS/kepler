@@ -308,6 +308,22 @@ fn other_than_writer(
     reviewer
 }
 
+/// The reviewers that are not known to be silent. When that would leave nobody, the list stays as it was.
+fn that_answer(mut reviewer: AgentLaunch, silent: &[String]) -> AgentLaunch {
+    let mut left: Vec<String> = reviewer
+        .model
+        .iter()
+        .chain(&reviewer.fallbacks)
+        .filter(|model| !silent.contains(model))
+        .cloned()
+        .collect();
+    if !left.is_empty() {
+        reviewer.model = Some(left.remove(0));
+        reviewer.fallbacks = left;
+    }
+    reviewer
+}
+
 /// How many reviewers are asked before a review without a verdict counts as failed.
 pub(super) const MAX_REVIEWERS: usize = 3;
 
@@ -879,6 +895,7 @@ async fn dispatch(
         });
     }
 
+    let carried = super::cut_off::carry(run_id);
     state
         .swarm
         .update_run(run_id, "executing".into(), run.current_round)
@@ -891,6 +908,7 @@ async fn dispatch(
     let reviewer = resolve_reviewer(state, &members).await;
     let state = state.clone();
     tokio::spawn(async move {
+        let _carried = carried;
         let _held = super::cut_off::hold(&state, run_id).await;
         run_workers(
             state,
@@ -997,6 +1015,17 @@ async fn run_workers(
     if run_is_stopped(&state, run_id).await {
         state.run_engines.unregister(run_id, engine_token);
         return;
+    }
+    for assignment in &tasks {
+        let _ = state
+            .swarm
+            .append_event(
+                run_id,
+                "orchestrator".to_string(),
+                "order_sent".to_string(),
+                order_sent(assignment),
+            )
+            .await;
     }
     let forward = forward_swarm_events(&state, run_id, engine.subscribe(), false);
     let needs: BTreeMap<String, Vec<String>> = plan
@@ -1205,6 +1234,43 @@ pub(super) async fn save_work(
     uncompiled: bool,
     partial: bool,
 ) {
+    // The repair of a defect goes beside the working branch, whoever saves it.
+    match crate::defects::keep::of_run(&state.db, run_id).await {
+        Ok(None) => {}
+        Ok(Some(defect)) => {
+            let whole = !partial && !uncompiled;
+            let kept = crate::defects::keep::keep(state, defect, run_id, root, copy, whole).await;
+            let _ = state
+                .swarm
+                .append_event(
+                    run_id,
+                    "orchestrator".to_string(),
+                    "work_kept".to_string(),
+                    serde_json::json!({
+                        "accepted": kept.is_ok(),
+                        "folders": [copy.display().to_string()],
+                        "reference": kept.as_ref().ok(),
+                        "reason": kept.as_ref().err(),
+                    }),
+                )
+                .await;
+            return;
+        }
+        Err(error) => {
+            // It could be a repair: it stays in its copy rather than reach the branch.
+            tracing::error!(%error, %run_id, "it is not known whether the run repairs a defect");
+            say_kept(
+                state,
+                run_id,
+                organization,
+                project_id,
+                &[copy.to_path_buf()],
+                true,
+            )
+            .await;
+            return;
+        }
+    }
     let _saving = SAVING.lock().await;
     let saved = match crate::work_branch::chosen(&state.db, project_id).await {
         Ok(_) if uncompiled => Err(UNCOMPILED.to_string()),
@@ -1514,8 +1580,8 @@ async fn finalize_task(
         )
         .await;
 
-    // A failed review writes a draft lesson, never a rule: a person verifies it and gives it a
-    // regression test before the Brain search can return it. The notes are untrusted text. The
+    // A failed review writes a draft lesson, never a rule: only a person makes it one. The notes are
+    // untrusted text. The
     // occurrence is keyed by the review row, so re-processing this review cannot count it twice.
     if !review.verdict.ok {
         match review_id {
@@ -1553,6 +1619,15 @@ async fn finalize_task(
             latest_review_ok: false,
         });
     let done = may_complete(&gate);
+    if let (true, false, Some(review_id)) = (done, report_only, review_id) {
+        if let Err(error) = state
+            .brain
+            .prove_lessons(project_id, review_id, &result.changed_files)
+            .await
+        {
+            tracing::warn!(%error, task = %dispatched.task_id, "failed to prove the lessons of the files");
+        }
+    }
     let cost = add_money(result.cost_usd, review.cost_usd);
     let mut summary = summary_for(result);
     summary.push_str(&format!(
@@ -1630,6 +1705,7 @@ pub(super) async fn run_review(
         },
     };
     let reviewer_process = other_than_writer(reviewer_process, worker, &result.models);
+    let reviewer_process = that_answer(reviewer_process, &crate::teamswarm::silent_models().await);
     let reviewer_process = read_only(reviewer_process);
     let name = reviewer_name(&reviewer_process);
 
@@ -1889,6 +1965,22 @@ async fn ask_reviewer(
     drop(engine);
     let _ = forward.await;
     outcome
+}
+
+/// What the board of a run shows of an order: what was asked and of whom. Never the launch settings of
+/// the worker: they hold keys.
+fn order_sent(assignment: &Assignment) -> serde_json::Value {
+    let order = &assignment.order;
+    serde_json::json!({
+        "task_id": assignment.dispatched.task_id,
+        "name": assignment.plan_id,
+        "worker": launch_label(&assignment.worker),
+        "goal": order.goal,
+        "files": order.files,
+        "read": order.read,
+        "steps": order.steps,
+        "check": order.check,
+    })
 }
 
 /// Persists the engine's events on the run stream. The review forwards only downgrades: its
@@ -2335,6 +2427,33 @@ mod tests {
     }
 
     #[test]
+    fn the_board_shows_the_order_and_never_the_settings_of_the_worker() {
+        let mut worker = launch_for_model("opencode/x/y").expect("launch");
+        worker.env.insert("PROVIDER_KEY".into(), "hidden".into());
+        let sent = order_sent(&Assignment {
+            dispatched: DispatchedTask {
+                task_id: Uuid::from_u128(1),
+                order_index: 0,
+                title: "Do the thing.".into(),
+                agent: "auto".into(),
+                plan_not_run: true,
+                code_reported_done: false,
+                test_verified: false,
+            },
+            plan_id: "a".into(),
+            order: order("auto", &["a.rs"]),
+            worker,
+            attempt_id: None,
+            save: false,
+        });
+        assert_eq!(sent["name"], "a");
+        assert_eq!(sent["worker"], "opencode/x/y");
+        assert_eq!(sent["files"], serde_json::json!(["a.rs"]));
+        assert_eq!(sent["task_id"], Uuid::from_u128(1).to_string());
+        assert!(!sent.to_string().contains("hidden"));
+    }
+
+    #[test]
     fn the_role_of_an_order_is_its_vertical_then_its_kind() {
         let mut ordered = order("auto", &["a.rs"]);
         assert_eq!(role_key(&ordered), "file");
@@ -2685,6 +2804,22 @@ mod tests {
 
         let untouched = other_than_writer(reviewer.clone(), &worker, &written[..1]);
         assert_eq!(untouched.model, reviewer.model);
+    }
+
+    #[test]
+    fn a_silent_model_does_not_review() {
+        let reviewers = worker_chain("opencode/a/one,opencode/b/two,opencode/c/three").unwrap();
+        let chosen = that_answer(
+            reviewers.clone(),
+            &["a/one".to_string(), "c/three".to_string()],
+        );
+        assert_eq!(chosen.model.as_deref(), Some("b/two"));
+        assert!(chosen.fallbacks.is_empty());
+
+        let all = ["a/one", "b/two", "c/three"].map(String::from);
+        let nobody_left = that_answer(reviewers.clone(), &all);
+        assert_eq!(nobody_left.model, reviewers.model);
+        assert_eq!(nobody_left.fallbacks, reviewers.fallbacks);
     }
 
     #[test]

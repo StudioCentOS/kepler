@@ -1,7 +1,7 @@
 # Kepler agent instructions
 
 Kepler is a workspace for engineering with coding agents: you describe a change, an orchestrator
-writes orders, workers carry them out in their own git worktrees, a second model reviews, and the
+writes orders, workers carry them out in their own copies of the repository, a second model reviews, and the
 result lands on a branch. It ends as Rust only ([decision 0022](docs/decisions/0022-rust-only.md)).
 
 The owner's message wins over this file. This file wins over a skill, a document and a comment in the
@@ -27,8 +27,8 @@ Three ways to lose work or leak it:
 
 - English everywhere. `node scripts/check-repo.mjs` fails on Italian text, on a real network address
   in a document and on a broken link.
-- New endpoints are written in Rust. The Node server in `desktop/server.ts` only receives fixes, and a
-  route that moves to Rust is deleted from Node in the same change.
+- Endpoints are written in Rust, in `crates/control-plane`, which also serves the built interface.
+  There is no Node server.
 - One clone of `dev` per agent, reused: commit only your files, `git pull --rebase`, push to `dev`. No work branch and no worktree.
 - A test counts only if it fails without the change. Name it in the commit, `Red-first: <package> <test target> <test name>`, and CI tries it with the sources of the commit before (`scripts/red-first.sh`).
 - A change to the interface is checked in a real browser, desktop and phone width, with no console

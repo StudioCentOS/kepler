@@ -1,6 +1,8 @@
 // What a note looks like while it is written: formatting shows as formatting, and its marks come back
 // where the cursor is. This file only decides; `livePreview.ts` draws.
 import { markdownLanguage } from '@codemirror/lang-markdown';
+import { linkTarget } from '../../brainGraph';
+import { frontMatter } from '../../vaultModel';
 
 export interface Span {
   from: number;
@@ -17,9 +19,12 @@ export type Piece = Span &
     | { kind: 'task'; done: boolean }
     | { kind: 'wiki'; target: string; label: string }
     | { kind: 'table'; rows: string[][] }
+    | { kind: 'props'; rows: Array<[string, string]> }
   );
 
 const WIKI = /\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g;
+/** A link to another note written the Markdown way, not to a page of the web. */
+const NOTE_PATH = /^(?!\w+:).+\.md(#.*)?$/i;
 const TAG = /(^|\s)(#[\p{L}\d_][\p{L}\d_/-]*)/gu;
 const STYLED: Record<string, string> = {
   Emphasis: 'kp-md-em',
@@ -28,6 +33,8 @@ const STYLED: Record<string, string> = {
   InlineCode: 'kp-md-code',
 };
 const MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark']);
+
+const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\d]+/gu, '');
 
 /** The cells of a table's source, without its dashed row. */
 export function tableRows(source: string): string[][] {
@@ -45,8 +52,9 @@ export function tableRows(source: string): string[][] {
 
 /**
  * The pieces of a note. `selection` is where the cursor is, or nothing while the note is only read.
+ * `title` is the name already shown above the note.
  */
-export function preview(text: string, selection: readonly Span[]): Piece[] {
+export function preview(text: string, selection: readonly Span[], title = ''): Piece[] {
   const pieces: Piece[] = [];
   const lineStart = (at: number): number => text.lastIndexOf('\n', at - 1) + 1;
   const lineEnd = (at: number): number => {
@@ -72,8 +80,9 @@ export function preview(text: string, selection: readonly Span[]): Piece[] {
 
   const links: Span[] = [];
   for (const match of text.matchAll(WIKI)) {
-    const from = match.index;
-    const to = from + match[0].length;
+    // An embed, `![[…]]`, is drawn as the link it holds.
+    const from = match.index - (text[match.index - 1] === '!' ? 1 : 0);
+    const to = match.index + match[0].length;
     if (code.some((c) => from >= c.from && from < c.to)) continue;
     links.push({ from, to });
     if (touches(from, to)) pieces.push({ kind: 'mark', from, to, class: 'kp-md-wiki-source' });
@@ -104,6 +113,11 @@ export function preview(text: string, selection: readonly Span[]): Piece[] {
         const url = node.node.getChild('URL');
         if (marks.length < 2 || !url) return;
         const href = text.slice(url.from, url.to);
+        if (NOTE_PATH.test(href)) {
+          if (touches(from, to)) pieces.push({ kind: 'mark', from, to, class: 'kp-md-wiki-source' });
+          else pieces.push({ kind: 'wiki', from, to, target: linkTarget(href), label: text.slice(marks[0]!.to, marks[1]!.from) });
+          return false;
+        }
         pieces.push({ kind: 'mark', from: marks[0]!.to, to: marks[1]!.from, class: 'kp-md-link', href });
         if (!touches(from, to)) {
           hide(from, marks[0]!.to);
@@ -121,6 +135,11 @@ export function preview(text: string, selection: readonly Span[]): Piece[] {
         }
       } else if (name === 'ListMark') {
         const item = node.node.parent!;
+        let depth = 0;
+        for (let up = item.parent; up; up = up.parent) if (up.name === 'BulletList' || up.name === 'OrderedList') depth += 1;
+        pieces.push({ kind: 'line', from: lineStart(from), to: from, class: `kp-md-li kp-md-li${Math.min(depth, 5)}` });
+        // The indent is drawn; the spaces that made it come back with the cursor.
+        if (!onLines(from, to)) hide(lineStart(from), from);
         if (touches(from, to)) return;
         if (item.getChild('Task')) hide(from, to + 1);
         else if (item.parent?.name === 'BulletList') pieces.push({ kind: 'bullet', from, to });
@@ -142,6 +161,20 @@ export function preview(text: string, selection: readonly Span[]): Piece[] {
       return undefined;
     },
   });
+  const start = frontMatter(text)?.end ?? 0;
+  const first = /^\s*#[ \t]+(.+)/.exec(text.slice(start));
+  if (first && bare(first[1]!) === bare(title)) {
+    const end = start + first[0].length;
+    if (!onLines(end, end)) pieces.push({ kind: 'line', from: lineStart(end), to: end, class: 'kp-md-same' });
+  }
+  const top = frontMatter(text);
+  if (top) {
+    const end = top.end;
+    const inside = pieces.filter((p) => p.from <= end);
+    for (const piece of inside) pieces.splice(pieces.indexOf(piece), 1);
+    if (touches(0, end)) eachLine(0, end, 'kp-md-table-source');
+    else pieces.push({ kind: 'props', from: 0, to: end, rows: top.rows });
+  }
   // A table is drawn whole: nothing decided inside its lines may survive.
   const tables = pieces.filter((p) => p.kind === 'table');
   return pieces.filter((p) => p.from <= p.to && (p.kind === 'table' || !tables.some((t) => p.from >= t.from && p.to <= t.to)));

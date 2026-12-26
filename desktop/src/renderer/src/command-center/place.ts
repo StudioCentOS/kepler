@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** The pages that have an address: a link, a bookmark or a reload opens the same one. */
 const PLACES = {
   '#inbox': 'inbox',
+  '#agents': 'agents',
   '#brain': 'brain',
   '#cloud': 'cloud',
   '#browser': 'browser',
@@ -45,4 +46,55 @@ export function useAddress(go: (place: Place) => void): void {
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, [go]);
+}
+
+const PROJECT = '#project=';
+
+/** The project that an address names by id, key or name: `#project=my%20app`. */
+export function projectOf<P extends { id: string; key: string; name: string }>(hash: string, projects: P[]): P | null {
+  if (!hash.startsWith(PROJECT)) return null;
+  let wanted: string;
+  try {
+    wanted = decodeURIComponent(hash.slice(PROJECT.length)).trim().toLowerCase();
+  } catch {
+    return null;
+  }
+  return projects.find((p) => [p.id, p.key, p.name].some((word) => word.toLowerCase() === wanted)) ?? null;
+}
+
+/** The conversation that an address names: `#chat=stream-1a2b3c4d`. `kepler do` opens the app on it. */
+export function chatOf(hash: string): string | null {
+  return /^#chat=([\w-]{1,80})$/.exec(hash)?.[1] ?? null;
+}
+
+/** Opens the conversation of the address, now or when the address changes, and once. */
+export function useChatAddress(open: (sessionId: string) => void): void {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    const follow = (): void => {
+      const sessionId = chatOf(window.location.hash);
+      if (!sessionId) return;
+      showAddress('');
+      latest.current(sessionId);
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+}
+
+/** Opens the project of the address, now or as soon as the projects are read, and once. */
+export function useProjectAddress<P extends { id: string; key: string; name: string }>(projects: P[], open: (project: P) => void): void {
+  useEffect(() => {
+    const follow = (): void => {
+      const project = projectOf(window.location.hash, projects);
+      if (!project) return;
+      showAddress('');
+      open(project);
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [projects, open]);
 }

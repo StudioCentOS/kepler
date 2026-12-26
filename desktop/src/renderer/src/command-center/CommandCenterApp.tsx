@@ -41,11 +41,12 @@ import './calm.css';
 import { ApiError, api, loadInitialWorkspaceSession, setSessionToken } from './apiClient';
 import { KeplerMark } from './KeplerBrand';
 import { AuthGate } from './AuthGate';
+import { ViewSkeleton } from './components/UiStates';
+import { bringPages, lazyPage, whenIdle } from './lazyPage';
 import { TeamDialog } from './components/TeamDialog';
 import { CommandPalette, type PaletteQuickAction } from './components/CommandPalette';
 import type { AgentsHubTab } from './views/AgentsHubView';
-import { BrainView } from './views/BrainView';
-import { BrainVault, type BrainFocus } from './views/BrainVault';
+import type { BrainFocus } from './views/BrainVault';
 import type { ContextTarget } from './contextMenu';
 import type { TaskFilter } from './taskTree';
 import type { AutomationsTab } from './views/AutomationsView';
@@ -54,12 +55,11 @@ import type { InboxHubTab } from './views/InboxHubView';
 import { MissionControlView } from './views/MissionControlView';
 import { TasksView } from './views/TasksView';
 import { useThemeRequests } from './appRequests';
-import { hashOf, placeOf, showAddress, useAddress, type Place } from './place';
+import { withStreamConversations } from './agentManagerHelpers';
+import { hashOf, placeOf, showAddress, useAddress, useChatAddress, useProjectAddress, type Place } from './place';
 import { useSteps } from './steps';
 import { remember, useTabState } from './tabMemory';
 import type { SettingsHubTab } from './views/SettingsHubView';
-import { BrowserView } from './views/BrowserView';
-import { CloudView } from './views/CloudView';
 import {
   THEME_STORAGE_KEY,
   getThemeById,
@@ -68,6 +68,12 @@ import {
   type AutCirThemeId,
 } from './themes';
 import { useDocumentTheme } from './documentTheme';
+
+const LibraryView = lazyPage(() => import('./views/LibraryView').then((m) => m.LibraryView), <ViewSkeleton />);
+const PlansView = lazyPage(() => import('./views/PlansView').then((m) => m.PlansView), <ViewSkeleton />);
+const BrainVault = lazyPage(() => import('./views/BrainVault').then((m) => m.BrainVault), <ViewSkeleton />);
+const BrowserView = lazyPage(() => import('./views/BrowserView').then((m) => m.BrowserView), <ViewSkeleton />);
+const CloudView = lazyPage(() => import('./views/CloudView').then((m) => m.CloudView), <ViewSkeleton />);
 
 export type NavView =
   | 'brain'
@@ -157,11 +163,12 @@ export function CommandCenterApp(): ReactElement {
   const [automationsTab, setAutomationsTab] = useState<AutomationsTab>(firstPlace === 'inbox' ? 'approvals' : 'routines');
   const [inboxTab, setInboxTab] = useState<InboxHubTab>('queue');
   const [customSubView, setCustomSubView] = useState<CustomizationsSubView>('main');
-  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>('team');
+  const [agentsTab, setAgentsTab] = useState<AgentsHubTab>(firstPlace === 'agents' ? 'now' : 'team');
   const [settingsTab, setSettingsTab] = useState<SettingsHubTab>('appearance');
   const [focusedProjectId, setFocusedProjectId] = useState<string>();
   const [teamOf, setTeamOf] = useState<Project | null>(null);
-  const [brainTab, setBrainTab] = useState<'notes' | 'plans'>('notes');
+  const [brainTab, setBrainTab] = useState<'notes' | 'plans' | 'library'>('notes');
+  const [skillSeed, setSkillSeed] = useState('');
   const [brainFocus, setBrainFocus] = useState<BrainFocus>();
   const [taskFilter, setTaskFilter] = useState<TaskFilter>();
   const [workflowBrief, setWorkflowBrief] = useState<{ projectId: string; text: string }>();
@@ -171,7 +178,7 @@ export function CommandCenterApp(): ReactElement {
     view: activeView,
     automationsTab,
     customSubView: 'main',
-    agentsTab: 'team',
+    agentsTab: firstPlace === 'agents' ? 'now' : 'team',
     settingsTab: 'appearance',
   };
   const steps = useSteps<NavHistoryEntry>(initialEntry, (entry) => showEntry(entry));
@@ -269,6 +276,7 @@ export function CommandCenterApp(): ReactElement {
           return;
         case 'agents': {
           const nextAgentsTab: AgentsHubTab =
+            explicitTab === 'now' ||
             explicitTab === 'team' ||
             explicitTab === 'studio' ||
             explicitTab === 'market' ||
@@ -370,13 +378,20 @@ export function CommandCenterApp(): ReactElement {
   } | null>(null);
   const openPlace = useCallback(
     (place: Place) => {
-      if (place !== 'board') navigateTo(place);
+      if (place !== 'board') navigateTo(place, place === 'agents' ? 'now' : undefined);
       else setPaletteCommand((last) => ({ seq: (last?.seq ?? 0) + 1, action: 'open_task_board' }));
     },
     [navigateTo],
   );
   useAddress(openPlace);
   const inboxOpen = automationsTab === 'approvals';
+  const signedIn = user !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    // The first answers of the server come before the pages nobody has asked for yet.
+    const timer = setTimeout(() => void bringPages(whenIdle), 1500);
+    return () => clearTimeout(timer);
+  }, [signedIn]);
   useEffect(() => {
     // The chat and the board share a view: the view itself says which of the two is open.
     if (activeView !== 'mission_control') showAddress(hashOf(activeView, inboxOpen));
@@ -385,6 +400,14 @@ export function CommandCenterApp(): ReactElement {
 
   // Domain state fetched strictly from /api/v1/*
   const [projects, setProjects] = useState<Project[]>([]);
+  const openProject = useCallback(
+    (project: Project) => {
+      setFocusedProjectId(project.id);
+      navigateTo('mission_control');
+    },
+    [navigateTo],
+  );
+  useProjectAddress(projects, openProject);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -492,7 +515,8 @@ export function CommandCenterApp(): ReactElement {
       api.getAgents().then((result) => setAgents(result.agents)),
       api.getTasks().then((result) => setTasks(result.tasks)),
       api.getRuns().then((result) => setRuns(result.runs)),
-      api.getBrainSessions().then((result) => setBrainSessions(result.sessions)),
+      Promise.all([api.getBrainSessions(), api.listStreamSessions().catch(() => null)]).then(([own, streams]) =>
+        setBrainSessions(withStreamConversations(own.sessions, streams?.sessions ?? []))),
       api.getBrainPlans().then((result) => setOrchestrationPlans(result.plans)),
       api.getMemoryEntries().then((result) => setMemoryEntries(result.entries)),
       api.getDocuments().then((result) => setDocuments(result.documents)),
@@ -544,6 +568,19 @@ export function CommandCenterApp(): ReactElement {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paletteOpen]);
+
+  const triggerPaletteCommand = (
+    action: PaletteQuickAction | 'open_conversation',
+    extra?: { sessionId?: string; projectId?: string; repositoryId?: string; prompt?: string },
+  ) => {
+    setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
+  };
+
+  // `#chat=…`: the conversation `kepler do` just began, or one of a link.
+  useChatAddress((sessionId) => {
+    triggerPaletteCommand('open_conversation', { sessionId });
+    navigateTo('mission_control');
+  });
 
   async function handleLogout(): Promise<void> {
     try {
@@ -597,13 +634,6 @@ export function CommandCenterApp(): ReactElement {
 
   const activeNavMeta = NAV_ITEMS.find((item) => item.id === activeView) ?? NAV_ITEMS[0];
 
-  const triggerPaletteCommand = (
-    action: PaletteQuickAction | 'open_conversation',
-    extra?: { sessionId?: string; projectId?: string; repositoryId?: string },
-  ) => {
-    setPaletteCommand({ seq: Date.now() + Math.random(), action, ...extra });
-  };
-
   const openContext = (target: ContextTarget): void => {
     if ('projectId' in target) setFocusedProjectId(target.projectId);
     switch (target.kind) {
@@ -650,36 +680,50 @@ export function CommandCenterApp(): ReactElement {
           <header className="kp-ag-auto-top">
           <h1 className="kp-view-title">Brain</h1>
           <div className="kp-ag-segmented" role="tablist" aria-label="Brain sections">
-            {(['notes', 'plans'] as const).map((tab) => (
+            {(['notes', 'plans', 'library'] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={brainTab === tab} className={`kp-ag-seg-btn ${brainTab === tab ? 'active' : ''}`} onClick={() => setBrainTab(tab)}>
-                {tab === 'notes' ? 'Notes' : 'Plans'}
+                {{ notes: 'Notes', plans: 'Plans', library: 'Library' }[tab]}
               </button>
             ))}
           </div>
           </header>
           {brainTab === 'notes' ? (
             <BrainVault projects={projects} activeProjectId={focusedProjectId ?? null} focus={brainFocus} onToast={showToast} />
+          ) : brainTab === 'library' ? (
+            <LibraryView
+              seed={skillSeed}
+              onSeedUsed={() => setSkillSeed('')}
+              onUse={(prompt) => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('new_conversation', { projectId: focusedProjectId, prompt });
+              }}
+              onToast={showToast}
+            />
           ) : (
-        <BrainView
-          sessions={brainSessions}
-          plans={orchestrationPlans}
-          verticals={verticals}
-          projects={projects}
-          repositories={repositories}
-          agents={agents}
-          approvals={approvals}
-          memoryEntries={memoryEntries}
-          modelRoutes={modelRoutes}
-          currentUser={user}
-          onRefresh={refreshAll}
-          onToast={showToast}
-          onNavigate={(view) => navigateTo(view)}
-          onWorkflowBrief={(projectId, text) => {
-            setFocusedProjectId(projectId);
-            navigateTo('workflows');
-            setWorkflowBrief({ projectId, text });
-          }}
-        />
+            <PlansView
+              projects={projects}
+              runs={runs}
+              verticals={verticals}
+              onOpenConversation={(sessionId) => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('open_conversation', { sessionId });
+              }}
+              onAsk={() => {
+                setActiveView('mission_control');
+                triggerPaletteCommand('new_conversation', { projectId: focusedProjectId });
+              }}
+              onRepeat={(projectId, text) => {
+                setFocusedProjectId(projectId);
+                navigateTo('workflows');
+                setWorkflowBrief({ projectId, text });
+              }}
+              onTeach={(text) => {
+                setSkillSeed(text);
+                setBrainTab('library');
+              }}
+              onStarted={() => void refreshAll()}
+              onToast={showToast}
+            />
           )}
         </div>
       )}

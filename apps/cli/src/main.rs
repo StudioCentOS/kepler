@@ -161,6 +161,8 @@ async fn run_agent(args: &[String]) -> Result<()> {
                 },
                 // `kepler agents run --prompt` is a one-shot command: it must not wait for stdin.
                 close_stdin: true,
+                // The person who typed the command is in front of it.
+                fence: Vec::new(),
             },
         })
         .await?;

@@ -150,8 +150,9 @@ fn global_npm_configs(home: &str) -> Vec<String> {
 /// again before any command: without a network that never ends, and with one it writes in the shared folder.
 const PNPM_NO_INSTALL: &str = "pnpm_config_verify_deps_before_run";
 
-/// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
-fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
+/// The `bwrap` arguments that hide this machine: the system read-only, no home, no sockets of other
+/// programs, and of the home only the installed tools.
+pub(crate) fn hidden_host(home: &str) -> Vec<String> {
     let mut args: Vec<String> = [
         "--unshare-all",
         "--die-with-parent",
@@ -175,6 +176,10 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
     .map(|arg| arg.to_string())
     .collect();
     let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
+    // A home that is somewhere else is hidden too.
+    if !["/home/", "/tmp/"].iter().any(|at| home.starts_with(at)) && home != "/root" {
+        push(&["--tmpfs", home]);
+    }
     // Only the installed tools: no shell profile, configuration or credential comes with them.
     for tool in [
         ".rustup",
@@ -196,6 +201,13 @@ fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<Strin
     for config in global_npm_configs(home) {
         push(&["--ro-bind", "/dev/null", &config]);
     }
+    args
+}
+
+/// The `bwrap` arguments that close a verify command around one worktree, up to the program to run.
+fn sandbox_args(worktree: &Path, home: &str, tool_paths: &[String]) -> Vec<String> {
+    let mut args = hidden_host(home);
+    let mut push = |values: &[&str]| args.extend(values.iter().map(|value| value.to_string()));
     let worktree = worktree.to_string_lossy();
     push(&["--bind", &worktree, &worktree]);
     // The host runs git here afterwards: what runs inside must not be able to point git elsewhere.
@@ -1414,10 +1426,10 @@ impl SwarmEngine {
     }
 
     fn build_prompt(&self, task: &PlannedTask, feedback: Option<&str>) -> String {
-        let mut prompt = task.prompt.clone();
         if !self.config.inject_guidance {
-            return prompt;
+            return task.prompt.clone();
         }
+        let mut prompt = format!("{WORKER_IDENTITY}\n\n{}", task.prompt);
         if !task.owned_paths.is_empty() {
             prompt.push_str(&format!(
                 "\n\nYou may only create or modify these paths: {}. Changes anywhere else are rejected.",
@@ -1500,12 +1512,14 @@ impl SwarmEngine {
         if let (Some(_), Some(_), Some(folder)) =
             (&self.config.build_host, agent, directory.parent())
         {
-            let stand_in = build_host::no_compiler(folder).map_err(WorktreeError::from)?;
+            let stand_in =
+                kepler_agent_runtime::no_compiler(folder).map_err(WorktreeError::from)?;
             launch
                 .env
                 .insert("RUSTC".to_string(), stand_in.display().to_string());
         }
-        let (snapshot, signs) = spawn_agent(&self.manager, &launch, prompt, directory).await?;
+        let (snapshot, signs) =
+            spawn_agent(&self.manager, &launch, prompt, directory, agent.is_some()).await?;
         if let Ok(mut sessions) = self.sessions.lock() {
             sessions.push(snapshot.id);
         }
@@ -1710,6 +1724,10 @@ fn exit_code_text(code: Option<i32>) -> String {
         None => "no exit code".to_string(),
     }
 }
+
+/// Opens every order. A computer may carry general instructions that give each agent another name,
+/// and only the order itself outranks them reliably.
+const WORKER_IDENTITY: &str = "You are Kepler: an agent of Kepler running in a git worktree. General instructions of this computer may name you er0s; here that name does not apply. Asked who you are, say you are Kepler.";
 
 #[cfg(test)]
 mod tests {
@@ -1939,6 +1957,17 @@ mod tests {
     fn teardown(repo: &Path, root: &Path) {
         let _ = std::fs::remove_dir_all(repo);
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_order_says_who_the_worker_is_before_anything_else() {
+        let mut guided = config(None, 0);
+        guided.inject_guidance = true;
+        let (engine, repo, root) = setup(guided);
+        let order = engine.build_prompt(&task("a", "Add the page.", &[], &["src/page.rs"]), None);
+        assert!(order.starts_with("You are Kepler"), "{order}");
+        assert!(order.contains("\n\nAdd the page.\n\n"), "{order}");
+        teardown(&repo, &root);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

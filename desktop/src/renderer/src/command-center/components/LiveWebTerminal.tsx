@@ -4,6 +4,8 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Plus, Power, RotateCw, Square, Terminal, Trash2, X } from 'lucide-react';
 import { api, ApiError, connectWebPty, type WebPtySession } from '../apiClient';
+import { terminalRemoval } from '../installSummary';
+import { useAsk } from './InstallConfirm';
 import { forgetTerminal, projectTerminal, rememberTerminal } from '../projectTerminals';
 
 export interface LiveWebTerminalProps {
@@ -23,6 +25,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
   /** The terminals of this project, oldest first, and the one on screen. */
   const [mine, setMine] = useState<WebPtySession[]>([]);
   const [shown, setShown] = useState<string | null>(null);
+  const { ask, question } = useAsk();
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<XTerm | null>(null);
@@ -95,6 +98,14 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
     const { session } = await api.createWebPtySession({ projectId, cols, rows });
     rememberTerminal(projectId, session.id);
     return { id: session.id, label: session.cwdLabel, mode: session.mode };
+  }
+
+  /** Runs `go` at once when nothing is at work in the terminal, and asks first when a program is, or when nobody can tell. */
+  async function askWhenBusy(verb: 'End' | 'Restart', id: string | null, go: () => void): Promise<void> {
+    const open = await api.listWebPtySessions().then(({ sessions }) => sessions, () => null);
+    const item = open?.find((session) => session.id === id);
+    if (id && (!open || item?.running)) ask(terminalRemoval(verb, item?.program), go);
+    else go();
   }
 
   /** Ends the terminal the owner picked, then opens the one that had no place. */
@@ -174,7 +185,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
 
     const term = new XTerm({
       scrollback: 2000,
-      fontSize: 12.5,
+      fontSize: 13,
       fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
       cursorBlink: true,
       convertEol: false,
@@ -240,14 +251,15 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
 
   return (
     <div className="kp-web-pty" aria-label="Interactive Web Terminal">
+      {question}
       <div className="kp-web-pty-head">
         <div className="kp-ag-row-left">
           <Terminal size={13} style={{ color: 'var(--cc-accent)' }} />
-          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 12, fontWeight: 500 }}>
+          <span className="cc-mono kp-web-pty-title" style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 500 }}>
             Terminal · {cwdLabel}
           </span>
           <span className={`kp-status-dot ${status === 'live' ? 'ok' : status === 'error' ? 'danger' : 'warn'}`} />
-          <span className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-text-3)' }}>
+          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
             {status === 'live' ? (mode === 'pty' ? 'live' : mode) : status}
           </span>
         </div>
@@ -290,7 +302,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
             className="kp-ag-mini-btn"
             title="Restart terminal"
             aria-label="Restart terminal"
-            onClick={() => void endSession().then(() => startSession(true))}
+            onClick={() => void askWhenBusy('Restart', sessionRef.current, () => void endSession().then(() => startSession(true)))}
           >
             <RotateCw size={13} />
           </button>
@@ -301,10 +313,12 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
             aria-label="End terminal"
             disabled={status !== 'live'}
             onClick={() =>
-              void endSession().then(() => {
-                termRef.current?.writeln('\r\n\x1b[33m[terminal ended]\x1b[0m');
-                setStatus('closed');
-              })
+              void askWhenBusy('End', sessionRef.current, () =>
+                void endSession().then(() => {
+                  termRef.current?.writeln('\r\n\x1b[33m[terminal ended]\x1b[0m');
+                  setStatus('closed');
+                }),
+              )
             }
           >
             <Power size={13} />
@@ -327,7 +341,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
       </div>
 
       {errorMsg && (
-        <div className="kp-ag-banner error" style={{ margin: '6px 10px' }}>
+        <div className="kp-ag-banner error" style={{ margin: '8px 12px' }}>
           <span>{errorMsg}</span>
         </div>
       )}
@@ -342,7 +356,7 @@ export function LiveWebTerminal({ projectId, projectNames = {}, onClose }: LiveW
                 <span className="cc-mono">
                   {item.running ? `${item.program ?? 'program'} running` : 'nothing running'} · opened {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
-                <button type="button" className="kp-ag-cli-chip" aria-label={`End the terminal of ${name}`} onClick={() => void endOther(item.id)}>
+                <button type="button" className="kp-ag-cli-chip" aria-label={`End the terminal of ${name}`} onClick={() => void askWhenBusy('End', item.id, () => void endOther(item.id))}>
                   End
                 </button>
               </li>

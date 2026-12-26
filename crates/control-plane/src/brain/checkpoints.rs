@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -21,6 +22,14 @@ pub struct CheckpointFileRecord {
     pub file_path: String,
     pub existed: bool,
     pub content: String,
+    // What the edit left in the file, so an undo can tell whether anyone wrote to it since.
+    // Copies taken before 0.8.0 do not have it.
+    #[serde(
+        rename = "afterSha256",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub after_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -122,6 +131,18 @@ async fn read_snapshot(target: &Path) -> (bool, String) {
     }
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+/// Whether the file still holds what the edit left in it. Unknown counts as no.
+async fn is_as_left(target: &Path, file: &CheckpointFileRecord) -> bool {
+    let (Some(left), Ok(now)) = (&file.after_sha256, tokio::fs::read(target).await) else {
+        return false;
+    };
+    *left == sha256_hex(&now)
+}
+
 /// Saves one checkpoint row holding the file's state *before* the coming write.
 /// Returns the checkpoint id. Failing closed here means the caller must not write.
 #[allow(clippy::too_many_arguments)]
@@ -135,6 +156,7 @@ pub(crate) async fn snapshot_before_write(
     created_by: Option<Uuid>,
     rel_path: &str,
     target: &Path,
+    next: &[u8],
 ) -> anyhow::Result<String> {
     let (existed, content) = read_snapshot(target).await;
     let id = new_checkpoint_id();
@@ -142,6 +164,7 @@ pub(crate) async fn snapshot_before_write(
         "filePath": rel_path,
         "existed": existed,
         "content": content,
+        "afterSha256": sha256_hex(next),
     }]);
     sqlx::query(
         "INSERT INTO brain_checkpoints \
@@ -239,6 +262,7 @@ pub(crate) async fn apply_diff_with_checkpoint(
         created_by,
         file_path,
         &target,
+        next.as_bytes(),
     )
     .await
     .map_err(|error| {
@@ -282,6 +306,7 @@ pub(crate) async fn restore_checkpoint(
     root: &Path,
     checkpoint_id: &str,
     truncate_thread: bool,
+    only_if_unchanged: bool,
 ) -> EngineResult<RestoreOutcome> {
     let Some(checkpoint) = get_checkpoint(pool, organization_id, checkpoint_id)
         .await
@@ -305,6 +330,16 @@ pub(crate) async fn restore_checkpoint(
             ));
         };
         targets.push((target, file));
+    }
+    if only_if_unchanged {
+        for (target, file) in &targets {
+            if !is_as_left(target, file).await {
+                return Err((
+                    StatusCode::PRECONDITION_FAILED,
+                    format!("{} changed after this edit.", file.file_path),
+                ));
+            }
+        }
     }
     let mut restored_files: Vec<String> = Vec::new();
     for (target, file) in &targets {

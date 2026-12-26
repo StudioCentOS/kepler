@@ -13,4 +13,7 @@ cp ../docs/assets/run.webp ../docs/assets/run-latte.webp ../docs/assets/home.web
 cp ../desktop/src/renderer/src/assets/fonts/PlusJakartaSans.woff2 ../desktop/src/renderer/src/assets/fonts/JetBrainsMono.woff2 site/landing/fonts/
 cp ../desktop/src/renderer/src/assets/fonts/PlusJakartaSans-OFL.txt ../desktop/src/renderer/src/assets/fonts/JetBrainsMono-OFL.txt site/landing/fonts/
 sed -e "s#/landing/landing.js#/landing/landing.$J.js#" -e "s#/landing/landing.css#/landing/landing.$C.css#" -e "/<!-- family-footer.html -->/{r src/family-footer.html" -e "d}" src/index.html > site/index.html
-echo "js $J css $C"
+# The orrery loads by itself after the page. Its bundle is committed: scene/build.sh makes it.
+cp -r src/scene site/landing/scene; S=$(sha256sum src/scene/orrery.js | cut -c1-10)
+mv site/landing/scene/orrery.js "site/landing/scene/orrery.$S.js"; sed -i "s#/landing/scene/orrery.js#/landing/scene/orrery.$S.js#" site/index.html
+echo "js $J css $C scene $S"

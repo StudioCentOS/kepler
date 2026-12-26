@@ -584,7 +584,7 @@ export function GovernorView({
               placeholder="github.get_tree, openhands.dispatch_sandbox_run"
             />
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--cc-fs-xs)', minHeight: 'var(--cc-touch-min)', cursor: 'pointer' }}>
             <input type="checkbox" checked={decDestructive} onChange={(e) => setDecDestructive(e.target.checked)} />
             Destructive / Irreversible Operation (triggers mandatory human confirmation)
           </label>
@@ -668,7 +668,7 @@ export function GovernorView({
                 role="tab"
                 aria-selected={activeTab === 'decisions'}
                 className={`cc-tab ${activeTab === 'decisions' ? 'active' : ''}`}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 onClick={() => setActiveTab('decisions')}
               >
                 <Scale size={13} />
@@ -680,7 +680,7 @@ export function GovernorView({
                   role="tab"
                   aria-selected={activeTab === 'ecosystem'}
                   className={`cc-tab ${activeTab === 'ecosystem' ? 'active' : ''}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   onClick={() => setActiveTab('ecosystem')}
                 >
                   <BookOpen size={13} />
@@ -693,7 +693,7 @@ export function GovernorView({
                   role="tab"
                   aria-selected={activeTab === 'models'}
                   className={`cc-tab ${activeTab === 'models' ? 'active' : ''}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   onClick={() => setActiveTab('models')}
                 >
                   <Cpu size={13} />
@@ -705,7 +705,7 @@ export function GovernorView({
                 role="tab"
                 aria-selected={activeTab === 'continuous'}
                 className={`cc-tab ${activeTab === 'continuous' ? 'active' : ''}`}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 onClick={() => setActiveTab('continuous')}
               >
                 <PackageSearch size={13} />
@@ -716,7 +716,7 @@ export function GovernorView({
                 role="tab"
                 aria-selected={activeTab === 'traces'}
                 className={`cc-tab ${activeTab === 'traces' ? 'active' : ''}`}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                 onClick={() => setActiveTab('traces')}
               >
                 <Activity size={13} />
@@ -741,7 +741,7 @@ export function GovernorView({
               TAB 1: EXECUTIVE DECISION REGISTER & POLICY ENGINE
           =============================================================== */}
           {activeTab === 'decisions' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div className="kp-view-toolbar">
                 <label className="kp-search-field">
                   <Search size={14} aria-hidden="true" />
@@ -787,13 +787,13 @@ export function GovernorView({
                   }}
                 />
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {decisionSlice.visible.map((dec) => (
                     <div key={dec.id} className="cc-brain-step-card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
                         <div>
-                          <div style={{ fontWeight: 600, fontSize: 13 }}>
-                            <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 6 }}>[{dec.responsibility}]</span>
+                          <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>
+                            <span className="cc-mono" style={{ color: 'var(--cc-accent)', marginRight: 8 }}>[{dec.responsibility}]</span>
                             {dec.title}
                           </div>
                           <div className="cc-row-meta cc-mono">
@@ -801,7 +801,7 @@ export function GovernorView({
                             {dec.proposedByModelId ? ` (${dec.proposedByModelId})` : ''} · Budget: ${dec.budgetLimitUsd} · Risk: {dec.riskLevel.toUpperCase()}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                           <span className={`cc-status ${statusTone(dec.policyEvaluation.verdict)}`}>
                             Policy: {dec.policyEvaluation.verdict}
                           </span>
@@ -811,10 +811,10 @@ export function GovernorView({
                         </div>
                       </div>
 
-                      <div style={{ fontSize: 12, marginTop: 6, color: 'var(--cc-text-2)' }}>{dec.objective}</div>
+                      <div style={{ fontSize: 'var(--cc-fs-xs)', marginTop: 8, color: 'var(--cc-text-2)' }}>{dec.objective}</div>
 
                       <div className="cc-intel-query-box" style={{ marginTop: 8 }}>
-                        <div className="cc-mono" style={{ fontSize: 11, fontWeight: 600 }}>
+                        <div className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 600 }}>
                           OPA Policy Evaluation ({dec.policyEvaluation.matchedRules.join(' · ')}) · Self-Approval Blocked: {String(dec.policyEvaluation.selfApprovalBlocked)}
                         </div>
                         <div className="cc-row-meta" style={{ marginTop: 4 }}>
@@ -824,16 +824,16 @@ export function GovernorView({
 
                       {/* Challenges / Self-Improvement Revision Loop */}
                       {dec.challenges.length > 0 && (
-                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                           {dec.challenges.map((chg) => (
-                            <div key={chg.id} style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid var(--cc-border-strong)', background: 'var(--cc-surface)' }}>
+                            <div key={chg.id} style={{ padding: '8px 12px', borderRadius: 'var(--cc-radius-sm)', border: '1px solid var(--cc-border-strong)', background: 'var(--cc-surface)' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                <span style={{ fontSize: 12, fontWeight: 600 }}>
+                                <span style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 600 }}>
                                   Challenge [{chg.category.toUpperCase()} · {chg.severity.toUpperCase()}] by {chg.raisedByName}
                                 </span>
                                 <span className={`cc-status ${statusTone(chg.status)}`}>{chg.status}</span>
                               </div>
-                              <div style={{ fontSize: 12, marginTop: 4 }}>{chg.objection}</div>
+                              <div style={{ fontSize: 'var(--cc-fs-xs)', marginTop: 4 }}>{chg.objection}</div>
                               <div className="cc-row-meta" style={{ marginTop: 2 }}>Required revision: {chg.requiredAction}</div>
                               {chg.resolutionNote && (
                                 <div className="cc-row-meta" style={{ color: 'var(--cc-ok)', marginTop: 2 }}>
@@ -844,7 +844,7 @@ export function GovernorView({
                                 <button
                                   type="button"
                                   className="cc-btn cc-btn-sm cc-btn-ok"
-                                  style={{ marginTop: 6 }}
+                                  style={{ marginTop: 8 }}
                                   disabled={busy}
                                   onClick={() => void handleResolveChallenge(dec.id, chg.id)}
                                 >
@@ -857,7 +857,7 @@ export function GovernorView({
                       )}
 
                       {/* Decision Action Bar */}
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                         {canDecide && dec.status === 'awaiting_approval' && dec.policyEvaluation.verdict !== 'deny' && (
                           <>
                             <button
@@ -890,7 +890,7 @@ export function GovernorView({
                       </div>
 
                       {challengeTargetId === dec.id && (
-                        <form onSubmit={handleSubmitChallenge} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
+                        <form onSubmit={handleSubmitChallenge} style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--cc-border)' }}>
                           <div className="cc-grid-2">
                             <label className="cc-field">
                               <span className="cc-label">Challenging Vertical</span>
@@ -902,7 +902,7 @@ export function GovernorView({
                             </label>
                             <label className="cc-field">
                               <span className="cc-label">Category & Severity</span>
-                              <div style={{ display: 'flex', gap: 6 }}>
+                              <div style={{ display: 'flex', gap: 8 }}>
                                 <select className="cc-select" value={chgCategory} onChange={(e) => setChgCategory(e.target.value as DecisionChallenge['category'])}>
                                   <option value="architecture">Architecture</option>
                                   <option value="security">Security</option>
@@ -938,7 +938,7 @@ export function GovernorView({
                               onChange={(e) => setChgAction(e.target.value)}
                             />
                           </label>
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div style={{ display: 'flex', gap: 8 }}>
                             <button type="submit" className="cc-btn cc-btn-sm cc-btn-primary" disabled={busy}>
                               Submit Challenge
                             </button>
@@ -966,13 +966,13 @@ export function GovernorView({
               TAB 2: AGENT SKILLS CATALOG (14+) & GOVERNED CAPABILITY REGISTRY
           =============================================================== */}
           {activeTab === 'ecosystem' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               {/* Agent Skills Section */}
               {(ecosystemParts === 'both' || ecosystemParts === 'skills') && (
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>
                       Agent Skills Catalog ({filteredSkills.length}) · Open Agent Skills Standard (`SKILL.md`)
                     </div>
                     <div className="cc-row-meta">
@@ -1021,7 +1021,7 @@ export function GovernorView({
                 </div>
 
                 <div className="cc-intel-arch-grid">
-                  <div style={{ maxHeight: 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ maxHeight: 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {skillSlice.visible.map((sk) => (
                       <button
                         key={sk.id}
@@ -1035,10 +1035,10 @@ export function GovernorView({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <span className="cc-mono" style={{ fontWeight: 600, fontSize: 12 }}>{sk.slug}</span>
+                          <span className="cc-mono" style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)' }}>{sk.slug}</span>
                           <StepStateBadge status={sk.trustStatus === 'approved' ? 'completed' : sk.trustStatus === 'quarantined' ? 'blocked' : 'waiting'} detail={`${sk.trustStatus} · v${sk.version}`} />
                         </div>
-                        <div className="cc-row-meta" style={{ marginTop: 3 }}>
+                        <div className="cc-row-meta" style={{ marginTop: 4 }}>
                           {sk.owner} · {sk.allowedTools.length} allowlisted tool(s) · grantsPermissions=false
                         </div>
                       </button>
@@ -1056,7 +1056,7 @@ export function GovernorView({
                     <div className="cc-brain-step-card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <div>
-                          <div style={{ fontWeight: 600, fontSize: 13 }}>{selectedSkill.name}</div>
+                          <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>{selectedSkill.name}</div>
                           <div className="cc-row-meta cc-mono">
                             {selectedSkill.slug} · v{selectedSkill.version} · Owner: {selectedSkill.owner}
                           </div>
@@ -1066,7 +1066,7 @@ export function GovernorView({
                         </span>
                       </div>
 
-                      <div className="cc-row-meta" style={{ marginTop: 6 }}>
+                      <div className="cc-row-meta" style={{ marginTop: 8 }}>
                         Prompt-Injection Scan: {selectedSkill.injectionScan.safe ? 'CLEAN (0 findings)' : `BLOCKED (risk ${selectedSkill.injectionScan.riskScore}/100)`} · Permissions Granted: NONE (`grantsPermissions: false`)
                       </div>
                       {selectedSkill.injectionScan.findings.length > 0 && (
@@ -1081,12 +1081,12 @@ export function GovernorView({
 
                       {selectedSkill.pendingProposal && selectedSkill.pendingProposal.status === 'pending_review' && (
                         <div className="cc-intel-query-box" style={{ marginTop: 8 }}>
-                          <div style={{ fontWeight: 600, fontSize: 12 }}>
+                          <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)' }}>
                             Pending Skill Revision: v{selectedSkill.pendingProposal.proposedVersion}
                           </div>
                           <div className="cc-row-meta">{selectedSkill.pendingProposal.rationale}</div>
                           {canGovern && (
-                            <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                               <button
                                 type="button"
                                 className="cc-btn cc-btn-sm cc-btn-ok"
@@ -1108,7 +1108,7 @@ export function GovernorView({
                         </div>
                       )}
 
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                         {canGovern && selectedSkill.trustStatus === 'under_review' && (
                           <button
                             type="button"
@@ -1139,7 +1139,7 @@ export function GovernorView({
                       </div>
 
                       {updateSkillId === selectedSkill.id && (
-                        <form onSubmit={handleProposeSkillUpdate} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
+                        <form onSubmit={handleProposeSkillUpdate} style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--cc-border)' }}>
                           <label className="cc-field">
                             <span className="cc-label">Target Version</span>
                             <input className="cc-input cc-mono" required value={updVersion} onChange={(e) => setUpdVersion(e.target.value)} />
@@ -1166,19 +1166,19 @@ export function GovernorView({
               {/* Governed Capability Registry (MCP & Tools) */}
               {(ecosystemParts === 'both' || ecosystemParts === 'capabilities') && (
               <div>
-                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Wrench size={14} />
                   <span>AutCir Governed Capability Registry ({capabilities.length} providers)</span>
                 </div>
-                <div className="cc-row-meta" style={{ marginBottom: 10 }}>
+                <div className="cc-row-meta" style={{ marginBottom: 12 }}>
                   Every tool is classified by capability, scope, side effects, and risk level. Authorization is enforced server-side by the Policy Engine, never delegated to model tool descriptions.
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {capabilities.map((cap) => (
                     <div key={cap.id} className="cc-brain-step-card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <div>
-                          <span style={{ fontWeight: 600, fontSize: 13 }}>{cap.providerName}</span>
+                          <span style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>{cap.providerName}</span>
                           <span className="cc-mono cc-row-meta" style={{ marginLeft: 8 }}>
                             {cap.priority} · {cap.protocol} · v{cap.version}
                           </span>
@@ -1245,10 +1245,10 @@ export function GovernorView({
                   <div key={route.id} className="cc-brain-step-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                       <div>
-                        <div className="cc-mono" style={{ fontSize: 11, color: 'var(--cc-accent)' }}>
+                        <div className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-accent)' }}>
                           {MODEL_ROLE_LABELS[route.role ?? ''] ?? 'Custom Model Route'}
                         </div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{route.name}</div>
+                        <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>{route.name}</div>
                         <div className="cc-row-meta cc-mono">{route.modelId} · {(route.contextWindowTokens / 1000).toFixed(0)}k ctx</div>
                       </div>
                       <span className={`cc-status ${route.configured ? 'ok' : 'warn'}`}>
@@ -1265,11 +1265,11 @@ export function GovernorView({
                       <div className="cc-row-meta" style={{ marginTop: 4 }}>{route.safetyProfile.deploymentHint}</div>
                     )}
 
-                    <div className="cc-row-meta cc-mono" style={{ marginTop: 6 }}>
+                    <div className="cc-row-meta cc-mono" style={{ marginTop: 8 }}>
                       Sandbox: {String(route.safetyProfile?.requiresSandbox ?? true)} · No Direct Admin: {String(route.safetyProfile?.noDirectAdminAuthority ?? true)} · Max Loops: {route.safetyProfile?.maxReasoningLoops ?? 6}
                     </div>
 
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                       <button
                         type="button"
                         className="cc-btn cc-btn-sm cc-btn-primary"
@@ -1295,7 +1295,7 @@ export function GovernorView({
                     </div>
 
                     {editingRouteId === route.id && (
-                      <form onSubmit={handleSaveModelRoute} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cc-border)' }}>
+                      <form onSubmit={handleSaveModelRoute} style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--cc-border)' }}>
                         <label className="cc-field">
                           <span className="cc-label">Remote vLLM / SGLang OpenAI-Compatible Endpoint URL</span>
                           <input
@@ -1315,7 +1315,7 @@ export function GovernorView({
                             <input className="cc-input cc-mono" value={editParser} onChange={(e) => setEditParser(e.target.value)} />
                           </label>
                         </div>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 8 }}>
                           <button type="submit" className="cc-btn cc-btn-sm cc-btn-primary" disabled={busy}>Save Route</button>
                           <button type="button" className="cc-btn cc-btn-sm" onClick={() => setEditingRouteId(null)}>Cancel</button>
                         </div>
@@ -1330,7 +1330,7 @@ export function GovernorView({
                 <div className="cc-brain-step-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-sm)' }}>
                         Latest AutCir 10-Task Evaluation: {latestBenchmark.modelName}
                       </div>
                       <div className="cc-row-meta cc-mono">
@@ -1341,8 +1341,8 @@ export function GovernorView({
                       {latestBenchmark.recommendation.replace(/_/g, ' ')}
                     </span>
                   </div>
-                  <div className="cc-row-meta" style={{ marginTop: 6 }}>{latestBenchmark.endpointStatus}</div>
-                  <div className="kp-table-wrap" style={{ marginTop: 10 }}>
+                  <div className="cc-row-meta" style={{ marginTop: 8 }}>{latestBenchmark.endpointStatus}</div>
+                  <div className="kp-table-wrap" style={{ marginTop: 12 }}>
                     <table className="cc-table">
                       <thead>
                         <tr>
@@ -1379,7 +1379,7 @@ export function GovernorView({
               TAB 4: CONTINUOUS ENGINEERING & CYCLONEDX 1.5 SBOM
           =============================================================== */}
           {activeTab === 'continuous' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div className="cc-row-meta">
                   Builds a real CycloneDX 1.5 SBOM from actual manifests/lockfiles, checks OSV-Scanner / Trivy / Renovate readiness, and escalates high-severity drift into Governed Decisions.
@@ -1436,7 +1436,7 @@ export function GovernorView({
 
                   <div className="cc-grid-2">
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
                         <AlertTriangle size={13} />
                         <span>Continuous Findings ({latestReport.findings.length})</span>
                       </div>
@@ -1446,8 +1446,8 @@ export function GovernorView({
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                           {latestReport.findings.map((f) => (
                             <div key={f.id} className="cc-brain-step-card">
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <span style={{ fontWeight: 600, fontSize: 12 }}>{f.title}</span>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <span style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)' }}>{f.title}</span>
                                 <span className={`cc-status ${f.severity === 'high' || f.severity === 'critical' ? 'danger' : 'warn'}`}>
                                   {f.severity}
                                 </span>
@@ -1460,7 +1460,7 @@ export function GovernorView({
                     </div>
 
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                      <div style={{ fontWeight: 600, fontSize: 'var(--cc-fs-xs)', marginBottom: 8 }}>
                         CycloneDX 1.5 Components ({latestReport.sbom.componentCount})
                       </div>
                       <div className="kp-table-wrap" style={{ maxHeight: 340, overflowY: 'auto' }}>

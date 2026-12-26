@@ -1,5 +1,5 @@
-// Links between Brain notes: what was written, what was copied from another scope, and what only
-// looks related because one note names another.
+// Links between Brain notes: what someone wrote, and what was copied from another scope. A note that
+// only names another is not linked to it: guessing drew thousands of lines nobody had written.
 export type BrainScope = 'owner' | 'team' | 'project' | 'agent';
 
 export interface BrainNote {
@@ -11,7 +11,7 @@ export interface BrainNote {
   sourceEntryId?: string | null;
 }
 
-export type LinkKind = 'written' | 'promoted' | 'suggested';
+export type LinkKind = 'written' | 'promoted';
 
 export interface BrainLink {
   from: string;
@@ -21,45 +21,84 @@ export interface BrainLink {
 
 export interface BrainHealth {
   orphans: string[];
-  suggested: number;
   missing: number;
   duplicates: string[][];
 }
 
-const MENTION_MIN_LENGTH = 6;
-const WIKILINK = /\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g;
+const LINK = /\[\[([^\]|\n]*)(?:\|[^\]\n]*)?\]\]|\]\((?!\w+:)([^)\s]+\.md)(?:#[^)]*)?\)/gi;
+/** Files a vault can hold beside its notes: a link to one is not a note to write. */
+const NOT_A_NOTE = /\.(png|jpe?g|gif|svg|webp|avif|pdf|mp[34]|m4a|wav|webm|mov|canvas|base)$/i;
 
 const withoutCode = (content: string): string => content.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
 const key = (title: string): string => title.trim().toLowerCase();
 /** The last part of `folder/Name`: how a note is shown and can be linked. */
 export const noteName = (title: string): string => title.split('/').filter(Boolean).pop() ?? title;
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The note a link means: without its heading, its extension and the way there from another folder. */
+export function linkTarget(written: string): string {
+  const target = written.split('#')[0]!.replace(/\\$/, '').trim().replace(/\.md$/i, '').replace(/^(\.{0,2}\/)+/, '');
+  if (!target.includes('%')) return target;
+  try {
+    return decodeURIComponent(target);
+  } catch {
+    return target;
+  }
+}
+
+export const isFile = (target: string): boolean => NOT_A_NOTE.test(target);
 
 export function wikiLinks(content: string): string[] {
   const titles = new Map<string, string>();
-  for (const match of withoutCode(content).matchAll(WIKILINK)) {
-    const title = match[1]!.trim();
-    if (title && !titles.has(key(title))) titles.set(key(title), title);
+  for (const match of withoutCode(content).matchAll(LINK)) {
+    const title = linkTarget(match[1] ?? match[2]!);
+    if (title && !isFile(title) && !titles.has(key(title))) titles.set(key(title), title);
   }
   return [...titles.values()];
 }
 
-function byTitle(notes: BrainNote[]): Map<string, BrainNote[]> {
-  const index = new Map<string, BrainNote[]>();
+// A vault holds hundreds of notes and the page asks about them at every keystroke: what was read once
+// is kept for as long as the note, or the list of notes, is the same object.
+const linksRead = new WeakMap<BrainNote, string[]>();
+export function linksOf(note: BrainNote): string[] {
+  let links = linksRead.get(note);
+  if (!links) linksRead.set(note, (links = wikiLinks(note.content)));
+  return links;
+}
+
+const indexes = new WeakMap<readonly BrainNote[], Map<string, BrainNote[]>>();
+function byTitle(notes: readonly BrainNote[]): Map<string, BrainNote[]> {
+  let index = indexes.get(notes);
+  if (index) return index;
+  index = new Map();
   for (const note of notes) {
-    for (const name of new Set([key(note.title), key(noteName(note.title))])) index.set(name, [...(index.get(name) ?? []), note]);
+    for (const name of new Set([key(note.title), key(noteName(note.title))])) {
+      const same = index.get(name);
+      if (same) same.push(note);
+      else index.set(name, [note]);
+    }
   }
+  indexes.set(notes, index);
   return index;
 }
 
-/** The note a title means when written inside `from`: its own scope wins. */
-function resolve(candidates: BrainNote[] | undefined, from: BrainNote): BrainNote | undefined {
-  const others = candidates?.filter((note) => note.id !== from.id);
-  return others?.find((note) => note.scope === from.scope) ?? others?.[0];
+/** Every note a title can mean: its full title or its name, else the end of its path, else the last part. */
+export function notesNamed<T extends BrainNote>(notes: readonly T[], title: string): T[] {
+  const index = byTitle(notes) as Map<string, T[]>;
+  const wanted = key(title);
+  const exact = index.get(wanted);
+  if (exact || !wanted.includes('/')) return exact ?? [];
+  const named = index.get(key(noteName(title))) ?? [];
+  const along = named.filter((note) => key(note.title).endsWith(`/${wanted}`));
+  return along.length ? along : named;
+}
+
+/** The note a title means when it is written in `from`: its own scope wins. */
+export function noteMeant<T extends BrainNote>(notes: readonly T[], from: BrainNote, title: string): T | undefined {
+  const others = notesNamed(notes, title).filter((other) => other.id !== from.id);
+  return others.find((other) => other.scope === from.scope) ?? others[0];
 }
 
 export function brainLinks(notes: BrainNote[]): BrainLink[] {
-  const index = byTitle(notes);
   const ids = new Set(notes.map((note) => note.id));
   const seen = new Set<string>();
   const links: BrainLink[] = [];
@@ -71,36 +110,21 @@ export function brainLinks(notes: BrainNote[]): BrainLink[] {
   };
 
   for (const note of notes) {
-    for (const title of wikiLinks(note.content)) {
-      const target = resolve(index.get(key(title)), note);
+    for (const title of linksOf(note)) {
+      const target = noteMeant(notes, note, title);
       if (target) add(note.id, target.id, 'written');
     }
   }
   for (const note of notes) {
     if (note.sourceEntryId && ids.has(note.sourceEntryId)) add(note.sourceEntryId, note.id, 'promoted');
   }
-  const mentions = [...index.entries()]
-    .filter(([title]) => title.length >= MENTION_MIN_LENGTH)
-    .map(([title, candidates]) => ({
-      candidates,
-      pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escape(title)}(?![\\p{L}\\p{N}])`, 'iu'),
-    }));
-  for (const note of notes) {
-    const text = withoutCode(note.content).replace(WIKILINK, ' ');
-    for (const { candidates, pattern } of mentions) {
-      if (!pattern.test(text)) continue;
-      const target = resolve(candidates, note);
-      if (target) add(note.id, target.id, 'suggested');
-    }
-  }
   return links;
 }
 
 export function missingLinks(notes: BrainNote[]): Array<{ from: string; title: string }> {
-  const index = byTitle(notes);
   return notes.flatMap((note) =>
-    wikiLinks(note.content)
-      .filter((title) => !index.has(key(title)))
+    linksOf(note)
+      .filter((title) => notesNamed(notes, title).length === 0)
       .map((title) => ({ from: note.id, title })),
   );
 }
@@ -109,7 +133,6 @@ export function brainHealth(notes: BrainNote[], links: BrainLink[]): BrainHealth
   const linked = new Set(links.flatMap((link) => [link.from, link.to]));
   return {
     orphans: notes.filter((note) => !linked.has(note.id)).map((note) => note.id),
-    suggested: links.filter((link) => link.kind === 'suggested').length,
     missing: missingLinks(notes).length,
     // A note in a folder is listed under two names: only the same full title is a duplicate.
     duplicates: [...byTitle(notes).entries()]

@@ -1,16 +1,16 @@
 .kp-mandate {
   margin-top: 8px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--cc-border-strong);
-  border-radius: 12px;
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
   color: var(--cc-text);
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
 }
 
 .kp-mandate h3 {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: var(--cc-fs-md);
 }
 
 .kp-mandate dl {
@@ -22,7 +22,7 @@
 .kp-mandate dl > div {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 .kp-mandate dt {

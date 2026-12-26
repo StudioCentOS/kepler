@@ -33,7 +33,9 @@
    prove it. An order that leaves a choice open is refused.
 3. Each order runs in a coding CLI inside its own git worktree.
 4. A verify command must pass, then a second model reviews the diff.
-5. The result stays on a branch. The card on the board follows the run, and nothing is merged for you.
+5. The result stays on a branch, and nothing is ever merged into `main`. The work of a project's lead that
+   passes both is saved and pushed on the working branch you gave the project, `dev` until you write another.
+   The card on the board follows the run.
 
 Routines start the same path on a clock or when a card changes, with a daily limit. The words used
 here are defined in the [glossary](GLOSSARY.md).
@@ -41,8 +43,8 @@ here are defined in the [glossary](GLOSSARY.md).
 ## Status
 
 Kepler is in beta and moving to **Rust only**: one process, one database, the interface in Rust
-([decision 0022](docs/decisions/0022-rust-only.md), [backlog](docs/audit/RUST-ONLY-PLAN.md)). Today the
-domain lives in a Rust control plane, while the interface is React served by a Node server.
+([decision 0022](docs/decisions/0022-rust-only.md), [backlog](docs/audit/RUST-ONLY-PLAN.md)). Today one
+Rust process holds the domain and serves the interface, which is still React.
 
 | Part | Path | What it is |
 |---|---|---|
@@ -50,22 +52,21 @@ domain lives in a Rust control plane, while the interface is React served by a N
 | Agent runtime | `crates/agent-*`, `crates/runner`, `crates/swarm-*`, `crates/terminal-engine` | CLI discovery, adapters, Herdr panes, worktrees, PTY sessions |
 | Engines | `crates/knowledge-engine`, `crates/skills-engine`, `crates/research-engine` | Code graph, skills with provenance, experiments |
 | On a server | `crates/host` | `kepler-host`: what a server says about itself, and the few orders an SSH key of Kepler may give it |
-| Command Center | `desktop/` | The React interface, its Node server, and the Electron shell |
+| Command Center | `desktop/` | The React interface and the Electron shell |
 | CLI | `apps/cli` | `kepler agents discover`, `kepler agents run`, and a client for a running control plane ([docs/agent-cli.md](docs/agent-cli.md)) |
 
 ## Measurements
 
 | Process | Ready | Memory after 2 s |
 |---|---|---|
-| Control plane (`kepler-api`, release build, 18 MiB binary) | 0.02 s | 16 MiB |
-| Interface server (Node, development mode) | 0.64 s | 247 MiB |
+| `kepler-api`, release build, 18 MiB binary | 0.02 s | 16 MiB |
 
-Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database.
-`node scripts/bench.mjs` reproduces them. The gap between the two rows is why the Node server is going
-away.
+Median of 5 runs on an i7-13700HX with 31 GB under Linux, on 2026-12-14, with an empty database and without
+serving the interface. `node scripts/bench.mjs` measures it again.
 
-The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 1,439
-KiB of JavaScript over all chunks, the PDF worker included, and 68 KiB of CSS today.
+The web build is held to a size budget in CI ([bench/budgets.json](bench/budgets.json), gzip): 898
+KiB of JavaScript over all chunks, 310 of them before the first screen, and 74 KiB of CSS today. The build
+leaves a compressed copy beside each file, and the server sends that one.
 
 ## Install
 
@@ -98,14 +99,16 @@ The app opens on a control plane: name its address in `~/.config/KEPLER/control-
 You need a stable Rust toolchain, Node.js 22 or newer with pnpm 12.26 (the lockfile is written by pnpm 12), and Docker for PostgreSQL 16.
 
 ```bash
-# 1. Database and control plane (http://127.0.0.1:8080)
+# 1. Database, reachable only from this computer. The password is in .env
+cp .env.example .env
 make db
-export KEPLER_DESKTOP_CREDENTIAL="$(openssl rand -hex 24)"
-KEPLER_HOST=127.0.0.1 DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
 
-# 2. Command Center (http://127.0.0.1:3000), in a second terminal with the same credential
-cd desktop && pnpm install
-KEPLER_CONTROL_PLANE_URL=http://127.0.0.1:8080 pnpm dev -- --host 127.0.0.1
+# 2. The interface, once
+(cd desktop && pnpm install && pnpm build)
+
+# 3. Kepler (http://127.0.0.1:8080)
+KEPLER_HOST=127.0.0.1 KEPLER_WEB_DIR="$PWD/desktop/out/web" \
+DATABASE_URL="postgres://kepler:kepler@127.0.0.1:5433/kepler" make api
 ```
 
 The first visit creates the owner account. Registration closes itself once an owner exists:
@@ -162,7 +165,33 @@ parts, or whose `.git` is a link, is never offered. The server must allow host w
 folders, separated like `PATH`, to offer nothing outside them. Pictures attached to a message reach
 Claude as pictures; the other models are told they cannot see them.
 
-The browser edition runs with `make web`. The Electron app builds with `cd desktop && pnpm build:linux`.
+The skills and the prompts you keep as files show in the Brain, under Library, when
+`KEPLER_LIBRARY_DIR` names their folder (for example `~/.agents`, with `skills/NAME/SKILL.md` and
+`prompts/`). Only the owner of the server opens them ([decision 0041](docs/decisions/0041-the-library-is-files.md)).
+
+The Orchestrator can work by the rules you already keep for your agents. `KEPLER_OWNER_RULES` lists the files,
+separated like `PATH`, and `KEPLER_OWNER_DECISIONS` names a program that gets each sentence of the request as
+its last argument and prints what you decided about it before. Both are read at every message, only when the
+person who set the server up writes from the page or the app, nobody else is in their organization, and Claude answers
+([decision 0043](docs/decisions/0043-the-owner-s-rules-stay-in-their-files.md)).
+
+The Agents page lists who is working, who waits for you and what is finished. `KEPLER_TERMINALS` names the program
+that keeps your terminals (`hc`): the agents in them are on the same page, with their screens, for you alone.
+`scripts/start-local.sh` runs two services, `api` and `ui`, each with its own settings: the page is served by `ui`, so set it there.
+With
+`KEPLER_TERMINALS_WRITE=on` you can also write to one, except when it asks something. Set it only on your own computer, never on a server
+([decision 0044](docs/decisions/0044-one-page-for-every-agent.md)).
+
+`KEPLER_BRAIN_BESIDE`, as `name=program`, lets the Brain page ask a Brain that lives elsewhere. Its notes are shown under
+yours and never copied ([decision 0045](docs/decisions/0045-a-brain-beside-is-asked.md)).
+
+A product that finds faults in itself can hand them to Kepler. On the page of the project, under *Defects found by the
+product*, write its address and the name of the variable that holds its key: the name starts with `KEPLER_DEFECTS_KEY`,
+and the value stays where Kepler runs. The four calls the product answers are in
+[decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md).
+
+To change the interface, `make web` serves it at http://127.0.0.1:3000 and reloads it as you write; it asks
+the control plane at `KEPLER_CONTROL_PLANE_URL`, `http://127.0.0.1:8080` when it is not set. The Electron app builds with `cd desktop && pnpm build:linux`.
 
 ### Push notifications
 
@@ -176,8 +205,8 @@ messaging SDK is involved. The private key stays out of the repository and out o
 
 Generate the key when installing an instance and store it with the other deployment secrets. The
 public key is served by `GET /api/v1/push/config`. On iPhone and iPad, Web Push requires iOS 16.4 or
-later and the app added to the Home Screen; open the bell in the top bar to subscribe a device, send
-a test push, remove devices and choose which events (run finished, run failed, decision waiting,
+later and the app added to the Home Screen; open Settings, Notifications to turn a device on, send
+a test, turn devices off and choose which events (run finished, run failed, decision waiting,
 routine daily limit) notify you. A push payload carries only a notification id and a fixed short
 title; details stay in Kepler and no repository content is sent.
 
@@ -222,6 +251,7 @@ eval "$(./scripts/test-db.sh start my-session)"   # exports DATABASE_URL and KEP
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working on this repository |
 | [docs/decisions](docs/decisions/README.md) | Settled questions |
 | [docs/many-agents.md](docs/many-agents.md) | Ten rules for more than one agent, and what holds each of them |
+| [docs/teamswarm.md](docs/teamswarm.md) | Letting TeamSwarm choose the free model of an order |
 | [docs/provider-registry.md](docs/provider-registry.md) | External API provider manifest, commercial-use guard and periodic terms check |
 | [docs/osv-scanning.md](docs/osv-scanning.md) | The OSV vulnerability gate for Cargo.lock and pnpm-lock.yaml |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |

@@ -6,6 +6,106 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
+### Before you update
+
+- Projects are for the people in them, everywhere: the owner of the project, its members, and the owners and admins of the organization. A member who used to see a project without being in it no longer does; an owner or an admin adds them under People on the page of the project.
+
+### Added
+
+- Browser: on your own computer agents can use the er0s browser, signed in with the account you pick. The sites, the three levels and your yes in the Inbox stay. Set `KEPLER_ACCOUNT_BROWSER` to its program ([decision 0052](docs/decisions/0052-one-browser-with-er0s.md)).
+- Task board: an order that lost its server no longer reads "in progress". Its card says that it stopped and in which folder its work is. Kepler looks every minute, not only when it starts.
+- Task board: an agent started in a terminal from a project has a card, which stops when the terminal is gone or still for fifteen minutes, and goes on when the agent does. What stopped is in "to do" and no longer counts as in progress ([decision 0053](docs/decisions/0053-in-progress-means-somebody-is-at-work.md)).
+- New project: the window asks where the project lives, this computer or a server, so its agents start there at once. A folder chosen here becomes its home too.
+- Agents: what an agent asks in its terminal is answered from the Agents page, with the lines of its question as buttons. The server chooses only while the question is still the one that was read, and boxes to tick stay in the terminal.
+- Projects: a project says where it lives, a folder on this computer or on a server the terminals are joined to. From the Agents page its owner starts an agent there, in a terminal that goes on when the app and the computer are off, and every session in that folder is listed under the name of the project. `KEPLER_TERMINALS_AGENT` names the program that starts, `claude` when it is not set. Nobody else sees or starts any of it (#415).
+- The interface speaks Italian. Kepler follows the language of the computer; Settings, Appearance, Language changes it. What people and agents write stays in their own words. `node desktop/scripts/i18nMessages.mjs` lists what a translation lacks, and a test stops a text without one.
+- Cloud: write what is left of a Google Cloud credit and what to keep. Kepler counts what its machines cost, starts only what still fits, and stops everything with a warning when the part to keep is reached.
+- Task board: it opens on every project at once, in four columns: to do, in progress, waiting for you, done this week. Three decisions a day, the rest waits. The name of a project opens its own board, with its notes beside it ([decision 0049](docs/decisions/0049-one-board-over-every-project.md)).
+- A project can be private: only its owner sees it, and no agent does.
+- Cards: work of another product keeps its address and is one card however often it is brought in, and an agent moves a card to done only with a proof.
+- New project: Kepler chooses the team, or you do. Say what you want and Kepler looks at the folder, picks the
+  agents, gives each one the skills and plugins of its work, names a reviewer and says why. Or make every agent
+  yourself, with your own instructions, model, skills and plugins, also starting from Kepler's choice. In chat, a
+  project asked for without naming agents gets its team the same way.
+- Sign in: no more note about sign-in providers that are not set up; it told a person nothing they could use.
+- Chat: the Orchestrator knows that a chat opened in a project is about that project, and no longer asks which one.
+- `kepler do <project> <message>` hands work to the chat of a project, where Claude Code does it in its own copy. The voice uses it. The conversation is in the list of the project, and the desktop app opens on it (`#chat=<id>`).
+- Models: the menu says which version of Opus, Sonnet and Haiku answers, once one has answered.
+- A project can take the defects its product finds in itself: Kepler reads them, repairs what is in the code on the usual path and tells the product which commit repairs them. The repair is pushed beside the working branch, never on it, and the product closes the defect after its own release. Off until the owner of the server switches it on ([decision 0046](docs/decisions/0046-a-defect-of-a-product-becomes-an-order.md)).
+- Agents: the owner of the server can write to an agent in a terminal, with `KEPLER_TERMINALS_WRITE=on`. The audit log says who, where and when, with the digest of the message and never its words. It never goes to one that asks something.
+- Brain: a search can ask a second Brain that lives elsewhere, a company's for example, and shows its answer under the notes. `KEPLER_BRAIN_BESIDE` names it. Nothing of it is copied.
+- Agents: one page for who is working, who waits for you and what is finished. With `KEPLER_TERMINALS` it lists the coding agents in your terminals too, on every machine, and shows their screens as they move. It only reads.
+- Plans: every plan the Orchestrator wrote is in one list, in the Brain, with what was asked, how far it got and its orders. Start it, change it in plain fields, follow its swarm, make a workflow of it, or delete it. A plan you started stays started when the window is closed and opened again.
+- Brain: delete a note, several notes or a folder from the list, from the bar of the note or with the Delete key. Undo is on the screen at once, and deleted notes can be put back for 30 days.
+- The Orchestrator works by the rules its owner keeps in files, and knows what they already decided (`KEPLER_OWNER_RULES`, `KEPLER_OWNER_DECISIONS`). Only while nobody else is in their organization, only for them in person, and such a conversation stays on Claude.
+- Library: the skills and the prompts of the machine, in the Brain. Read them, change them, delete them and take them back; write a new one from a sentence, or from a plan that worked. The files stay where your other tools read them (`KEPLER_LIBRARY_DIR`). In the chat, `/` finds them by name or by what they do, and a message that starts with the name of a skill is answered following it.
+- Swarm: the right panel shows the swarm of a run in five tabs. Overview has the goal, where the work ended up and each order with its three steps, handed in, checked and reviewed. Board is what the Orchestrator, the workers, the checks and the reviewers said to each other, with search and a filter. Members, Graph and Raw follow. The graph is a hive that can be played back from the first order, at an even or a real pace. The title opens every swarm and everybody at work. A run records the whole order it sends, never the settings of the worker.
+- Talk to the computer: `kepler-voice` wakes at its name or at a key, understands speech on this machine, acts through one agent and answers aloud. What cannot be undone waits for a yes from the microphone or from the button; secrets and payments are refused. In the Omarchy bar: one line at the bottom of the screen while you talk, and a console with the conversation on the icon ([crates/voice](crates/voice/README.md), [decision 0039](docs/decisions/0039-one-voice.md)).
+- The desktop app opens a page or a project named on the command line, also when it is already running: `kepler-desktop '#board'`, `kepler-desktop '#project=my%20app'`.
+
+### Changed
+
+- Brain and plans, with many notes in them: a vault has one colour in the list and in the graph, in both themes. A long name takes two lines instead of dots, and no button lies over a name. In a plan only what starts it is in colour, and a goal is shown whole.
+- One rule decides who opens a project, for every page and every route, the sessions of its agents and the live events included. What belongs to no project stays with the whole organization.
+- `KEPLER_COMPILE_HERE=off` now holds for everything Kepler starts, in every project: workers, chats and terminals find no Rust compiler, and `cargo run`, `doc`, `bench` and `install` count as compiling too. It stops an agent that compiles out of habit, not one that goes round it on purpose by naming the compiler itself; `cargo metadata` works only with `--no-deps`. Agents also give way to the rest of the computer when it is busy.
+- Brain: it opens on the note you read last, or on one named Home, with its folder open and the others closed. The name of a note is its title, the properties at its top read as properties, a list is indented, and search puts names first. Import, export and the check of the notes are in one menu. The graph has a colour for each folder, names on the notes everything points at, and leaves out notes with no links until you ask.
+- Market: the text of a row opens what it is and the button on the right acts on it, also from the keyboard. Descriptions are readable, the sheet of a plugin says each thing once, and Create and Add are in view without opening a section.
+
+### Fixed
+
+- The app opens again after signing in: the address of a conversation was read after the sign-in screen, and React stopped every page (error 310).
+- Teams: the plugins ticked for an agent are now given to it. Before, only their names were written in its
+  instructions. The skills of your library can be chosen too.
+- Skills of the library are known by the name of their folder everywhere, so `/name` in chat finds one whose file
+  has another title.
+- Projects: the whole home folder is refused as the folder of a project.
+- Plans: an order for a file that does not exist yet starts at once. The Orchestrator used to ask first, also when the owner had named the file.
+- The voice no longer refuses a command as if it read passwords because it names the voice itself: it can look at its own help and hand its own fault to a coding agent, after a yes.
+- Chat: the lines the Orchestrator writes between one step and the next are in the language of the message.
+- Agents: a board card that no agent took is no longer counted as an agent at work.
+- Interface: one scale for text, corners, spaces and the size of what you press, written in `DESIGN.md` and kept by a test. The title of every page starts on the same line.
+- A window made narrow no longer closes the sidebar for good: it comes back when there is room.
+- Library: a description in quotes shows without backslashes.
+- The agent of the voice ends with it, also when it falls. After a stop it could stay on with what it had read.
+- The voice no longer says "done" when the program it started failed at once.
+- The voice starts on the processor when the graphics card is full. It ended and tried again every five seconds.
+- No browser and no proxy keeps an answer of the API that does not say how long it is good.
+- An agent that starts waiting for you is announced as waiting. The message said that it had finished, and the number in the title counted queued work.
+- The voice looks nothing up outside once a conversation has read something private, refuses to send what does not say who gets it, and asks before a tool whose name it does not know.
+- The Brain shows what the reviews taught: a defect found in a file, with its proof when a later review passes. A press keeps it, and every agent of the project follows it.
+- Try a skill before you keep it: three requests answered with it and without it, and a judge that is not told which is which.
+- Notifications while Kepler is closed: Settings turns them on for a device, sends a test and chooses what is worth one. The server could send them and nothing asked for them.
+- The list of models opens at once on the last one known, and a newer one is asked for behind it. A slow or silent CLI held every opening for eight seconds.
+- The interface opens with a quarter of the bytes: files travel compressed, and the pages behind the first one come while nothing else happens.
+- The README starts Kepler with commands that exist, `make web` reaches the API and listens only on this computer, the container serves the interface, and the benchmark no longer starts a server that was removed.
+- A note that holds a secret can be deleted. The check that keeps secrets out of the Brain used to refuse the deletion too.
+- An OpenCode agent that was stopped no longer starts again by itself when OpenCode restarts. Kepler's agents keep their sessions in a database of their own. The one exception is a provider you signed in to with an account rather than a key: its sessions stay in yours, as before. A session born before a key was changed can still be resumed.
+- Brain: after a rename every link still opens the note it opened before, also when two notes share a name. Search finds the words in any order.
+- Swarm: an accepted order says nothing of the attempts that were refused, and an order with the name of a member is not taken for it.
+- Brain: a large vault no longer freezes the page for seconds each time a note opens. Links are the ones somebody wrote: a note is no longer joined to every note whose name it happens to contain. A link with a path, a heading or a Markdown file finds its note, a picture is not a note to write, and the notes of a project you left never replace the ones on screen.
+- A plugin says the same thing in the list and in its sheet. A search never shows what the last one found.
+- Undo of an edit also takes back, on screen, the edits accepted after it on the same file, and says when it cannot tell if the file changed.
+
+## 0.8.0 - 2026-12-23
+
+### Added
+
+- Backups of your other servers: encrypted before they leave, on another machine, and called proven only after they were restored and every row was counted. The Cloud page shows both dates and starts a new copy after your password ([decision 0037](docs/decisions/0037-server-backup.md)).
+- Costs on the Cloud page: the monthly price of your own servers, and what Google Cloud says was spent, with an estimate of the month that is always called an estimate ([decision 0038](docs/decisions/0038-cloud-costs.md)).
+
+### Fixed
+
+- Brain graph: a note's name no longer covers a dot or runs off the screen. Long names take two lines and keep their end, so notes that start alike can be told apart.
+- Leads and direct chats on Claude no longer read the personal `~/.claude/CLAUDE.md` of whoever runs the server: only the instructions of the project apply.
+- Landing page: the example address of the database is shown as written, not hidden as an email address.
+- The app in half a screen and on a phone: every page starts on the line of its title, buttons on a phone are at least 44 pixels, empty columns of the Task board make room for the ones with cards, and the last row of cards in Automations and Market is full. In Brain, the sentence above Plans no longer covers its fields on a phone.
+- Landing page: half a screen is laid out as one centred column. No card stands alone in a row, the flow shows its five steps, commands use the full width, and on a phone every button is at least 44 pixels.
+
+### Migrations
+
+- `0085` (additive): the prices of your servers and the last bill read.
+- `0086` (additive): who set the server up, and which answers were written with the owner's rules.
+
 ## 0.7.0 - 2026-12-23
 
 Kepler works on several projects at once. Each has a lead that plans, starts and checks its work, and one

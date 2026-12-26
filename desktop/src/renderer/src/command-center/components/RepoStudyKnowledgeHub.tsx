@@ -17,6 +17,8 @@ import {
 import type { MemoryEntry, MemoryType, Project, Repository } from '../../../../shared/commandCenter';
 import type { RepoStudyInsightRecord, RepoStudyReportRecord } from '../../../../shared/storeCatalog';
 import { api } from '../apiClient';
+import { useAsk } from './InstallConfirm';
+import { removal } from '../installSummary';
 import { EmptyStateCard, FilterChipBar, ListShowMore, SideSheet } from './UiStates';
 
 export interface RepoStudyKnowledgeHubProps {
@@ -70,6 +72,7 @@ export function RepoStudyKnowledgeHub({
   hideHeader = false,
   hideMemorySection = false,
 }: RepoStudyKnowledgeHubProps) {
+  const { ask, question } = useAsk();
   const [selectedRepoId, setSelectedRepoId] = useState<string>('');
   const [githubUrl, setGithubUrl] = useState('');
   const [autoIngest, setAutoIngest] = useState(true);
@@ -270,7 +273,7 @@ export function RepoStudyKnowledgeHub({
           </div>
         </div>
       ) : (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span className="cc-row-meta">
             {reports.length} studied repos · {counts.total} active Brain rules · {counts.bestPractices} best practices · {counts.lessons} lessons learned · {counts.security} security guardrails
           </span>
@@ -388,7 +391,7 @@ export function RepoStudyKnowledgeHub({
       {reports.length > 0 && activeReport && (
         <section className="cc-stack-md" aria-label="Repository study report">
           <div className="kp-market-inline-bar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span className="kp-market-section-title" style={{ margin: 0 }}>
                 Study Report · {activeReport.repoLabel}
               </span>
@@ -408,7 +411,7 @@ export function RepoStudyKnowledgeHub({
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
               {canWrite && activeReport.insights.some((i) => !i.ingestedMemoryId) && (
                 <button
                   type="button"
@@ -425,7 +428,7 @@ export function RepoStudyKnowledgeHub({
                   type="button"
                   className="cc-btn cc-btn-sm"
                   aria-label="Delete study report"
-                  onClick={() => void handleDeleteReport(activeReport.id)}
+                  onClick={() => ask(removal('Delete', 'this study report', 'The report and its findings are deleted.', 'What was already added to the Brain stays.'), () => void handleDeleteReport(activeReport.id))}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -661,7 +664,7 @@ export function RepoStudyKnowledgeHub({
                             v{entry.version} · active in agent prompts
                           </span>
                           {canWrite && (
-                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                            <div style={{ display: 'inline-flex', gap: 8 }}>
                               <button
                                 type="button"
                                 className="cc-btn cc-btn-sm"
@@ -699,6 +702,7 @@ export function RepoStudyKnowledgeHub({
         )}
       </section>
       ) : null}
+      {question}
     </div>
   );
 }

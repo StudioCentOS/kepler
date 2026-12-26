@@ -18,7 +18,10 @@ use serde_json::{json, Map, Value};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::{encode_segment, gcp_service_token, prices, service_account_from_text, signed_in};
+use super::{
+    encode_segment, gcp_service_token, limit, prices, project_instances, service_account_from_text,
+    signed_in, GcpInstance,
+};
 use crate::{
     audit::{audit_best_effort, NewAudit},
     auth::AuthContext,
@@ -216,7 +219,7 @@ fn public_images() -> Vec<MachineImage> {
 }
 
 /// The names Google accepts for machines, projects, zones and types: they also go into addresses.
-fn is_name(text: &str) -> bool {
+pub(super) fn is_name(text: &str) -> bool {
     text.len() <= 63
         && text.starts_with(|first: char| first.is_ascii_lowercase())
         && !text.ends_with('-')
@@ -359,16 +362,16 @@ fn resource(spec: &MachineSpec) -> Value {
 
 /// Google Cloud with the key of one organization.
 #[derive(Clone)]
-struct Google {
+pub(super) struct Google {
     client: reqwest::Client,
     token: String,
     compute: String,
     billing: String,
-    project: Option<String>,
+    pub(super) project: Option<String>,
 }
 
 impl Google {
-    async fn connect(state: &AppState, organization_id: Uuid) -> Result<Self, ApiError> {
+    pub(super) async fn connect(state: &AppState, organization_id: Uuid) -> Result<Self, ApiError> {
         let store = &state.cloud;
         let text = store.latest_gcp_credential(organization_id).await?;
         let account = text
@@ -394,7 +397,7 @@ impl Google {
         })
     }
 
-    async fn call(
+    pub(super) async fn call(
         &self,
         method: Method,
         address: &str,
@@ -432,12 +435,16 @@ impl Google {
         format!("{}/projects/{}", self.compute, encode_segment(project))
     }
 
-    fn zone_address(&self, project: &str, zone: &str) -> String {
+    pub(super) fn zone_address(&self, project: &str, zone: &str) -> String {
         format!(
             "{}/zones/{}",
             self.project_address(project),
             encode_segment(zone)
         )
+    }
+
+    pub(super) async fn instances(&self, project: &str) -> Result<Vec<GcpInstance>, String> {
+        project_instances(&self.client, &self.compute, &self.token, project).await
     }
 
     /// Every item of a list that comes in pages.
@@ -902,6 +909,7 @@ pub async fn create_machine(
             price.hourly, price.currency
         )));
     }
+    limit::reserve(&state, context.organization.id, &spec, &price).await?;
     let address = format!(
         "{}/instances",
         google.zone_address(&spec.project, &spec.zone)
@@ -978,6 +986,10 @@ pub async fn change_machine(
         _ => return Err(ApiError::validation("The action is start or stop.")),
     };
     check_place(&name, &place.project, &place.zone)?;
+    if action == "start" {
+        let organization = context.organization.id;
+        limit::reserve_start(&state, organization, &place.project, &place.zone, &name).await?;
+    }
     let google = Google::connect(&state, context.organization.id).await?;
     let address = format!(
         "{}/instances/{}/{action}",

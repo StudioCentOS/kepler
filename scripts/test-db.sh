@@ -65,7 +65,7 @@ start_db() {
 
   if docker inspect "$container" >/dev/null 2>&1; then
     assert_owned "$container"
-    docker rm -f "$container" >/dev/null
+    docker rm -fv "$container" >/dev/null
   fi
   rm -f "$owner_file"
 
@@ -118,7 +118,7 @@ stop_db() {
   owner_file="$(owner_file_for "$container")"
   if docker inspect "$container" >/dev/null 2>&1; then
     assert_owned "$container"
-    docker rm -f "$container" >/dev/null
+    docker rm -fv "$container" >/dev/null
   fi
   if [ -f "$owner_file" ]; then
     local recorded
@@ -134,7 +134,7 @@ cleanup_dbs() {
   while IFS= read -r container; do
     [ -n "$container" ] || continue
     if assert_owned "$container"; then
-      docker rm -f "$container" >/dev/null
+      docker rm -fv "$container" >/dev/null
       rm -f "$(owner_file_for "$container")"
       echo "removed ${container}"
       removed=$((removed + 1))

@@ -27,8 +27,8 @@
   --aui-warning-soft: var(--cc-warn-subtle);
 
   --aui-radius-sm: 6px;
-  --aui-radius: 8px;
-  --aui-radius-lg: 12px;
+  --aui-radius: 10px;
+  --aui-radius-lg: 16px;
   --aui-ease: var(--cc-ease-standard);
   --aui-shadow-card: 0 0 0 1px var(--cc-border);
 

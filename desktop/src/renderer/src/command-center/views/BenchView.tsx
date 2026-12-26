@@ -148,7 +148,7 @@ export function BenchView({ embedded = false }: BenchViewProps): ReactElement {
                         <td data-label="Duration" className="cc-mono">{r.duration}</td>
                         <td data-label="Ranked Model Order">
                           {r.entries.map((e, i) => (
-                            <span key={`${e.agent}/${e.model}/${i}`} className="cc-mono" style={{ marginRight: 10 }}>
+                            <span key={`${e.agent}/${e.model}/${i}`} className="cc-mono" style={{ marginRight: 12 }}>
                               {i + 1}. {e.agent} {e.model}
                               {e.points !== undefined ? ` (${e.points} pts)` : ''}
                               {e.state === 'fermo' ? ' [paused]' : ''}

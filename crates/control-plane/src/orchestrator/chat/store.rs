@@ -34,11 +34,12 @@ pub async fn create_turn(
     role: &str,
     content: &str,
     created_at: DateTime<Utc>,
+    owner_rules: bool,
 ) -> anyhow::Result<Turn> {
     sqlx::query(
         "INSERT INTO orchestrator_turns \
-         (id, organization_id, project_id, run_id, agent_id, role, content, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         (id, organization_id, project_id, run_id, agent_id, role, content, created_at, owner_rules) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(id)
     .bind(organization_id)
@@ -48,6 +49,7 @@ pub async fn create_turn(
     .bind(role)
     .bind(content)
     .bind(created_at)
+    .bind(owner_rules)
     .execute(pool)
     .await?;
 
@@ -197,6 +199,25 @@ pub async fn set_conversation(
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// The owner's rules were in front of this turn, or of one it goes on from.
+pub async fn mark_owner_rules(pool: &PgPool, turn_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE orchestrator_turns SET owner_rules = true WHERE id = $1")
+        .bind(turn_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Whether the owner's rules were in front of any of these turns.
+pub async fn hold_owner_rules(pool: &PgPool, turns: &[Uuid]) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM orchestrator_turns WHERE id = ANY($1) AND owner_rules)",
+    )
+    .bind(turns)
+    .fetch_one(pool)
+    .await
 }
 
 /// The turns of one conversation, oldest first, whichever agent answered them.
@@ -358,6 +379,7 @@ mod tests {
             "user",
             "Fai X",
             Utc::now(),
+            false,
         )
         .await
         .expect("user turn");
@@ -371,6 +393,7 @@ mod tests {
             "assistant",
             "",
             Utc::now(),
+            false,
         )
         .await
         .expect("assistant turn");

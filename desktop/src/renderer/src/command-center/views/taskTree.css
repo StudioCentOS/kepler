@@ -19,12 +19,12 @@
   height: 100%;
   min-height: 420px;
   color: var(--cc-text);
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
 }
 
 .kp-tree {
   overflow-y: auto;
-  padding-right: 10px;
+  padding-right: 12px;
   border-right: 1px solid var(--cc-border);
 }
 
@@ -39,11 +39,11 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 30px;
+  min-height: var(--cc-control-sm);
   align-items: center;
   padding: 4px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--cc-radius-sm);
   background: none;
   color: var(--cc-text-2);
   font: inherit;
@@ -65,7 +65,7 @@
 
 .kp-columns {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: start;
   overflow: auto;
   padding-bottom: 8px;
@@ -76,7 +76,7 @@
   min-width: 138px;
   min-height: 200px;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--cc-radius-lg);
   background: var(--cc-surface);
 }
 
@@ -90,7 +90,7 @@
   justify-content: space-between;
   margin: 0;
   padding: 2px 4px 8px;
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
 }
 
 .kp-column h3 span,
@@ -106,9 +106,9 @@
 
 .kp-card {
   margin-bottom: 8px;
-  padding: 9px;
+  padding: 8px;
   border: 1px solid var(--cc-border);
-  border-radius: 10px;
+  border-radius: var(--cc-radius-md);
   background: var(--cc-bg);
   cursor: grab;
 }
@@ -116,12 +116,12 @@
 .kp-card header {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 
 .kp-card button {
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--cc-radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -153,21 +153,21 @@
 }
 
 .kp-card-meta {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--cc-text-3);
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
 }
 
 .kp-card-blocked {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--cc-warn);
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
 }
 
 .kp-card details {
   margin-top: 8px;
   color: var(--cc-text-2);
-  font-size: 12px;
+  font-size: var(--cc-fs-xs);
 }
 
 .kp-card details summary {
@@ -176,7 +176,7 @@
 
 .kp-card details ul {
   margin: 4px 0 0;
-  padding-left: 14px;
+  padding-left: 16px;
 }
 
 .kp-card details li.is-done {

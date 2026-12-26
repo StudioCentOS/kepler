@@ -295,7 +295,7 @@ pub async fn update_lesson(
     Json(payload): Json<UpdateLessonPayload>,
 ) -> Result<Json<Lesson>, ApiError> {
     let context = guards::ensure_lesson_access(&state, &headers, lesson_id).await?;
-    if !can_manage(context.role) {
+    if !can_manage(context.role) || crate::api::auth::is_agent(&headers) {
         return Err(ApiError::forbidden(
             "Only an owner or an admin can verify or reject a lesson",
         ));
@@ -303,7 +303,12 @@ pub async fn update_lesson(
 
     state
         .brain
-        .update_lesson_status(lesson_id, payload.status, payload.reviewer)
+        .update_lesson_status(
+            lesson_id,
+            payload.status,
+            Some(context.user.id.to_string()),
+            payload.check,
+        )
         .await
         .map_err(ApiError::from_store_error)?
         .map(Json)
@@ -316,7 +321,7 @@ pub async fn update_lesson(
     tag = "brain",
     params(("lesson_id" = Uuid, Path, description = "Lesson identifier")),
     responses(
-        (status = 200, description = "How often the rule recurs per review, before and after approval. A frequency, not proof: no verified lesson changes an agent yet", body = LessonEffect),
+        (status = 200, description = "How often the rule recurs per review, before and after approval. A frequency, not proof", body = LessonEffect),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError),
         (status = 422, description = "Lesson not found", body = ApiError)

@@ -167,19 +167,20 @@ pub async fn claim_next_workflow(
     headers: HeaderMap,
     Json(_payload): Json<ClaimWorkflowPayload>,
 ) -> Result<Json<WorkflowExecution>, ApiError> {
-    let organization_id = match crate::api::auth::runner_token_context(&state, &headers).await? {
-        Some(context) => context.organization.id,
-        None => {
-            guards::require_writer(&state, &headers)
-                .await?
-                .organization
-                .id
-        }
-    };
+    // A runner works for the whole organization; a person, for the projects they may open.
+    let (organization_id, visible) =
+        match crate::api::auth::runner_token_context(&state, &headers).await? {
+            Some(context) => (context.organization.id, None),
+            None => {
+                let context = guards::require_writer(&state, &headers).await?;
+                let visible = guards::visible_projects(&state, &context).await?;
+                (context.organization.id, visible.ids())
+            }
+        };
 
     state
         .workflows
-        .claim_next(organization_id)
+        .claim_next(organization_id, visible)
         .await
         .map_err(ApiError::internal)?
         .map(Json)

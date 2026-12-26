@@ -14,7 +14,7 @@ use axum::{
     extract::{Path, Query, State},
     http::HeaderMap,
     response::sse::{Event, KeepAlive, Sse},
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 use futures::stream::{Stream, StreamExt};
@@ -49,7 +49,8 @@ use crate::state::AppState;
 const ASK_WHEN_AMBIGUOUS: &str = "If the request can reasonably mean two different pieces of work, \
 do not write orders. Ask one short question, then list two to four answers, one per line, each line \
 starting with `CHOICE: `. When the request is clear, never ask. \
-Write your own words and the choices in the language of the request; orders stay in English.";
+Write your own words, the choices and the `GOAL:` line of an order, which the owner reads, in the \
+language of the request; the rest of an order stays in English.";
 
 /// How many earlier turns the model sees. Enough for a working thread, small enough that the
 /// request stays predictable.
@@ -81,6 +82,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/orchestrator/pending-actions",
             get(super::actions::list_pending_actions),
+        )
+        .route("/api/v1/orchestrator/plans", get(super::plans::list_plans))
+        .route(
+            "/api/v1/orchestrator/plans/{turn_id}",
+            patch(super::plans::update_plan),
         )
 }
 
@@ -119,7 +125,8 @@ pub async fn list_messages(
     }
 
     let limit = params.limit.unwrap_or(50).clamp(1, 200);
-    let turns = store::list_turns(
+    let visible = crate::api::guards::visible_projects(&state, &context).await?;
+    let mut turns = store::list_turns(
         &state.db,
         context.organization.id,
         agent_id,
@@ -129,6 +136,7 @@ pub async fn list_messages(
     .await
     .map_err(ApiError::internal)?;
 
+    turns.retain(|turn| visible.sees(turn.project_id));
     Ok(Json(turns))
 }
 
@@ -241,6 +249,7 @@ async fn keep_refusal(
         "assistant",
         "",
         chrono::Utc::now(),
+        false,
     )
     .await?;
     if let Some(conversation) = &received.conversation_id {
@@ -273,6 +282,12 @@ async fn prepare_turn(
     }
     if let Some(run_id) = payload.run_id {
         guards::ensure_run_access(state, headers, run_id).await?;
+    }
+    // Its history goes to the model with the message.
+    if let Some(conversation) = conversation_id(payload.conversation_id.as_deref()) {
+        if !guards::conversation_open(state, &context, &conversation).await? {
+            return Err(ApiError::validation("Conversation not found"));
+        }
     }
     if let (Some(project_id), Some(run_id)) = (payload.project_id, payload.run_id) {
         let run_project_id: Option<Uuid> =
@@ -325,6 +340,7 @@ async fn prepare_turn(
         "user",
         content,
         chrono::Utc::now(),
+        false,
     )
     .await
     .map_err(ApiError::internal)?;
@@ -402,6 +418,15 @@ async fn prepare_turn(
         _ => None,
     };
     let ids: Vec<Uuid> = turns.iter().map(|turn| turn.id).collect();
+    let on_claude = matches!(backend, Backend::Claude { .. });
+    let mut owner_rules = store::hold_owner_rules(&state.db, &ids)
+        .await
+        .map_err(ApiError::internal)?;
+    if owner_rules && !on_claude {
+        return Err(ApiError::conflict(
+            "Your rules were used in this conversation, so only Claude goes on with it. Choose a Claude model, or start a new conversation.",
+        ));
+    }
     let reports = store::action_reports(&state.db, &ids).await;
     let mut reports = reports.map_err(ApiError::internal)?;
     let mut history: Vec<ChatMessage> = turns
@@ -426,6 +451,23 @@ async fn prepare_turn(
 
     let mut instructions = super::why::Instructions::default();
     instructions.add("Agent instructions", Some(agent.system_prompt));
+    // Theirs alone: not for a member, an agent or a model that answers from somewhere else than Claude, and not
+    // where another person reads the answer.
+    let host = on_claude
+        && crate::library::hosts(state, headers).await
+        && crate::library::has_one_reader(&state.db, context.organization.id)
+            .await
+            .map_err(ApiError::internal)?;
+    if host {
+        let rules = super::owner::rules();
+        owner_rules |= rules.is_some();
+        instructions.add("Rules of the owner", rules);
+    }
+    let skills = state.skills.for_prompts(context.organization.id).await;
+    instructions.add(
+        "Skill asked for",
+        crate::skills::worker::called(&skills, content),
+    );
     if let Some(project_id) = payload.project_id {
         // The model is told what is in the project, or it invents the paths of its orders.
         instructions.add(
@@ -437,12 +479,7 @@ async fn prepare_turn(
             "Project team",
             super::roster::load(&state.db, project_id).await,
         );
-        instructions.add(
-            "Skills",
-            crate::skills::worker::listing(
-                &state.skills.for_prompts(context.organization.id).await,
-            ),
-        );
+        instructions.add("Skills", crate::skills::worker::listing(&skills, content));
         // What is on the board now, so the plan neither repeats a card nor ignores a failed run.
         instructions.add("Board", super::board::load(&state.db, project_id).await);
         // Plans of this project that already worked, so the choice of agents and the size of the orders follow them.
@@ -456,7 +493,8 @@ async fn prepare_turn(
             crate::brain::prompt::load_traced(&state.db, project_id, Some(speaker)).await,
         );
     }
-    let app = super::app::load(state, context.organization.id).await;
+    let visible = crate::api::guards::visible_projects(state, &context).await?;
+    let app = super::app::load(state, context.organization.id, Some(&visible)).await;
     instructions.add(
         "Kepler itself",
         Some(format!("{app}\n\n{ASK_WHEN_AMBIGUOUS}")),
@@ -468,14 +506,14 @@ async fn prepare_turn(
         );
         if let Some(project_id) = payload.project_id {
             instructions.add(
-                "Orders cut off by a restart",
+                "Orders cut off",
                 super::lead::cut_off_note(&state.db, project_id).await,
             );
         }
     } else {
         instructions.add(
             "Projects and their leads",
-            super::lead::projects_block(state, &context).await,
+            super::lead::projects_block(state, &context, host && owner_rules).await,
         );
     }
     if let Some(persona) = &persona {
@@ -542,6 +580,17 @@ async fn prepare_turn(
     } else {
         None
     };
+    // Last, since it changes with every request: what comes before stays in the cache of the provider.
+    if host {
+        let decisions = super::owner::decisions(content).await;
+        owner_rules |= decisions.is_some();
+        instructions.add("Decisions of the owner", decisions);
+    }
+    if owner_rules {
+        store::mark_owner_rules(&state.db, user_turn.id)
+            .await
+            .map_err(ApiError::internal)?;
+    }
     // The last message of the history is the one being answered.
     let (system_prompt, turn_context) = instructions.finish(history.len().saturating_sub(1));
 
@@ -564,6 +613,7 @@ async fn prepare_turn(
             effort: payload.effort.clone(),
         },
         conversation_id,
+        owner_rules,
         user_turn_id: user_turn.id,
         user_id: context.user.id,
         headers: headers.clone(),
@@ -756,6 +806,8 @@ struct BackgroundTurn {
     /// Who writes the answer, for the actions in it.
     asker: super::actions::Asker,
     conversation_id: Option<String>,
+    /// The owner's rules are in front of this answer, or of what it goes on from.
+    owner_rules: bool,
     user_turn_id: Uuid,
     user_id: Uuid,
     /// Who sent the turn: the actions of the answer run with these permissions.
@@ -784,6 +836,7 @@ impl BackgroundTurn {
             "assistant",
             "",
             chrono::Utc::now(),
+            self.owner_rules,
         )
         .await
         {
@@ -946,6 +999,12 @@ impl BackgroundTurn {
                 let servers = crate::store_core::for_agents::claude_file(&servers);
                 direct::mcp_config(&binary, &direct::local_api_url(), &token, servers)
             });
+            if mcp.is_none() {
+                // Without it the chat reads no board, lesson or doctrine, and nothing on the page shows it.
+                tracing::warn!(
+                    "kepler-mcp was not found: set KEPLER_MCP_BIN, or put it beside this server"
+                );
+            }
             let (stream, model) = claude::open_direct(
                 family,
                 effort.as_deref(),
@@ -1101,27 +1160,9 @@ impl BackgroundTurn {
         let mut planned = Vec::with_capacity(texts.len());
         let mut orders = Vec::new();
         for (index, text) in texts.into_iter().enumerate() {
-            match validate_order(&text) {
-                Ok(order) => {
-                    planned.push(PlannedOrder {
-                        index: index + 1,
-                        text,
-                        valid: true,
-                        goal: order.goal.clone(),
-                        files: order.files.clone(),
-                        violations: Vec::new(),
-                    });
-                    orders.push(order);
-                }
-                Err(violations) => planned.push(PlannedOrder {
-                    index: index + 1,
-                    text,
-                    valid: false,
-                    goal: String::new(),
-                    files: Vec::new(),
-                    violations: violations.into_iter().map(ViolationSummary::from).collect(),
-                }),
-            }
+            let (shown, order) = super::plans::read_order(index + 1, text);
+            planned.push(shown);
+            orders.extend(order);
         }
 
         // One order that nobody can read stops the plan: starting only the others would lose it in
@@ -1195,6 +1236,10 @@ impl BackgroundTurn {
                 }),
             )
             .await
+        } else if self.run_id.is_none() {
+            // A run this conversation opened by itself: nobody else would bring its work home.
+            super::super::dispatch::dispatch_for_lead(&self.state, run_id, orders.clone(), None)
+                .await
         } else {
             super::super::dispatch::dispatch_run(&self.state, run_id, orders.clone()).await
         };
@@ -1401,7 +1446,7 @@ pub async fn ask_for_plan(
         system_prompt = format!("{system_prompt}\n\n{team}");
     }
     let skills = state.skills.for_prompts(organization_id).await;
-    if let Some(skills) = crate::skills::worker::listing(&skills) {
+    if let Some(skills) = crate::skills::worker::listing(&skills, prompt) {
         system_prompt = format!("{system_prompt}\n\n{skills}");
     }
     if let Some(examples) = super::examples::load(&state.db, project_id, prompt).await {
@@ -1410,7 +1455,7 @@ pub async fn ask_for_plan(
     if let Some(notes) = crate::brain::prompt::load(&state.db, project_id, Some(agent.id)).await {
         system_prompt = format!("{system_prompt}\n\n{notes}");
     }
-    let app = super::app::load(state, organization_id).await;
+    let app = super::app::load(state, organization_id, None).await;
     system_prompt = format!("{system_prompt}\n\n{app}\n\n{ASK_WHEN_AMBIGUOUS}");
 
     let history = vec![ChatMessage::text("user", prompt)];

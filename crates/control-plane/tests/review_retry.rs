@@ -31,6 +31,7 @@ case "$*" in
 *'done taught.txt'*) case "$*" in *'RULE-FORTY-TWO'*) echo done > taught.txt;; esac;;
 *'done again.txt'*) echo done > again.txt;;
 *'done trial.txt'*) echo done > trial.txt;;
+*'done asked.txt'*) echo done > asked.txt;;
 *'done src'*) mkdir -p src; echo '// done' > src/a.rs;;
 *) echo done > notes.txt;;
 esac
@@ -192,7 +193,11 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
         "KEPLER_REVIEW_MODEL",
         "opencode/r/edits,opencode/r/chats,opencode/r/clear",
     );
+    // The OpenCode above is a script: it cannot list the keys saved on a machine that has the real one.
+    std::env::set_var("OPENCODE_DB", folder.join("no-opencode.db"));
     std::env::set_var("KEPLER_VERIFY_SANDBOX", "off");
+    // The fence of the workers hides the temp folder, where the OpenCode above lives: the real one would answer.
+    std::env::set_var("KEPLER_WORKER_FENCE", "off");
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     std::env::set_var("KEPLER_AGENT_COPY_ROOT", folder.join("copies"));
     std::env::set_var("KEPLER_WORKTREE_ROOT", folder.join("worktrees"));
@@ -379,6 +384,51 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
         .find(|event| event["type"] == "model_downgraded" && event["from"] == "r/yes");
     let reason = left.expect("the reserve is left out")["reason"].to_string();
     assert!(reason.contains("known works"), "{reason}");
+
+    // An order given in a plain conversation comes home too: on 24/12 two accepted works stayed in their copy.
+    std::env::set_var("KEPLER_REVIEW_MODEL", "opencode/r/clear");
+    let said = format!(
+        "I start it.\n\n```\n{}\n```\n\nACTION: {{\"do\":\"launch\"}}\n",
+        order("asked.txt")
+    );
+    let said =
+        json!({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": said}}});
+    std::fs::write(folder.join("said"), format!("{said}\n")).expect("answer");
+    let claude = format!(
+        "#!/bin/sh\ncat > /dev/null\ncat '{}'\n",
+        folder.join("said").display()
+    );
+    program(&bin.join("claude"), &claude);
+    std::env::set_var("KEPLER_CLAUDE_BIN", bin.join("claude"));
+    let body = json!({
+        "prompt": "Write it now", "sessionId": Uuid::new_v4().simple().to_string(),
+        "projectId": project, "modelId": "claude:haiku", "direct": true
+    });
+    let request = kepler
+        .http
+        .post(format!("{}/api/v1/brain/stream", kepler.url));
+    let request = request.bearer_auth(&kepler.token).json(&body);
+    let answer = request.send().await.expect("post");
+    assert!(answer.status().is_success(), "{}", answer.status());
+    let answer = answer.text().await.expect("answer");
+    let mut started: Option<Uuid> = None;
+    for _ in 0..100 {
+        started = sqlx::query_scalar(
+            "SELECT id FROM runs WHERE project_id = $1 AND goal = 'Write it now'",
+        )
+        .bind(project)
+        .fetch_optional(&kepler.state.db)
+        .await
+        .expect("runs");
+        if started.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let started = started.unwrap_or_else(|| panic!("nothing started: {answer}"));
+    assert_eq!(kepler.end(started).await, "done");
+    let files = git(&origin, &["ls-tree", "-r", "--name-only", "dev"]);
+    assert!(files.contains("asked.txt"), "{files}");
 
     // A computer that must not compile starts no order that compiles, until the project has a build machine.
     std::env::set_var("KEPLER_COMPILE_HERE", "off");

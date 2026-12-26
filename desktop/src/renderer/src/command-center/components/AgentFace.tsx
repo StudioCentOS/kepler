@@ -22,7 +22,8 @@ export function AgentFace({
   name,
   status,
   size = 40,
-  shading = 'fabric',
+  // Fur is worked out pixel by pixel, half a second before the first letter can be typed, and nobody sees it this small.
+  shading = size <= 24 ? 'smooth' : 'fabric',
   theme = 'auto',
   paused = false,
   className,

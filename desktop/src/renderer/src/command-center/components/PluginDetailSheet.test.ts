@@ -155,7 +155,9 @@ describe('PluginDetailSheet', () => {
     await render({ installed: installed(), installedMcpSlugs: new Set(['stripe-mcp']), onToggle: toggle, onSaveConfig: save });
 
     expect(host.textContent).toContain('Needs setup');
-    expect(host.textContent).toContain('Credential STRIPE_SECRET_KEY is not set, so the plugin cannot authenticate.');
+    // Each thing is said once: the name in the title, what is missing in its own line.
+    for (const once of ['Stripe Payments', 'v1.2.0', 'STRIPE_SECRET_KEY']) expect(host.textContent!.split(once)).toHaveLength(2);
+    expect(host.textContent).toContain('Not stored yet.');
     expect(host.textContent).toContain('Companion MCP server stripe-mcp');
     expect(host.textContent).toContain('Installed in this workspace.');
 

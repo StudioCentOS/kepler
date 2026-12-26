@@ -10,6 +10,12 @@ export const BOARD_COLUMNS: ReadonlyArray<{ status: TaskStatus; label: string }>
   { status: 'done', label: 'Done' },
 ];
 
+/** The widths of the columns in a narrow board: an empty one is slim, so the cards come into view. */
+export function boardColumnWidths(used: readonly TaskStatus[], adding: TaskStatus | null): string {
+  if (used.length === 0) return `repeat(${BOARD_COLUMNS.length}, 260px)`;
+  return BOARD_COLUMNS.map(({ status }) => (status === adding || used.includes(status) ? '260px' : '156px')).join(' ');
+}
+
 export type LaneBy = 'none' | 'agent' | 'project' | 'priority' | 'goal';
 
 export interface BoardFilter {

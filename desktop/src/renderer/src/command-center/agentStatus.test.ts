@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Agent, AgentRun, HerdrSession, Project, Repository, Task } from '../../../shared/commandCenter';
-import { attentionRank, agentNews, agentRows, projectState, sessionAttention, taskAttention } from './agentStatus';
+import { attentionRank, agentNews, agentRows, newsText, projectState, sessionAttention, taskAttention } from './agentStatus';
 
 const now = Date.parse('2026-01-02T12:00:00Z');
 const projects = [{ id: 'p', name: 'shop' }] as Project[];
@@ -11,7 +11,7 @@ const session = (id: string, state: string, extra: object = {}): HerdrSession =>
 test('terminals and tasks fall into the states Herdr uses', () => {
   const rows = agentRows(
     [session('ask', 'awaiting_input'), session('run', 'running'), session('gone', 'stopped')],
-    [{ id: 't', key: 'SHOP-1', title: 'Fix', projectId: 'p', status: 'in_review', updatedAt: '2026-01-02T11:00:00Z' } as Task],
+    [{ id: 't', key: 'SHOP-1', title: 'Fix', projectId: 'p', status: 'in_review', assigneeAgentId: 'a', updatedAt: '2026-01-02T11:00:00Z' } as Task],
     projects,
     repositories,
     [],
@@ -20,6 +20,13 @@ test('terminals and tasks fall into the states Herdr uses', () => {
 
   expect(rows.map((r) => [r.key, r.state])).toEqual([['t', 'needs_you'], ['ask', 'needs_you'], ['run', 'working']]);
   expect(projectState(rows, 'p')).toBe('needs_you');
+});
+
+test('a card that no agent took is not an agent at work', () => {
+  const card = (id: string, extra: object): Task => ({ id, key: id, title: id, projectId: 'p', status: 'in_progress', updatedAt: '2026-01-02T11:00:00Z', linkedRunIds: [], ...extra }) as unknown as Task;
+  const cards = [card('roadmap', {}), card('closed', { status: 'done' }), card('stuck', { status: 'blocked' }), card('stopped', { status: 'blocked', blockedBy: 'worker' }), card('merged', { status: 'in_review' }), card('taken', { controlPlaneTaskId: 'x' }), card('given', { assigneeAgentId: 'a' })];
+
+  expect(agentRows([], cards, projects, repositories, [], now).map((r) => r.key).sort()).toEqual(['given', 'stuck', 'taken']);
 });
 
 test('the shared vocabulary covers sessions and maps task statuses without renaming them', () => {
@@ -84,4 +91,11 @@ test('a run that a board card already lists is not shown twice, and a run outsid
     agents: orchestrator,
   });
   expect(rows.map((r) => r.key)).toEqual(['t']);
+});
+
+test('an agent that waits for its owner is not announced as finished', () => {
+  const row = (state: string) => agentRows([session('a', state)], [], projects, repositories, [], now);
+  const working = new Map(row('running').map((r) => [r.key, r.state] as const));
+  expect(newsText(agentNews(working, row('awaiting_input')))).toBe('Needs your answer is waiting for you');
+  expect(newsText(agentNews(working, row('running')))).toBeNull();
 });

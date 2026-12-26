@@ -43,6 +43,8 @@ pub struct Config {
     pub auth: AuthSource,
     /// Only tools whose contract tag is listed (`KEPLER_MCP_TAGS`); `None` keeps all.
     pub tags: Option<Vec<String>>,
+    /// Which agent this is, for the Roadmap (`KEPLER_AGENT`).
+    pub agent: Option<String>,
 }
 
 impl Config {
@@ -85,6 +87,7 @@ impl Config {
             timeout,
             auth,
             tags,
+            agent: get("KEPLER_AGENT"),
         })
     }
 }
@@ -263,6 +266,9 @@ impl Client {
         }
         if let Some(id) = &call.last_event_id {
             request = request.header("last-event-id", id);
+        }
+        if let Some(agent) = &self.config.agent {
+            request = request.header("x-kepler-agent", agent);
         }
         let started = Instant::now();
         let mut response = request.send().await.map_err(describe)?;

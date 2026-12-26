@@ -7,7 +7,7 @@ import {
   resolveThemeId,
 } from './themes';
 
-test('theme registry is the official Catppuccin pair and nothing else', () => {
+test('theme registry is the er0s night and day pair and nothing else', () => {
   assert.equal(AUTCIR_THEMES.length, 2);
   const ids = new Set(AUTCIR_THEMES.map((t) => t.id));
   assert.ok(ids.has('catppuccin-mocha'));
@@ -37,13 +37,13 @@ test('resolveThemeId resolves explicit themes, the light pair, and falls back to
 });
 
 test('filterThemesByCollection narrows by IDE theme collection and search query', () => {
-  const omarchyThemes = filterThemesByCollection('omarchy');
-  assert.equal(omarchyThemes.length, 2);
-  assert.ok(omarchyThemes.every((t) => t.family === 'Omarchy'));
+  const keplerThemes = filterThemesByCollection('kepler');
+  assert.equal(keplerThemes.length, 2);
+  assert.ok(keplerThemes.every((t) => t.family === 'Kepler'));
 
   const editorialThemes = filterThemesByCollection('editorial');
   assert.equal(editorialThemes.length, 0);
 
-  const catppuccin = filterThemesByCollection('all', 'catppuccin');
-  assert.equal(catppuccin.length, 2);
+  const both = filterThemesByCollection('all', 'er0s');
+  assert.equal(both.length, 2);
 });

@@ -164,6 +164,7 @@ fn a_tag_filter_leaves_no_way_around_it() {
         timeout: Duration::from_secs(1),
         auth: AuthSource::Token("t".into()),
         tags: Some(vec!["doctrine".into()]),
+        agent: None,
     };
     let server = Server::new(Client::new(config).unwrap()).unwrap();
     let names: Vec<_> = server.tools().iter().map(|t| t.name.as_str()).collect();
@@ -190,6 +191,7 @@ fn free_requests_stay_inside_the_api() {
     assert!(request_segments("POST", "/api/v1/desktop/session").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/gcp/machines").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/servers/app-1/restart").is_err());
+    assert!(request_segments("POST", "/api/v1/cloud/servers/app-1/backup").is_err());
     assert!(request_segments("DELETE", "/api/v1/cloud/gcp/machines/one").is_err());
     assert!(request_segments("POST", "/api/v1/cloud/gcp/price").is_ok());
     assert!(request_segments("POST", "/api/v1/approvals/one/decide").is_err());
@@ -327,6 +329,7 @@ fn server(url: &str, auth: AuthSource, timeout: Duration) -> Server {
         timeout,
         auth,
         tags: None,
+        agent: None,
     };
     Server::new(Client::new(config).unwrap()).unwrap()
 }
@@ -519,6 +522,7 @@ async fn over_http(token: &str) -> String {
         timeout: Duration::from_secs(1),
         auth: AuthSource::Token("t".into()),
         tags: Some(vec!["doctrine".into()]),
+        agent: None,
     };
     let server = Server::new(Client::new(config).unwrap()).unwrap();
     let router = kepler_mcp::http::router(server, token.into()).unwrap();
@@ -574,6 +578,7 @@ fn http_stays_on_this_machine_and_wants_a_real_token() {
         timeout: Duration::from_secs(1),
         auth: AuthSource::Token("t".into()),
         tags: None,
+        agent: None,
     };
     let server = Server::new(Client::new(config).unwrap()).unwrap();
     assert!(router(server, "short".into()).is_err());

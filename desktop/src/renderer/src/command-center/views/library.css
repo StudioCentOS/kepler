@@ -1,0 +1,36 @@
+/* The library has the shape of the plans: a list, and one page. Only the names scroll. */
+.kp-library .kp-plans-list { overflow: hidden; }
+.kp-library .kp-plans-list > div:last-of-type { flex: 1; min-height: 0; margin-inline: -12px; overflow-y: auto; }
+.kp-library-new { flex: none; align-self: flex-start; }
+.kp-library .kp-plans-list > .kp-ag-segmented { flex: none; display: grid; grid-template-columns: 1fr 1fr; }
+.kp-library .kp-ag-seg-btn .cc-num { margin-left: 4px; color: var(--cc-text-2); font-weight: 400; }
+.kp-library-row { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--cc-radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.kp-library-row:hover { background: var(--cc-surface-hover); }
+.kp-library-row[aria-current] { background: color-mix(in srgb, var(--cc-accent) 16%, transparent); }
+.kp-library-row strong { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.kp-library-row small { display: -webkit-box; overflow: hidden; color: var(--cc-text-2); font-size: var(--cc-fs-xs); line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-library-head { margin-bottom: 28px !important; }
+.kp-library-head p { margin-bottom: 16px; color: var(--cc-text-2); font-size: var(--cc-fs-md); overflow-wrap: anywhere; }
+.kp-library-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.kp-library-head small { color: var(--cc-text-2); font-size: var(--cc-fs-xs); }
+.kp-library-text { font-size: var(--cc-fs-md); line-height: 1.6; overflow-wrap: anywhere; }
+.kp-library-text pre, .kp-library-text table { max-width: 100%; overflow-x: auto; }
+.kp-library-maker { display: flex; flex-direction: column; gap: 16px; }
+.kp-library-maker > * { width: 100%; }
+.kp-library-maker h1 { margin-block: 6vh 0; }
+.kp-library-maker textarea { height: auto; padding: 16px 16px; font-size: var(--cc-fs-base); line-height: 1.5; resize: vertical; }
+.kp-library-maker footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.kp-library-maker p { color: var(--cc-text-2); }
+.kp-library-maker p[role='alert'] { color: var(--cc-danger); }
+.kp-library-edit .kp-plan-tabs { margin-top: 16px; }
+.kp-library-edit textarea.is-code { min-height: 46vh; font-size: var(--cc-fs-sm); }
+.kp-trial { margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-lg); }
+.kp-trial-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.kp-trial-head p { flex: 1 1 220px; margin: 0; }
+.kp-trial p[role='alert'] { color: var(--cc-danger); }
+.kp-trial details { border-top: 1px solid var(--cc-border); margin-top: 12px; padding-top: 12px; }
+.kp-trial summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; cursor: pointer; }
+.kp-trial summary > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kp-trial details > p { margin: 8px 0 16px; color: var(--cc-text-2); }
+.kp-trial-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px; font-size: var(--cc-fs-sm); overflow-wrap: anywhere; }
+.kp-trial-two h3 { margin: 0 0 8px; color: var(--cc-text-2); font-size: var(--cc-fs-xs); font-weight: 550; }

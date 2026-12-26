@@ -1,12 +1,12 @@
 .kp-ag-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .kp-ag-choices button {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--cc-border-strong);
-  border-radius: 999px;
+  border-radius: var(--cc-radius-pill);
   background: transparent;
   color: var(--cc-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--cc-fs-sm);
   cursor: pointer;
 }
 .kp-ag-choices button:hover:not(:disabled) { border-color: var(--cc-accent); background: var(--cc-accent-subtle); }

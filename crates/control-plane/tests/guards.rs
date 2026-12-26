@@ -441,7 +441,7 @@ async fn a_pending_chat_action_runs_only_when_its_owner_confirms_once() {
     let agent: Uuid = sqlx::query_scalar("SELECT id FROM agent_registrations WHERE organization_id = $1 LIMIT 1")
         .bind(organization).fetch_one(&server.state.db).await.expect("an agent of the organization");
     let turn = store::create_turn(
-        &server.state.db, Uuid::new_v4(), organization, Some(project), None, agent, "assistant", "", chrono::Utc::now(),
+        &server.state.db, Uuid::new_v4(), organization, Some(project), None, agent, "assistant", "", chrono::Utc::now(), false,
     )
     .await
     .expect("turn");
@@ -942,12 +942,17 @@ guarded_test! {
 #[tokio::test]
 async fn a_session_of_an_agent_answers_from_the_folder_of_its_project() {
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
+    // The program below is not OpenCode: it cannot list the keys saved on a machine that has the real one.
+    std::env::set_var("OPENCODE_DB", std::env::temp_dir().join("kepler-no-opencode.db"));
     let Some(server) = server().await else {
         return;
     };
     let owner = server.register().await;
     let work = server.work(&owner).await;
-    let root = std::env::temp_dir().join(format!("kepler-session-{}", Uuid::new_v4().simple()));
+    // A folder with fewer than three parts, as one right under /tmp, is never given to an agent.
+    let root = std::env::temp_dir()
+        .join(format!("kepler-session-{}", Uuid::new_v4().simple()))
+        .join("work");
     init_git_repo(&root, &[("main.rs", "fn main() {}\n")]);
     let (status, attached) = server
         .post(
@@ -3779,6 +3784,38 @@ async fn checkpoints_apply_diff_save_restore_and_truncate() {
         "alpha\nbeta\ngamma\n"
     );
 
+    // Two edits of one file: an undo of the first would take the second away with it.
+    let mut edits = Vec::new();
+    for (before, after) in [("alpha", "ALPHA"), ("gamma", "GAMMA")] {
+        let (status, applied) = server
+            .post(
+                "/api/v1/workspace/file/apply-diff",
+                &owner,
+                json!({ "filePath": "file.txt", "before": before, "after": after, "projectId": project_id, "sessionId": "sess-cp" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        edits.push(text(&applied["checkpointId"]));
+    }
+    for (edit, expected, left) in [
+        (0, StatusCode::PRECONDITION_FAILED, "ALPHA\nbeta\nGAMMA\n"),
+        (1, StatusCode::OK, "ALPHA\nbeta\ngamma\n"),
+        (0, StatusCode::OK, "alpha\nbeta\ngamma\n"),
+    ] {
+        let (status, value) = server
+            .post(
+                &format!("/api/v1/brain/stream/checkpoints/{}/restore", edits[edit]),
+                &owner,
+                json!({ "projectId": project_id, "onlyIfUnchanged": true }),
+            )
+            .await;
+        assert_eq!(status, expected, "{value}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("file.txt")).expect("read back"),
+            left
+        );
+    }
+
     let (status, value) = server
         .post(
             "/api/v1/brain/stream/checkpoints/cp-nope/restore",
@@ -4721,11 +4758,34 @@ async fn brain_launch_validation_budget_and_missing_checkout() {
         text(&value["error"]).contains("A review order is not needed"),
         "{value}"
     );
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE project_id = $1::uuid")
+    // A folder saved before the whole home was refused must not hold the launch: it says so at once.
+    let home = std::fs::canonicalize(std::env::var_os("HOME").expect("HOME")).expect("home folder");
+    sqlx::query("UPDATE repositories SET local_path = $2 WHERE project_id = $1::uuid")
         .bind(&project_id)
-        .fetch_one(&server.state.db)
+        .bind(home.display().to_string())
+        .execute(&server.state.db)
         .await
-        .expect("count runs");
+        .expect("attach the home");
+    let (status, value) = server
+        .post(
+            "/api/v1/brain/launch",
+            &owner,
+            json!({ "projectId": project_id, "orders": [order] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    assert!(
+        text(&value["error"]).contains("whole home folder"),
+        "{value}"
+    );
+    // The three runs written above for the money are not launches.
+    let queued: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM runs WHERE project_id = $1::uuid AND goal <> 'spend'",
+    )
+    .bind(&project_id)
+    .fetch_one(&server.state.db)
+    .await
+    .expect("count runs");
     assert_eq!(queued, 0, "a refused launch must leave no run behind");
 }
 }
@@ -6942,6 +7002,27 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     // Env fallback, computed on output: the seeded figma plugin declares
     // FIGMA_ACCESS_TOKEN with setupRequired, so the env alone configures it.
     std::env::remove_var("FIGMA_ACCESS_TOKEN");
+    // The words kept from the day it was added are not the ones of the catalogue any more.
+    let (_, seeded) = server
+        .call(
+            Method::GET,
+            "/api/v1/store/plugins",
+            Some(&owner.token),
+            Value::Null,
+        )
+        .await;
+    let seeded = store_find(
+        seeded["plugins"].as_array().expect("plugins"),
+        "slug",
+        "figma",
+    )
+    .expect("figma seed")
+    .clone();
+    sqlx::query("UPDATE store_plugins SET description = 'old words' WHERE id = $1")
+        .bind(seeded["id"].as_str())
+        .execute(&server.state.db)
+        .await
+        .expect("old words");
     let (status, plugins) = server
         .call(
             Method::GET,
@@ -6958,6 +7039,7 @@ async fn store_plugin_companion_mirror_and_env_fallback() {
     )
     .expect("figma seed")
     .clone();
+    assert_eq!(figma["description"], seeded["description"]);
     assert_eq!(figma["hasSecret"], false);
     assert_eq!(figma["configured"], false);
     std::env::set_var("FIGMA_ACCESS_TOKEN", "env-figma-token-1");
@@ -9112,7 +9194,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     let owner = server.register().await;
 
     // Offline search: an unknown source coerces to `all`, the curated
-    // catalog (37 plugins + 21 MCP servers + 10 skills) answers, and no
+    // catalog (39 plugins + 21 MCP servers + 10 skills) answers, and no
     // live registry is claimed reachable.
     let (status, body) = server
         .call(
@@ -9126,7 +9208,7 @@ async fn marketplace_search_install_and_desktop_registries() {
     assert_eq!(text(&body["source"]), "all");
     assert_eq!(body["liveRegistryReachable"], false);
     let items = body["items"].as_array().expect("items array");
-    assert_eq!(items.len(), 68, "curated catalog size: {body}");
+    assert_eq!(items.len(), 70, "curated catalog size: {body}");
     let skill = items
         .iter()
         .find(|item| item["slug"] == "anthropic-mcp-builder")
@@ -17033,6 +17115,7 @@ async fn a_session_ends_half_a_year_after_sign_in_however_often_it_is_used() {
 /// goes in under another name; it was "Internal server error".
 #[tokio::test]
 async fn a_second_folder_with_the_same_name_is_told_to_choose_another() {
+    std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     let Some(server) = server().await else { return };
     let owner = server.register().await;
     let made = server

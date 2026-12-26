@@ -2,6 +2,7 @@
 import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import type { Wiki } from '../../MarkdownView';
+import { isFile, linkTarget } from '../../brainGraph';
 import { preview, type Piece } from './preview';
 
 export type { Wiki };
@@ -9,6 +10,7 @@ export type { Wiki };
 export const wikiFacet = Facet.define<() => Wiki, () => Wiki>({
   combine: (values) => values[0] ?? (() => ({ exists: () => false, open: () => {} })),
 });
+export const titleFacet = Facet.define<() => string, () => string>({ combine: (values) => values[0] ?? (() => '') });
 /** Sent when the set of notes changed, so links are checked again. */
 export const notesChanged = StateEffect.define<null>();
 const focusChanged = StateEffect.define<boolean>();
@@ -16,9 +18,10 @@ const focusChanged = StateEffect.define<boolean>();
 function wikiButton(view: EditorView, target: string, label: string, known: boolean): HTMLElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = `kp-md-wiki${known ? '' : ' is-missing'}`;
+  const file = !known && isFile(linkTarget(target));
+  button.className = `kp-md-wiki${file ? ' is-file' : known ? '' : ' is-missing'}`;
   button.textContent = label;
-  button.title = known ? target : `Create ${target}`;
+  button.title = file ? 'A file of the original folder: the Brain keeps only the notes' : known ? target : `Create ${target}`;
   // Before the editor moves the cursor there, which would turn the link back into its source.
   button.addEventListener('mousedown', (event) => {
     event.preventDefault();
@@ -131,11 +134,41 @@ class TableWidget extends WidgetType {
   }
 }
 
+/** The properties of a note in a line or two, to be read before the note and not instead of it. */
+class PropsWidget extends WidgetType {
+  constructor(readonly rows: Array<[string, string]>) {
+    super();
+  }
+  eq(other: PropsWidget): boolean {
+    return JSON.stringify(other.rows) === JSON.stringify(this.rows);
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const list = document.createElement('dl');
+    list.className = 'kp-md-props';
+    list.title = 'Click to edit the properties';
+    for (const [name, value] of this.rows) {
+      if (!value) continue;
+      const pair = list.appendChild(document.createElement('div'));
+      pair.appendChild(document.createElement('dt')).textContent = name;
+      fill(view, pair.appendChild(document.createElement('dd')), value);
+    }
+    list.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      view.dispatch({ selection: { anchor: Math.min(4, view.state.doc.length) } });
+      view.focus();
+    });
+    return list;
+  }
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
 function decorate(state: EditorState, focused: boolean): DecorationSet {
   const wiki = state.facet(wikiFacet)();
   const ranges: Array<Range<Decoration>> = [];
   const selection = focused ? state.selection.ranges.map(({ from, to }) => ({ from, to })) : [];
-  for (const piece of preview(state.doc.toString(), selection)) {
+  for (const piece of preview(state.doc.toString(), selection, state.facet(titleFacet)())) {
     const decoration = drawn(piece, wiki);
     if (decoration) ranges.push(piece.kind === 'line' ? decoration.range(piece.from) : decoration.range(piece.from, piece.to));
   }
@@ -158,6 +191,8 @@ function drawn(piece: Piece, wiki: Wiki): Decoration | null {
       return Decoration.replace({ widget: new TaskWidget(piece.from, piece.done) });
     case 'wiki':
       return Decoration.replace({ widget: new WikiWidget(piece.target, piece.label, wiki.exists(piece.target)) });
+    case 'props':
+      return Decoration.replace({ widget: new PropsWidget(piece.rows), block: true });
     case 'table': {
       const links = piece.rows.flat().join(' ').match(/\[\[[^\]|\n]+/g) ?? [];
       const stamp = `${JSON.stringify(piece.rows)}${links.map((l) => (wiki.exists(l.slice(2).trim()) ? 1 : 0)).join('')}`;

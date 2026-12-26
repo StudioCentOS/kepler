@@ -126,12 +126,21 @@ pub async fn list_agent_places(State(state): State<AppState>, headers: HeaderMap
         Ok(context) => context,
         Err(error) => return error.into_response(),
     };
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
+    let mine = |agents| {
+        let mut list = records(agents, context.organization.id);
+        list.retain(|agent| visible.sees(agent.project_id));
+        list
+    };
     let view = state.runtime.places().view();
     Json(AgentPlacesResponse {
         limit: i64::try_from(view.limit).unwrap_or(i64::MAX),
         busy: view.working.len() as i64,
-        working: records(view.working, context.organization.id),
-        waiting: records(view.waiting, context.organization.id),
+        working: mine(view.working),
+        waiting: mine(view.waiting),
     })
     .into_response()
 }

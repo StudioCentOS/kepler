@@ -1,0 +1,7 @@
+.kp-undo { position: absolute; left: 50%; bottom: 20px; z-index: 6; display: flex; align-items: center; gap: 8px; max-width: min(460px, calc(100% - 24px)); padding: 8px 8px 8px 16px; border: 1px solid var(--cc-border-strong); border-radius: var(--cc-radius-lg); background: var(--cc-surface-2); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); color: var(--cc-text); font-size: var(--cc-fs-sm); transform: translateX(-50%); animation: kp-undo-in 0.18s ease-out; }
+.kp-undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-undo.kp-undo button { flex: none; min-height: var(--cc-control-sm); padding: 0 12px; border: 0; border-radius: var(--cc-radius-md); background: none; color: var(--cc-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.kp-undo button:hover { background: var(--cc-surface-hover); }
+@keyframes kp-undo-in { from { opacity: 0; translate: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .kp-undo { animation: none; } }
+@media (max-width: 767px) { .kp-undo button { min-height: var(--cc-touch-min); } }

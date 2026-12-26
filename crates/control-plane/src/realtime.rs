@@ -41,7 +41,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    api::auth::node_error, error::ApiError, repositories::host_workspace_allowed, state::AppState,
+    api::auth::node_error, auth::AuthContext, error::ApiError,
+    repositories::host_workspace_allowed, state::AppState,
 };
 
 /// Ring-buffer depth per subscriber before it is told to resync.
@@ -167,8 +168,48 @@ fn to_sse_event(event: &RealtimeEvent) -> Event {
         .data(serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string()))
 }
 
+/// Who is listening, asked again at every event: a person taken off a project stops hearing about it.
+type Listener = Option<(AppState, AuthContext)>;
+
+/// The project an event is about, when it says so.
+fn project_of(event: &RealtimeEvent) -> Option<Uuid> {
+    let in_scope = event
+        .scope
+        .as_deref()
+        .and_then(|scope| scope.strip_prefix("project:"));
+    let in_detail = event.detail.as_ref().and_then(|detail| {
+        [detail, &detail["session"], &detail["message"]]
+            .into_iter()
+            .find_map(|part| part["projectId"].as_str().or(part["project_id"].as_str()))
+    });
+    in_scope.or(in_detail)?.parse().ok()
+}
+
+/// What this listener gets of an event: all of it when they may open its project, nothing when they
+/// may not. When it names no project only that something changed, without a single identifier.
+async fn heard(listener: &Listener, event: RealtimeEvent) -> Option<RealtimeEvent> {
+    let Some((state, context)) = listener else {
+        return Some(event);
+    };
+    let visible = crate::api::guards::visible_projects(state, context)
+        .await
+        .ok()?;
+    if visible.ids().is_none() {
+        return Some(event);
+    }
+    match project_of(&event) {
+        Some(project) => visible.sees(Some(project)).then_some(event),
+        None => Some(RealtimeEvent {
+            scope: None,
+            detail: None,
+            ..event
+        }),
+    }
+}
+
 struct RealtimeStreamState {
     bus: RealtimeBus,
+    listener: Listener,
     organization_id: Uuid,
     receiver: Option<broadcast::Receiver<BusMessage>>,
     welcome: Option<RealtimeEvent>,
@@ -177,11 +218,13 @@ struct RealtimeStreamState {
 fn realtime_stream(
     bus: RealtimeBus,
     organization_id: Uuid,
+    listener: Listener,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     let (receiver, welcome) = bus.subscribe();
     futures::stream::unfold(
         RealtimeStreamState {
             bus,
+            listener,
             organization_id,
             receiver: Some(receiver),
             welcome: Some(welcome),
@@ -197,7 +240,10 @@ fn realtime_stream(
                         if message.organization_id != state.organization_id {
                             continue;
                         }
-                        return Some((Ok(to_sse_event(&message.event)), state));
+                        let Some(event) = heard(&state.listener, message.event).await else {
+                            continue;
+                        };
+                        return Some((Ok(to_sse_event(&event)), state));
                     }
                     Ok(Err(broadcast::error::RecvError::Lagged(_))) => {
                         let resync = state.bus.make_event(
@@ -242,7 +288,9 @@ pub async fn stream_events(State(state): State<AppState>, headers: HeaderMap) ->
         Ok(context) => context,
         Err(_) => return node_error(StatusCode::UNAUTHORIZED, "Authentication required"),
     };
-    let stream = realtime_stream(state.realtime.clone(), context.organization.id);
+    let bus = state.realtime.clone();
+    let organization_id = context.organization.id;
+    let stream = realtime_stream(bus, organization_id, Some((state, context)));
     let mut response = Sse::new(stream).into_response();
     let response_headers = response.headers_mut();
     response_headers.insert(
@@ -400,7 +448,7 @@ mod tests {
     async fn a_lagging_receiver_resyncs_instead_of_losing_the_stream() {
         let bus = RealtimeBus::with_capacity(2);
         let organization = Uuid::new_v4();
-        let mut stream = Box::pin(realtime_stream(bus.clone(), organization));
+        let mut stream = Box::pin(realtime_stream(bus.clone(), organization, None));
 
         let welcome = tokio::time::timeout(Duration::from_secs(2), stream.next())
             .await
@@ -453,7 +501,7 @@ mod tests {
         let bus = RealtimeBus::new();
         let mine = Uuid::new_v4();
         let theirs = Uuid::new_v4();
-        let mut stream = Box::pin(realtime_stream(bus.clone(), mine));
+        let mut stream = Box::pin(realtime_stream(bus.clone(), mine, None));
 
         let _welcome = tokio::time::timeout(Duration::from_secs(2), stream.next())
             .await

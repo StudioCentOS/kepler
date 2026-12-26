@@ -20,8 +20,8 @@ the server. The reasons and the other ways that were weighed are in
    restrict,command="/usr/local/bin/kepler-host /etc/kepler-host.json" ssh-ed25519 AAAA...
    ```
 
-2. **The orders are a fixed list in the code**: `status` and `restart NAME` today. Backup, release and going
-   back are added when each is built. The line that arrives is compared, never given to a shell.
+2. **The orders are a fixed list in the code**: `status`, `restart NAME` and `backup`
+   ([0037](0037-server-backup.md)). Release and going back are added when each is built. The line that arrives is compared, never given to a shell.
 3. **The services are a list on the server**, written by a person. Kepler cannot add to it:
 
    ```json

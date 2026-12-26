@@ -4,6 +4,8 @@ import { ArrowDownToLine, Box, FlaskConical, FolderOpen, GitFork, Play, Plus, Re
 import type { BrainSession, Project } from '../../../../shared/commandCenter';
 import { workflowParents, type WorkflowSummary, type N8nDraft, type WorkflowGraph, type WorkflowNodeSpec, type WorkflowRun } from '../../../../shared/workflows';
 import { api } from '../apiClient';
+import { useAsk } from '../components/InstallConfirm';
+import { removal } from '../installSummary';
 import { ConfirmDialog, EmptyStateCard, ErrorStateCard } from '../components/UiStates';
 import '@xyflow/react/dist/style.css';
 import './workflows.css';
@@ -52,6 +54,7 @@ function canConnect(graph: WorkflowGraph, { source, target }: WorkflowGraph['edg
 }
 
 export function WorkflowsView({ projects, missions, focusedProjectId, onBrain, initialBrief, active = true }: { projects: Project[]; missions: { id: string; projectId?: string; title: string; paneId: string; state: string; worktreeClosedAt?: string }[]; focusedProjectId?: string; onBrain: (projectId: string, sessionId?: string) => void; initialBrief?: { projectId: string; text: string }; active?: boolean }) {
+  const { ask, question } = useAsk();
   const [n8nBindings, setN8nBindings] = useState<{ key: string; label?: string; testAvailable: boolean }[]>([]);
   const [n8nAuthoring, setN8nAuthoring] = useState(false);
   const [n8nGeneration, setN8nGeneration] = useState(false);
@@ -373,15 +376,20 @@ ${description}`,
     setRuns((items) => [result.run, ...items.filter((item) => item.id !== result.run.id)]);
   }
 
-  async function changeSchedule(enabled: boolean) {
-    if (!definition) return;
-    const { workflow } = enabled
-      ? await api.scheduleWorkflow(definition.id, {
-        revision: definition.revision, intervalMinutes: Number(scheduleMinutes), input,
-      })
-      : await api.unscheduleWorkflow(definition.id);
+  function showSchedule({ workflow }: Awaited<ReturnType<typeof api.scheduleWorkflow>>) {
     setDefinition(workflow);
     setWorkflows((items) => items.map((item) => item.id === workflow.id ? workflow : item));
+  }
+
+  async function startSchedule() {
+    if (!definition) return;
+    showSchedule(await api.scheduleWorkflow(definition.id, {
+      revision: definition.revision, intervalMinutes: Number(scheduleMinutes), input,
+    }));
+  }
+
+  async function stopSchedule() {
+    if (definition) showSchedule(await api.unscheduleWorkflow(definition.id));
   }
 
   const nodes = useMemo<CanvasNode[]>(() => graph.nodes.flatMap((node) => {
@@ -754,14 +762,14 @@ ${description}`,
                   setMissionGrants((items) => [...items.filter((item) => item.id !== grant.id), grant]);
                 })}>Let the linked agent run v{version} once</button>
               {missionGrants.map((grant) => <button key={grant.id} className="cc-btn cc-btn-outline" disabled={busy}
-                onClick={() => void perform(async () => {
+                onClick={() => ask(removal('Revoke', `the grant to ${grant.paneId}`, 'That agent can no longer run this workflow.'), () => void perform(async () => {
                   await api.revokeMissionWorkflow(definition.id, grant.id);
                   setMissionGrants((items) => items.filter((item) => item.id !== grant.id));
-                })}>Revoke grant to {grant.paneId}</button>)}
+                }))}>Revoke grant to {grant.paneId}</button>)}
             </div>}
             {definition && version && <form onSubmit={(event) => {
               event.preventDefault();
-              void perform(() => changeSchedule(true));
+              void perform(startSchedule);
             }}>
               <h2>Scheduled execution</h2>
               {definition.schedule && <p role="status">
@@ -774,7 +782,7 @@ ${description}`,
               <div className="kw-tools-actions">
                 <button className="cc-btn cc-btn-outline" type="submit" disabled={busy}>Schedule v{version} with the JSON above</button>
                 {definition.schedule && <button className="cc-btn cc-btn-outline" type="button" disabled={busy}
-                  onClick={() => void perform(() => changeSchedule(false))}>Disable schedule</button>}
+                  onClick={() => ask(removal('Stop', `the schedule of ${definition.name}`, 'It no longer runs by itself. The workflow stays.'), () => void perform(stopSchedule))}>Disable schedule</button>}
               </div>
             </form>}
           </div>}
@@ -852,6 +860,7 @@ ${description}`,
           if (target) await target.action();
         }}
       />
+      {question}
     </section>
   );
 }

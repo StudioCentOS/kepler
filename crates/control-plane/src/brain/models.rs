@@ -43,15 +43,14 @@ pub struct Lesson {
     /// Derived from `lesson_occurrences`, so re-processing a review never counts it twice.
     pub occurrences: i32,
     pub last_seen_at: Option<DateTime<Utc>>,
-    /// When a person verified the lesson. The effect metric splits on this instant.
+    /// When the lesson was verified. The effect metric splits on this instant.
     pub approved_at: Option<DateTime<Utc>>,
 }
 
 /// Whether a lesson holds: the same rule, per review, before and after a person approved it.
 ///
-/// This is a frequency, not proof. A verified lesson does not change a worker's behaviour yet, so a
-/// fall after approval can be regression to the mean or a hand-written fix. The next step is to put
-/// the verified lessons in the mandate and compare against a control window.
+/// This is a frequency, not proof: a fall after approval can also be regression to the mean or a
+/// fix written by hand.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct LessonEffect {
     pub lesson_id: Uuid,
@@ -114,9 +113,11 @@ pub struct CreateLessonPayload {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateLessonPayload {
     pub status: String,
-    pub reviewer: Option<String>,
+    /// How to tell that the defect is gone. Needed to keep a lesson no review has proved.
+    pub check: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "autcir.kepler-voice",
+  "name": "Kepler Voice",
+  "version": "1.0.0",
+  "author": "autcir",
+  "license": "Apache-2.0",
+  "description": "Talk to the computer: one line while you talk, and a console on the icon",
+  "homepage": "https://github.com/autcir/kepler",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Kepler Voice", "description": "Talk to the computer", "category": "Tools", "allowMultiple": false, "defaultSection": "left" }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../../shared/commandCenter';
-import { buildLanes, filterBoard, nextStatus, cardNote, liveGroups } from './hyperBoard';
+import { boardColumnWidths, buildLanes, filterBoard, nextStatus, cardNote, liveGroups } from './hyperBoard';
 
 const task = (over: Partial<Task>): Task => ({
   id: 't',
@@ -89,5 +89,13 @@ describe('what a card says and what the Live view lists', () => {
     ]);
     expect(working.map((t) => t.id)).toEqual(['e', 'a']);
     expect(waiting.map((t) => t.id)).toEqual(['c', 'b']);
+  });
+});
+
+describe('boardColumnWidths', () => {
+  it('gives the room of an empty column to the ones with cards, and to the one a card is being added to', () => {
+    expect(boardColumnWidths(['in_review', 'in_review'], null).split(' ')).toEqual(['156px', '156px', '156px', '260px', '156px', '156px']);
+    expect(boardColumnWidths(['in_review'], 'todo').split(' ')[1]).toBe('260px');
+    expect(boardColumnWidths([], null)).toBe('repeat(6, 260px)');
   });
 });

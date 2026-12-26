@@ -1,4 +1,5 @@
-import { createElement, Fragment, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { createElement } from '../i18n/jsx-runtime';
 import { api, setSessionToken } from './apiClient';
 import { handBackToDesktop, takeAuthError } from './desktopAuth';
 import {
@@ -327,11 +328,9 @@ export function AuthScreen({ authStatus, inviteToken, onAuthenticated }: AuthScr
             ),
           ),
         )
-      : notice(
-          mode === 'owner'
-            ? 'No external sign-in providers are configured, so this workspace starts with the owner password.'
-            : 'No external sign-in providers are configured for this workspace.',
-        ),
+      : mode === 'owner'
+        ? notice('Keep this password: it is how you will sign in to Kepler.')
+        : null,
     mode === 'invite'
       ? createElement(
           'button',

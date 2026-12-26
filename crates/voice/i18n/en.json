@@ -1,0 +1,91 @@
+{
+  "code": "en",
+  "greetings": [
+    "hey",
+    "hi",
+    "hello",
+    "ok",
+    "okay"
+  ],
+  "yes": [
+    "yes",
+    "yes please",
+    "yeah",
+    "yep",
+    "confirm",
+    "confirmed",
+    "ok",
+    "okay",
+    "go ahead",
+    "yes go ahead",
+    "do it",
+    "yes do it",
+    "sure"
+  ],
+  "no": [
+    "no",
+    "no thanks",
+    "no no",
+    "cancel",
+    "stop",
+    "don't",
+    "leave it",
+    "wait"
+  ],
+  "stop": [
+    "stop",
+    "stop it",
+    "enough",
+    "quiet",
+    "be quiet",
+    "cancel",
+    "stop everything"
+  ],
+  "open": [
+    "open",
+    "start",
+    "launch",
+    "show me"
+  ],
+  "articles": [
+    "the",
+    "a",
+    "an"
+  ],
+  "ghosts": [
+    "thank you",
+    "thanks for watching",
+    "subtitles by the amara org community",
+    "you"
+  ],
+  "say": {
+    "calls": "Hey {0}, what time is it? {0}, write an email. Hey {0}.",
+    "done": "Done.",
+    "opened": "Here is {0}.",
+    "stopped": "Stopping.",
+    "confirm": "{0} Shall I?",
+    "again": "I did not get that. Say yes or no.",
+    "refused": "All right, I will not.",
+    "fallback": "Claude is not available. A free model answers, and it cannot act on the computer.",
+    "broken": "I cannot answer right now.",
+    "close": "I am about to close the window.",
+    "compound": "It is a compound command: read it on the screen.",
+    "action.delete": "Deletion. {0}.",
+    "action.publish": "Publication. {0}.",
+    "action.stop": "Stopping a program. {0}.",
+    "action.send": "Sending. {0}.",
+    "action.admin": "Administrator rights. {0}.",
+    "action.remote": "Action on another computer. {0}.",
+    "action.write": "Change of a file. {0}.",
+    "action.work": "Hand the work to Kepler. {0}.",
+    "action.outside": "I have read private things, and this leaves the computer. {0}.",
+    "action.other": "Action to check. {0}.",
+    "deny.secret": "I do not read passwords and keys.",
+    "deny.itself": "You answer my questions: I do not do that by myself.",
+    "deny.money": "I help you prepare it, but paying and signing are yours.",
+    "deny.long": "It is too long to tell you whole, so it is not opened.",
+    "deny.blind": "It does not say who gets it, so it is not sent.",
+    "deny.instructs": "That file instructs an agent, so it is not written from here."
+  },
+  "prompt": "Always answer in English."
+}

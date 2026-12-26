@@ -52,7 +52,7 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     if (isDesktopToolsPath(path)) return tool(method, path);
     if (rustOrigin) {
       const target = new URL(COMMAND_CENTER_API_PREFIX + path, rustOrigin);
-      const headers = new Headers();
+      const headers = new Headers({ 'X-Kepler-Client': '1' });
       if (authorization) headers.set('Authorization', authorization);
       // The desktop session is opened with the loopback credential, not a bearer token.
       if (path === '/desktop/session') {
@@ -88,7 +88,7 @@ export function registerCommandCenterApi(isMain: (window: BrowserWindow | null) 
     // everything else goes to the configured control plane when there is one.
     const rustOrigin = controlPlaneAuthOrigin(process.env);
     let target: URL;
-    const headers = new Headers({ Accept: 'text/event-stream' });
+    const headers = new Headers({ Accept: 'text/event-stream', 'X-Kepler-Client': '1' });
     if (isDesktopToolsPath(path)) {
       const { status, text } = await tool(method, path);
       send({ status, text });

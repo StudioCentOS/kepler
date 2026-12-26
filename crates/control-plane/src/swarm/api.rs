@@ -78,6 +78,16 @@ pub struct ReadyTasksParams {
 pub struct UpdateTaskPayload {
     pub status: String,
     pub result_summary: Option<String>,
+    /// What was checked and its result. A card reaches `done` only with one.
+    #[serde(default, rename = "addEvidence")]
+    pub add_evidence: Option<String>,
+    /// Why a card is `blocked`, in one sentence the person can answer.
+    #[serde(default, rename = "blockedReason")]
+    pub blocked_reason: Option<String>,
+    /// `owner` puts the card in the column of what waits for a person: money, contracts, releases,
+    /// personal data. Every other stop is the agents' to clear.
+    #[serde(default, rename = "blockedBy")]
+    pub blocked_by: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -501,6 +511,11 @@ pub async fn get_task(
         .await
         .map_err(ApiError::internal)?
     {
+        if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await
+            || crate::roadmap::hidden_from(&state.db, &context, card.id).await?
+        {
+            return Err(ApiError::validation("Task not found"));
+        }
         return Ok(Json(card).into_response());
     }
     guards::ensure_task_access(&state, &headers, task_id).await?;
@@ -558,6 +573,10 @@ pub async fn update_task(
         .await
         .map_err(ApiError::internal)?
     {
+        if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await
+        {
+            return Err(ApiError::validation("Task not found"));
+        }
         return Ok(
             crate::project_cards::patch_card_response(&state, &context, card, &payload).await,
         );
@@ -1139,7 +1158,7 @@ async fn create_node_run(state: AppState, headers: HeaderMap, body: Value) -> Re
                 crate::auth::Role::Owner | crate::auth::Role::Admin
             );
             let projects: Vec<Uuid> = match sqlx::query_scalar(
-                "SELECT p.id FROM projects p WHERE p.organization_id = $1 \
+                "SELECT p.id FROM projects p WHERE p.organization_id = $1 AND NOT p.private \
                  AND ($2::bool OR p.owner_id = $3 OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $3)) \
                  ORDER BY p.created_at DESC",
             )
@@ -1325,6 +1344,10 @@ fn event_message(event: &SwarmEvent) -> String {
                 Some(reason) if passed => format!("Evidence not proven: {reason}"),
                 _ => format!("Evidence {}", if passed { "passed" } else { "failed" }),
             }
+        }
+        "order_sent" => {
+            let said = |key| event.payload.get(key).and_then(Value::as_str).unwrap_or("");
+            format!("Order to {}: {}", said("name"), said("goal"))
         }
         "swarm_event" => {
             serde_json::to_string(&event.payload).unwrap_or_else(|_| "Swarm event".to_string())

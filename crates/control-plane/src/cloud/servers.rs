@@ -1,5 +1,5 @@
 //! The other servers. Their keys belong to another account of this machine (`kepler_host::keys`), and
-//! `pkexec` asks the person for their password before a restart: an agent has the same account as
+//! `pkexec` asks the person for their password before a restart or a backup: an agent has the same account as
 //! Kepler, and no password.
 
 use std::path::Path as FsPath;
@@ -35,6 +35,7 @@ pub fn router() -> Router<AppState> {
             "/api/v1/cloud/servers/{server}/restart",
             post(restart_service),
         )
+        .route("/api/v1/cloud/servers/{server}/backup", post(backup_server))
 }
 
 /// The program that keeps the keys, and what starts it. A test puts its own here.
@@ -105,6 +106,16 @@ pub struct ServerService {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ServerBackup {
+    pub made_at: Option<DateTime<Utc>>,
+    /// When a copy was last restored and checked. It can be an older one than the newest.
+    pub proven_at: Option<DateTime<Utc>>,
+    pub newest_is_proven: bool,
+    /// `make` or `prove`, when that step failed last.
+    pub failed: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ServerReading {
     pub read_at: DateTime<Utc>,
     /// `ok`, `attention`, `unwell` or `unknown`.
@@ -114,6 +125,8 @@ pub struct ServerReading {
     pub memory_percent: Option<u8>,
     pub firewall: Option<bool>,
     pub services: Vec<ServerService>,
+    /// Null when that server has no backup set up, or an older `kepler-host`.
+    pub backup: Option<ServerBackup>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -145,14 +158,35 @@ pub struct ServiceRestarted {
     pub accepted: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BackupStarted {
+    /// The copy goes on by itself: the reading of the server says when it is made.
+    pub accepted: bool,
+}
+
 /// The servers belong to the computer, not to one organization.
-async fn governor(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
+pub(super) async fn governor(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<AuthContext, ApiError> {
+    governs(signed_in(state, headers).await?)
+}
+
+/// The same for a change, which an agent never makes. It is told so whatever its role is.
+pub(super) async fn person(state: &AppState, headers: &HeaderMap) -> Result<AuthContext, ApiError> {
     let context = signed_in(state, headers).await?;
+    if is_agent(headers) {
+        return Err(ApiError::forbidden("An agent asks: a person does it."));
+    }
+    governs(context)
+}
+
+fn governs(context: AuthContext) -> Result<AuthContext, ApiError> {
     if context.role.can_manage_members() {
         Ok(context)
     } else {
         Err(ApiError::forbidden(
-            "Only an owner or an admin sees and restarts the servers.",
+            "Only an owner or an admin sees the servers and acts on them.",
         ))
     }
 }
@@ -232,19 +266,65 @@ pub async fn restart_service(
     Path(server): Path<String>,
     Json(payload): Json<RestartPayload>,
 ) -> Result<Json<ServiceRestarted>, ApiError> {
-    let context = governor(&state, &headers).await?;
-    if is_agent(&headers) {
-        return Err(ApiError::forbidden("An agent asks: a person restarts it."));
-    }
     let args = ["restart", &server, &payload.service];
-    let done = match state.cloud.keeper.ask(&args, ASK_TIMEOUT).await {
-        Ok(output) if output.status.success() => {
-            serde_json::from_slice::<ServiceRestarted>(&output.stdout)
-                .map_err(|_| "The server answered something else.".to_string())
-        }
-        Ok(output) if output.status.code() == Some(3) => {
-            Err("The server refused: this service is not in its list.".to_string())
-        }
+    let refused = "The server refused: this service is not in its list.";
+    let done: Result<ServiceRestarted, ApiError> =
+        act(&state, &headers, &server, &args, refused, |done| {
+            json!({
+                "service": payload.service,
+                "running": done.ok().and_then(|done: &ServiceRestarted| done.running),
+                "problem": done.err(),
+            })
+        })
+        .await;
+    done.map(Json)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/cloud/servers/{server}/backup",
+    tag = "cloud",
+    params(("server" = String, Path, description = "Server name")),
+    summary = "Start a new copy of a server, after the password of the person",
+    responses(
+        (status = 200, description = "Whether the copy started", body = BackupStarted),
+        (status = 401, description = "Missing or invalid session", body = crate::error::ApiError),
+        (status = 403, description = "Needs owner or admin, never an agent", body = crate::error::ApiError),
+        (status = 502, description = "Not done, with the reason", body = crate::error::ApiError)
+    )
+)]
+pub async fn backup_server(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(server): Path<String>,
+) -> Result<Json<BackupStarted>, ApiError> {
+    let args = ["backup", &server];
+    let refused = "The server refused: no backup is set up there.";
+    let done: Result<BackupStarted, ApiError> =
+        act(&state, &headers, &server, &args, refused, |done| {
+            json!({
+                "accepted": done.ok().map(|done: &BackupStarted| done.accepted),
+                "problem": done.err(),
+            })
+        })
+        .await;
+    done.map(Json)
+}
+
+/// One order that changes a server: a person who governs asks it, and how it ended is written down.
+async fn act<T: serde::de::DeserializeOwned>(
+    state: &AppState,
+    headers: &HeaderMap,
+    server: &str,
+    args: &[&str],
+    refused: &str,
+    details: impl FnOnce(Result<&T, &String>) -> serde_json::Value,
+) -> Result<T, ApiError> {
+    let context = person(state, headers).await?;
+    let done = match state.cloud.keeper.ask(args, ASK_TIMEOUT).await {
+        Ok(output) if output.status.success() => serde_json::from_slice::<T>(&output.stdout)
+            .map_err(|_| "The server answered something else.".to_string()),
+        Ok(output) if output.status.code() == Some(3) => Err(refused.to_string()),
         Ok(output) => Err(why(&output)),
         Err(problem) => Err(problem),
     };
@@ -255,18 +335,13 @@ pub async fn restart_service(
             actor_user_id: Some(context.user.id),
             actor_email: context.user.email.clone(),
             actor_role: context.role.as_str().to_string(),
-            action: "cloud:server:restart".to_string(),
+            action: format!("cloud:server:{}", args[0]),
             resource_type: "cloud_server".to_string(),
-            resource_id: Some(server),
+            resource_id: Some(server.to_string()),
             outcome: if done.is_ok() { "success" } else { "error" },
-            details: json!({
-                "service": payload.service,
-                "running": done.as_ref().ok().and_then(|done| done.running),
-                "problem": done.as_ref().err(),
-            })
-            .to_string(),
+            details: details(done.as_ref()).to_string(),
         },
     )
     .await;
-    done.map(Json).map_err(ApiError::provider)
+    done.map_err(ApiError::provider)
 }

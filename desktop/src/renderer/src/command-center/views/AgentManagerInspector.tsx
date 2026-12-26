@@ -423,7 +423,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
                       <FileText size={14} style={{ color: 'var(--cc-accent)' }} />
                       <strong>implementation_plan.md</strong>
                     </div>
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--cc-text-2)', lineHeight: 1.55 }}>
+                    <p style={{ margin: 0, fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)', lineHeight: 1.55 }}>
                       Start a Planning mission or select a workflow from the sidebar to inspect the structured Central
                       Brain plan, review parallel vertical lanes, and post inline agent review comments.
                     </p>
@@ -431,11 +431,11 @@ export function AgentManagerInspector(props: Props): ReactElement {
                 ) : (
                   <div className="ag-doc-sheet">
                     <div className="ag-doc-head">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                         <FileCode2 size={14} style={{ color: 'var(--cc-accent)' }} />
                         <strong>implementation_plan.md</strong>
                       </span>
-                      <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                      <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                         {comments.length} comment{comments.length === 1 ? '' : 's'}
                       </span>
                     </div>
@@ -448,9 +448,9 @@ export function AgentManagerInspector(props: Props): ReactElement {
                         <div key={sec.key} className="ag-doc-section">
                           <div className="ag-doc-sec-head">
                             <span className="ag-doc-sec-title">{sec.heading}</span>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                               {sec.badge && (
-                                <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                                <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                                   {sec.badge}
                                 </span>
                               )}
@@ -493,12 +493,12 @@ export function AgentManagerInspector(props: Props): ReactElement {
                                 disabled={busy}
                                 aria-label={`Review feedback for ${sec.heading}`}
                                 className="cc-textarea"
-                                style={{ fontSize: 11.5 }}
+                                style={{ fontSize: 'var(--cc-fs-xs)' }}
                                 placeholder="Leave targeted feedback (e.g. tighten RBAC check or switch V04 to OpenCode)..."
                                 value={commentDraft}
                                 onChange={(e) => setCommentDraft(e.target.value)}
                               />
-                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                                 <button
                                   type="button"
                                   className="cc-btn cc-btn-sm"
@@ -522,13 +522,13 @@ export function AgentManagerInspector(props: Props): ReactElement {
                             <div className="ag-comment-thread">
                               {secComments.map((c) => (
                                 <div key={c.id} className="ag-comment-card">
-                                  <div className="ag-inspector-row" style={{ fontSize: 11 }}>
+                                  <div className="ag-inspector-row" style={{ fontSize: 'var(--cc-fs-xs)' }}>
                                     <strong>{c.author}</strong>
-                                    <span className={`ag-status ${c.delivery ? 'ok' : 'info'}`} style={{ fontSize: 10.5 }}>
+                                    <span className={`ag-status ${c.delivery ? 'ok' : 'info'}`} style={{ fontSize: 'var(--cc-fs-xs)' }}>
                                       {c.delivery ? `Acknowledged by ${c.delivery.paneId}` : 'Saved feedback'}
                                     </span>
                                   </div>
-                                  <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)', lineHeight: 1.45 }}>
+                                  <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)', lineHeight: 1.45 }}>
                                     {c.body}
                                   </div>
                                   {!c.delivery && canManage && (
@@ -565,7 +565,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
                       <ListChecks size={14} style={{ color: 'var(--cc-accent)' }} />
                       <strong>task.md</strong>
                     </div>
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--cc-text-2)' }}>
+                    <p style={{ margin: 0, fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                       No active orchestration plan selected. Launch a Planning mission to generate a parallel DAG task
                       checklist with 1-click Herdr CLI execution per step.
                     </p>
@@ -573,11 +573,11 @@ export function AgentManagerInspector(props: Props): ReactElement {
                 ) : (
                   <div className="ag-doc-sheet">
                     <div className="ag-doc-head">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                         <ListChecks size={14} style={{ color: 'var(--cc-accent)' }} />
                         <strong>task.md ({activePlan.steps.length} steps)</strong>
                       </span>
-                      <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                      <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                         {planLanes.length} DAG lane{planLanes.length === 1 ? '' : 's'}
                       </span>
                     </div>
@@ -586,7 +586,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
                       <div key={lane.lane} className="ag-doc-section">
                         <div className="ag-doc-sec-head">
                           <span className="ag-doc-sec-title">Lane {lane.lane}</span>
-                          <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-text-3)' }}>
+                          <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-3)' }}>
                             {lane.steps.length} parallel step{lane.steps.length === 1 ? '' : 's'}
                           </span>
                         </div>
@@ -597,16 +597,16 @@ export function AgentManagerInspector(props: Props): ReactElement {
                             return (
                               <div key={step.id} className="ag-task-step-row">
                                 <div style={{ minWidth: 0, flex: 1 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <span className="cc-mono" style={{ fontSize: 10.5, color: 'var(--cc-accent)' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <span className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-accent)' }}>
                                       {step.verticalId}
                                     </span>
                                     <StepStateBadge status={step.status} />
                                   </div>
-                                  <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--cc-text)', marginTop: 2 }}>
+                                  <div style={{ fontSize: 'var(--cc-fs-xs)', fontWeight: 500, color: 'var(--cc-text)', marginTop: 2 }}>
                                     {step.title}
                                   </div>
-                                  <div className="cc-row-meta cc-mono" style={{ marginTop: 1, fontSize: 10.5 }}>
+                                  <div className="cc-row-meta cc-mono" style={{ marginTop: 1, fontSize: 'var(--cc-fs-xs)' }}>
                                     {cliName} · risk={step.riskLevel || 'low'}
                                   </div>
                                 </div>
@@ -668,10 +668,10 @@ export function AgentManagerInspector(props: Props): ReactElement {
                 {activeSession?.structuredEvidence && (
                   <div className="ag-inspector-block">
                     <div className="ag-inspector-row">
-                      <strong style={{ fontSize: 12 }}>Latest Collected Evidence</strong>
+                      <strong style={{ fontSize: 'var(--cc-fs-xs)' }}>Latest Collected Evidence</strong>
                       <span className="ag-status muted">collected</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)' }}>
+                    <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                       {activeSession.structuredEvidence.summary}
                     </div>
                     {activeSession.structuredEvidence.git && (
@@ -693,7 +693,7 @@ export function AgentManagerInspector(props: Props): ReactElement {
 
                 {evidenceEntries.length === 0 ? (
                   <div className="ag-doc-sheet">
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--cc-text-2)' }}>
+                    <p style={{ margin: 0, fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>
                       No Herdr CLI sessions recorded yet. Spawn a CLI agent or dispatch a plan to inspect redacted PTY
                       evidence logs here.
                     </p>
@@ -702,11 +702,11 @@ export function AgentManagerInspector(props: Props): ReactElement {
                   evidenceEntries.map((entry) => (
                     <div key={entry.paneId} className="ag-inspector-block">
                       <div className="ag-inspector-row">
-                        <strong className="cc-mono" style={{ fontSize: 11.5 }}>
+                        <strong className="cc-mono" style={{ fontSize: 'var(--cc-fs-xs)' }}>
                           {entry.cliName} · {entry.paneId}
                         </strong>
                       </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--cc-text-2)' }}>{entry.summary}</div>
+                      <div style={{ fontSize: 'var(--cc-fs-xs)', color: 'var(--cc-text-2)' }}>{entry.summary}</div>
                       <div className="ag-evidence-code">
                         {entry.lines.map((ln, idx) => (
                           <div key={idx}>{ln}</div>

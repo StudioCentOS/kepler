@@ -572,12 +572,17 @@ pub async fn list_requests(
     };
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0).max(0);
+    let visible = match crate::api::guards::visible_projects(&state, &context).await {
+        Ok(visible) => visible,
+        Err(error) => return error.into_response(),
+    };
     let rows = sqlx::query_as::<_, RequestRow>(&format!(
         "SELECT {REQUEST_COLUMNS} FROM github_requests \
          WHERE organization_id = $1 \
            AND ($2::text IS NULL OR state = $2) \
            AND ($3::uuid IS NULL OR project_id = $3) \
            AND ($4::uuid IS NULL OR repository_id = $4) \
+           AND ($7::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($7)) \
          ORDER BY seq DESC LIMIT $5 OFFSET $6"
     ))
     .bind(context.organization.id)
@@ -586,6 +591,7 @@ pub async fn list_requests(
     .bind(repository_id)
     .bind(limit)
     .bind(offset)
+    .bind(visible.ids())
     .fetch_all(&state.db)
     .await;
     match rows {
@@ -599,18 +605,26 @@ pub async fn list_requests(
 
 async fn load_request(
     state: &AppState,
-    organization_id: Uuid,
+    context: &AuthContext,
     request_id: Uuid,
 ) -> anyhow::Result<Option<RequestRow>> {
-    sqlx::query_as::<_, RequestRow>(&format!(
+    let row = sqlx::query_as::<_, RequestRow>(&format!(
         "SELECT {REQUEST_COLUMNS} FROM github_requests \
          WHERE id = $1 AND organization_id = $2"
     ))
     .bind(request_id)
-    .bind(organization_id)
+    .bind(context.organization.id)
     .fetch_optional(&state.db)
-    .await
-    .map_err(anyhow::Error::from)
+    .await?;
+    Ok(match row {
+        Some(row)
+            if crate::governance::can_access_project_id(state, context, Some(row.project_id))
+                .await =>
+        {
+            Some(row)
+        }
+        _ => None,
+    })
 }
 
 #[utoipa::path(
@@ -633,7 +647,7 @@ pub async fn get_request(
         Ok(context) => context,
         Err(response) => return response,
     };
-    match load_request(&state, context.organization.id, request_id).await {
+    match load_request(&state, &context, request_id).await {
         Ok(Some(row)) => Json(GithubRequestResponse {
             request: GithubRequestRecord::from(row),
         })
@@ -680,7 +694,7 @@ pub async fn link_request(
     if let Err(response) = require_writer(context.role, "tasks:write") {
         return response;
     }
-    let request = match load_request(&state, context.organization.id, request_id).await {
+    let request = match load_request(&state, &context, request_id).await {
         Ok(Some(row)) => row,
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "GitHub request not found"),
         Err(error) => return ApiError::internal(error).into_response(),
@@ -863,7 +877,7 @@ pub async fn close_request(
             )
         }
     };
-    let request = match load_request(&state, context.organization.id, request_id).await {
+    let request = match load_request(&state, &context, request_id).await {
         Ok(Some(row)) => row,
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "GitHub request not found"),
         Err(error) => return ApiError::internal(error).into_response(),
@@ -934,7 +948,7 @@ pub async fn retry_reply(
     if let Err(response) = require_writer(context.role, "tasks:write") {
         return response;
     }
-    let request = match load_request(&state, context.organization.id, request_id).await {
+    let request = match load_request(&state, &context, request_id).await {
         Ok(Some(row)) => row,
         Ok(None) => return node_error(StatusCode::NOT_FOUND, "GitHub request not found"),
         Err(error) => return ApiError::internal(error).into_response(),

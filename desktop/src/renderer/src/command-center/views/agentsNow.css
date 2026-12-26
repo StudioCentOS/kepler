@@ -1,0 +1,45 @@
+.vdo-center-view:has(> .kp-now) { container: center / inline-size; padding: 0; overflow: hidden; }
+.kp-now { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); height: 100%; min-height: 0; }
+.kp-now-list { min-height: 0; overflow-y: auto; padding: 32px 12px 24px 28px; border-right: 1px solid var(--cc-border); }
+.kp-now-list > header { padding: 0 var(--cc-space-2) var(--cc-space-3); }
+.kp-now h1 { margin: 0 0 var(--cc-space-2); font-size: var(--cc-fs-xl); font-weight: 650; color: var(--cc-text); }
+.kp-now-list > header p { display: flex; flex-wrap: wrap; gap: var(--cc-space-1) var(--cc-space-4); margin: 0; font-size: var(--cc-fs-sm); color: var(--cc-text-2); }
+.kp-now-list > header span { display: inline-flex; align-items: center; gap: 8px; }
+.kp-now-list h2 { display: flex; gap: var(--cc-space-2); margin: var(--cc-space-3) var(--cc-space-2) var(--cc-space-1); font-size: var(--cc-fs-xs); font-weight: 600; color: var(--cc-text-2); }
+.kp-now-list ul { margin: 0; padding: 0; list-style: none; }
+.kp-now-list li button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 12px; width: 100%; min-height: var(--cc-touch-min); padding: 8px var(--cc-space-2); border: 0; border-radius: var(--cc-radius-md); background: none; color: var(--cc-text); font: inherit; text-align: left; cursor: pointer; }
+.kp-now-list li button:hover { background: var(--cc-surface); }
+.kp-now-list li button[aria-current] { background: var(--cc-accent-subtle); }
+.kp-now button:focus-visible, .kp-now pre:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
+.kp-now-list strong { display: -webkit-box; overflow: hidden; font-size: var(--cc-fs-md); font-weight: 550; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.kp-now-list small { grid-column: 2; overflow: hidden; font-size: var(--cc-fs-xs); color: var(--cc-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.kp-now-screen { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.kp-now-screen > header { display: flex; align-items: center; gap: var(--cc-space-3); padding: var(--cc-space-3) var(--cc-space-4); border-bottom: 1px solid var(--cc-border); }
+.kp-now-screen > header > div { flex: 1; min-width: 0; }
+.kp-now-screen h2 { margin: 0; overflow: hidden; font-size: var(--cc-fs-lg); font-weight: 600; color: var(--cc-text); text-overflow: ellipsis; white-space: nowrap; }
+.kp-now-screen header small { font-size: var(--cc-fs-xs); color: var(--cc-text-2); }
+.kp-now-screen pre { flex: 1; min-height: 0; margin: 0; padding: var(--cc-space-4); overflow: auto; font: var(--cc-fs-sm)/1.5 var(--cc-font-mono, ui-monospace, monospace); color: var(--cc-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.kp-now-write { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.kp-now-write > .kp-now-error { grid-column: 1 / -1; margin: 0; }
+.kp-now-write textarea, .kp-now-start textarea { box-sizing: border-box; width: 100%; min-height: 44px; max-height: 160px; padding: 12px 12px; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-md); background: var(--cc-surface); color: var(--cc-text); font: inherit; font-size: var(--cc-fs-md); resize: vertical; }
+.kp-now-write textarea:focus-visible, .kp-now-start textarea:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -1px; }
+.kp-now-write button { min-width: 44px; min-height: 44px; }
+.kp-now-start { display: grid; gap: var(--cc-space-2); padding: 0 var(--cc-space-2) var(--cc-space-3); }
+.kp-now-start > .kp-now-error { margin: 0; }
+.kp-now-start .cc-select { min-height: 44px; min-width: 0; width: 100%; }
+.kp-now-start .cc-btn { min-height: 44px; justify-content: center; }
+.kp-now-answer { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.kp-now-answer > .kp-now-error { margin: 0; }
+.kp-now-answer .cc-btn { min-height: 44px; justify-content: flex-start; text-align: left; white-space: normal; }
+.kp-now-back { display: none; }
+.kp-now-error { margin: var(--cc-space-2); color: var(--cc-danger); font-size: var(--cc-fs-sm); }
+.kp-now-empty { margin: auto; padding: var(--cc-space-6, 24px); max-width: 40ch; text-align: center; color: var(--cc-text-2); font-size: var(--cc-fs-sm); }
+.kp-now-empty strong { color: var(--cc-text); font-size: var(--cc-fs-lg); font-weight: 600; white-space: normal; }
+/* One thing at a time where two do not fit. */
+@container center (max-width: 699px) {
+  .kp-now { grid-template-columns: minmax(0, 1fr); }
+  .kp-now-list { border-right: 0; }
+  .kp-now:not(.is-open) .kp-now-screen, .kp-now.is-open .kp-now-list { display: none; }
+  .kp-now-back { display: grid; }
+}
+@media (max-width: 767px) { .kp-now-list { padding-inline: 16px; } }

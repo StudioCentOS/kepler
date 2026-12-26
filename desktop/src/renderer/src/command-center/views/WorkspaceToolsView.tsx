@@ -318,7 +318,7 @@ export function WorkspaceToolsView({
                 )}
                 {logs && (
                   <div className="kp-card-inset">
-                    <div className="kp-market-section-title" style={{ marginBottom: 6 }}>Logs for {logs.name}</div>
+                    <div className="kp-market-section-title" style={{ marginBottom: 8 }}>Logs for {logs.name}</div>
                     <pre className="cc-diff-box" style={{ margin: 0 }}>{logs.text || 'No log entries.'}</pre>
                   </div>
                 )}

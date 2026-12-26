@@ -85,6 +85,42 @@ pub fn usage() -> Vec<UsageWindow> {
         .unwrap_or_default()
 }
 
+static ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The version in a model name of the CLI: `5.6` in `claude-opus-5-6`, without the date some names end with.
+fn version(name: &str) -> Option<String> {
+    let numbers: Vec<&str> = name
+        .split('-')
+        .filter(|part| part.len() <= 2 && part.parse::<u8>().is_ok())
+        .collect();
+    (!numbers.is_empty()).then(|| numbers.join("."))
+}
+
+fn remember_model(name: &str) {
+    let Ok(mut answered) = ANSWERED.lock() else {
+        return;
+    };
+    for (id, _) in MODELS {
+        if family(id).is_some_and(|family| name.split('-').any(|part| part == family)) {
+            answered.retain(|known| family(id).is_some_and(|family| !known.contains(family)));
+            answered.push(name.to_string());
+        }
+    }
+}
+
+/// The name of a model with the version that last answered. Only the CLI knows which one a family is, so
+/// the version is missing until its first answer since the engine started.
+pub fn label(model: &str, name: &str) -> String {
+    let known = ANSWERED.lock().ok().and_then(|answered| {
+        let family = family(model)?;
+        answered
+            .iter()
+            .find(|known| known.contains(family))
+            .and_then(|known| version(known))
+    });
+    known.map_or_else(|| name.to_string(), |version| format!("{name} {version}"))
+}
+
 /// The variables to pass on, out of everything the server has.
 fn child_environment(vars: impl Iterator<Item = (String, String)>) -> Vec<(String, String)> {
     vars.filter(|(name, _)| {
@@ -581,6 +617,17 @@ pub struct Session {
     pub resume: bool,
 }
 
+/// The personal instructions of whoever runs the server are not the project's. Leaving `user` out of the
+/// setting sources is not enough: the CLI also reads `.claude/CLAUDE.md` in every folder above the one it
+/// works in, and the worktrees are under the home folder.
+fn without_personal_instructions(home: &Path) -> String {
+    let personal = home.join(".claude");
+    serde_json::json!({
+        "claudeMdExcludes": [personal.join("CLAUDE.md"), personal.join("rules/**")]
+    })
+    .to_string()
+}
+
 /// The command line of a direct turn: the CLI as the owner would run it, with its own tools, in a
 /// folder of its own. Edits are accepted; the folder is a worktree, so the owner's checkout is
 /// never the one that changes.
@@ -619,6 +666,12 @@ fn direct_arguments(
     .iter()
     .map(ToString::to_string)
     .collect();
+    if let Some(home) = std::env::var_os("HOME") {
+        arguments.extend([
+            "--settings".to_string(),
+            without_personal_instructions(Path::new(&home)),
+        ]);
+    }
     arguments.extend(FRESH_INSTRUCTIONS.map(String::from));
     arguments.extend([
         if session.resume {
@@ -868,6 +921,7 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
             };
             match read_line(&line) {
                 Line::Model(name) => {
+                    remember_model(&name);
                     let _ = turn.model.set(name);
                 }
                 Line::Text(text) => {
@@ -905,6 +959,17 @@ fn into_stream(turn: Turn) -> impl Stream<Item = Result<String, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_family_shows_the_version_that_last_answered() {
+        assert_eq!(label("claude:opus", "Claude Opus"), "Claude Opus");
+        remember_model("claude-opus-5-5");
+        remember_model("claude-opus-5-6");
+        remember_model("claude-haiku-4-5-20251001");
+        assert_eq!(label("claude:opus", "Claude Opus"), "Claude Opus 5.6");
+        assert_eq!(label("claude:haiku", "Claude Haiku"), "Claude Haiku 4.5");
+        assert_eq!(label("claude:sonnet", "Claude Sonnet"), "Claude Sonnet");
+    }
 
     #[test]
     fn the_chat_runs_with_no_tools_and_no_customizations() {
@@ -1022,6 +1087,17 @@ echo '{"type":"result","is_error":false,"result":"I am here."}'
         assert!(!first
             .iter()
             .any(|item| item == "--tools" || item == "--safe-mode"));
+        // The project's own instructions apply, the personal ones of the machine's user do not.
+        let home = std::env::var("HOME").expect("home");
+        let settings: serde_json::Value =
+            serde_json::from_str(&after(&first, "--settings").expect("settings")).expect("json");
+        assert_eq!(
+            settings["claudeMdExcludes"],
+            serde_json::json!([
+                format!("{home}/.claude/CLAUDE.md"),
+                format!("{home}/.claude/rules/**")
+            ])
+        );
         assert!(after(&first, "--allowed-tools")
             .is_some_and(|tools| tools.contains("Edit") && tools.contains("Bash")));
         assert_eq!(

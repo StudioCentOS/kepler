@@ -36,6 +36,17 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/kepler/kepler-keys</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">restart</annotate>
   </action>
+  <action id="dev.kepler.keys.backup">
+    <description>Back up a server</description>
+    <message>Kepler asks to back up a server: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/kepler/kepler-keys</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">backup</annotate>
+  </action>
   <action id="dev.kepler.keys.add">
     <description>Add a server</description>
     <message>Kepler asks to add a server: $(command_line)</message>

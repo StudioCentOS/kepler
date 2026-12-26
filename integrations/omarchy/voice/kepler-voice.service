@@ -1,0 +1,21 @@
+[Unit]
+Description=Kepler Voice: talk to the computer
+Documentation=https://github.com/autcir/kepler/blob/main/crates/voice/README.md
+After=pipewire.service graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/kepler-voice run
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=kepler-voice
+RuntimeDirectoryMode=0700
+UMask=0077
+# A program opened by voice stays open when the service restarts.
+KillMode=process
+MemoryHigh=3G
+MemoryMax=4G
+MemorySwapMax=512M
+
+[Install]
+WantedBy=graphical-session.target

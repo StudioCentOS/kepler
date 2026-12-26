@@ -49,8 +49,10 @@ fn folders(files: &[String]) -> Vec<String> {
 /// The context block appended to the Orchestrator's instructions.
 pub fn compose(project: &str, files: &[String], guide: &str, request: &str) -> String {
     let mut out = format!(
-        "# Project `{project}`\nUse only paths that appear below. If the file you need is not listed, \
-         ask one short question.\n"
+        "# Project `{project}`\nThe owner opened this chat in this project: what they ask for is work here, unless they \
+         name another one. Never ask which project, which folder or how it is tested. A file that exists has its path below: never write another path for it, and ask one \
+         short question when you cannot tell which file is meant. A new file that the owner asks for is not \
+         below: put it in the order with its new path, beside the files like it, and do not ask.\n"
     );
     let full: usize = files.iter().map(|f| f.len() + 1).sum();
     if full <= PATHS_BUDGET {
@@ -117,27 +119,50 @@ fn read_folder(root: &Path) -> Option<(Vec<String>, String)> {
     Some((files, guide))
 }
 
-/// The project's name and its indexed folder, newest index first.
+/// The project's name and its folder: the newest indexed one, else the newest one attached to it.
+/// Without the second, a project that nobody indexed was planned without seeing one of its files.
 async fn folder(pool: &PgPool, project_id: Uuid) -> Option<(String, String)> {
     sqlx::query_as(
-        "SELECT p.name, r.root_path FROM knowledge_repositories r \
-         JOIN projects p ON p.id = r.project_id \
-         WHERE r.project_id = $1 ORDER BY r.indexed_at DESC LIMIT 1",
+        "SELECT p.name, f.path FROM projects p JOIN ( \
+           SELECT root_path AS path, 0 AS rank, indexed_at AS at \
+             FROM knowledge_repositories WHERE project_id = $1 \
+           UNION ALL \
+           SELECT local_path, 1, created_at FROM repositories \
+             WHERE project_id = $1 AND local_path IS NOT NULL AND $2 \
+         ) f ON TRUE WHERE p.id = $1 ORDER BY f.rank, f.at DESC LIMIT 1",
     )
     .bind(project_id)
+    // A network-bound server keeps the host's disk closed, here as in the route that attaches.
+    .bind(crate::repositories::host_workspace_allowed())
     .fetch_optional(pool)
     .await
     .map_err(|error| tracing::warn!(%error, "failed to find the project's folder"))
     .ok()?
 }
 
-/// The context of one project, or `None` when it has no indexed folder to read.
+/// What the Orchestrator knows of a project whose folder cannot be read: still which project it is.
+fn compose_without_folder(project: &str) -> String {
+    format!(
+        "# Project `{project}`\nThe owner opened this chat in this project: what they ask for is work here, unless they \
+         name another one. Never ask which project. Kepler cannot read a folder with code for it: before writing \
+         orders, say so and tell them to choose the folder on the page of the project."
+    )
+}
+
+/// The context of one project, or `None` when the project is not there.
 pub async fn load(pool: &PgPool, project_id: Uuid, request: &str) -> Option<String> {
-    let (name, root) = folder(pool, project_id).await?;
-    let (files, guide) = tokio::task::spawn_blocking(move || read_folder(Path::new(&root)))
+    if let Some((name, root)) = folder(pool, project_id).await {
+        let read = tokio::task::spawn_blocking(move || read_folder(Path::new(&root))).await;
+        if let Ok(Some((files, guide))) = read {
+            return Some(compose(&name, &files, &guide, request));
+        }
+    }
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+        .bind(project_id)
+        .fetch_optional(pool)
         .await
-        .ok()??;
-    Some(compose(&name, &files, &guide, request))
+        .ok()?;
+    name.map(|name| compose_without_folder(&name))
 }
 
 /// Whether `root` may be handed to a model for reading. The control plane keeps any folder an owner
@@ -186,6 +211,27 @@ pub async fn root(pool: &PgPool, project_id: Uuid) -> Option<std::path::PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_is_no_reason_to_ask() {
+        let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
+        assert!(block.contains("shop.py") && block.contains("A new file that the owner asks for"));
+        assert!(!block.contains("Use only paths"));
+    }
+
+    #[test]
+    fn a_chat_opened_in_a_project_says_the_work_is_there() {
+        let block = compose("shop", &["shop.py".into()], "", "add coupon.py");
+        assert!(block.contains("opened this chat in this project"));
+        assert!(block.contains("Never ask which project"));
+    }
+
+    #[test]
+    fn a_project_without_a_readable_folder_is_still_named() {
+        let block = compose_without_folder("shop");
+        assert!(block.contains("`shop`") && block.contains("Never ask which project"));
+        assert!(block.contains("choose the folder"));
+    }
 
     #[test]
     fn a_small_project_is_listed_file_by_file_with_its_guide() {

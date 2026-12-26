@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type {
+  CloudCosts as Costs,
   CloudCredentialSummary,
   CloudDeployJob,
   CloudGcpInstancesResponse,
@@ -11,6 +12,7 @@ import type {
 import { api } from '../apiClient';
 import { requestPage } from '../appRequests';
 import { CLOUD_PLUGIN, isPluginOn } from '../ownPlugins';
+import { CloudCosts } from '../components/CloudCosts';
 import { CloudMachines } from '../components/CloudMachines';
 import { CloudServers, hostState } from '../components/CloudServers';
 import { formatRelativeTime } from '../agentManagerHelpers';
@@ -44,6 +46,8 @@ export function buildServers(projects: readonly Project[]): Array<{ host: string
 interface CloudData {
   /** Nothing for a role that does not govern the servers. */
   servers: CloudServersResponse | null;
+  /** Comes after the rest: Google can take long to say what was spent. */
+  costs?: Costs | null;
   status: CloudOvhStatus;
   credentials: CloudCredentialSummary[];
   instances: CloudGcpInstancesResponse;
@@ -54,7 +58,7 @@ const jobState = (status: string): 'ok' | 'bad' | 'plain' =>
   /succe|done|complete/i.test(status) ? 'ok' : /fail|error/i.test(status) ? 'bad' : 'plain';
 
 export function CloudContent({ data, projects, canSpend, onChanged }: { data: CloudData; projects: readonly Project[]; canSpend: boolean; onChanged: () => Promise<void> }): ReactElement {
-  const { status, servers: others, credentials, instances, jobs } = data;
+  const { status, servers: others, costs, credentials, instances, jobs } = data;
   const memory = usage(status.ram);
   const disk = usage(status.disk);
   const servers = buildServers(projects);
@@ -102,6 +106,8 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
 
       <CloudMachines instances={instances} credentials={credentials} canSpend={canSpend} onChanged={onChanged} />
 
+      {costs && <CloudCosts costs={costs} servers={[status.hostname, ...(others?.servers ?? []).map(({ name }) => name)]} />}
+
       <Surface title="History" note="Machines made, stopped or deleted from Kepler, and what was put online.">
         {jobs.length > 0 ? (
           <ul className="kp-sf-rows">
@@ -121,6 +127,7 @@ export function CloudContent({ data, projects, canSpend, onChanged }: { data: Cl
 
 export function CloudView({ projects, canSpend, onRefresh }: { projects: Project[]; canSpend: boolean; onRefresh: () => Promise<void> }): ReactElement {
   const [data, setData] = useState<CloudData | null>(null);
+  const [costs, setCosts] = useState<Costs | null>(null);
   const [off, setOff] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -133,6 +140,9 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
       const on = isPluginOn(plugins, CLOUD_PLUGIN);
       setOff(!on);
       if (!on) return;
+      if (canSpend) {
+        void api.getCloudCosts().then(setCosts, (err: unknown) => setError(`Costs: ${err instanceof Error ? err.message : 'no answer'}`));
+      }
       const [status, credentials, deploys, instances, servers] = await Promise.all([
         api.getCloudOvhStatus(),
         api.getCloudCredentials(),
@@ -173,7 +183,7 @@ export function CloudView({ projects, canSpend, onRefresh }: { projects: Project
             <div className="kp-sf-line"><button type="button" className="cc-btn cc-btn-sm cc-btn-primary" onClick={() => requestPage('plugins', 'cloud')}>Open the Market</button></div>
           </Surface>
         ) : (
-          data && <CloudContent data={data} projects={projects} canSpend={canSpend} onChanged={load} />
+          data && <CloudContent data={{ ...data, costs }} projects={projects} canSpend={canSpend} onChanged={load} />
         )}
       </div>
     </div>

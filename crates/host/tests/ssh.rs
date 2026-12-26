@@ -136,6 +136,7 @@ fn a_key_of_kepler_reads_the_server_and_opens_nothing_else() {
         &["status; id"],
         &["restart", "$(id)"],
         &["restart", "sshd"],
+        &["backup"],
     ] {
         let said = server.ask(&[], line);
         let text = String::from_utf8_lossy(&said.stdout).to_string();

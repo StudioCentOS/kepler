@@ -140,25 +140,19 @@ pub(crate) async fn accessible_project_ids(
     state: &AppState,
     context: &AuthContext,
 ) -> HashSet<Uuid> {
-    if matches!(context.role, Role::Owner | Role::Admin) {
-        let rows: Vec<Uuid> =
-            sqlx::query_scalar("SELECT id FROM projects WHERE organization_id = $1")
+    match crate::api::guards::visible_projects(state, context).await {
+        Ok(visible) => match visible.ids() {
+            Some(ids) => ids.into_iter().collect(),
+            None => sqlx::query_scalar("SELECT id FROM projects WHERE organization_id = $1")
                 .bind(context.organization.id)
                 .fetch_all(&state.db)
                 .await
-                .unwrap_or_default();
-        return rows.into_iter().collect();
+                .unwrap_or_default()
+                .into_iter()
+                .collect(),
+        },
+        Err(_) => HashSet::new(),
     }
-    let rows: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM projects WHERE organization_id = $1 AND (owner_id = $2 \
-         OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = $2))",
-    )
-    .bind(context.organization.id)
-    .bind(context.user.id)
-    .fetch_all(&state.db)
-    .await
-    .unwrap_or_default();
-    rows.into_iter().collect()
 }
 
 pub(crate) fn can_see(
@@ -1958,6 +1952,13 @@ pub struct LaunchPlanPayload {
     pub goal: Option<String>,
     #[serde(default)]
     pub orders: Option<Value>,
+    /// The answer the plan came from: the launch is written there, so the plan reads as started.
+    #[serde(rename = "turnId", default)]
+    pub turn_id: Option<Uuid>,
+    /// Work that passes its check and its review goes on the working branch, as for the lead of a project.
+    /// Without it the work waits in its own copy: two models compared on one plan must not both land.
+    #[serde(default)]
+    pub save: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -2086,20 +2087,25 @@ pub async fn launch_plan_handler(
             "Launch blocked: the monthly budget is exceeded.",
         );
     }
-    let has_root: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM repositories \
-         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL)",
+    // The folder the workers would get: the newest one, as `worktree_jobs` picks it.
+    let root: Option<String> = sqlx::query_scalar(
+        "SELECT local_path FROM repositories \
+         WHERE organization_id = $1 AND project_id = $2 AND local_path IS NOT NULL \
+         ORDER BY created_at DESC LIMIT 1",
     )
     .bind(org)
     .bind(project_id)
-    .fetch_one(&state.db)
+    .fetch_optional(&state.db)
     .await
-    .unwrap_or(false);
-    if !has_root {
+    .unwrap_or(None);
+    let Some(root) = root else {
         return node_error(
             StatusCode::CONFLICT,
             "Attach a local folder to this project before launching workers.",
         );
+    };
+    if let Err(message) = crate::repositories::refuse_whole_home(std::path::Path::new(&root)) {
+        return node_error(StatusCode::CONFLICT, message);
     }
     // An order that cannot run is the caller's mistake: say so with its own status and message, not as
     // a bad gateway (a proxy in front replaces the body of a 502 and hides the reason).
@@ -2125,30 +2131,48 @@ pub async fn launch_plan_handler(
         &actor,
         &orders,
         None,
+        None,
+        body.save,
     )
     .await
     {
-        Ok((run_id, tasks, _cards)) => (
-            StatusCode::ACCEPTED,
-            Json(LaunchPlanResponse {
-                run_id,
-                tasks: tasks
-                    .into_iter()
-                    .map(|task| {
-                        let stages = crate::evidence_stages::dispatched_stages();
-                        LaunchedTaskRecord {
-                            task_id: task.task_id,
-                            title: task.title,
-                            agent: task.agent,
-                            plan_not_run: stages.plan_not_run,
-                            code_reported_done: stages.code_reported_done,
-                            test_verified: stages.test_verified,
-                        }
-                    })
-                    .collect(),
-            }),
-        )
-            .into_response(),
+        Ok((run_id, tasks, _cards)) => {
+            if let Some(turn_id) = body.turn_id {
+                let started: Vec<_> = tasks
+                    .iter()
+                    .map(|task| (task.task_id, task.title.clone(), task.agent.clone()))
+                    .collect();
+                // The workers are at work either way: a failure here is not a failed launch.
+                if let Err(error) = crate::orchestrator::chat::plans::record_launch(
+                    &state.db, org, project_id, turn_id, run_id, &started,
+                )
+                .await
+                {
+                    tracing::warn!(%error, %turn_id, "the launch was not written on its plan");
+                }
+            }
+            (
+                StatusCode::ACCEPTED,
+                Json(LaunchPlanResponse {
+                    run_id,
+                    tasks: tasks
+                        .into_iter()
+                        .map(|task| {
+                            let stages = crate::evidence_stages::dispatched_stages();
+                            LaunchedTaskRecord {
+                                task_id: task.task_id,
+                                title: task.title,
+                                agent: task.agent,
+                                plan_not_run: stages.plan_not_run,
+                                code_reported_done: stages.code_reported_done,
+                                test_verified: stages.test_verified,
+                            }
+                        })
+                        .collect(),
+                }),
+            )
+                .into_response()
+        }
         Err(message) => node_error(StatusCode::BAD_GATEWAY, message),
     }
 }

@@ -148,6 +148,11 @@ export interface Project {
   workBranch?: string | null;
   /** The machine where checks that compile Rust run, as ssh names it; nothing means this computer. */
   buildHost?: string | null;
+  /** Where the project lives: a folder, on a machine the terminals are joined to. No machine means this computer. */
+  homeMachine?: string | null;
+  homeFolder?: string | null;
+  /** The owner's alone: no agent sees it. */
+  private?: boolean;
   ownerId: string;
   memberIds: string[];
   repositoryIds?: string[];
@@ -343,6 +348,10 @@ export interface Task {
   blockedBy?: string;
   dueDate?: string;
   linkedPrUrl?: string;
+  /** The product this work lives in, when it is not Kepler, and where to open it. */
+  sourceProvider?: string;
+  sourceUrl?: string;
+  sourceRef?: string;
   linkedRunIds: string[];
   /** Set on cards created from a plan launch: the worker task they follow. */
   controlPlaneTaskId?: string;
@@ -2076,6 +2085,8 @@ export interface CloudServerReading {
   memory_percent: number | null;
   firewall: boolean | null;
   services: Array<{ name: string; running: boolean | null }>;
+  /** Null when no backup is set up there. "Made" and "proven" are two facts. */
+  backup: { made_at: string | null; proven_at: string | null; newest_is_proven: boolean; failed: string | null } | null;
 }
 
 export interface CloudServer {
@@ -2088,6 +2099,20 @@ export interface CloudServersResponse {
   installed: boolean;
   problem: string | null;
   servers: CloudServer[];
+}
+
+/** Money in cents. A price a person wrote, what Google says was spent and an estimate never mix. */
+export interface CloudCosts {
+  servers: Array<{ name: string; monthly_cents: number; currency: string; entered_at: string }>;
+  /** Null when no billing export is connected. */
+  google: {
+    export_table: string;
+    month: string | null;
+    spent: Array<{ currency: string; cents: number; covers_until: string; estimate_cents: number | null }>;
+    read_at: string | null;
+    old: boolean;
+    problem: string | null;
+  } | null;
 }
 
 export interface CloudOvhConfig {
@@ -2234,6 +2259,9 @@ export interface BrowserPluginState {
   level: BrowserLevel;
   sites: string[];
   cookies: Array<{ site: string; count: number }>;
+  /** The account of the er0s browser the agents use; without one they use an empty browser. */
+  account?: string | null;
+  accounts: string[];
   open: boolean;
   url: string;
   title: string;
