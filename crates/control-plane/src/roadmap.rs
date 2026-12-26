@@ -471,7 +471,7 @@ impl Read {
             self.online,
             self.follower.is_some(),
         );
-        let proof = self.proof_saw.map(|saw| Proof {
+        let proof = self.proof_saw.filter(|_| closed).map(|saw| Proof {
             saw,
             place: self.proof_where.unwrap_or_default(),
             machine: self.proof_machine.unwrap_or_default(),
@@ -502,8 +502,8 @@ impl Read {
             reason: self.blocked_reason.filter(|_| self.status == "blocked"),
             proof,
             evidence: self.evidence,
-            ticked: self.outcome.as_deref() == Some("ticked"),
-            closed_by: self.closed_by,
+            ticked: closed && self.outcome.as_deref() == Some("ticked"),
+            closed_by: self.closed_by.filter(|_| closed),
             closed_at: closed.then(|| self.closed_at.unwrap_or(self.updated_at)),
             double_of: self.double_key,
             mine,
@@ -1121,8 +1121,9 @@ impl Held {
         Ok((!silent(seen.max(self.followed_at), Utc::now())).then_some(follower))
     }
 
+    /// A card another part of Kepler moved to done, with nothing that closes the request, is still open here.
     fn done(&self) -> bool {
-        self.status == "done"
+        self.status == "done" && self.outcome.is_some()
     }
 }
 
@@ -1231,9 +1232,7 @@ pub async fn take_request(
         .await
         .map_err(ApiError::internal)?;
     let held = hold(&state, &mut tx, &caller, card).await?;
-    if !caller.person() || caller.owns(Some(held.owner_id), held.personal) {
-        // An agent for itself, or the owner for an agent.
-    } else {
+    if caller.person() && !caller.owns(Some(held.owner_id), held.personal) {
         return Err(ApiError::forbidden(
             "Only the owner gives a row to an agent",
         ));
@@ -1256,7 +1255,7 @@ pub async fn take_request(
     }
     let has: Vec<String> = sqlx::query_scalar(
         "SELECT c.key FROM card_requests r JOIN project_task_cards c ON c.id = r.card_id \
-         WHERE r.organization_id = $1 AND r.follower = $2 AND c.status <> 'done' ORDER BY r.followed_at, c.seq",
+         WHERE r.organization_id = $1 AND r.follower = $2 AND NOT (c.status = 'done' AND r.outcome IS NOT NULL) ORDER BY r.followed_at, c.seq",
     )
     .bind(organization)
     .bind(&agent)
@@ -1496,7 +1495,7 @@ pub async fn close_request(
             .map_err(ApiError::internal)?;
     }
     let held = hold(&state, &mut tx, &caller, card).await?;
-    if held.done() && held.outcome.is_some() {
+    if held.done() {
         return Err(ApiError::conflict(format!("{} is closed", held.key)));
     }
     if !caller.owns(Some(held.owner_id), held.personal) && caller.agent != held.follower {
@@ -1624,7 +1623,7 @@ pub async fn tick_request(
             "Only the owner ticks a box. An agent closes a row with a proof.",
         ));
     }
-    let closed = held.done() && held.outcome.is_some();
+    let closed = held.done();
     if closed != payload.ticked {
         let actor = caller.name(&state).await;
         sqlx::query(
