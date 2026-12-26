@@ -4987,6 +4987,12 @@
   "No request is written yet.": "Non c'è ancora nessuna richiesta.",
   "Without a theme": "Senza tema",
   "Personal rows of other people": "Righe personali di altre persone",
-  "Reading the Roadmap…": "Leggo la Roadmap…"
+  "Reading the Roadmap…": "Leggo la Roadmap…",
+  "Who they are": "Chi sono",
+  "The er0s browser of this computer, already signed in. What pays, sends, publishes or deletes stays yours.": "Il browser er0s di questo computer, già collegato. Pagare, inviare, pubblicare o eliminare resta a te.",
+  "browser-account": "browser-account",
+  "Agents open the sites below as this account.": "Gli agenti aprono i siti qui sotto con questo account.",
+  "An empty browser, signed out.": "Un browser vuoto, scollegato.",
+  "Opens as {0}": "Si apre come {0}"
  }
 }
