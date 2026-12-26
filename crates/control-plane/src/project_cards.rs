@@ -374,7 +374,7 @@ fn sanitize_http_url(raw: &str) -> Option<String> {
 }
 
 /// The products whose work Kepler shows and never changes: it is done where it lives.
-const READ_ONLY_SOURCES: [&str; 1] = ["er0s"];
+pub(crate) const READ_ONLY_SOURCES: [&str; 1] = ["er0s"];
 
 /// Where a card comes from: the product and its own name for the work there.
 struct CardSource {
@@ -517,10 +517,14 @@ pub async fn list_cards(
     let visible = crate::api::guards::visible_projects(&state, &context).await?;
     let rows = sqlx::query_as::<_, CardRow>(&format!(
         "SELECT {CARD_COLUMNS} FROM project_task_cards WHERE organization_id = $1 \
-         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) ORDER BY seq DESC"
+         AND ($2::uuid[] IS NULL OR project_id IS NULL OR project_id = ANY($2)) \
+         AND NOT EXISTS (SELECT 1 FROM card_requests r WHERE r.card_id = project_task_cards.id \
+             AND r.personal AND ($4 OR r.owner_id <> $3)) ORDER BY seq DESC"
     ))
     .bind(context.organization.id)
     .bind(visible.ids())
+    .bind(context.user.id)
+    .bind(context.agent)
     .fetch_all(&state.db)
     .await
     .map_err(ApiError::internal)?;
@@ -1121,6 +1125,29 @@ async fn patch_card(
         }
     }
     let actor = actor_name(state, context.user.id, &context.user.email).await;
+    // Everything a person can read on a card, besides its state, its place and its people.
+    let writes_words = [
+        "title",
+        "description",
+        "blockedReason",
+        "addEvidence",
+        "linkedPrUrl",
+        "goalId",
+    ]
+    .iter()
+    .any(|field| presence(field));
+    if let Err(refused) = crate::roadmap::board_change(
+        &mut tx,
+        context,
+        current.id,
+        (&current.status, &status),
+        writes_words,
+        &actor,
+    )
+    .await
+    {
+        return node_refusal(refused);
+    }
     if status == "done" && current.status != "done" {
         if let Err(why) = proof_of_done(context.agent, proven, &mut evidence, &actor) {
             return node_error(StatusCode::CONFLICT, why);
@@ -1196,6 +1223,16 @@ async fn patch_card(
     }
 }
 
+/// A refusal of the Roadmap, in the words the board reads.
+fn node_refusal(refused: ApiError) -> Response {
+    let status = match refused.code.as_str() {
+        "not_found" => StatusCode::NOT_FOUND,
+        "conflict" => StatusCode::CONFLICT,
+        _ => return refused.into_response(),
+    };
+    node_error(status, refused.message)
+}
+
 /// Where a card goes in the tree: under `parentId` (absent or empty for a root), before the sibling
 /// `beforeId` (absent or empty for the end).
 #[utoipa::path(
@@ -1260,6 +1297,11 @@ pub async fn move_card(
     };
     if !crate::governance::can_access_project_id(&state, &context, Some(project_id)).await {
         return node_error(StatusCode::NOT_FOUND, "Task not found");
+    }
+    match crate::roadmap::hidden_from(&state.db, &context, card_id).await {
+        Ok(false) => {}
+        Ok(true) => return node_error(StatusCode::NOT_FOUND, "Task not found"),
+        Err(error) => return error.into_response(),
     }
     // Moves of one project are serialised, so two moves cannot each look valid and together make a loop.
     if let Err(error) = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
@@ -1419,10 +1461,18 @@ pub async fn delete_card(
     if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await {
         return node_error(StatusCode::NOT_FOUND, "Task not found");
     }
+    match crate::roadmap::hidden_from(&state.db, &context, uuid).await {
+        Ok(false) => {}
+        Ok(true) => return node_error(StatusCode::NOT_FOUND, "Task not found"),
+        Err(error) => return error.into_response(),
+    }
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(error) => return ApiError::internal(error).into_response(),
     };
+    if let Err(refused) = crate::roadmap::may_delete(&mut tx, &context, uuid).await {
+        return node_refusal(refused);
+    }
     let deleted =
         match sqlx::query("DELETE FROM project_task_cards WHERE id = $1 AND organization_id = $2")
             .bind(uuid)

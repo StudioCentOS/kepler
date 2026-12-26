@@ -13,7 +13,8 @@ carry the method, the path and the status, never a header, a body or a query str
 | Variable | Meaning |
 |---|---|
 | `KEPLER_API_URL` | The API origin, default `http://127.0.0.1:8080`. Plain `http` only to a loopback address; anything else must be `https`. |
-| `KEPLER_API_TOKEN` | A session token. |
+| `KEPLER_API_TOKEN` | A session token, or the agent token of this machine, which opens only the Roadmap. |
+| `KEPLER_AGENT` | The name of this agent on the Roadmap, for example `t6`. |
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in with POST /api/v1/auth/login and keeps the session in memory; a 401 signs in again once. |
 | `KEPLER_DESKTOP_CREDENTIAL` | The desktop credential of a local instance, exchanged with POST /api/v1/desktop/session. |
 | `KEPLER_MCP_TIMEOUT_SECS` | Timeout of one call, default 30 (1 to 300). A step of the Browser plugin waits up to 6 minutes, because a person may have to answer. Connecting has its own 5 s limit. |

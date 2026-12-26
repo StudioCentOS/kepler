@@ -52,6 +52,7 @@ pub mod questions;
 pub mod realtime;
 pub mod repositories;
 pub mod research;
+pub mod roadmap;
 pub mod routines;
 pub mod skills;
 pub mod speech;

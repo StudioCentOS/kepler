@@ -695,12 +695,18 @@ impl AuthStore {
         organization_id: Uuid,
         created_by: Uuid,
         name: &str,
+        role: &str,
     ) -> anyhow::Result<(ServiceToken, String)> {
-        let raw_token = format!("{RUNNER_TOKEN_PREFIX}{}", generate_token());
+        let prefix = if role == "agent" {
+            AGENT_TOKEN_PREFIX
+        } else {
+            RUNNER_TOKEN_PREFIX
+        };
+        let raw_token = format!("{prefix}{}", generate_token());
         let token = sqlx::query_as::<_, ServiceToken>(
             r#"
             INSERT INTO service_tokens (organization_id, name, role, token_hash, created_by)
-            VALUES ($1, $2, 'runner', $3, $4)
+            VALUES ($1, $2, $5, $3, $4)
             RETURNING id, organization_id, name, role, created_by, created_at, revoked_at
             "#,
         )
@@ -708,6 +714,7 @@ impl AuthStore {
         .bind(name)
         .bind(hash_token(&raw_token))
         .bind(created_by)
+        .bind(role)
         .fetch_one(&self.pool)
         .await?;
         Ok((token, raw_token))
@@ -829,6 +836,31 @@ impl AuthStore {
             },
             role: row.role,
         }))
+    }
+
+    /// The agents of a machine: the rights of an agent of the person who made the token, and the name of the
+    /// machine. `None` is not such a token, or one revoked. Only the Roadmap accepts it.
+    pub(crate) async fn authenticate_agent_token(
+        &self,
+        token: &str,
+    ) -> anyhow::Result<Option<(AuthContext, String)>> {
+        if !token.starts_with(AGENT_TOKEN_PREFIX) {
+            return Ok(None);
+        }
+        let found: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+            "SELECT created_by, organization_id, name FROM service_tokens \
+             WHERE token_hash = $1 AND role = 'agent' AND revoked_at IS NULL AND created_by IS NOT NULL",
+        )
+        .bind(hash_token(token))
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((person, organization, machine)) = found else {
+            return Ok(None);
+        };
+        Ok(self
+            .delegated_context(person, organization)
+            .await?
+            .map(|context| (context, machine)))
     }
 
     /// Whether the person behind this session signed in within the last `minutes`.
@@ -1211,6 +1243,7 @@ fn scrypt_kdf(password: &[u8], salt: &[u8], n: usize, r: usize, p: usize, dklen:
 }
 
 pub(crate) const RUNNER_TOKEN_PREFIX: &str = "kep_runner_";
+const AGENT_TOKEN_PREFIX: &str = "kep_agent_";
 
 fn generate_token() -> String {
     let mut bytes = [0u8; 32];

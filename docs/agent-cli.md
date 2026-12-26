@@ -28,7 +28,8 @@ session. They are the same variables `kepler-mcp` reads.
 | Variable | Meaning |
 |---|---|
 | `KEPLER_API_URL` | The API origin, default `http://127.0.0.1:8080`. Plain `http` only to a loopback address. |
-| `KEPLER_API_TOKEN` | A session token. |
+| `KEPLER_API_TOKEN` | A session token, or the agent token of this machine, which opens only the Roadmap. |
+| `KEPLER_AGENT` | The name of this agent on the Roadmap, for example `t6`. |
 | `KEPLER_EMAIL`, `KEPLER_PASSWORD` | Signs in and keeps the session in memory. |
 
 `kepler login --token-file <path>` writes only the token to a new file (mode 600) instead, for a

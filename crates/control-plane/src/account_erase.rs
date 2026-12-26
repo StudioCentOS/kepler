@@ -20,13 +20,14 @@ const GONE: &str = "Someone who left";
 const FRESH_MINUTES: i32 = 10;
 
 /// Columns that must name somebody. They go to an account that nobody can enter and that says nothing.
-const KEPT_AUTHORS: [(&str, &str); 6] = [
+const KEPT_AUTHORS: [(&str, &str); 7] = [
     ("scoped_brain_entries", "created_by"),
     ("scoped_brain_entries", "updated_by"),
     ("scoped_brain_entry_versions", "created_by"),
     ("routines", "created_by"),
     ("project_task_cards", "created_by"),
     ("project_goals", "created_by"),
+    ("card_requests", "owner_id"),
 ];
 
 pub fn router() -> Router<AppState> {
@@ -213,6 +214,20 @@ async fn leave(
             .await?;
         audit::write_chain_again(tx, workspace.id, person, chain, GONE).await?;
     }
+    // A personal request is nobody else's: it goes with the person.
+    sqlx::query(
+        "DELETE FROM project_task_cards WHERE id IN \
+         (SELECT card_id FROM card_requests WHERE owner_id = $1 AND personal)",
+    )
+    .bind(person)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE card_requests SET closed_by = $2 WHERE owner_id = $1 AND closed_by = $3")
+        .bind(person)
+        .bind(GONE)
+        .bind(&name)
+        .execute(&mut **tx)
+        .await?;
     for (table, column) in KEPT_AUTHORS {
         sqlx::query(&format!(
             "UPDATE {table} SET {column} = $2 WHERE {column} = $1"
