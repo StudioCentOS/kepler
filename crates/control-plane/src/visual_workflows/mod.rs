@@ -2788,7 +2788,7 @@ async fn grant_poll_loop(state: AppState, organization_id: Uuid, grant_id: Strin
             return;
         }
         let dir = PathBuf::from(&grant.mailbox_dir);
-        if !mission::confined_under(&std::env::temp_dir(), &dir) {
+        if !mission::confined_under(&mission::mailbox_base(), &dir) {
             close_grant(&state, organization_id, &grant, "closed").await;
             return;
         }
