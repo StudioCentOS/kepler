@@ -20486,6 +20486,536 @@
         }
       }
     },
+    "/api/v1/roadmap": {
+      "get": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "read_roadmap",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "description": "Only the rows of one project",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "today",
+            "in": "query",
+            "description": "When the caller's day began, for the rows closed today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row the caller may read, oldest first, and the round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roadmap"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "add_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The row, open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent wrote a personal row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/alive": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "agents_alive",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlivePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an agent, or its machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A name is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/import": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "import_requests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What came in. A row that is already here is left as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner of the workspace, in person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A project is not there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A row is wrong; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/close": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "close_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "One of: `proof` (saw, where, machine), `doubleOf`, `dropped`.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No proof, already closed, or another agent has it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/leave": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "leave_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row, followed by nobody",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another agent follows it, or it is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/step": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "step_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, a step further. No step closes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The caller does not follow it, or it is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/take": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "take_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, followed by the agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another agent has it, it is closed, or the agent has three rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roadmap/{card_id}/tick": {
+      "post": {
+        "tags": [
+          "roadmap"
+        ],
+        "operationId": "tick_request",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "The row",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TickPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The row, closed by the owner or open again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapRow"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner in person ticks a box",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row for the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routines": {
       "get": {
         "tags": [
@@ -29587,6 +30117,18 @@
           }
         }
       },
+      "AlivePayload": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The agents at work on the machine of the token, by name."
+          }
+        }
+      },
       "AnswerQuestionPayload": {
         "type": "object",
         "required": [
@@ -32542,6 +33084,36 @@
           }
         }
       },
+      "ClosePayload": {
+        "type": "object",
+        "properties": {
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The row that holds the work, when this one is a double."
+          },
+          "dropped": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it will not be done. Only the owner says it."
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          }
+        }
+      },
       "CloudCosts": {
         "type": "object",
         "required": [
@@ -33525,6 +34097,23 @@
           },
           "stdout_excerpt": {
             "type": "string"
+          }
+        }
+      },
+      "Counted": {
+        "type": "object",
+        "required": [
+          "total",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -34700,7 +35289,8 @@
             "type": "string"
           },
           "role": {
-            "type": "string"
+            "type": "string",
+            "description": "`runner`, or `agent` for the agents of a machine on the Roadmap."
           }
         }
       },
@@ -39101,6 +39691,50 @@
           }
         }
       },
+      "ImportPayload": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "Says what would happen and writes nothing."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedRequest"
+            }
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "required": [
+          "created",
+          "unchanged",
+          "openForLackOfProof"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openForLackOfProof": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Called closed in the register with nothing behind it: they came in open."
+          },
+          "unchanged": {
+            "type": "integer",
+            "description": "Already here. What Kepler holds is never written over.",
+            "minimum": 0
+          }
+        }
+      },
       "ImportSkillPayload": {
         "type": "object",
         "required": [
@@ -39140,6 +39774,82 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ImportedRequest": {
+        "type": "object",
+        "required": [
+          "reference",
+          "projectId",
+          "title",
+          "state"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `reference` of the row that holds the work, for a double."
+          },
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`machine/agent`."
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The name of the row in the register: the same one is never imported twice."
+          },
+          "state": {
+            "type": "string",
+            "description": "open, in_progress, stopped, waiting (for the owner), merged, online, proved, ticked, double or dropped."
+          },
+          "theme": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
           }
         }
       },
@@ -41958,6 +42668,32 @@
           }
         }
       },
+      "NewRequest": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "title"
+        ],
+        "properties": {
+          "personal": {
+            "type": "boolean",
+            "description": "Only the owner reads it. Others see that there is one more."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "theme": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        }
+      },
       "NewTerminal": {
         "type": "object",
         "required": [
@@ -44282,6 +45018,26 @@
           }
         }
       },
+      "Proof": {
+        "type": "object",
+        "required": [
+          "saw"
+        ],
+        "properties": {
+          "machine": {
+            "type": "string",
+            "description": "The machine it was seen on."
+          },
+          "saw": {
+            "type": "string",
+            "description": "What was seen working."
+          },
+          "where": {
+            "type": "string",
+            "description": "The page, the command or the place where it was seen."
+          }
+        }
+      },
       "ProposePayload": {
         "type": "object",
         "required": [
@@ -45755,6 +46511,189 @@
           "toolCalls": {
             "type": "array",
             "items": {}
+          }
+        }
+      },
+      "Roadmap": {
+        "type": "object",
+        "required": [
+          "rows",
+          "personal",
+          "round"
+        ],
+        "properties": {
+          "personal": {
+            "$ref": "#/components/schemas/Counted",
+            "description": "The personal rows the caller may not read: only how many."
+          },
+          "round": {
+            "$ref": "#/components/schemas/Round"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoadmapRow"
+            }
+          }
+        }
+      },
+      "RoadmapRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "projectId",
+          "project",
+          "title",
+          "words",
+          "theme",
+          "state",
+          "closed",
+          "personal",
+          "followerStopped",
+          "waitingForOwner",
+          "evidence",
+          "ticked",
+          "mine",
+          "createdAt"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "doubleOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the row that holds the work."
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the card carries as checked."
+          },
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`machine/agent`."
+          },
+          "followerStopped": {
+            "type": "boolean",
+            "description": "The follower was not heard for minutes."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller may tick it and take the tick back."
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "project": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Proof"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it waits for, or why it stopped."
+          },
+          "state": {
+            "type": "string",
+            "description": "open, in_progress, merged, online, proved, double or dropped."
+          },
+          "theme": {
+            "type": "string",
+            "description": "Empty when it has none."
+          },
+          "ticked": {
+            "type": "boolean",
+            "description": "Closed by the owner's own tick."
+          },
+          "title": {
+            "type": "string"
+          },
+          "waitingForOwner": {
+            "type": "boolean"
+          },
+          "words": {
+            "type": "string",
+            "description": "The words it was asked with. Only the person who asked reads them: empty for others and for every agent."
+          }
+        }
+      },
+      "Round": {
+        "type": "object",
+        "description": "The round of whoever leads the work: the same rows, picked.",
+        "required": [
+          "nobodyFollows",
+          "olderThanSevenDays",
+          "closedToday"
+        ],
+        "properties": {
+          "closedToday": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "nobodyFollows": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "olderThanSevenDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -47382,6 +48321,22 @@
           }
         }
       },
+      "StepPayload": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "What the owner has to decide, for `waiting`."
+          },
+          "state": {
+            "type": "string",
+            "description": "in_progress, merged, online or waiting (for the owner)."
+          }
+        }
+      },
       "StepRecord": {
         "type": "object",
         "required": [
@@ -48085,6 +49040,18 @@
           "threads": {
             "type": "array",
             "items": {}
+          }
+        }
+      },
+      "TakePayload": {
+        "type": "object",
+        "properties": {
+          "follower": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the owner, who gives the row to an agent: `machine/agent`. An agent takes rows for itself."
           }
         }
       },
@@ -48845,6 +49812,17 @@
           "writable": {
             "type": "boolean",
             "description": "Whether who asks may write in one."
+          }
+        }
+      },
+      "TickPayload": {
+        "type": "object",
+        "required": [
+          "ticked"
+        ],
+        "properties": {
+          "ticked": {
+            "type": "boolean"
           }
         }
       },
@@ -50350,6 +51328,10 @@
     {
       "name": "tasks",
       "description": "Agent tasks"
+    },
+    {
+      "name": "roadmap",
+      "description": "The owner's requests as checkboxes, closed with a proof"
     },
     {
       "name": "memories",
