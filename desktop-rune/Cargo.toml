@@ -1,0 +1,26 @@
+[package]
+name = "kepler-rune-trial"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The Agents page of Kepler drawn with Rune, to stand beside the one of today (issue 418)."
+
+[[bin]]
+name = "kepler-rune-trial"
+path = "src/main.rs"
+
+[dependencies]
+# The revision Polaris pins: the two programs move together.
+rune = { git = "https://github.com/anomalyco/rune", rev = "8e8f9d427fcb6773800aa33d78c2b2c0b476b7f9", features = ["tooling", "woff2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Outside the workspace of the engine, which must never depend on Rune.
+[workspace]
+
+[profile.release]
+strip = true
