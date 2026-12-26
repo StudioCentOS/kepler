@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves on an installed Kepler that "in progress" means somebody is at work (decision 0052).
+# Proves on an installed Kepler that "in progress" means somebody is at work (decision 0053).
 #
 #   scripts/prove-in-progress.sh [path of kepler-api]
 #
