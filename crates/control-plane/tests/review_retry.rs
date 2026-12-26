@@ -196,6 +196,8 @@ async fn the_review_goes_on_with_another_model_and_unbuilt_rust_stays_here() {
     // The OpenCode above is a script: it cannot list the keys saved on a machine that has the real one.
     std::env::set_var("OPENCODE_DB", folder.join("no-opencode.db"));
     std::env::set_var("KEPLER_VERIFY_SANDBOX", "off");
+    // The fence of the workers hides the temp folder, where the OpenCode above lives: the real one would answer.
+    std::env::set_var("KEPLER_WORKER_FENCE", "off");
     std::env::set_var("KEPLER_ALLOW_HOST_WORKSPACE", "true");
     std::env::set_var("KEPLER_AGENT_COPY_ROOT", folder.join("copies"));
     std::env::set_var("KEPLER_WORKTREE_ROOT", folder.join("worktrees"));
