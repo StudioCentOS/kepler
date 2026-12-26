@@ -267,6 +267,27 @@ async fn an_agent_closes_only_with_a_proof_and_the_server_says_so() {
 }
 
 #[tokio::test]
+async fn a_card_another_part_of_kepler_moved_to_done_is_still_open() {
+    let Some(desk) = Desk::open().await else {
+        return;
+    };
+    let agent = desk.agent("desk", "baker").await;
+    let row = desk.row("Show the bread", false).await;
+    sqlx::query("UPDATE project_task_cards SET status = 'done' WHERE id = $1::uuid")
+        .bind(&row)
+        .execute(&desk.state.db)
+        .await
+        .expect("moved");
+    let map = desk.roadmap(&desk.owner).await;
+    assert_eq!(map["rows"][0]["closed"], json!(false), "{map}");
+    let (status, told) = desk.ask(&agent, &row, "take", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    let (status, told) = desk.ask(&agent, &row, "close", seen()).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert_eq!(told["closed"], json!(true));
+}
+
+#[tokio::test]
 async fn two_agents_on_two_machines_take_the_same_row_and_one_gets_it() {
     let Some(desk) = Desk::open().await else {
         return;
