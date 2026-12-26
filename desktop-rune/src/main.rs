@@ -6,18 +6,28 @@
 mod agents;
 mod look;
 mod service;
+mod signs;
+mod work;
 
 use rune::{App, AppSpec, TextEdit, Tx, Waker};
-use service::{Screen, Service, Terminal, Terminals};
+use service::{Screen, Service, Terminal, Terminals, Work};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const LIST_EVERY: Duration = Duration::from_secs(4);
+const WORK_EVERY: Duration = Duration::from_secs(10);
 const SCREEN_EVERY: Duration = Duration::from_millis(2500);
 
 /// What a thread learned, to put in the state. True when something on screen changed.
 type News = Box<dyn FnOnce(&mut State) -> bool + Send>;
+
+/// The agent that is open: the address of its terminal, or the key of its line when it is one of Kepler.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Open {
+    Terminal(String),
+    Kepler(String),
+}
 
 pub struct State {
     service: Service,
@@ -29,7 +39,15 @@ pub struct State {
     /// The list came at least once.
     read: bool,
     list_problem: String,
-    open: Option<String>,
+    work: Work,
+    work_problem: String,
+    /// The project a new agent starts in, and what it has to do.
+    project: Option<String>,
+    choosing: bool,
+    task: TextEdit,
+    starting: bool,
+    start_problem: String,
+    open: Option<Open>,
     screen: Option<Screen>,
     screen_problem: String,
     answer_problem: String,
@@ -48,6 +66,13 @@ impl Default for State {
             terminals: Terminals::default(),
             read: false,
             list_problem: String::new(),
+            work: Work::default(),
+            work_problem: String::new(),
+            project: None,
+            choosing: false,
+            task: TextEdit::new(""),
+            starting: false,
+            start_problem: String::new(),
             open: None,
             screen: None,
             screen_problem: String::new(),
@@ -67,11 +92,6 @@ fn put<T: PartialEq>(place: &mut T, value: T) -> bool {
 }
 
 impl State {
-    fn chosen(&self) -> Option<&Terminal> {
-        let id = self.open.as_deref()?;
-        self.terminals.terminals.iter().find(|t| t.id == id)
-    }
-
     /// Runs `job` on a thread of its own until it has nothing more to say.
     fn ask(
         &self,
@@ -94,7 +114,20 @@ impl State {
         });
     }
 
-    fn follow_list(&self) {
+    fn follow_work(&self) {
+        self.ask(
+            |service| {
+                let answer = service.work();
+                Some(Box::new(move |s: &mut State| match answer {
+                    Ok(now) => put(&mut s.work, now) | put(&mut s.work_problem, String::new()),
+                    Err(why) => put(&mut s.work_problem, why),
+                }))
+            },
+            Some(WORK_EVERY),
+        );
+    }
+
+    fn follow_list(&self, every: Option<Duration>) {
         self.ask(
             |service| {
                 let answer = service.terminals();
@@ -109,7 +142,7 @@ impl State {
                         }
                 }))
             },
-            Some(LIST_EVERY),
+            every,
         );
     }
 
@@ -122,7 +155,7 @@ impl State {
                 }
                 let (answer, id) = (service.screen(&id), id.clone());
                 Some(Box::new(move |s: &mut State| {
-                    if s.open.as_ref() != Some(&id) {
+                    if s.open.as_ref() != Some(&Open::Terminal(id.clone())) {
                         return false;
                     }
                     match answer {
@@ -139,13 +172,13 @@ impl State {
     }
 }
 
-/// Shows the terminal `id`, or none.
-pub fn open(s: &mut State, id: Option<String>) {
-    if s.open == id {
+/// Shows an agent, or none.
+pub fn open(s: &mut State, to: Option<Open>) {
+    if s.open == to {
         return;
     }
     s.turn.fetch_add(1, Ordering::AcqRel);
-    s.open = id.clone();
+    s.open = to.clone();
     s.screen = None;
     s.words = TextEdit::new("");
     s.busy = false;
@@ -156,15 +189,45 @@ pub fn open(s: &mut State, id: Option<String>) {
     ] {
         problem.clear();
     }
-    if let Some(id) = id {
+    if let Some(Open::Terminal(id)) = to {
         s.follow_screen(id);
     }
+}
+
+/// Starts an agent in `project` and opens its terminal. The words stay when the server refuses them.
+pub fn start(s: &mut State, project: String) {
+    let task = s.task.text.to_string();
+    if task.trim().is_empty() || s.starting {
+        return;
+    }
+    s.starting = true;
+    s.start_problem.clear();
+    s.ask(
+        move |service| {
+            let answer = service.start(&project, &task);
+            Some(Box::new(move |s: &mut State| {
+                s.starting = false;
+                match answer {
+                    Ok(id) => {
+                        s.task = TextEdit::new("");
+                        open(s, Some(Open::Terminal(id)));
+                        s.follow_list(None);
+                    }
+                    Err(why) => s.start_problem = why,
+                }
+                true
+            }))
+        },
+        None,
+    );
 }
 
 /// Sends the line written to the agent. The words stay when the server refuses them.
 pub fn send(s: &mut State) {
     let words = s.words.text.to_string();
-    let Some(id) = s.open.clone() else { return };
+    let Some(Open::Terminal(id)) = s.open.clone() else {
+        return;
+    };
     if words.trim().is_empty() || s.busy {
         return;
     }
@@ -174,7 +237,7 @@ pub fn send(s: &mut State) {
         move |service| {
             let (answer, id) = (service.write(&id, &words), id.clone());
             Some(Box::new(move |s: &mut State| {
-                if s.open.as_ref() != Some(&id) {
+                if s.open.as_ref() != Some(&Open::Terminal(id.clone())) {
                     return false;
                 }
                 s.busy = false;
@@ -192,7 +255,8 @@ pub fn send(s: &mut State) {
 /// Chooses a line of what the agent asks. The server compares the question with the one shown here.
 pub fn answer(s: &mut State, option: usize) {
     let question = s.screen.as_ref().and_then(|now| now.question.as_ref());
-    let (Some(id), Some(mark)) = (s.open.clone(), question.map(|q| q.mark.clone())) else {
+    let (Some(Open::Terminal(id)), Some(mark)) = (s.open.clone(), question.map(|q| q.mark.clone()))
+    else {
         return;
     };
     if s.busy {
@@ -204,7 +268,7 @@ pub fn answer(s: &mut State, option: usize) {
         move |service| {
             let (answer, id) = (service.answer(&id, &mark, option), id.clone());
             Some(Box::new(move |s: &mut State| {
-                if s.open.as_ref() != Some(&id) {
+                if s.open.as_ref() != Some(&Open::Terminal(id.clone())) {
                     return false;
                 }
                 s.busy = false;
@@ -248,6 +312,11 @@ const SCENES: &[Scene] = &[
             });
         }
     }),
+    ("kepler", |s| {
+        example(s, "working");
+        s.open = Some(Open::Kepler("c2".into()));
+        s.choosing = true;
+    }),
     ("nobody", |s| s.read = true),
     ("refused", |s| {
         s.read = true;
@@ -281,7 +350,8 @@ fn example(s: &mut State, status: &str) {
             terminal("far/t4", "photos", "idle"),
         ],
     };
-    s.open = Some("t1".into());
+    s.work = serde_json::from_str(include_str!("i18n/example.json")).unwrap_or_default();
+    s.open = Some(Open::Terminal("t1".into()));
     s.screen = Some(Screen {
         text: text.into(),
         question: None,
@@ -299,7 +369,8 @@ fn main() {
             s.wake = Some(wake);
             // A scene brings its own terminals: a server would write over them.
             if !s.read {
-                s.follow_list();
+                s.follow_list(Some(LIST_EVERY));
+                s.follow_work();
             }
         }),
         poll: Some(poll),
@@ -313,20 +384,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_example_is_whole() {
+        let mut s = State::default();
+        example(&mut s, "working");
+        assert!(s.work.projects.iter().any(|p| p.has_home()));
+        assert_eq!(work::rows(&s.work, std::time::SystemTime::now()).len(), 2);
+    }
+
+    #[test]
     fn another_terminal_starts_clean() {
         let mut s = State::default();
         example(&mut s, "working");
         s.words = TextEdit::new("half a line");
         s.write_problem = "refused".into();
         let before = s.turn.load(Ordering::Acquire);
-        open(&mut s, Some("t2".into()));
+        open(&mut s, Some(Open::Terminal("t2".into())));
         assert!(s.screen.is_none() && s.write_problem.is_empty() && s.words.text.is_empty());
         assert_eq!(
             s.turn.load(Ordering::Acquire),
             before + 1,
             "the reader of the first one has to stop"
         );
-        open(&mut s, Some("t2".into()));
+        open(&mut s, Some(Open::Terminal("t2".into())));
         assert_eq!(
             s.turn.load(Ordering::Acquire),
             before + 1,

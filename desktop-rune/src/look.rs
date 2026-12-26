@@ -1,7 +1,8 @@
 //! The colours, letters and small pieces of Kepler, with the values its style sheets have today.
 
+use crate::signs::written;
 use rune::tok::TextStyle;
-use rune::{Align, Color, El, col, el, row, text};
+use rune::{Align, Color, Cycle, El, Icon, col, el, icon, row, text};
 
 pub struct Look {
     pub back: Color,
@@ -20,6 +21,46 @@ pub struct Look {
 }
 
 const WAITING: u32 = 0x89b4fa;
+
+/// `kp-beat` in `calm.css`: 1.2 seconds, slow at both ends. It stays still for who asked for less motion.
+const BEAT: Cycle = Cycle {
+    period: 1.2,
+    phase: 0.0,
+    stops: &[
+        (0.0, 1.0),
+        (0.125, 0.916),
+        (0.25, 0.675),
+        (0.375, 0.434),
+        (0.5, 0.35),
+        (0.625, 0.434),
+        (0.75, 0.675),
+        (0.875, 0.916),
+        (1.0, 1.0),
+    ],
+    still: 1.0,
+    fps: 30.0,
+};
+
+const fn arrow(name: &'static str, body: &'static str) -> Icon {
+    Icon {
+        name,
+        view: 24.0,
+        body,
+    }
+}
+
+pub static BACK: Icon = arrow(
+    "back",
+    r#"<path d="M12 19L5 12L12 5M19 12H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static SEND: Icon = arrow(
+    "send",
+    r#"<path d="M5 12L12 5L19 12M12 19V5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub static OPENS: Icon = arrow(
+    "opens",
+    r#"<path d="M6 9L12 15L18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
 
 impl Look {
     /// `catppuccin-mocha` and `catppuccin-latte` in `commandCenter.css`.
@@ -76,6 +117,8 @@ impl Look {
         let dot = el().size(8.0, 8.0).radius(4.0).shrink_by(0.0);
         if state == crate::agents::Attention::Idle {
             dot.border(1.5, self.faint)
+        } else if state == crate::agents::Attention::Working {
+            dot.fill(self.state(state)).cycle(BEAT)
         } else {
             dot.fill(self.state(state))
         }
@@ -105,13 +148,13 @@ impl Look {
             .border(1.0, self.line)
             .fill(self.raised)
             .hover_fill(self.hover)
-            .child(text(name.to_string()).font(BODY).color(self.ink).wrap())
+            .child(written(name.to_string(), BODY, self.ink).wrap())
     }
 
-    /// A square button with a sign instead of words. `name` is what a screen reader says.
-    pub fn icon(&self, key: String, name: &str, sign: &str) -> El {
+    /// A square button with a drawing instead of words. `name` is what a screen reader says.
+    pub fn icon(&self, key: &str, name: &str, drawing: &'static Icon) -> El {
         row()
-            .key(key)
+            .key(key.to_string())
             .role("button")
             .label(name)
             .focusable(true)
@@ -121,7 +164,7 @@ impl Look {
             .center()
             .radius(10.0)
             .hover_fill(self.hover)
-            .child(text(sign.to_string()).font(CODE).color(self.quiet))
+            .child(icon(drawing, 16.0).color(self.quiet))
     }
 
     /// What a side shows when there is nothing in it.
@@ -143,14 +186,15 @@ impl Look {
     }
 }
 
-// The steps of `--cc-fs-*`, in points.
-pub const TINY: TextStyle = TextStyle::new(12.0, 400.0);
-pub const TINY_STRONG: TextStyle = TextStyle::new(12.0, 600.0);
-pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0);
-pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
-pub const NAME: TextStyle = TextStyle::new(14.0, 550.0);
-pub const LARGE: TextStyle = TextStyle::new(18.0, 600.0);
-pub const TITLE: TextStyle = TextStyle::new(24.0, 650.0);
+// The steps of `--cc-fs-*`, in points, with lines one and a half times as tall. An even height keeps
+// the dot beside them on whole pixels.
+pub const TINY: TextStyle = TextStyle::new(12.0, 400.0).lh(18.0);
+pub const TINY_STRONG: TextStyle = TextStyle::new(12.0, 600.0).lh(18.0);
+pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0).lh(20.0);
+pub const BODY: TextStyle = TextStyle::new(14.0, 400.0).lh(21.0);
+pub const NAME: TextStyle = TextStyle::new(14.0, 550.0).lh(22.0);
+pub const LARGE: TextStyle = TextStyle::new(18.0, 600.0).lh(27.0);
+pub const TITLE: TextStyle = TextStyle::new(24.0, 650.0).lh(36.0);
 pub const CODE: TextStyle = TextStyle::new(13.0, 400.0).mono().lh(19.5);
 
 pub const FONTS: &[&[u8]] = &[

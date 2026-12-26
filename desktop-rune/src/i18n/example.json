@@ -1,0 +1,11 @@
+{
+  "projects": [
+    { "id": "p1", "name": "Bottega", "status": "active", "homeFolder": "/home/me/work/shop" },
+    { "id": "p2", "name": "Perché no", "status": "active", "homeMachine": "far", "homeFolder": "/home/me/work/site" }
+  ],
+  "tasks": [
+    { "id": "c1", "key": "SHOP-1", "title": "Carta dei prezzi ✓ da rileggere", "projectId": "p1", "status": "in_review", "assigneeAgentId": "a1", "verticalId": "v1", "updatedAt": "2026-01-02T11:00:00Z" },
+    { "id": "c2", "key": "SHOP-2", "title": "Città e quantità nella pagina dell'ordine", "projectId": "p1", "status": "in_progress", "workerName": "Tester", "updatedAt": "2026-01-02T10:00:00Z" }
+  ],
+  "verticals": [{ "id": "v1", "name": "Web" }]
+}

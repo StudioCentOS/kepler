@@ -9,6 +9,7 @@ use std::time::Duration;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const SILENT: &str = "The server did not answer";
+const UNKNOWN: &str = "The server answered in an unknown shape";
 /// More than any answer of these pages: a wrong length must not fill the memory.
 const LONGEST: u64 = 16 * 1024 * 1024;
 
@@ -39,6 +40,83 @@ pub struct Screen {
     pub question: Option<Question>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub home_machine: Option<String>,
+    pub home_folder: Option<String>,
+}
+
+impl Project {
+    /// An agent can start in it.
+    pub fn has_home(&self) -> bool {
+        self.status != "archived" && self.home_folder.as_ref().is_some_and(|f| !f.is_empty())
+    }
+}
+
+/// A card of the board.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Card {
+    pub id: String,
+    pub key: String,
+    pub title: String,
+    pub project_id: String,
+    pub vertical_id: Option<String>,
+    pub status: String,
+    pub assignee_agent_id: Option<String>,
+    pub control_plane_task_id: Option<String>,
+    pub worker_name: Option<String>,
+    pub blocked_by: Option<String>,
+    #[serde(default)]
+    pub linked_run_ids: Vec<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Run {
+    pub id: String,
+    pub project_id: Option<String>,
+    pub agent_id: String,
+    pub status: String,
+    #[serde(default)]
+    pub summary: String,
+    pub started_at: String,
+    #[serde(default)]
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Event {
+    pub timestamp: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+}
+
+/// What the agents of Kepler are told from. Each answer of the service fills one of these.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Work {
+    pub projects: Vec<Project>,
+    pub tasks: Vec<Card>,
+    pub runs: Vec<Run>,
+    pub agents: Vec<Named>,
+    pub verticals: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct Started {
+    id: String,
+}
+
 #[derive(Clone)]
 pub struct Service {
     host: String,
@@ -59,6 +137,25 @@ impl Service {
         self.read("/terminals")
     }
 
+    pub fn work(&self) -> Result<Work, String> {
+        let part = |path: &str| self.read::<Work>(path);
+        Ok(Work {
+            projects: part("/projects")?.projects,
+            tasks: part("/tasks")?.tasks,
+            runs: part("/runs")?.runs,
+            agents: part("/agents")?.agents,
+            verticals: part("/verticals")?.verticals,
+        })
+    }
+
+    /// Starts an agent where the project lives, and says which terminal it is in.
+    pub fn start(&self, project: &str, task: &str) -> Result<String, String> {
+        let body = json!({ "projectId": project, "task": task });
+        let answer = self.send("POST", "/terminals", &body.to_string())?;
+        let started: Started = serde_json::from_slice(&answer).map_err(|_| UNKNOWN)?;
+        Ok(started.id)
+    }
+
     pub fn screen(&self, id: &str) -> Result<Screen, String> {
         self.read(&format!("/terminals/screen?id={}", escaped(id)))
     }
@@ -77,7 +174,7 @@ impl Service {
 
     fn read<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
         let body = self.send("GET", path, "")?;
-        serde_json::from_slice(&body).map_err(|_| "The server answered in an unknown shape".into())
+        serde_json::from_slice(&body).map_err(|_| UNKNOWN.into())
     }
 
     fn send(&self, method: &str, path: &str, body: &str) -> Result<Vec<u8>, String> {
