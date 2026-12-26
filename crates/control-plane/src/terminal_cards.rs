@@ -102,10 +102,12 @@ pub(crate) async fn open(
     Ok(())
 }
 
-/// Looks for as long as the server lives. Without `KEPLER_TERMINALS` there is nothing to look at.
+/// Looks at the start and for as long as the server lives. Without `KEPLER_TERMINALS` there is nothing to look at.
 pub async fn keep_looking(state: AppState) {
+    let mut turn = tokio::time::interval(LOOK);
+    turn.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        tokio::time::sleep(LOOK).await;
+        turn.tick().await;
         let program = std::env::var("KEPLER_TERMINALS").unwrap_or_default();
         if program.trim().is_empty() {
             continue;
