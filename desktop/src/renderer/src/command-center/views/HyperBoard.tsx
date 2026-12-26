@@ -11,6 +11,7 @@ import { AnchoredMenu } from '../components/AnchoredMenu';
 import { EveryProject } from '../components/EveryProject';
 import type { NeedsYouEntry } from '../needsYou';
 import { ListImport } from '../components/ListImport';
+import { RoadmapPage } from './RoadmapPage';
 import { GoalsStrip, type GoalPatch } from '../components/GoalsStrip';
 import { ChildForm, TaskBranch, type BranchCtx } from '../components/TaskBranch';
 import { BOARD_COLUMNS, boardColumnWidths, buildLanes, cardNote, emptyLane, filterBoard, liveGroups, nextStatus, type LaneBy } from '../hyperBoard';
@@ -83,7 +84,7 @@ function useNow(running: boolean): number {
   return now;
 }
 
-const BOARD_VIEWS = ['every', 'board', 'tree', 'live', 'whiteboard'] as const;
+const BOARD_VIEWS = ['every', 'roadmap', 'board', 'tree', 'live', 'whiteboard'] as const;
 type BoardView = (typeof BOARD_VIEWS)[number];
 const isBoardView = (value: unknown): value is BoardView => BOARD_VIEWS.some((view) => view === value);
 
@@ -166,6 +167,8 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
   const lanes = built.length > 0 ? built : [emptyLane()];
   const { working: running, waiting } = useMemo(() => liveGroups(shown), [shown]);
   const now = useNow(running.length > 0);
+  // These two have rows of every project.
+  const everyProject = view === 'every' || view === 'roadmap';
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? id;
   const open = openId ? tasks.find((t) => t.id === openId) : undefined;
 
@@ -416,14 +419,15 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
     <section className="kp-hb" aria-label="Task board">
       <header className="kp-hb-bar">
         <h1 className="kp-view-title">Task board</h1>
-        {project && view !== 'every' && <span className="kp-hb-scope">{projectName(project)}</span>}
-        {project && view !== 'every' && onOpenNotes && (
+        {project && !everyProject && <span className="kp-hb-scope">{projectName(project)}</span>}
+        {project && !everyProject && onOpenNotes && (
           <button type="button" className="kp-hb-btn" onClick={() => onOpenNotes(project)}>
             <NotebookText size={14} aria-hidden="true" /> Notes
           </button>
         )}
         <div className="kp-hb-seg" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'every'} onClick={() => setView('every')}>All projects</button>
+          <button type="button" aria-pressed={view === 'roadmap'} onClick={() => setView('roadmap')}>Roadmap</button>
           <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
           <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}>Tree</button>
           <button type="button" aria-pressed={view === 'live'} onClick={() => setView('live')}>
@@ -432,7 +436,7 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           <button type="button" aria-pressed={view === 'whiteboard'} onClick={() => setView('whiteboard')}>Whiteboard</button>
         </div>
         {view !== 'whiteboard' && (
-          <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder={view === 'every' ? 'Search every project' : 'Search key or title'} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="cc-input kp-hb-search" type="search" aria-label="Search cards" placeholder={everyProject ? 'Search every project' : 'Search key or title'} value={query} onChange={(e) => setQuery(e.target.value)} />
         )}
         {(view === 'board' || view === 'tree') && (
           <button
@@ -501,12 +505,12 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
             )}
           </AnchoredMenu>
         )}
-        {projectGoals.length === 0 && goalsStrip}
+        {view !== 'roadmap' && projectGoals.length === 0 && goalsStrip}
       </header>
 
       {error && <p className="kp-hb-error" role="alert">{error}</p>}
 
-      {view !== 'every' && projectGoals.length > 0 && goalsStrip}
+      {!everyProject && projectGoals.length > 0 && goalsStrip}
 
       {view === 'every' && projects.length > 0 ? (
         <EveryProject
@@ -526,6 +530,8 @@ export function HyperBoard({ tasks, projects, agents, members, repositories = []
           onAdd={(id, title) => attempt(onCreate(id, title).then(() => undefined))}
           onGoOn={(id) => attempt(onMove(id, 'todo'))}
         />
+      ) : view === 'roadmap' ? (
+        <RoadmapPage query={query} />
       ) : view === 'whiteboard' ? (
         project ? (
           <Suspense fallback={<p className="kp-hb-empty">Opening the whiteboard…</p>}>
