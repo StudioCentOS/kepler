@@ -13,6 +13,7 @@ heading when you cut a release (see [docs/releasing.md](docs/releasing.md)).
 ### Added
 
 - Browser: on your own computer agents can use the er0s browser, signed in with the account you pick. The sites, the three levels and your yes in the Inbox stay. Set `KEPLER_ACCOUNT_BROWSER` to its program ([decision 0052](docs/decisions/0052-one-browser-with-er0s.md)).
+- Task board: an order that lost its server no longer reads "in progress". Its card says that it stopped and in which folder its work is. Kepler looks every minute, not only when it starts.
 - New project: the window asks where the project lives, this computer or a server, so its agents start there at once. A folder chosen here becomes its home too.
 - Agents: what an agent asks in its terminal is answered from the Agents page, with the lines of its question as buttons. The server chooses only while the question is still the one that was read, and boxes to tick stay in the terminal.
 - Projects: a project says where it lives, a folder on this computer or on a server the terminals are joined to. From the Agents page its owner starts an agent there, in a terminal that goes on when the app and the computer are off, and every session in that folder is listed under the name of the project. `KEPLER_TERMINALS_AGENT` names the program that starts, `claude` when it is not set. Nobody else sees or starts any of it (#415).

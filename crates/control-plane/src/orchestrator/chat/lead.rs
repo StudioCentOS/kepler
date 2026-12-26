@@ -328,7 +328,7 @@ fn compose_cut_off(orders: &[String], folders: &[String]) -> Option<String> {
         return None;
     }
     let mut out = String::from(
-        "Kepler restarted while these orders of yours were at work, so they did not end. Nobody \
+        "The server that carried these orders of yours was gone before they ended. Nobody \
          refused them and none of them is still running:\n",
     );
     for title in orders {

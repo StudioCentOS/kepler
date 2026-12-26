@@ -506,7 +506,7 @@ async fn prepare_turn(
         );
         if let Some(project_id) = payload.project_id {
             instructions.add(
-                "Orders cut off by a restart",
+                "Orders cut off",
                 super::lead::cut_off_note(&state.db, project_id).await,
             );
         }
