@@ -512,6 +512,7 @@ pub async fn get_task(
         .map_err(ApiError::internal)?
     {
         if !crate::governance::can_access_project_id(&state, &context, Some(card.project_id)).await
+            || crate::roadmap::hidden_from(&state.db, &context, card.id).await?
         {
             return Err(ApiError::validation("Task not found"));
         }
