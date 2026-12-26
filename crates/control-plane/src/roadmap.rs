@@ -1092,10 +1092,8 @@ pub async fn agents_alive(
 #[derive(sqlx::FromRow)]
 struct Held {
     key: String,
-    project_id: Uuid,
     status: String,
     source_provider: Option<String>,
-    blocked_by: Option<String>,
     owner_id: Uuid,
     personal: bool,
     follower: Option<String>,
@@ -1170,7 +1168,7 @@ async fn hold(
     .await
     .map_err(ApiError::internal)?;
     let held: Held = sqlx::query_as(
-        "SELECT c.key, c.project_id, c.status, c.source_provider, c.blocked_by, r.owner_id, r.personal, \
+        "SELECT c.key, c.status, c.source_provider, r.owner_id, r.personal, \
              r.follower, r.followed_at, r.outcome \
          FROM project_task_cards c JOIN card_requests r ON r.card_id = c.id WHERE c.id = $1",
     )
