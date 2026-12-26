@@ -31350,12 +31350,27 @@
           "level",
           "sites",
           "cookies",
+          "accounts",
           "open",
           "url",
           "title",
           "steps"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account of the er0s browser the agents use. Without one they use an empty browser."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts a person can choose. Empty when that browser is not on this machine."
+          },
           "cookies": {
             "type": "array",
             "items": {
@@ -47004,6 +47019,13 @@
           "sites"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the accounts of the er0s browser, or nothing for an empty browser."
+          },
           "level": {
             "type": "string"
           },

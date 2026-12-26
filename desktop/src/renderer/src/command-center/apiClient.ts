@@ -913,8 +913,8 @@ export const api = {
 
   getBrowser: () => request<BrowserPluginState>('/plugins/browser'),
   getBrowserPicture: () => request<{ jpeg?: string | null }>('/plugins/browser/picture'),
-  setBrowser: (level: BrowserLevel, sites: string[]) =>
-    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites }) }),
+  setBrowser: (level: BrowserLevel, sites: string[], account: string | null) =>
+    request<{ ok: boolean }>('/plugins/browser', { method: 'PUT', body: JSON.stringify({ level, sites, account }) }),
   setBrowserCookies: (file: unknown) =>
     request<{ kept: number; left_out: number }>('/plugins/browser/cookies', { method: 'PUT', body: JSON.stringify({ file }) }),
   forgetBrowserCookies: (site: string) =>

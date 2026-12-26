@@ -65,9 +65,9 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
     }
   }
 
-  const save = (level: BrowserLevel, sites: string[]): Promise<boolean> =>
+  const save = (level: BrowserLevel, sites: string[], account = state?.account ?? null): Promise<boolean> =>
     change(async () => {
-      await api.setBrowser(level, sites);
+      await api.setBrowser(level, sites, account);
       return 'Saved. The browser starts again with these rules.';
     });
 
@@ -122,12 +122,26 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
               </fieldset>
             </Surface>
 
+            {state.accounts.length > 0 && (
+              <Surface title="Who they are" note="The er0s browser of this computer, already signed in. What pays, sends, publishes or deletes stays yours.">
+                <fieldset className="kp-br-levels" disabled={locked}>
+                  <legend className="kp-sr-only">Who they are</legend>
+                  {[null, ...state.accounts].map((name) => (
+                    <label key={name ?? ''} className={(state.account ?? null) === name ? 'is-on' : undefined}>
+                      <input type="radio" name="browser-account" checked={(state.account ?? null) === name} onChange={() => void save(state.level, state.sites, name)} />
+                      <span><strong>{name ?? 'Nobody'}</strong><small>{name ? 'Agents open the sites below as this account.' : 'An empty browser, signed out.'}</small></span>
+                    </label>
+                  ))}
+                </fieldset>
+              </Surface>
+            )}
+
             <Surface title={`Sites (${state.sites.length})`} note="No other site opens. A site brings its subdomains.">
               <ul className="kp-sf-rows">
                 {state.sites.map((name) => {
                   const kept = state.cookies.find((cookies) => cookies.site === name)?.count ?? 0;
                   return (
-                    <SurfaceRow key={name} title={name} note={kept > 0 ? `Opens signed in, with ${cookieCount(kept)}` : 'Opens signed out'}>
+                    <SurfaceRow key={name} title={name} note={state.account ? `Opens as ${state.account}` : kept > 0 ? `Opens signed in, with ${cookieCount(kept)}` : 'Opens signed out'}>
                       <div className="kp-sf-line">
                         {kept > 0 && (
                           <button type="button" className="cc-btn cc-btn-sm" disabled={locked} onClick={() => ask(removal('Forget', `the cookies of ${name}`, 'Agents open it signed out until you bring the file again.'), () => void change(async () => { await api.forgetBrowserCookies(name); return `The cookies of ${name} are gone.`; }))}>
@@ -148,7 +162,7 @@ export function BrowserView({ canChoose }: { canChoose: boolean }): ReactElement
                   <Plus size={13} aria-hidden="true" /> Add the site
                 </button>
               </form>
-              {state.sites.length > 0 && (
+              {state.sites.length > 0 && !state.account && (
                 <div className="kp-sf-field">
                   <div>
                     <label htmlFor="browser-cookies">Open them signed in</label>

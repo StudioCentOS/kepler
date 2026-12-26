@@ -2259,6 +2259,9 @@ export interface BrowserPluginState {
   level: BrowserLevel;
   sites: string[];
   cookies: Array<{ site: string; count: number }>;
+  /** The account of the er0s browser the agents use; without one they use an empty browser. */
+  account?: string | null;
+  accounts: string[];
   open: boolean;
   url: string;
   title: string;
