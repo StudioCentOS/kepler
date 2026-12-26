@@ -229,8 +229,11 @@ fn poll(s: &mut State, _now: f64, _: &mut Tx) -> bool {
         .fold(false, |changed, apply| apply(s) | changed)
 }
 
+/// A name and what it puts on screen.
+type Scene = (&'static str, fn(&mut State));
+
 /// States to look at without a server: `--scene NAME --snap`.
-const SCENES: &[(&str, fn(&mut State))] = &[
+const SCENES: &[Scene] = &[
     ("busy", |s| example(s, "working")),
     ("asking", |s| {
         example(s, "blocked");
@@ -294,7 +297,10 @@ fn main() {
         scenes: SCENES,
         setup: Some(|s, wake| {
             s.wake = Some(wake);
-            s.follow_list();
+            // A scene brings its own terminals: a server would write over them.
+            if !s.read {
+                s.follow_list();
+            }
         }),
         poll: Some(poll),
         ..AppSpec::new("Kepler", (1280.0, 800.0), State::default, agents::view)

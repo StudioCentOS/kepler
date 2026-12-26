@@ -92,7 +92,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         page = page.child(if one {
             side.w_full()
         } else {
-            side.w(LIST).shrink(0.0)
+            side.w(LIST).shrink_by(0.0)
         });
     }
     if !one {
@@ -227,11 +227,10 @@ fn screen(s: &State, look: &Look, terminal: &Terminal, one: bool) -> El {
         .py(12.0)
         .gap(12.0)
         .items_center()
-        .shrink(0.0);
+        .shrink_by(0.0);
     if one {
         let back = look
-            .button("back".into(), "Back to the agents")
-            .w(170.0)
+            .icon("back".into(), "Back to the agents", "←")
             .on_press(|s: &mut State| open(s, None));
         head = head.child(back);
     }
@@ -257,7 +256,7 @@ fn screen(s: &State, look: &Look, terminal: &Terminal, one: bool) -> El {
                 .child(look.dot(state))
                 .child(text(state.label()).font(TINY).color(look.state(state))),
         );
-    let rule = || el().w_full().h(1.0).shrink(0.0).fill(look.line);
+    let rule = || el().w_full().h(1.0).shrink_by(0.0).fill(look.line);
     let mut side = col()
         // Each terminal is a tree of its own: its place in the text is not the one of another.
         .key(format!("screen:{}", terminal.id))
@@ -303,7 +302,7 @@ fn screen(s: &State, look: &Look, terminal: &Terminal, one: bool) -> El {
             .key(format!("answer:{}", question.mark))
             .label("Your answer")
             .w_full()
-            .shrink(0.0)
+            .shrink_by(0.0)
             .px(16.0)
             .py(12.0)
             .gap(8.0);
@@ -350,7 +349,7 @@ fn writing(s: &State, look: &Look, title: &str, state: Attention) -> El {
         .on_submit(|s: &mut State, _: &mut Tx| send(s));
     let free = !asks && !s.busy && !s.words.text.trim().is_empty();
     let button = look.button("send".into(), "Send").w(72.0).justify_center();
-    let mut all = col().w_full().shrink(0.0).px(16.0).py(12.0).gap(8.0);
+    let mut all = col().w_full().shrink_by(0.0).px(16.0).py(12.0).gap(8.0);
     if !s.write_problem.is_empty() {
         all = all.child(look.problem(&s.write_problem));
     }

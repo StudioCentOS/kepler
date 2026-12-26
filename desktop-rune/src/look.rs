@@ -73,7 +73,7 @@ impl Look {
 
     /// The dot that tells a state. An idle one is only a ring.
     pub fn dot(&self, state: crate::agents::Attention) -> El {
-        let dot = el().size(8.0, 8.0).radius(4.0).shrink(0.0);
+        let dot = el().size(8.0, 8.0).radius(4.0).shrink_by(0.0);
         if state == crate::agents::Attention::Idle {
             dot.border(1.5, self.faint)
         } else {
@@ -106,6 +106,22 @@ impl Look {
             .fill(self.raised)
             .hover_fill(self.hover)
             .child(text(name.to_string()).font(BODY).color(self.ink).wrap())
+    }
+
+    /// A square button with a sign instead of words. `name` is what a screen reader says.
+    pub fn icon(&self, key: String, name: &str, sign: &str) -> El {
+        row()
+            .key(key)
+            .role("button")
+            .label(name)
+            .focusable(true)
+            .focus_ring(2.0, -2.0, self.accent)
+            .size(44.0, 44.0)
+            .shrink_by(0.0)
+            .center()
+            .radius(10.0)
+            .hover_fill(self.hover)
+            .child(text(sign.to_string()).font(CODE).color(self.quiet))
     }
 
     /// What a side shows when there is nothing in it.
