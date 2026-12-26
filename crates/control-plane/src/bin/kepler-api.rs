@@ -38,11 +38,16 @@ async fn main() {
         .await
         .expect("failed to initialize application state");
 
-    match kepler_control_plane::orchestrator::cut_off::close(&state).await {
+    match kepler_control_plane::orchestrator::cut_off::close(&state, std::time::Duration::ZERO)
+        .await
+    {
         Ok(count) if count > 0 => tracing::warn!(count, "ended the runs cut off by a restart"),
         Ok(_) => {}
         Err(error) => tracing::warn!(%error, "failed to look for runs cut off by a restart"),
     }
+    tokio::spawn(kepler_control_plane::orchestrator::cut_off::keep_looking(
+        state.clone(),
+    ));
 
     match kepler_control_plane::browse::close_left_open(&state.db).await {
         Ok(count) if count > 0 => tracing::info!(count, "closed the browser questions left open"),

@@ -1618,6 +1618,15 @@ pub(crate) async fn record_launched_cards(
 
 /// Mirrors one swarm task's terminal outcome onto its card. Returns whether the card moved.
 pub(crate) async fn sync_card_for_task(state: &AppState, task_id: Uuid) -> anyhow::Result<bool> {
+    sync_card(state, task_id, None).await
+}
+
+/// The same, for an order that was cut off: `place` says on the card where its work was left.
+pub(crate) async fn sync_card(
+    state: &AppState,
+    task_id: Uuid,
+    place: Option<&str>,
+) -> anyhow::Result<bool> {
     let Some(card) = load_card_by_control_plane_task(state, task_id).await? else {
         return Ok(false);
     };
@@ -1627,13 +1636,18 @@ pub(crate) async fn sync_card_for_task(state: &AppState, task_id: Uuid) -> anyho
     let Some(task) = state.swarm.get_task(task_id).await? else {
         return Ok(false);
     };
-    let Some(change) = apply_remote_status(
+    let Some(mut change) = apply_remote_status(
         &card.status,
         &task.status,
         task.result_summary.as_deref().unwrap_or_default(),
     ) else {
         return Ok(false);
     };
+    if let (Some(place), Some(reason)) = (place, change.blocked_reason.as_mut()) {
+        reason.push(' ');
+        reason.push_str(place);
+        change.summary.clone_from(reason);
+    }
     let mut tx = state.db.begin().await?;
     sqlx::query(
         "UPDATE project_task_cards SET status = $3, blocked_reason = COALESCE($4, blocked_reason), \

@@ -895,6 +895,7 @@ async fn dispatch(
         });
     }
 
+    let carried = super::cut_off::carry(run_id);
     state
         .swarm
         .update_run(run_id, "executing".into(), run.current_round)
@@ -907,6 +908,7 @@ async fn dispatch(
     let reviewer = resolve_reviewer(state, &members).await;
     let state = state.clone();
     tokio::spawn(async move {
+        let _carried = carried;
         let _held = super::cut_off::hold(&state, run_id).await;
         run_workers(
             state,
